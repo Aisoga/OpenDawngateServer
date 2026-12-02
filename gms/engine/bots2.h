@@ -40,6 +40,7 @@ struct ObjView {
   std::uint32_t target = 0;  // a tower's mTarget
   int playerIndex = -1;      // a shaper's gameplay index
   bool attackable = false;   // BOTS2c, the parasite only: targetable and attackable now (born, not transforming)
+  std::uint8_t seenBy = 0;   // mVisibleToTeam (+0x888; not read for lane minions) for the recorder
 };
 
 // Reads the [host] keys (bot_ai, bot2_tune, bot2_census, bot2_log_limit) and logs the tuning table. Once, before the

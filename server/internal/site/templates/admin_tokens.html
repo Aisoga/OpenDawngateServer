@@ -5,20 +5,24 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label>Name <small>(whom it is for; the audit log names its verdicts api:&lt;name&gt;)</small>
 <input type="text" name="name" maxlength="40" required></label>
+<label>May use
+<select name="scope"><option value="both" selected>issues and accounts</option><option value="issues">issues only (read, give verdicts)</option><option value="accounts">accounts only (check logins, read status)</option></select></label>
 <button type="submit">Make the token</button>
 </form>
 <h2>Tokens</h2>
 {{if .Admin.Tokens}}
 <div class="table-wrap"><table class="admin">
-<tr><th>Token</th><th>Name</th><th>Made (UTC)</th><th>By</th><th>Last used (UTC)</th><th>State</th><th></th></tr>
+<tr><th>Token</th><th>Name</th><th>May use</th><th>Made (UTC)</th><th>By</th><th>Last used (UTC)</th><th>State</th><th></th></tr>
 {{range .Admin.Tokens}}
-<tr><td>{{.ID}}</td><td>{{.Name}}</td><td>{{.CreatedAt}}</td><td>{{.CreatedBy}}</td><td>{{.Used}}</td>
+<tr><td>{{.ID}}</td><td>{{.Name}}</td><td>{{.ScopeText}}</td><td>{{.CreatedAt}}</td><td>{{.CreatedBy}}</td><td>{{.Used}}</td>
 <td>{{if .Revoked}}revoked{{else}}active{{end}}</td>
 <td>{{if not .Revoked}}<form method="post" action="/admin/tokens/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" class="small danger">Revoke</button></form>{{end}}</td></tr>
 {{end}}
 </table></div>
 {{else}}<p>No tokens yet.</p>{{end}}
-<p class="note">A token lets its holder read every issue with its claims and give verdicts that close issues, through
-the API under <code>/api/issues</code> (sent as <code>Authorization: Bearer &lt;token&gt;</code>). The server keeps
+<p class="note">A token lets its holder use the API (sent as <code>Authorization: Bearer &lt;token&gt;</code>) within
+its scope: <em>issues</em> reads every issue with its claims and gives verdicts that close issues
+(<code>/api/issues</code>), <em>accounts</em> checks players' logins and reads an account's status
+(<code>/api/auth/check</code>, <code>/api/accounts</code>). Give each program only what it needs. The server keeps
 only its SHA-256: a token is shown once, when it is made. Revoke it when it is no longer needed or may have leaked.</p>
 {{end}}

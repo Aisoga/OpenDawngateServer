@@ -350,19 +350,24 @@ func TestAPITokens(t *testing.T) {
 	defer s.Close()
 	hash := strings.Repeat("ab", 32)
 	for _, bad := range []string{"", strings.Repeat("AB", 32), strings.Repeat("a", 63), strings.Repeat("g", 64)} {
-		if _, err := s.CreateAPIToken("review", bad, "admin boss", issueT0); err == nil {
+		if _, err := s.CreateAPIToken("review", bad, ScopeBoth, "admin boss", issueT0); err == nil {
 			t.Errorf("hash %q taken", bad)
 		}
 	}
-	if _, err := s.CreateAPIToken(" ", hash, "admin boss", issueT0); err == nil {
+	if _, err := s.CreateAPIToken(" ", hash, ScopeBoth, "admin boss", issueT0); err == nil {
 		t.Error("a token without a name")
 	}
-	tok, err := s.CreateAPIToken("review", hash, "admin boss (account 1)", issueT0)
+	for _, bad := range []TokenScope{0, 4, ScopeBoth | 8} {
+		if _, err := s.CreateAPIToken("review", hash, bad, "admin boss", issueT0); err == nil {
+			t.Errorf("scope %d taken", bad)
+		}
+	}
+	tok, err := s.CreateAPIToken("review", hash, ScopeBoth, "admin boss (account 1)", issueT0)
 	if err != nil || tok.ID == 0 || tok.Name != "review" || tok.CreatedBy != "admin boss (account 1)" ||
-		!tok.Created.Equal(issueT0) || !tok.LastUsed.IsZero() || tok.Revoked {
+		!tok.Created.Equal(issueT0) || !tok.LastUsed.IsZero() || tok.Revoked || tok.Scope != ScopeBoth {
 		t.Fatalf("token %+v %v", tok, err)
 	}
-	if _, err := s.CreateAPIToken("again", hash, "", issueT0); err == nil {
+	if _, err := s.CreateAPIToken("again", hash, ScopeBoth, "", issueT0); err == nil {
 		t.Error("the same hash twice")
 	}
 	if err := s.TouchAPIToken(tok.ID, issueT0.Add(time.Hour)); err != nil {
@@ -387,9 +392,105 @@ func TestAPITokens(t *testing.T) {
 	if err := s.TouchAPIToken(99, issueT0); !errors.Is(err, ErrNoToken) {
 		t.Errorf("touch unknown: %v", err)
 	}
-	s.CreateAPIToken("second", strings.Repeat("cd", 32), "", issueT0)
-	if all, err := s.APITokens(); err != nil || len(all) != 2 || all[0].Name != "second" {
+	s.CreateAPIToken("second", strings.Repeat("cd", 32), ScopeAccounts, "", issueT0)
+	if all, err := s.APITokens(); err != nil || len(all) != 2 || all[0].Name != "second" || all[0].Scope != ScopeAccounts ||
+		all[1].Scope != ScopeBoth {
 		t.Errorf("all %+v %v", all, err)
+	}
+	// the stored text, and a value this build doesn't know: no scope at all
+	var stored string
+	if err := s.db.QueryRow(`SELECT scope FROM api_tokens WHERE name = 'second'`).Scan(&stored); err != nil ||
+		stored != "accounts" {
+		t.Errorf("stored scope %q %v", stored, err)
+	}
+	if _, err := s.db.Exec(`UPDATE api_tokens SET scope = 'admin' WHERE name = 'second'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.APITokenByHash(strings.Repeat("cd", 32)); got.Scope != 0 || got.Scope.Allows(ScopeIssues) ||
+		got.Scope.Allows(ScopeAccounts) {
+		t.Errorf("an unknown stored scope reads as %v", got.Scope)
+	}
+}
+
+func TestTokenScope(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want TokenScope
+		ok   bool
+	}{
+		{"issues", ScopeIssues, true}, {"accounts", ScopeAccounts, true}, {"issues,accounts", ScopeBoth, true},
+		{"accounts, issues", ScopeBoth, true}, {" Both ", ScopeBoth, true}, {"ISSUES", ScopeIssues, true},
+		{"", 0, false}, {"admin", 0, false}, {"issues,", 0, false}, {"issues,admin", 0, false}, {"all", 0, false},
+	} {
+		if got, ok := ParseTokenScope(tc.in); got != tc.want || ok != tc.ok {
+			t.Errorf("ParseTokenScope(%q) = %v %v", tc.in, got, ok)
+		}
+	}
+	if ScopeIssues.String() != "issues" || ScopeAccounts.String() != "accounts" || ScopeBoth.String() != "issues,accounts" ||
+		TokenScope(0).String() != "" {
+		t.Error("String")
+	}
+	if !ScopeBoth.Allows(ScopeIssues) || !ScopeBoth.Allows(ScopeAccounts) || ScopeIssues.Allows(ScopeAccounts) ||
+		ScopeAccounts.Allows(ScopeIssues) || ScopeIssues.Allows(ScopeBoth) || ScopeBoth.Allows(0) {
+		t.Error("Allows")
+	}
+}
+
+// APISCOPE: a database of version 12 migrates to version 13, and its tokens (also a revoked one) keep both scopes,
+// as they could do everything before.
+func TestMigrateFromVersion12(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied TEXT NOT NULL, note TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations[:12] {
+		if _, err := db.Exec(m.sql); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_version VALUES (?, '', ?)`, m.version, m.note); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, _ := db.Begin()
+	insertOldAccount(t, tx)
+	if _, err := tx.Exec(`INSERT INTO api_tokens (name, sha256, created, created_by, revoked) VALUES
+		('reviewer', ?, '2026-11-03T10:00:00Z', 'admin boss (account 1)', 0),
+		('old', ?, '2026-11-03T11:00:00Z', 'admin boss (account 1)', 1)`,
+		strings.Repeat("ab", 32), strings.Repeat("cd", 32)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	s := openT(t, path)
+	if want := fmt.Sprintf("1 accounts, schema 12 -> %d", SchemaVersion()); s.Info() != want || SchemaVersion() < 13 {
+		t.Errorf("info %q, want %q", s.Info(), want)
+	}
+	all, err := s.APITokens()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("tokens %+v %v", all, err)
+	}
+	for _, tok := range all {
+		if tok.Scope != ScopeBoth {
+			t.Errorf("token %q after the migration: scope %v", tok.Name, tok.Scope)
+		}
+	}
+	if all[0].Name != "old" || !all[0].Revoked || all[1].Name != "reviewer" || all[1].Revoked {
+		t.Errorf("tokens %+v", all)
+	}
+	got, found, err := s.APITokenByHash(strings.Repeat("ab", 32))
+	if err != nil || !found || !got.Scope.Allows(ScopeIssues) || !got.Scope.Allows(ScopeAccounts) {
+		t.Errorf("by hash %+v %v %v", got, found, err)
+	}
+	tok, err := s.CreateAPIToken("logins", strings.Repeat("ef", 32), ScopeAccounts, "admin boss (account 1)", issueT0)
+	if err != nil || tok.Scope != ScopeAccounts {
+		t.Errorf("a new token: %+v %v", tok, err)
 	}
 }
 

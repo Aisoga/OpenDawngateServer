@@ -116,6 +116,9 @@ type historyMatchDetail struct {
 	Seats []historySeatDetail `json:"seats"`
 	// Timeline is the host's matchTimeline without "t", null when the host sent none
 	Timeline json.RawMessage `json:"timeline"`
+	// ItemInfo is the item tooltip of every item the seats' items and purchases name that the content knows, by its
+	// asset id in decimal (MITEMS4, history_items.go; {} none)
+	ItemInfo map[string]*historyItemInfo `json:"itemInfo"`
 }
 
 // historySeat is one seat in the list.
@@ -173,6 +176,7 @@ type historyPurchase struct {
 // its title.
 type matchItem struct {
 	name, title string
+	info        *historyItemInfo // the item's tooltip (history_items.go)
 }
 
 // historySource is one of seatStats.sources with its name.
@@ -237,7 +241,7 @@ func newHistory(st historyStore, c *content.Content, names bool, now func() time
 		if title == "" {
 			title = it.Name
 		}
-		h.items[int64(content.AssetID(it.Name+".Item"))] = matchItem{name: it.Name, title: title}
+		h.items[int64(content.AssetID(it.Name+".Item"))] = matchItem{name: it.Name, title: title, info: itemTooltip(it, title)}
 	}
 	for _, p := range c.Perks {
 		title := perkTitle(p, c)
@@ -415,7 +419,8 @@ func (h *history) game(q url.Values) (any, int, string, string) {
 	}
 	me := h.me(q)
 	d := historyGame{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names,
-		Match: historyMatchDetail{historyHead: h.head(m), Seats: []historySeatDetail{}, Timeline: m.Timeline}}
+		Match: historyMatchDetail{historyHead: h.head(m), Seats: []historySeatDetail{}, Timeline: m.Timeline,
+			ItemInfo: map[string]*historyItemInfo{}}}
 	if len(d.Match.Timeline) == 0 || !json.Valid(d.Match.Timeline) {
 		d.Match.Timeline = json.RawMessage("null")
 	}
@@ -436,6 +441,12 @@ func (h *history) game(q url.Values) (any, int, string, string) {
 			}
 		}
 		h.seatItems(&sd, s, id)
+		for _, x := range sd.Items {
+			h.addItemInfo(d.Match.ItemInfo, x.ID)
+		}
+		for _, x := range sd.Purchases {
+			h.addItemInfo(d.Match.ItemInfo, x.ID)
+		}
 		d.Match.Seats = append(d.Match.Seats, sd)
 	}
 	return d, http.StatusOK, "", ""

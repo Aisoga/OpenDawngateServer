@@ -10,7 +10,7 @@ Settings, commands, ports and limits of the release's two programs. For explanat
 - [Ports](#ports)
 - [Linux](#linux)
 - [Limits](#limits)
-- [The issue tracker's API](#the-issue-trackers-api)
+- [The issue tracker's API](#the-issue-trackers-api) (and [checking logins](#checking-logins))
 
 ## Start-Server.ini
 
@@ -64,7 +64,7 @@ Settings, commands, ports and limits of the release's two programs. For explanat
 | `online_count` | `on` | The main menu's status line and shaper select show how many players are online ("14 players online, 3 in a match") after the announcements. `off` turns it off. See [Announcements](hosting.md#announcements). |
 | `online_count_every` | `30s` | The players-online count updates at most this often (at least `1s`). A burst of logins and logouts makes one update. |
 | `chat_rooms` | `General, Looking for group, Matchmaking:queue:open` | The public chat rooms, comma-separated in the list's order: a name, optionally `:<capacity>` (2-1000, default 50), `:queue` (the room that gets the PvP queue's news, at most one) and `:open` (every player joins it by itself at each login, as a minimised tab; closed, it stays closed until the next login). `none` = no rooms. See [Chat rooms](hosting.md#chat-rooms). |
-| `match_record` | `off` | `on` records every match: a file per match in its folder `Dawngate-Data\logs\hosts\<match>\` (`matchrec_<match>_<start time>.txt`: the seats, every player's commands, every player's position and state five times a second, the events; about 350 KB per match minute, at most 64 MB a match). See [Recording matches](hosting.md#recording-matches). |
+| `match_record` | `off` | `on` records every match: a file per match in its folder `Dawngate-Data\logs\hosts\<match>\` (`matchrec_<match>_<start time>.txt`: the seats, every player's commands, every player's position and state five times a second, the minion waves, structures, jungle camps and wells once a second, the events; about 350 KB per match minute, at most 64 MB a match). See [Recording matches](hosting.md#recording-matches). |
 | `match_history_names` | `on` | The match history shows every player's name. `off`: each player sees only their own name (everyone else's games without names) and only their own list of games. See [The match history](hosting.md#the-match-history). |
 | `rating_leaderboard` | `on` | The main menu's Leaderboard ranks the players by skill rating from rated games (PvP and custom games with a winner and as many human players on each team, at least one each). The screen has a tab per game type (Standard, Draft, Custom), each ranking by its own rating. `off`: by wins in every PvP and custom game, as before, without tabs. The ratings are kept either way. The Leaderboard screen's text describes the rating whatever this key says. See [The Leaderboard](hosting.md#the-leaderboard). |
 | `show_rating` | `on` | Each player sees their own skill rating in the main menu's profile box ("Rating 1532", above their name) once they have as many rated games as the Leaderboard needs (10), and the Leaderboard has a Rating column with the rating of every player listed who has that many, and a custom game's lobby shows each such team player's rating after their wins. `off`: no rating is shown (the Leaderboard keeps its four columns). The ratings are kept, and the custom lobby's team balancing uses them, either way. See [The Leaderboard](hosting.md#the-leaderboard). |
@@ -425,6 +425,12 @@ After 5 invalid tokens from one address in a row, that address waits 5 minutes, 
 valid token (`429`, with `Retry-After`); a quiet day clears it. Each token may send 60 requests at once, then one a
 second. Bodies are JSON (`Content-Type: application/json`), at most 8 KB. Errors are `{"error": "<text>"}`.
 
+Each token has a scope, chosen when it is made: `issues` (the requests below), `accounts` (the requests under
+[checking logins](#checking-logins)) or both (the default; tokens made by earlier releases have both). A request
+outside the token's scope gets `403`, `{"error": "this token may not read issues or give verdicts (its scope is
+accounts)"}` or `{"error": "this token may not check logins or read accounts (its scope is issues)"}`, and changes
+nothing.
+
 | Request | What |
 |---|---|
 | `GET /api/issues` | Every listed issue with its claims, and `now`, the server's time. `?state=open`, `confirmed`, `disproven` or `closed` filters by state; `?since=<RFC 3339 time>` returns only the issues changed at or after it (pass the last answer's `now`); `?withdrawn=1` adds the issues no longer listed. |
@@ -438,5 +444,23 @@ claims' weights and counts per side, the timestamped ones, videos, hidden claims
 A claim has `id`, `persona` (the player's display name), `stance` (`correct` or `wrong`), `note` (the player's plain
 text), `videos` (each `url`, the canonical YouTube link, `video`, `seconds`, -1 without a time, and `timestamp`),
 `weight` (1 a note, 2 a video, 3 a video with its time), `created`, `updated` and `hidden`. Times are RFC 3339 in
-UTC. The API never shows login names, e-mail addresses or account numbers. Every verdict and reopening is in the
-admin page's audit log under the token's name.
+UTC. The issue requests never show login names, e-mail addresses or account numbers. Every verdict and reopening is
+in the admin page's audit log under the token's name.
+
+### Checking logins
+
+Two more requests let another program on the server's machine check a game login and an account's status without
+reading the account database. They need a token with the `accounts` scope, have the same limits and change nothing.
+
+| Request | What |
+|---|---|
+| `POST /api/auth/check` | `{"name": "<login name>", "password": "..."}`. A right password of an active account: `{"ok": true, "account": <account number>, "display": "<the account's first display name>", "admin": <true or false>}`. Otherwise `{"ok": false, "reason": "<reason>"}`, also with status `200`: `credentials` (a wrong login name or password, the same answer in the same time whether the name exists or not), `disabled`, `banned` or `deleted` (only after the right password), or `locked` with `"retryAfter": <seconds>` (too many failed logins; the password wasn't checked). |
+| `GET /api/accounts/<account number>` | `{"account": <account number>, "status": "active", "display": "...", "admin": false}`, where `status` is `active`, `disabled`, `banned` or `deleted`; `404 {"error": "no such account"}` for none. |
+
+The check counts toward the same login limits as a game login: failures per address and per login name lock further
+attempts for a while ([Limits](#limits); where those are off, the check keeps the same login limits of its own). The address
+is the request's. Behind a reverse proxy (`web_proxy = on`) a program on the same machine connects from
+`127.0.0.1`, so the server takes the player's address from the request's `X-Forwarded-For` header: send the player's
+address there, or every player's attempts count as one address. Without `web_proxy` the header is ignored and all
+checks count against the calling program's address together. No answer and no log line holds a login name, an e-mail
+address or anything of the password.

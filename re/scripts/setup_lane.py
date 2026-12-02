@@ -31,7 +31,11 @@ clients (below). Lane X (b = 2, c = 3, d = 4, g = 5) has:
               (game/Data/zz_CollectionItems.snap: the Collection's Items category; the same copies; left out
               without that file), and halloween.py
               (game/Data/zz_Halloween.snap: the map's Halloween decoration under level flag 1, shown when the
-              server runs with --halloween; the same copies), and the release setup's map steps (MAPED2b;
+              server runs with --halloween; the same copies), and server/tools/bufficons (BUFFICONS; needs Go:
+              game/Data/zz_BuffIcons.snap and DG_BuffIcons.package, the jungle buffs' own icons; the same
+              copies), and server/tools/roletip (ROLETIP3; needs Go: game/Data/DG_RoleVim.package, the role-vim
+              tooltip's scripts, in these copies and the host copy, and game/Data/zz_RoleVim.snap, its HUD class's
+              settings, in the client copies), and the release setup's map steps (MAPED2b;
               server/tools/mapsetup --maps <this checkout's maps/; from a worktree without a package, the main
               checkout's (MAPCLEAN)>; needs Go): game/Data/zz_MM_Map_v3.snap (the
               second map's level files, made from the copy's own game files), zz_<name>.snap for every package in
@@ -300,6 +304,48 @@ def maps_step(data_dir, client, check_only, missing):
         sys.exit(f"the map steps failed (exit {r.returncode}) for {copy}")
 
 
+def buff_icons_step(data_dir, check_only, missing):
+    """BUFFICONS: a client copy's buff icons by the release setup's own code (`go run ./tools/bufficons <copy>`):
+    game/Data/zz_BuffIcons.snap (the six recoloured icons) and game/Data/DG_BuffIcons.package (the eleven jungle,
+    Parasite and MM buff scripts with their new icon paths), made from the copy's own Alpha.snap and ServerData.package.
+    Current means build 854's pinned bytes."""
+    copy = os.path.dirname(os.path.dirname(os.path.abspath(data_dir)))
+    cmd = [go_exe(), "run", "./tools/bufficons"]
+    env = dict(os.environ, GOTOOLCHAIN="local")
+    cwd = os.path.join(code_root(), "server")
+    if check_only:
+        r = subprocess.run(cmd + ["--check", copy], cwd=cwd, env=env, capture_output=True, text=True)
+        if r.returncode:
+            bad = [ln.strip() for ln in r.stdout.splitlines() if "[ok]" not in ln and ln.strip()]
+            missing.extend(f"{b} (server/tools/bufficons)" for b in bad or [f"{copy}: exit {r.returncode}"])
+        return
+    print(f"  $ go run ./tools/bufficons {copy}")
+    r = subprocess.run(cmd + [copy], cwd=cwd, env=env)
+    if r.returncode:
+        sys.exit(f"the buff icon step failed (exit {r.returncode}) for {copy}")
+
+
+def role_vim_step(data_dir, client, check_only, missing):
+    """ROLETIP3: a copy's role-vim tooltip files by the release setup's own code (`go run ./tools/roletip [--host]
+    <copy>`): game/Data/DG_RoleVim.package (the scripts: the carriers the match host sets, the text the HUD's class
+    asks for) in the client and the host copy, and in a client copy game/Data/zz_RoleVim.snap (the class's settings
+    saying "package 1"). Current means byte for byte what the Go setup makes."""
+    copy = os.path.dirname(os.path.dirname(os.path.abspath(data_dir)))
+    cmd = [go_exe(), "run", "./tools/roletip"] + ([] if client else ["--host"])
+    env = dict(os.environ, GOTOOLCHAIN="local")
+    cwd = os.path.join(code_root(), "server")
+    if check_only:
+        r = subprocess.run(cmd + ["--check", copy], cwd=cwd, env=env, capture_output=True, text=True)
+        if r.returncode:
+            bad = [ln.strip() for ln in r.stdout.splitlines() if "[ok]" not in ln and ln.strip()]
+            missing.extend(f"{b} (server/tools/roletip)" for b in bad or [f"{copy}: exit {r.returncode}"])
+        return
+    print(f"  $ go run ./tools/roletip{'' if client else ' --host'} {copy}")
+    r = subprocess.run(cmd + [copy], cwd=cwd, env=env)
+    if r.returncode:
+        sys.exit(f"the role vim tooltip step failed (exit {r.returncode}) for {copy}")
+
+
 def halloween_step(data_dir, check_only, missing):
     """a client copy's added Halloween decoration archive (halloween.py: game/Data/zz_Halloween.snap, the holiday
     markerset under level flag 1), byte for byte what halloween.py makes from the copy's own AssetData.snap."""
@@ -492,6 +538,8 @@ def setup(lane, dll, with_host, check_only, root=None):
         locale_step(data_dir, cfg["address"], check_only, missing)
         maps_step(data_dir, True, check_only, missing)
         halloween_step(data_dir, check_only, missing)
+        buff_icons_step(data_dir, check_only, missing)
+        role_vim_step(data_dir, True, check_only, missing)
         chat_rooms_step(data_dir, check_only, missing)
         after_action_step(data_dir, cfg["address"], check_only, missing)
         match_type_step(data_dir, cfg["address"], check_only, missing)
@@ -513,6 +561,7 @@ def setup(lane, dll, with_host, check_only, root=None):
                 missing.append(f"{loader} is not {dll} (setup_server_copy.py installs it)")
             if os.path.exists(hexe):
                 maps_step(os.path.join(host, "game", "Data"), False, check_only, missing)
+                role_vim_step(os.path.join(host, "game", "Data"), False, check_only, missing)
         else:
             if not dll or not os.path.exists(dll):
                 sys.exit(f"the host copy needs dgsim.dll: {dll} is missing (build gms/, or pass --dll; --no-host skips)")
@@ -525,6 +574,7 @@ def setup(lane, dll, with_host, check_only, root=None):
                 run([py, "-I", os.path.join(HERE, "patch_config.py"), os.path.join(host, "game", "Data"),
                      "--host", cfg["address"]])
             maps_step(os.path.join(host, "game", "Data"), False, check_only, missing)
+            role_vim_step(os.path.join(host, "game", "Data"), False, check_only, missing)
     # 5. A6b: the lane's accounts folder (dgserver --data; it would also make it at its first save, so --check doesn't
     # count it as missing)
     data = j(cfg["data"])
@@ -666,6 +716,8 @@ def setup_extra(name, check_only, root=None):
         locale_step(data_dir, lane["address"], check_only, missing)
         maps_step(data_dir, True, check_only, missing)
         halloween_step(data_dir, check_only, missing)
+        buff_icons_step(data_dir, check_only, missing)
+        role_vim_step(data_dir, True, check_only, missing)
         chat_rooms_step(data_dir, check_only, missing)
         after_action_step(data_dir, lane["address"], check_only, missing)
         match_type_step(data_dir, lane["address"], check_only, missing)
@@ -729,6 +781,8 @@ def setup_lan(address, check_only, new_certs=False, root=None):
         locale_step(data_dir, address, check_only, missing)
         maps_step(data_dir, True, check_only, missing)
         halloween_step(data_dir, check_only, missing)
+        buff_icons_step(data_dir, check_only, missing)
+        role_vim_step(data_dir, True, check_only, missing)
         chat_rooms_step(data_dir, check_only, missing)
         after_action_step(data_dir, address, check_only, missing)
         match_type_step(data_dir, address, check_only, missing)

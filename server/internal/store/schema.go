@@ -342,6 +342,11 @@ ALTER TABLE matches ADD COLUMN map_rules TEXT NOT NULL DEFAULT '';
 ALTER TABLE match_seats ADD COLUMN inventory TEXT NOT NULL DEFAULT '';
 ALTER TABLE match_seats ADD COLUMN purchases TEXT NOT NULL DEFAULT '';
 `},
+	// an API token's scope (APISCOPE; TokenScope's String): "issues" (the issue routes), "accounts" (the login check
+	// and an account's status) or "issues,accounts". Every token made before has both, as it could do everything.
+	{13, "an API token's scope (APISCOPE)", `
+ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'issues,accounts';
+`},
 }
 
 // SchemaVersion is the schema version this build writes (the last migration's).

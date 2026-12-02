@@ -14,6 +14,15 @@
 //   - the file: matchrec_<match>_<UTC start>.txt in the host's data folder (beside dgsim.log), never elsewhere; at most
 //     [host] match_record_cap_mb (64) MB: at the cap it ends with "X <ms> cap" and the host stops writing (the match
 //     goes on). A write error stops the recorder the same way.
+//   - format 2 ([host] match_record_world 1, the default): once a second of match time the world as a bot
+//     sees it: the second bot brain's own World snapshot (bots2.cpp BuildWorld hands it over in the agent step, also in a
+//     match without bots, then without the shapers' part, which only the brain reads) and the director's camps, encoded by gms/core/matchrec/world.h (lane fronts, structures,
+//     camps, wells, the parasite, wards); match_record_world=0 writes format 1 as before. A fault in it costs that
+//     sample; after kMaxWorldFaults of them the match gets no more world lines (H world_off), the rest goes on.
+//     [host] test_matchrec_fault=S makes every world sample from match second S on fault (a test aid).
+//   - format 3 ([host] match_record_units 1, 0 by default; needs match_record_world 1, else it is off and logged so):
+//     format 2 plus, in each world sample, every living lane minion, jungle creature and well worker of the same
+//     World (world.h's U lines); no engine read of its own.
 // Its own cost is measured (QueryPerformanceCounter around every call): a "matchrec:" line per match minute and at
 // the end (time spent, the largest tick's share, lines and bytes).
 // Everything runs on the engine thread with the server simulator bound; every engine read is under SEH.
@@ -26,6 +35,9 @@
 namespace gms {
 struct ActionCommand;
 struct ItemTransactionRequest;
+namespace bots2 {
+struct World;
+}
 }  // namespace gms
 
 namespace matchrec {
@@ -48,6 +60,20 @@ void OnBotRequest(std::uint32_t self, const char* where, std::uint32_t guid, int
 // A consumable the bot layer used for the bot whose creature is `self` (BOTS2c's potions, bot2io::UseItem): the bot's
 // "item" command (type use) and an "item" event with its outcome, as a client's use is filed.
 void OnBotItemUse(std::uint32_t self, const char* where, std::uint32_t item, int invSlot, bool used, float gold);
+// A bot's own ping to its team (commands.cpp SendTeamPing, when sent): a C line, source "bot:ping" (format 2 only).
+void OnBotPing(std::uint32_t pinger, std::uint32_t target, const float* pos, std::uint8_t pingType);
+
+// Whether a world sample is due now (recording format 2 and a second of match time since the last one);
+// the agent step (bots2::Due/Frame) then builds the World and hands it over. NowUs: a QueryPerformanceCounter clock in
+// microseconds (the snapshot's build time is counted as the recorder's).
+bool WorldDue();
+double NowUs();
+// The world sample (bots2.cpp Frame, the server simulator bound): `laneWidth` the brain's tuning (the fronts' rule),
+// `buildUs` the time reading the objects and building it took. Under SEH.
+void OnWorld(const gms::bots2::World& w, float laneWidth, double buildUs);
+// The exception filter of a world sample's build and encoding (EXCEPTION_POINTERS*): logs it, moves on to the next
+// second and ends the world lines after kMaxWorldFaults. Returns EXCEPTION_EXECUTE_HANDLER.
+unsigned long WorldFault(void* exceptionPointers, const char* what);
 
 // The events (death.cpp, wells.cpp, match.cpp), as matchstats gets them.
 void OnDeath(bool playerControlled, int npcType, int victimTeam, int creditSeat, int victimSeat, int killerSeat,

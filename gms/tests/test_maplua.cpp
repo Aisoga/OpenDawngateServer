@@ -49,6 +49,14 @@ GMS_TEST(MapLuaLevelAndRegen) {
   CHECK(ChooseBaseRegen(1, false) == BaseRegen::kAsPlaced);
   CHECK(ChooseBaseRegen(-1, true) == BaseRegen::kAsPlaced);
   CHECK(ChooseBaseRegen(2, true) == BaseRegen::kAsPlaced);
-  CHECK(PreChunk(true) == "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = true return 'ok'");
-  CHECK(PreChunk(false) == "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = false return 'ok'");
+  // the two switches, each on its own
+  CHECK(PreChunk(true, true) ==
+        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = true return 'ok'");
+  CHECK(PreChunk(false, true) ==
+        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = true return 'ok'");
+  CHECK(PreChunk(true, false) ==
+        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = false return 'ok'");
+  CHECK(PreChunk(false, false) ==
+        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = false return "
+        "'ok'");
 }

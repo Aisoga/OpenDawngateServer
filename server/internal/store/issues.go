@@ -751,10 +751,66 @@ func deleteClaimsOf(tx *sql.Tx, userID int64, now time.Time) error {
 type APIToken struct {
 	ID        int64
 	Name      string
+	Scope     TokenScope // what it may do (a token of schema 12 or older: both)
 	Created   time.Time
 	CreatedBy string
 	LastUsed  time.Time // zero = never
 	Revoked   bool
+}
+
+// TokenScope is what an API token may do: the issue routes (read the issues, give verdicts), the accounts' routes
+// (check a login, read an account's status), or both. It is stored as its String ("issues", "accounts",
+// "issues,accounts"); a stored value this build doesn't know reads as no scope at all, so such a token may do nothing.
+type TokenScope uint8
+
+const (
+	ScopeIssues TokenScope = 1 << iota
+	ScopeAccounts
+	// ScopeBoth is every route: a token's default, and every token made before scopes existed.
+	ScopeBoth = ScopeIssues | ScopeAccounts
+)
+
+var scopeNames = []struct {
+	scope TokenScope
+	name  string
+}{{ScopeIssues, "issues"}, {ScopeAccounts, "accounts"}}
+
+// String names the scope as it is stored and shown: "issues", "accounts", "issues,accounts" ("" for none).
+func (sc TokenScope) String() string {
+	var parts []string
+	for _, n := range scopeNames {
+		if sc&n.scope != 0 {
+			parts = append(parts, n.name)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+// Allows reports whether the scope covers every part of want.
+func (sc TokenScope) Allows(want TokenScope) bool { return want != 0 && sc&want == want }
+
+// ParseTokenScope reads a scope: "issues", "accounts", "both", or the names joined by commas ("issues,accounts").
+// Anything else, or nothing, is ok false.
+func ParseTokenScope(text string) (TokenScope, bool) {
+	text = strings.TrimSpace(text)
+	if strings.EqualFold(text, "both") {
+		return ScopeBoth, true
+	}
+	var sc TokenScope
+	for _, part := range strings.Split(text, ",") {
+		part = strings.TrimSpace(part)
+		found := false
+		for _, n := range scopeNames {
+			if strings.EqualFold(part, n.name) {
+				sc |= n.scope
+				found = true
+			}
+		}
+		if !found {
+			return 0, false
+		}
+	}
+	return sc, sc != 0
 }
 
 // validHash reports whether h is a SHA-256 in lowercase hex.
@@ -770,30 +826,34 @@ func validHash(h string) bool {
 	return true
 }
 
-const tokenColumns = `id, name, created, created_by, last_used, revoked`
+const tokenColumns = `id, name, scope, created, created_by, last_used, revoked`
 
 func scanToken(r interface{ Scan(...any) error }, t *APIToken) error {
-	var created, used string
-	if err := r.Scan(&t.ID, &t.Name, &created, &t.CreatedBy, &used, &t.Revoked); err != nil {
+	var scope, created, used string
+	if err := r.Scan(&t.ID, &t.Name, &scope, &created, &t.CreatedBy, &used, &t.Revoked); err != nil {
 		return err
 	}
+	t.Scope, _ = ParseTokenScope(scope) // unknown: 0, a token that may do nothing
 	t.Created, t.LastUsed = parseOptTime(created), parseOptTime(used)
 	return nil
 }
 
-// CreateAPIToken stores a new token by its SHA-256 (lowercase hex; issues.NewToken makes both), its name and who
-// made it.
-func (s *Store) CreateAPIToken(name, sha256Hex, createdBy string, now time.Time) (APIToken, error) {
+// CreateAPIToken stores a new token by its SHA-256 (lowercase hex; issues.NewToken makes both), its name, its scope
+// (at least one route group) and who made it.
+func (s *Store) CreateAPIToken(name, sha256Hex string, scope TokenScope, createdBy string, now time.Time) (APIToken, error) {
 	if !validHash(sha256Hex) {
 		return APIToken{}, errors.New("store: a token's hash must be a SHA-256 in lowercase hex")
 	}
 	if strings.TrimSpace(name) == "" {
 		return APIToken{}, errors.New("store: a token needs a name")
 	}
+	if scope == 0 || scope&^ScopeBoth != 0 {
+		return APIToken{}, fmt.Errorf("store: a token's scope must be issues, accounts or both (not %d)", scope)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec(`INSERT INTO api_tokens (name, sha256, created, created_by) VALUES (?, ?, ?, ?)`, clip(name),
-		sha256Hex, formatTime(now), clip(createdBy))
+	res, err := s.db.Exec(`INSERT INTO api_tokens (name, sha256, scope, created, created_by) VALUES (?, ?, ?, ?, ?)`,
+		clip(name), sha256Hex, scope.String(), formatTime(now), clip(createdBy))
 	if err != nil {
 		return APIToken{}, err
 	}

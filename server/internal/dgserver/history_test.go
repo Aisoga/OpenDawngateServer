@@ -47,8 +47,17 @@ func historyContent(t *testing.T) *content.Content {
 		{Name: "PC_Fenmore", CatalogID: histFenmore, Title: "Fenmore"}},
 		Perks: []content.Perk{{Name: "Adventurer", Kind: content.KindShape, CatalogID: histStone, MaxOwnable: 1,
 			Category: "offense", Modifiers: []string{histStoneMod}}},
-		MatchItems: []content.MatchItem{{Name: histItem, Title: "Abolition", Category: "Stat", Tier: "Advanced", Cost: 1500},
-			{Name: "Spell_Blink", Title: "Blink", Category: "Ability", Tier: "Basic"}}}
+		// MITEMS4: the tooltip's details: a stat line with its runs (one colour not a colour), one without (a dump's), a
+		// passive with runs, one with only a script name (left out); the spell's active with a cooldown
+		MatchItems: []content.MatchItem{{Name: histItem, Title: "Abolition", Category: "Stat", Tier: "Advanced", Cost: 1500,
+			Group: "Offense", Stats: []content.ItemStat{{ID: "Power", Value: 25, Parts: []content.TextPart{{Text: "+25", Color: "#55FF55"},
+				{Text: " Power"}}}, {ID: "Haste", Value: 12.5, Parts: []content.TextPart{{Text: "+12.5", Color: "red;x"}, {Text: " Haste"}}},
+				{ID: "Armor", Value: 10}},
+			Passives: []content.ItemPassive{{Modifier: "modifier_Abolition", Title: "Abolish", Kind: "unique",
+				Text: "Deals 30 damage.\nOnce.", Parts: []content.TextPart{{Text: "Deals "}, {Text: "30", Color: "#FF8800"},
+					{Text: " damage.\nOnce."}}}, {Modifier: "modifier_Script_Only"}}},
+			{Name: "Spell_Blink", Title: "Blink", Category: "Ability", Tier: "Basic", Group: "Utility",
+				ActiveInfo: &content.ItemActive{Text: "Teleports a short way.", Cooldown: 300}}}}
 	path := filepath.Join(t.TempDir(), "content.json")
 	if err := c.Write(path); err != nil {
 		t.Fatal(err)

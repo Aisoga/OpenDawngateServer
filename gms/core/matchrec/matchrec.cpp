@@ -77,7 +77,7 @@ std::string Field(const std::string& s) {
   return out;
 }
 
-std::string EncodeHeader() { return Join({kMagic, Int(kFormatVersion)}); }
+std::string EncodeHeader(int version) { return Join({kMagic, Int(version)}); }
 
 std::string EncodeMeta(const std::string& key, const std::string& value) { return Join({"H", Field(key), Field(value)}); }
 
@@ -197,6 +197,23 @@ Command FromBotItemUse(int seat, const char* where, std::uint32_t item, int invS
   return c;
 }
 
+Command FromBotPing(int seat, std::uint32_t target, const float* pos, std::uint8_t pingType) {
+  Command c;
+  c.seat = seat;
+  c.bot = true;
+  c.source = "bot:ping";
+  c.kind = "ping";
+  c.target = target;
+  if (pos) {
+    c.hasPos = true;
+    c.pos[0] = pos[0];
+    c.pos[1] = pos[1];
+    c.pos[2] = pos[2];
+  }
+  c.value = pingType;
+  return c;
+}
+
 std::string JoinSeats(const std::vector<int>& seats) {
   if (seats.empty()) return "-";
   std::string s;
@@ -213,14 +230,14 @@ Writer::~Writer() {
   if (sink_ && !st_.failed) Drain();
 }
 
-bool Writer::Open(std::unique_ptr<Sink> sink, std::size_t capBytes, std::size_t bufferBytes) {
+bool Writer::Open(std::unique_ptr<Sink> sink, std::size_t capBytes, std::size_t bufferBytes, int version) {
   if (!sink) return false;
   sink_ = std::move(sink);
   cap_ = std::max(capBytes, kMinCapBytes);
   bufMax_ = std::max<std::size_t>(bufferBytes, 256);
   buf_.reserve(bufMax_ + 1024);
   st_ = WriterStats();
-  return Line(0, EncodeHeader());
+  return Line(0, EncodeHeader(version));
 }
 
 bool Writer::Drain() {

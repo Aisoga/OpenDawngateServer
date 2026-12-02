@@ -102,6 +102,20 @@ type adminClaimView struct {
 type tokenRow struct {
 	store.APIToken
 	CreatedAt, Used string
+	ScopeText       string // scopeLabel
+}
+
+// scopeLabel names a token's scope on /admin/tokens.
+func scopeLabel(sc store.TokenScope) string {
+	switch sc {
+	case store.ScopeBoth:
+		return "issues and accounts"
+	case store.ScopeIssues:
+		return "issues only"
+	case store.ScopeAccounts:
+		return "accounts only"
+	}
+	return "nothing (unknown scope)"
 }
 
 func adminRowOf(r store.IssueRow) adminIssueRow {
@@ -263,7 +277,8 @@ func (s *Site) showTokens(w http.ResponseWriter, r *http.Request, v *view, statu
 		v.Error, status = "The store failed: "+err.Error(), http.StatusInternalServerError
 	}
 	for _, t := range all {
-		v.Admin.Tokens = append(v.Admin.Tokens, tokenRow{APIToken: t, CreatedAt: day(t.Created), Used: day(t.LastUsed)})
+		v.Admin.Tokens = append(v.Admin.Tokens, tokenRow{APIToken: t, CreatedAt: day(t.Created), Used: day(t.LastUsed),
+			ScopeText: scopeLabel(t.Scope)})
 	}
 	s.adminRender(w, r, status, "admin_tokens", v)
 }
@@ -291,19 +306,29 @@ func (s *Site) adminMakeToken(w http.ResponseWriter, r *http.Request, sess *admi
 			return
 		}
 	}
+	// the scope: none sent (an older form, a script) is both, as every token was before scopes
+	scope := store.ScopeBoth
+	if text := r.PostFormValue("scope"); text != "" {
+		var ok bool
+		if scope, ok = store.ParseTokenScope(text); !ok {
+			s.refuseAction(w, r, sess, v, show, http.StatusBadRequest, "Choose what the token may do: issues, "+
+				"accounts or both.")
+			return
+		}
+	}
 	token, hash, err := issues.NewToken()
 	if err != nil {
 		s.refuseAction(w, r, sess, v, show, http.StatusInternalServerError, "Not made: "+err.Error()+".")
 		return
 	}
-	t, err := s.cfg.Store.CreateAPIToken(name, hash, actor(sess, r).String(), s.cfg.Now())
+	t, err := s.cfg.Store.CreateAPIToken(name, hash, scope, actor(sess, r).String(), s.cfg.Now())
 	if err != nil {
 		s.refuseAction(w, r, sess, v, show, http.StatusInternalServerError, "Not made: "+err.Error()+".")
 		return
 	}
-	s.audit(w, r, actor(sess, r), "api token create", fmt.Sprintf("token %d %q", t.ID, t.Name), "")
-	v.Admin.Secret, v.Admin.SecretWhat = token, fmt.Sprintf("API token %d %q", t.ID, t.Name)
-	v.Done = "Hand the token to its reviewer; it is shown only now (the server keeps only its SHA-256). It is sent as " +
+	s.audit(w, r, actor(sess, r), "api token create", fmt.Sprintf("token %d %q", t.ID, t.Name), "scope "+t.Scope.String())
+	v.Admin.Secret, v.Admin.SecretWhat = token, fmt.Sprintf("API token %d %q (%s)", t.ID, t.Name, scopeLabel(t.Scope))
+	v.Done = "Hand the token to its holder; it is shown only now (the server keeps only its SHA-256). It is sent as " +
 		"Authorization: Bearer <token>."
 	show(http.StatusOK)
 }

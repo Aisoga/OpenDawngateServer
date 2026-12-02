@@ -167,3 +167,49 @@ GMS_TEST(StatsGoldSplit) {
     CHECK_EQ(lines[0].stats.at("goldTotal"), static_cast<std::int64_t>(512));
   }
 }
+
+GMS_TEST(StatsGoldTacticianHits) {
+  // ROLETIP2: the markers' ModifierCreated count into the two parts; never into InRoleStat (the harass stays the rest
+  // of stat 19, so 20 x hits can be checked against it), never negative, no seatStats key of their own
+  CHECK(TacticianHitOf(kGuidTacticianRangedMarker) == TacticianHit::Ranged);
+  CHECK(TacticianHitOf(kGuidTacticianMeleeMarker) == TacticianHit::Melee);
+  CHECK(TacticianHitOf(kGuidRoleTactician) == TacticianHit::None);
+  // a record: +0 carrier 7C77012E, +8 ability
+  std::vector<std::uint8_t> rec(41, 0);
+  const std::uint32_t carrier = 0x7C77012Eu, ability = kGuidTacticianMeleeMarker;
+  for (int k = 0; k < 4; ++k) {
+    rec[k] = static_cast<std::uint8_t>(carrier >> (8 * k));
+    rec[8 + k] = static_cast<std::uint8_t>(ability >> (8 * k));
+  }
+  std::uint32_t got = 0;
+  CHECK(TacticianHitOfRecord(rec.data(), rec.size(), &got) == TacticianHit::Melee);
+  CHECK_EQ(got, carrier);
+  got = 0;
+  CHECK(TacticianHitOfRecord(rec.data(), 40, &got) == TacticianHit::None);  // short
+  CHECK_EQ(got, 0u);
+  CHECK(TacticianHitOfRecord(nullptr, 41, &got) == TacticianHit::None);
+  rec[8] = 0;  // another ability
+  CHECK(TacticianHitOfRecord(rec.data(), rec.size(), &got) == TacticianHit::None);
+
+  RoleLedger ledger;
+  ledger.OnTacticianHit(2, TacticianHit::Ranged, kTacticianHitVim);
+  ledger.OnTacticianHit(2, TacticianHit::Ranged, kTacticianHitVim);
+  ledger.OnTacticianHit(2, TacticianHit::Melee, kTacticianHitVim);
+  ledger.OnTacticianHit(2, TacticianHit::Melee, -20.0);     // never negative
+  ledger.OnTacticianHit(2, TacticianHit::None, 20.0);       // nothing
+  ledger.OnTacticianHit(-1, TacticianHit::Ranged, 20.0);    // ignored
+  ledger.OnTacticianHit(kSeats, TacticianHit::Melee, 20.0); // ignored
+  CHECK(Near(ledger.TacticianRanged(2), 40.0));
+  CHECK(Near(ledger.TacticianMelee(2), 20.0));
+  CHECK(Near(ledger.TacticianRanged(3), 0.0));
+  CHECK(Near(ledger.TacticianRanged(-1), 0.0));
+  CHECK(Near(ledger.InRoleStat(2), 0.0));
+  float stats[kTelemetryStats] = {};
+  stats[kStatGoldTotal] = 560.0f;
+  stats[17] = 500.0f;
+  stats[kStatGoldRole] = 60.0f;  // the three grants of the script
+  Accumulator acc;
+  const GoldSplit g = AddGoldStats(acc, 2, stats, ledger);
+  CHECK(Near(g.harass, ledger.TacticianRanged(2) + ledger.TacticianMelee(2)));
+  CHECK(Near(acc.Stat(2, "goldRoleTacticianHarass"), 60.0));
+}

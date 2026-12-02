@@ -1,6 +1,8 @@
 // The second bot brain on the match host (BOTS2; bots2.h): the snapshot, the thinks, the execution and the census.
 #include "bots2.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -148,13 +150,16 @@ const bots::Bot* BotOf(std::uint32_t creature) {
 
 // ---- the snapshot ---------------------------------------------------------------------------------------------------
 
-b2::World BuildWorld(const std::vector<ObjView>& objects, double now) {
+// `brain`: also what only the brain (and the census) reads: the shapers, the ward spots, each team's spawn and sight.
+// Without it (the match recorder's sample when no bot is due, or there is none) it calls no engine code.
+b2::World BuildWorld(const std::vector<ObjView>& objects, double now, bool brain) {
   b2::World w;
   w.now = now;
   w.lanes = bots::LanePaths();
   for (const ObjView& o : objects) {
     const b2::Vec3 p = b2::V(o.pos[0], o.pos[1], o.pos[2]);
     if (o.player) {
+      if (!brain) continue;
       b2::Shaper s;
       s.id = o.id;
       s.team = o.team;
@@ -195,6 +200,7 @@ b2::World BuildWorld(const std::vector<ObjView>& objects, double now) {
     b2::Unit u;
     u.id = o.id;
     u.team = o.team;
+    u.seenBy = o.seenBy;
     u.npc = o.npcType;
     u.pos = p;
     u.hp = o.hp;
@@ -238,6 +244,7 @@ b2::World BuildWorld(const std::vector<ObjView>& objects, double now) {
         s.maxHp = u.maxHp;
         s.reach = o.reach;
         s.target = o.target;
+        s.seenBy = o.seenBy;
         w.structures.push_back(s);
         if (s.kind == b2::Kind::kLocus) {
           w.base[o.team].hasLocus = true;
@@ -269,14 +276,17 @@ b2::World BuildWorld(const std::vector<ObjView>& objects, double now) {
     wl.radius = wv[i].radius;
     w.wells.push_back(wl);
   }
-  ReadWardSpots();
-  w.wardSpots = g_wardSpots;
+  if (brain) {
+    ReadWardSpots();
+    w.wardSpots = g_wardSpots;
+  }
   // the Guardian's shield: a living Core of its team
   for (b2::Structure& g : w.structures) {
     if (g.kind != b2::Kind::kGuardian) continue;
     for (const b2::Structure& c : w.structures)
       if (c.kind == b2::Kind::kCore && c.team == g.team) g.shielded = true;
   }
+  if (!brain) return w;
   // each team's spawn: a bot's start point
   for (const bots::Bot& b : bots::Players()) {
     if (!b.creature || (b.team != 1 && b.team != 2) || w.base[b.team].ok) continue;
@@ -299,6 +309,19 @@ b2::World BuildWorld(const std::vector<ObjView>& objects, double now) {
   }
   return w;
 }
+
+// The World for the recorder alone, under SEH (a fault costs the sample, not the agent step).
+void BuildRecorded(const std::vector<ObjView>& objects, double now, b2::World* w) { *w = BuildWorld(objects, now, false); }
+bool SehBuildRecorded(const std::vector<ObjView>& objects, double now, b2::World* w) {
+  __try {
+    BuildRecorded(objects, now, w);
+    return true;
+  } __except (matchrec::WorldFault(GetExceptionInformation(), "the world's build")) {
+    return false;
+  }
+}
+
+double g_recordT0 = 0.0;  // when the recorder's sample came due in this step (its time includes reading the objects)
 
 // ---- BOTS2c: the parasite's and the workers' deaths, named by their last hitter's team (both brains) -------------------
 
@@ -954,6 +977,10 @@ const char* BrainOfTeam(int team) {
 const char* BrainLabel() { return g_set.brains.Label(); }
 
 bool Due(unsigned long long nowMs) {
+  if (matchrec::WorldDue()) {  // the match recorder's world sample (also without bots)
+    g_recordT0 = matchrec::NowUs();
+    return true;
+  }
   if (bots::Players().empty()) return false;
   return (g_set.v2 && nowMs >= g_nextThinkMs) || (g_set.census && nowMs >= g_nextCensusMs);
 }
@@ -961,11 +988,20 @@ bool Due(unsigned long long nowMs) {
 void Frame(void* sim, const std::vector<ObjView>& objects, unsigned long long nowMs) {
   (void)sim;
   ++g_c.frames;
-  const bool think = g_set.v2 && nowMs >= g_nextThinkMs;
-  const bool census = g_set.census && nowMs >= g_nextCensusMs;
-  if (!think && !census) return;
+  const bool bots = !bots::Players().empty();
+  const bool think = bots && g_set.v2 && nowMs >= g_nextThinkMs;
+  const bool census = bots && g_set.census && nowMs >= g_nextCensusMs;
+  const bool record = matchrec::WorldDue();
+  if (!think && !census && !record) return;
   const double now = match::MatchSeconds();
-  const b2::World w = BuildWorld(objects, now);
+  if (!think && !census) {
+    b2::World w;
+    if (SehBuildRecorded(objects, now, &w)) matchrec::OnWorld(w, g_tuning.laneWidth, matchrec::NowUs() - g_recordT0);
+    return;
+  }
+  const b2::World w = BuildWorld(objects, now, true);
+  // the recorder gets the snapshot the brain decides from (the whole build counted as the recorder's)
+  if (record) matchrec::OnWorld(w, g_tuning.laneWidth, matchrec::NowUs() - g_recordT0);
   TrackKills(w);  // BOTS2c
   if (census) {
     g_nextCensusMs = nowMs + 1000;

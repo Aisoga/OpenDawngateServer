@@ -3,6 +3,9 @@ package mapc
 import (
 	"bytes"
 	"encoding/binary"
+	"image/color"
+	"image/png"
+	"strings"
 	"testing"
 
 	"dawngate/server/internal/setup/mapc/bake"
@@ -19,9 +22,10 @@ import (
 // archive from build 854's files with the shared mesh (the level files and the assets), RingTiled854SHA256 the same
 // with the tiled ground and no decals (the archive before the baked ground). Re-pinned when a spirit well's height
 // became SpiritWellZ (2026-11-12): only the wells' markers changed; again when the Bindings and Cores got their holes in
-// both graphs (StructureRadius, 2026-11-12): only the Player and NPC graphs changed.
+// both graphs (StructureRadius, 2026-11-12): only the Player and NPC graphs changed. RingMadeUp hashes the preview's PNGs
+// by their pixels since 2026-11-25 (pinDigest), so the pin no longer depends on the Go version's PNG encoder.
 const (
-	RingMadeUpSHA256   = "5660fdb47615043b1786198a95458d920d7b1adbe1378f0764fa812ea59fbf64"
+	RingMadeUpSHA256   = "01071b65867e6cf7844af272cb5fe70c09f873850fde2c31df104cc55dfa129c"
 	Ring854SHA256      = "a5d71fcde84e8d97f6517ea3a4592a6f381eae7a3d54ba504934c325930bce76"
 	RingTiled854SHA256 = "77a6eab24f74e39f74fa5e870c9365e8d32729822c61df506a34e3e0cc5819d0"
 )
@@ -91,13 +95,37 @@ func ringMadeUp(t *testing.T) []snap.File {
 	return files
 }
 
-// TestRingMadeUp pins CM_Ring's game-free files (each one's hash is logged for a diff).
+// pinDigest is a file's hash for a pin: a PNG's is its pixels' (the size, then each pixel as 8-bit NRGBA), because
+// image/png's compressed bytes change with the Go version (Go 1.27's encoder writes other, larger streams than 1.24-1.26
+// for the same pixels); every other file's is its bytes'.
+func pinDigest(t *testing.T, name string, data []byte) string {
+	t.Helper()
+	if !strings.HasSuffix(name, ".png") {
+		return digest(data)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	r := img.Bounds()
+	px := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, uint32(r.Dx())), uint32(r.Dy()))
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			px = append(px, c.R, c.G, c.B, c.A)
+		}
+	}
+	return digest(px)
+}
+
+// TestRingMadeUp pins CM_Ring's game-free files (each one's hash is logged for a diff; a PNG's is its pixels').
 func TestRingMadeUp(t *testing.T) {
 	files := ringMadeUp(t)
 	var all bytes.Buffer
 	for _, f := range files {
-		t.Logf("%-34s %8d %s", f.Name, len(f.Data), digest(f.Data)[:16])
-		all.WriteString(digest(f.Data))
+		d := pinDigest(t, f.Name, f.Data)
+		t.Logf("%-34s %8d %s", f.Name, len(f.Data), d[:16])
+		all.WriteString(d)
 	}
 	if got := digest(all.Bytes()); got != RingMadeUpSHA256 {
 		t.Errorf("SHA-256 %s, pinned %s", got, RingMadeUpSHA256)

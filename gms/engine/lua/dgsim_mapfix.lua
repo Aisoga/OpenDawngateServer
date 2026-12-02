@@ -1,7 +1,9 @@
 -- MAPLUA: the host's fix-ups of MM_Map_v3's own scripts, over their tables after the level's scripts are loaded; the
 -- game's data stays as it is (gms/core/matchflow/mapfix.h). gms/engine/mapfix.cpp runs this
 -- chunk on the server's lua_State at the level start (and again once a second until everything is in), after its
--- switch: dgsim_mapfix.wanted (false: [host] map_script_fixups=0). Returns a one-line state.
+-- switches: dgsim_mapfix.wanted (false: [host] map_script_fixups=0) for points 1 and 2, and
+-- dgsim_mapfix.wardKeepsRecall (false: [host] ward_keeps_recall=0) for point 3, a change on every level. Returns a
+-- one-line state.
 --   1. modifier_MM_BlueBuff.bonusHasteMod and modifier_MM_OrangeBuff.damageReductionMod name modifiers no script
 --      defines (modifier_MM_BlueBuff_BonusHaste, modifier_MM_OrangeBuff_DamageReduction): each request asserted
 --      LabsAbilities.cpp 2346 and gave nothing. They are pointed at the SM siblings' GUIDs
@@ -11,11 +13,17 @@
 --      the project's own functions (written from the script's evident intent, not taken from the game) keep the
 --      handle its Activate returned and remove that, once. OnTookDamage removes it too [assumed: the twin of
 --      OnDealtDamage; the original passes kObjIDNone, which removes nothing].
+--   3. On every level, under its own switch dgsim_mapfix.wardKeepsRecall (false: [host] ward_keeps_recall=0), not a
+--      fix but a deliberate change: modifier_returntobase.OnAbilityUsed ends the recall on any ability cast, including
+--      a ward placed inside its cast range (requiresAgent = false, so the cast itself doesn't interrupt the recall).
+--      ability_Item_Ward and ability_Outlaw_Passive_Ward return true, so a ward in range keeps the recall; every other
+--      ability still goes to the script's own handler (false). A ward out of range still ends the recall: the command
+--      queue interrupts it when the ward is queued, and the shaper walks.
 -- Test: gms/engine/lua/tests/test_dgsim_mapfix.lua (re/scripts/bots_lua_check.py --callers).
 
 dgsim_mapfix = dgsim_mapfix or {}
 local M = dgsim_mapfix
-M.version = '1'
+M.version = '2'
 M.done = M.done or {}
 
 local function global(name)
@@ -80,10 +88,25 @@ local function fixRegenSpeed(t)
   return true
 end
 
--- Applies what isn't applied yet; returns the state line.
-function M.Apply()
-  if M.wanted == false then return 'dgsim_mapfix ' .. M.version .. ': fix-ups off' end
-  local parts, pending = {}, 0
+-- A ward cast keeps the recall; every other ability goes to the script's own OnAbilityUsed.
+local function fixRecallWard(t)
+  local F = nAbilityFns
+  local onUsed = t[F.OnAbilityUsed]
+  if type(onUsed) ~= 'function' then return 'skipped (no OnAbilityUsed)' end
+  if not (nUtil and nUtil.SPID) then return 'skipped (no nUtil.SPID)' end
+  local ward = nUtil.SPID('ability_Item_Ward')
+  local outlawWard = nUtil.SPID('ability_Outlaw_Passive_Ward')
+  t[F.OnAbilityUsed] = function(p)
+    local a = p and p.abilityUsedAbility
+    if a ~= nil and (a == ward or a == outlawWard) then return true end
+    return onUsed(p)
+  end
+  return 'applied'
+end
+
+-- MM_Map_v3's fix-ups (points 1 and 2): adds their parts to `parts`, returns how many still wait.
+local function applyMm(parts)
+  local pending = 0
   for _, r in ipairs(M.redirects) do
     local s = M.done[r.holder]
     if s == nil or s == 'waiting' then
@@ -101,6 +124,28 @@ function M.Apply()
   end
   if not M.done.regenSpeed then pending = pending + 1 end
   parts[#parts + 1] = 'modifier_MM_regenSpeed handle: ' .. (M.done.regenSpeed or 'waiting')
+  return pending
+end
+
+-- The ward that keeps a recall (point 3): adds its part, returns 1 while modifier_returntobase isn't loaded.
+local function applyRecallWard(parts)
+  if not M.done.recallWard then
+    local t = global('modifier_returntobase')
+    if type(t) == 'table' and type(nAbilityFns) == 'table' then
+      M.done.recallWard = fixRecallWard(t)
+    end
+  end
+  parts[#parts + 1] = 'modifier_returntobase ward: ' .. (M.done.recallWard or 'waiting')
+  return M.done.recallWard and 0 or 1
+end
+
+-- Applies what isn't applied yet; returns the state line. Each switch is on unless set to false.
+function M.Apply()
+  local mm, ward = M.wanted ~= false, M.wardKeepsRecall ~= false
+  if not mm and not ward then return 'dgsim_mapfix ' .. M.version .. ': fix-ups off' end
+  local parts, pending = {}, 0
+  if mm then pending = pending + applyMm(parts) else parts[#parts + 1] = 'MM_Map_v3 fix-ups off' end
+  if ward then pending = pending + applyRecallWard(parts) else parts[#parts + 1] = 'ward keeps recall off' end
   M.pending = pending
   return 'dgsim_mapfix ' .. M.version .. ': ' .. table.concat(parts, '; ') .. (pending > 0 and ' (pending ' .. pending .. ')' or '')
 end

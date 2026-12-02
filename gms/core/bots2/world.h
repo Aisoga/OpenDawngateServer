@@ -70,6 +70,7 @@ struct Unit {  // a lane minion or a jungle creature
   int npc = 0;
   Vec3 pos;
   float hp = 0.f, maxHp = 1.f;
+  unsigned seenBy = 0;  // mVisibleToTeam (bit 1 team 1, bit 2 team 2) for the recorder; the brain doesn't read it
 };
 
 struct Structure {
@@ -81,6 +82,7 @@ struct Structure {
   float reach = 0.f;          // how far it shoots (0: it doesn't)
   std::uint32_t target = 0;   // what it shoots now
   bool shielded = false;      // a Guardian while a Core of its team lives (it can't be hit)
+  unsigned seenBy = 0;        // mVisibleToTeam, as the Unit's (the recorder's, not the brain's)
   bool Shoots() const { return reach > 0.f; }
 };
 

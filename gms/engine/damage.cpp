@@ -37,6 +37,7 @@ struct Stats {
       reports, events, exceptions, shieldWrites, shieldObjects;
   unsigned noSnapshot, deadAttackerHits, lifedrainsDead;  // D13
   unsigned unreported, unreportedOverloads;                // FARISW: hits below one integer HP, no combat event
+  unsigned structureAddOns;                                // a basic's magical add-on refused by a structure
   double total, absorbed;
 } g_st;
 unsigned g_logs;
@@ -466,12 +467,21 @@ bool Core(void* target, void* snapshot, float damage, float coef, unsigned lo, u
           attackerId, q);
     return false;
   }
+  // 1b. a basic attack's magical add-on (Faris's Reconfigure bonus) does nothing to a structure: no damage, no combat
+  // event, no damage callbacks (rules.h StructureRefusesHit)
+  const bool structureTarget = SehIsStructure(target);
+  if (!g_opt.structureAddOns && dmg::StructureRefusesHit(lo, structureTarget)) {
+    ++g_st.structureAddOns;
+    if (LogBudget())
+      Log("damage: %08X %s <- %08X %s ability %08X desc 0x%X: a basic's magical add-on, none on a structure (base %.2f)",
+          targetId, NounName(target), attackerId, attacker ? NounName(attacker) : "-", creditGuid, lo, damage);
+    return false;
+  }
   // 2. initial damage (+ ModifyDamageInitial on the attacker)
   dmg::HitInput hin;
   hin.initial = SehInitial(damage, coef, lo, hi, attacker, snapshot, targetId, dir);
   t.initial = hin.initial;
   // 3. crit (basic attacks; STRUCTCRIT: none on a structure, and no lifedrain from one, step 13)
-  const bool structureTarget = SehIsStructure(target);
   char* tuning = SehAttributeTuning();
   if (dmg::MayCrit(lo, snapshot != nullptr, structureTarget) && tuning && SehRollCrit(snapshot, lo, hi, tuning, target)) {
     t.crit = true;
@@ -679,9 +689,9 @@ bool DamageInstall(const DamageOptions& options) {
       HookDetour(kTakeDamage, kTakeDamageBytes, sizeof kTakeDamageBytes, reinterpret_cast<void*>(&TakeDamageHook)));
   g_installed = g_orig != nullptr;
   Log("damage (D1f-live): TakeDamage core %s; absorb %d, extra reductions %d, lifedrain %d, overload %d, shield totals %d, "
-      "log limit %d, report zero hits %d, event instance %s",
+      "log limit %d, report zero hits %d, event instance %s, basic add-ons on structures %d",
       g_installed ? "installed" : "FAILED", g_opt.absorb, g_opt.reductions, g_opt.lifedrain, g_opt.overload, g_opt.shields,
-      g_opt.logLimit, g_opt.reportZero, g_opt.eventOwnInstance ? "own" : "credited");
+      g_opt.logLimit, g_opt.reportZero, g_opt.eventOwnInstance ? "own" : "credited", g_opt.structureAddOns);
   return g_installed;
 }
 
@@ -703,9 +713,10 @@ void DamageFormatStats(char* buf, std::size_t size) {
                 "immune %u, crits %u, absorbed %u hits (%.0f), lifedrains %u, overloads %u, reports %u, event pairs %u, "
                 "shield writes %u (objects with shields %u), exceptions %u; D13: without snapshot %u, hits by a dead "
                 "attacker %u, lifedrains skipped (attacker dead) %u; FARISW: no combat event (integer HP unchanged) %u "
-                "(overloads %u)",
+                "(overloads %u); a basic's magical add-on refused by a structure %u",
                 g_st.calls, g_st.foreign, g_st.applied, g_st.total, g_st.kills, g_st.noCombatant, g_st.deadTarget,
                 g_st.immune, g_st.crits, g_st.absorbedHits, g_st.absorbed, g_st.lifedrains, g_st.overloads, g_st.reports,
                 g_st.events, g_st.shieldWrites, g_st.shieldObjects, g_st.exceptions, g_st.noSnapshot,
-                g_st.deadAttackerHits, g_st.lifedrainsDead, g_st.unreported, g_st.unreportedOverloads);
+                g_st.deadAttackerHits, g_st.lifedrainsDead, g_st.unreported, g_st.unreportedOverloads,
+                g_st.structureAddOns);
 }

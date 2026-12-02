@@ -83,6 +83,32 @@ GMS_TEST(DamageDescriptorRules) {
   CHECK_EQ(IntegerHpChange(3000.f, 2933.33f), 67);  // T4
 }
 
+// A basic attack's magical add-on (IsBasic + IsMagicalDamage + IgnoreBasicAttackScaling) does nothing to a structure;
+// the descriptors as the host logged them for Faris's hits (Servertest_Logs_20261016 host 2).
+GMS_TEST(DamageStructureRefusesBasicAddOn) {
+  const unsigned farisRangedBonus = 0x20582;  // ability_Golem_Basic.magicalDescriptors
+  const unsigned farisMeleeBonus = 0x20183;   // ability_Golem_Basic_LaserMelee.magicalDescriptors
+  const unsigned farisRanged = 0x442;         // the ranged basic itself: basic, physical, projectile
+  const unsigned farisMelee = 0x43;           // the melee basic itself
+  CHECK_EQ(farisRangedBonus, kIsBasic | kIsProjectile | kIsMagical | kIgnoreBasicAttackScaling | kCanNotCrit);
+  CHECK_EQ(farisMeleeBonus, kIsMelee | kIsMagical | kIsBasic | kIgnoreBasicAttackScaling | kCanNotCrit);
+  CHECK(IsBasicMagicalAddOn(farisRangedBonus));
+  CHECK(IsBasicMagicalAddOn(farisMeleeBonus));
+  CHECK(StructureRefusesHit(farisRangedBonus, true));  // a Binding, a Core, the Guardian, a Nub, a Locus
+  CHECK(StructureRefusesHit(farisMeleeBonus, true));
+  CHECK(!StructureRefusesHit(farisRangedBonus, false));  // a shaper, a minion, a creature: unchanged
+  CHECK(!StructureRefusesHit(farisMeleeBonus, false));
+  CHECK(!StructureRefusesHit(farisRanged, true));  // the basic's own damage still hits the structure
+  CHECK(!StructureRefusesHit(farisMelee, true));
+  // the physical hits that carry IgnoreBasicAttackScaling (Kensu's nocked arrows, Ronan's and Voluc's own basic
+  // damage) and a plain magical basic still hit structures; so does a magical ability or item hit
+  CHECK(!StructureRefusesHit(kIsBasic | kIsPhysical | kIsProjectile | kIgnoreBasicAttackScaling, true));
+  CHECK(!StructureRefusesHit(kIsMelee | kIsBasic | kIsAoE | kIsPhysical | kIgnoreBasicAttackScaling, true));
+  CHECK(!StructureRefusesHit(kIsBasic | kIsMagical | kIsProjectile, true));
+  CHECK(!StructureRefusesHit(kIsMagical | kIsAoE, true));
+  CHECK(!StructureRefusesHit(kIsMagical | kIsItem, true));
+}
+
 GMS_TEST(DamageRewardSplit) {
   const float minionXpShare[5] = {1.f, 0.65f, 0.4333f, 0.325f, 0.26f};
   const float minionGoldShare[5] = {1.f, 1.f, 1.f, 1.f, 1.f};

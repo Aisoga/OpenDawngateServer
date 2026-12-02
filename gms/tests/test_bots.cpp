@@ -1337,7 +1337,7 @@ GMS_TEST(HunterbotProfilesAndTheHunterList) {
   // [host] bot_hunters
   CHECK(ParseHunterList("") == DefaultHunters() && ParseHunterList("default") == DefaultHunters());
   CHECK(ParseHunterList("all") == HunterClasses());
-  CHECK(DefaultHunters() == (std::vector<std::string>{"PC_Artificer", "PC_Survivor_Hunter"}));  // Faris: not yet
+  CHECK(DefaultHunters() == HumanPickedHunters());  // HUNTERPICK: the generated list (its test below)
   CHECK(ParseHunterList("golem") == std::vector<std::string>{"PC_Golem_Hunter"});
   CHECK(ParseHunterList("Freia, faris") == (std::vector<std::string>{"PC_Survivor_Hunter", "PC_Golem_Hunter"}));
   CHECK(ParseHunterList("off") == std::vector<std::string>{"PC_Artificer"});
@@ -1701,6 +1701,40 @@ GMS_TEST(DesecbotThreeDrainWitherAndThePeel) {
   s.phaseClass = kDesecPhaseLane;
   e[1].visible = false;
   CHECK_EQ(DecideDesecrator(s, e, al, m, c).kind, static_cast<int>(kDesecNone));
+}
+
+// HUNTERPICK: the default Hunters are hunter_pick.h's list (generated: the humans' win rate in the
+// Hunter role, only the classes a bot plays): today Moya, Petrus, Freia; never Faris while his kit fails (HUNTERBOT-2).
+GMS_TEST(HunterpickDefaultHuntersByTheHumansWinRate) {
+  const std::vector<std::string>& d = DefaultHunters();
+  CHECK(d == (std::vector<std::string>{"PC_Otter_Hunter", "PC_Artificer", "PC_Survivor_Hunter"}));
+  CHECK(!d.empty() && ParseHunterList("") == d && ParseHunterList("default") == d);
+  std::set<std::string> distinct;
+  for (const std::string& c : d) {
+    CHECK(std::find(HunterClasses().begin(), HunterClasses().end(), c) != HunterClasses().end());
+    CHECK(ClassRole(c) == kRoleHunter);
+    CHECK(c != "PC_Golem_Hunter");
+    distinct.insert(c);
+  }
+  CHECK_EQ(distinct.size(), d.size());
+  // the fixed draw (seed 0): team 1 the best, team 2 the second
+  std::set<std::string> avail = AllBotClasses();
+  for (const std::string& c : HunterClasses()) avail.insert(c);
+  CHECK(DrawHunters(d, avail, 0, 2) == (std::vector<std::string>{"PC_Otter_Hunter", "PC_Artificer"}));
+  // drawn: two different ones, every class of the list in some match
+  std::set<std::string> seen;
+  for (unsigned seed = 1; seed < 80; ++seed) {
+    const std::vector<std::string> x = DrawHunters(d, avail, seed, 2);
+    CHECK(x.size() == 2 && x[0] != x[1]);
+    seen.insert(x[0]);
+    seen.insert(x[1]);
+  }
+  CHECK_EQ(seen.size(), d.size());
+  // a copy without Moya's profile: the rest of the list in order; without any profile: PC_Artificer for both
+  std::set<std::string> noMoya = avail;
+  noMoya.erase("PC_Otter_Hunter");
+  CHECK(DrawHunters(d, noMoya, 0, 2) == (std::vector<std::string>{"PC_Artificer", "PC_Survivor_Hunter"}));
+  CHECK(DrawHunters(d, AllBotClasses(), 0, 2) == (std::vector<std::string>{"PC_Artificer", "PC_Artificer"}));
 }
 
 GMS_TEST(HunterbotDrawDistinctPerMatchAndFallsBack) {

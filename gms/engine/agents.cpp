@@ -6185,6 +6185,15 @@ void MinionWatch(void* o, AgentState& st, unsigned long long nowMs) {
 
 bool SehAttackable(void* o);
 
+// An object's mVisibleToTeam (+0x888, bits 1 << team; the host's vision model writes it), 0 on a fault.
+std::uint8_t SehVisibleBits(void* o) {
+  __try {
+    return Field<std::uint8_t>(o, kVisibleToTeam);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return 0;
+  }
+}
+
 // BOTS2: the frame's objects as the second brain's snapshot reads them (shapers, lane minions, jungle creatures,
 // Bindings, Guardians, Cores and Loci with their reach and target; since BOTS2c also the parasite with whether it can be
 // hit, the wells' workers and the wards); the wells (the wells module's own view), pets and projectiles are left out.
@@ -6200,6 +6209,7 @@ void ReadBots2Views(const std::vector<void*>& objs, std::vector<bots2::ObjView>*
     const bool bots2c = t == 8 || t == 12 || t == 16;  // the parasite, a well worker, a ward
     if (!i.player && !(t >= 0 && t <= 3) && t != 6 && t != 7 && !structure && !bots2c) continue;
     if (t == 8) v.attackable = i.hp > 0.f && SehAttackable(o);
+    if (!(t >= 0 && t <= 2)) v.seenBy = SehVisibleBits(o);  // the match recorder's seen-by (not the minions')
     v.id = i.id;
     v.team = i.team;
     std::memcpy(v.pos, i.pos, sizeof v.pos);

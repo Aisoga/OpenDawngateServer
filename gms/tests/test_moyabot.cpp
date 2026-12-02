@@ -105,8 +105,8 @@ GMS_TEST(MoyabotProfileAndTheHunterList) {
     CHECK(ParseHunterList(n) == std::vector<std::string>{"PC_Otter_Hunter"});
   CHECK(ParseHunterList("moya,petrus") == (std::vector<std::string>{"PC_Otter_Hunter", "PC_Artificer"}));
   CHECK(ParseHunterList("all").back() == "PC_Otter_Hunter");
-  // not in the default draw yet
-  for (const std::string& h : DefaultHunters()) CHECK(h != "PC_Otter_Hunter");
+  // in the default draw since HUNTERPICK (the humans' best playable Hunter)
+  CHECK(!DefaultHunters().empty() && DefaultHunters().front() == "PC_Otter_Hunter");
   // pinned for both teams when the copy has her; an older copy: nothing (the seat takes PC_Artificer)
   std::set<std::string> avail = {"PC_Artificer", "PC_Survivor_Hunter", "PC_Otter_Hunter"};
   CHECK(DrawHunters(ParseHunterList("moya"), avail, 0, 2) ==

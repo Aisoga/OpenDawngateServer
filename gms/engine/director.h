@@ -119,6 +119,8 @@ struct CampView {
   double knownRespawnAt[2] = {-1.0, -1.0};  // team 1, team 2 (< 0: unknown)
   int spawns = 0;                // HUNTERROUTE: spawns so far (0: not up yet)
   int role = 0;                  // MAPED4: gms::flow::CampRole (0 small, 1 buff, 2 big) from the camp's data
+  int icons = -1;                // the teams whose minimap icon is on (bits 1 << team); -1 not camp_icons 3
+  std::vector<std::uint32_t> members;  // its creatures' ids (living or not; the recorder's camp HP)
 };
 std::vector<CampView> CampViews();
 

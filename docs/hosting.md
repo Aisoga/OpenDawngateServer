@@ -163,8 +163,9 @@ Your server checks it too: each player's `Start-Client.exe` names its release wh
 So when you update the server, tell your players which release it runs now, and publish it next to your key's fingerprint. To update:
 
 1. Stop the server (Ctrl+C, or close its window). This ends running matches.
-2. Unpack the new release into the same folder, replacing the old files. `Start-Server.ini` and `Dawngate-Data` (accounts, keys, the match hosts' copy) stay.
-3. Start `Start-Server.exe`. The start checks the setup and brings the match hosts' copy up to date. When a release reads more from the game files than the one before, this first start builds `Dawngate-Data\data\content.json` again from your game files, which takes a few seconds; a server started with `--check` only reports it (`content … stale`) until it runs the setup.
+2. Back up `Dawngate-Data\data` ([Backups](#backups)). A new release may bring the accounts database up to a newer form at its first start, and an older release refuses a database in a form it doesn't know (`schema version … is newer than this dgserver's`), so going back to the old release means restoring this backup.
+3. Unpack the new release into the same folder, replacing the old files. `Start-Server.ini` and `Dawngate-Data` (accounts, keys, the match hosts' copy) stay.
+4. Start `Start-Server.exe`. The start checks the setup and brings the match hosts' copy up to date. When a release reads more from the game files than the one before, this first start builds `Dawngate-Data\data\content.json` again from your game files, which takes a few seconds; a server started with `--check` only reports it (`content … stale`) until it runs the setup.
 
 Players unpack the same release's `Start-Client.exe` into their folder the same way. Until they do, their logins to your server are refused, with a message that names both versions in their server list. **This PC**, the server in a player's own folder, is never refused.
 
@@ -272,7 +273,11 @@ With the tracker on, the admin page has two more parts:
   read-only for players until you reopen it.
 - **API tokens** (`/admin/tokens`): access for a reviewer, such as an AI assistant that reads the claims and gives
   verdicts through the server's API. Make a token with a name for whoever uses it; it is shown once, so copy it
-  then (the server keeps only a fingerprint of it). Revoke it when it is no longer needed or may have leaked.
+  then (the server keeps only a fingerprint of it). Revoke it when it is no longer needed or may have leaked. A
+  token is also what another program on your server's machine needs to check players' logins and account status
+  through the API (for a site of your own where players sign in with their Dawngate login). When you make a token,
+  choose what it may use: *issues only* for a reviewer, *accounts only* for a program that checks logins, or both
+  (the default). Give each program its own token with only what it needs, and keep it on that machine.
 
 **The review.** A reviewer with a token reads the open issues with their claims and closes those where the evidence
 is clear. It can't watch the videos, so it judges by the claims' weights (a note, a video, a video with its time),
@@ -280,7 +285,8 @@ by whether several players agree independently, and by the notes and times. Its 
 yours. Every verdict, reopening, hidden claim and token is in the audit log with who did it (a token's verdicts as
 `api:<name>`), and you can reopen any issue. Give a token only to a reviewer you trust with closing issues, keep it
 out of shared folders and repositories, and use the website's HTTPS address with it. The API's requests are in
-the [reference](reference.md#the-issue-trackers-api).
+the [reference](reference.md#the-issue-trackers-api), the login check under
+[checking logins](reference.md#checking-logins).
 
 **Your own pages:** put HTML fragments named `privacy.html`, `terms.html` and `about.html` into `Dawngate-Data\data\site`, and the website shows them. A public server should have a privacy page that says who runs it and what it keeps.
 
@@ -401,9 +407,11 @@ match folder, `Dawngate-Data\logs\hosts\<match>\matchrec_<match>_<start time>.tx
 It holds the map and every seat (team, shaper, role, human or bot, and the player's account number, not the name),
 every command each player gave (the bots' too), every player's position and state five times a second (health,
 resource, level, gold, alive, dead or recalling, current target, which teams see them) and the match's events
-(kills and assists, objectives, purchases, wells, the end).
+(kills and assists, objectives, purchases, wells, the end). Once a second it also notes the map as a bot sees it:
+where each lane's minion wave stands, every tower's and base structure's health, every jungle camp (up or cleared,
+its health, when it comes back), the spirit wells, the parasite and the wards.
 
-- **Speed:** the recorder writes in large blocks and costs the match host about 0.02 ms per game tick (a tick has
+- **Speed:** the recorder writes in large blocks and costs the match host about 0.03 ms per game tick (a tick has
   33 ms); players don't notice it.
 - **Size:** about 350 KB per match minute with ten players, so about 10 MB for a 30-minute match. A file stops
   at 64 MB (about three hours of match); the match itself goes on. Twenty matches a day take about 200 MB a day.

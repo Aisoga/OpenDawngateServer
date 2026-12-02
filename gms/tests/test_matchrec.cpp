@@ -30,7 +30,8 @@ std::string LastLine(const std::string& s) {
 }  // namespace
 
 GMS_TEST(MatchRecRecordBytes) {
-  CHECK_EQ(EncodeHeader(), std::string("#dgmatchrec\t1\n"));
+  CHECK_EQ(EncodeHeader(1), std::string("#dgmatchrec\t1\n"));
+  CHECK_EQ(EncodeHeader(), std::string("#dgmatchrec\t2\n"));  // format 2 by default
   CHECK_EQ(EncodeMeta("map", "SM_Map_v5.Level"), std::string("H\tmap\tSM_Map_v5.Level\n"));
   CHECK_EQ(EncodeMeta("note", "a\tb\nc"), std::string("H\tnote\ta b c\n"));
   CHECK_EQ(EncodeMeta("empty", ""), std::string("H\tempty\t-\n"));
@@ -131,7 +132,7 @@ GMS_TEST(MatchRecWriterBuffersAndCloses) {
   CHECK(!w.Active());
   CHECK(w.Stats().closed);
   CHECK(!w.Stats().capped);
-  CHECK_EQ(raw->data.substr(0, 14), std::string("#dgmatchrec\t1\n"));
+  CHECK_EQ(raw->data.substr(0, 14), std::string("#dgmatchrec\t2\n"));
   CHECK_EQ(LastLine(raw->data), std::string("X\t5000\tend\n"));
   const WriterStats st = w.Stats();
   CHECK_EQ(st.bytes, static_cast<std::uint64_t>(raw->data.size()));
@@ -225,7 +226,7 @@ GMS_TEST(MatchRecFileSinkWritesAFile) {
   const std::string path = std::string(temp ? temp : ".") + "\\gms_tests_matchrec.txt";
   {
     Writer w;
-    CHECK(w.Open(FileSink::Create(path), 1u << 20, 4096));
+    CHECK(w.Open(FileSink::Create(path), 1u << 20, 4096, kFormatVersionNoWorld));  // match_record_world=0
     CHECK(w.Line(0, EncodeMeta("map", "SM_Map_v5.Level")));
     w.Close(10, "end");
   }
@@ -319,6 +320,13 @@ GMS_TEST(MatchRecCommandsFromTheWireAndTheBots) {
   CHECK_EQ(back.kind, std::string("recall"));
   const Command kit = FromBotRequest(7, "kit", 0, 3, 0, at, 1);
   CHECK_EQ(kit.kind, std::string("ability"));
+  // a bot's own ping, filed as a client's ping is (kind ping, the point, value = the type).
+  CHECK_EQ(EncodeCommand(40, FromBotPing(7, 0x00120034u, at, 1)),
+           std::string("C\t40\t7\tbot\tbot:ping\tping\t-1\t-1\t00000000\t00120034\t100.0\t-50.0\t2.0\t1\n"));
+  const Command ground = FromBotPing(7, 0, zero, 3);
+  CHECK(ground.hasPos);  // a ping's point is always written, (0, 0, 0) too
+  CHECK_EQ(ground.value, std::int64_t(3));
+  CHECK_EQ(ground.target, 0u);
 }
 
 // The size per minute the defaults give (documented in the format's notes): ten seats at 5 Hz.

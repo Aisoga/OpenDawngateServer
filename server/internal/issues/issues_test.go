@@ -138,7 +138,7 @@ func TestToken(t *testing.T) {
 	}
 	st := store.New()
 	defer st.Close()
-	tok, err := st.CreateAPIToken("review", ha, "admin", time.Now())
+	tok, err := st.CreateAPIToken("review", ha, store.ScopeBoth, "admin", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

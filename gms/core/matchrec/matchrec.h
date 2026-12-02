@@ -1,8 +1,10 @@
 // The match recorder's file, engine-free: the record encoding, the buffered writer with its size cap and the sample
 // rate. The engine side (gms/engine/matchrec.cpp) samples the match and feeds it.
 //
-// The file is text, one record a line, fields separated by one tab, the record type first (format 1):
-//   #dgmatchrec  1                                     the first line: the format and its version
+// The file is text, one record a line, fields separated by one tab, the record type first (format 1; format 2 adds
+// the world lines V W L T K Q O R of core/matchrec/world.h, and is format 1's lines otherwise; format 3 is format 2
+// plus the single units' U lines of world.h):
+//   #dgmatchrec  1|2|3                                 the first line: the format and its version
 //   H  <key>  <value>                                  a fact about the match (match, map, started_utc, rate_hz, ...)
 //   P  <seat> <team> <human|bot> <user> <noun> <shaper> <role> <bot class>     one line per seat at the start
 //   S  <ms> <seat> <state> <x> <y> <z> <hp> <hp max> <resource> <resource max> <level> <gold> <total gold>
@@ -28,7 +30,15 @@
 
 namespace gms::matchrec {
 
-constexpr int kFormatVersion = 1;
+constexpr int kFormatVersion = 2;    // with the world lines (world.h)
+constexpr int kFormatVersionNoWorld = 1;  // [host] match_record_world=0: format 1's lines only
+constexpr int kFormatVersionUnits = 3;    // [host] match_record_units=1: format 2 plus every single unit (world.h U)
+
+// The format a file gets from the switches: 1 without the world, 2 with it, 3 with the world and the units (the units
+// need the world: without it they are off).
+inline int FormatFor(bool world, bool units) {
+  return !world ? kFormatVersionNoWorld : units ? kFormatVersionUnits : kFormatVersion;
+}
 constexpr const char* kMagic = "#dgmatchrec";
 constexpr std::size_t kDefaultCapBytes = 64u * 1024u * 1024u;  // [host] match_record_cap_mb 64
 constexpr std::size_t kMinCapBytes = 4096;
@@ -126,6 +136,10 @@ Command FromBotRequest(int seat, const char* where, std::uint32_t guid, int slot
 // kind "item", value = the transaction type "use" (3), the item's asset id, the inventory slot; source "bot:<where>".
 // Its outcome goes into an "item" event, as a client's transaction's does.
 Command FromBotItemUse(int seat, const char* where, std::uint32_t item, int invSlot);
+// A bot's own ping to its team (engine commands.cpp SendTeamPing: the C2 MiniMapPing the host sends from the
+// bot's creature): kind "ping", source "bot:ping", the target (0 = ground), the point, value = the ping type (the
+// client's enum: danger 0, onmyway 1, missing 2, retreat 3, attention 4), as a client's ping is filed.
+Command FromBotPing(int seat, std::uint32_t target, const float* pos, std::uint8_t pingType);
 
 // A seat's final counts (the cLabsPlayer's, as the match statistics read them at the end).
 struct Final {
@@ -137,7 +151,7 @@ struct Final {
 // A string as one field: tabs, line ends and other control characters become blanks; empty becomes "-".
 std::string Field(const std::string& s);
 
-std::string EncodeHeader();
+std::string EncodeHeader(int version = kFormatVersion);
 std::string EncodeMeta(const std::string& key, const std::string& value);
 std::string EncodeSeat(const SeatInfo& s);
 std::string EncodeSnapshot(std::int64_t ms, const Snapshot& s);
@@ -168,9 +182,9 @@ class Writer {
   Writer(const Writer&) = delete;
   Writer& operator=(const Writer&) = delete;
 
-  // capBytes below kMinCapBytes is raised to it. Writes the #dgmatchrec line. False if the sink is null.
+  // capBytes below kMinCapBytes is raised to it. Writes the #dgmatchrec line (`version`). False if the sink is null.
   bool Open(std::unique_ptr<Sink> sink, std::size_t capBytes = kDefaultCapBytes,
-            std::size_t bufferBytes = kDefaultBufferBytes);
+            std::size_t bufferBytes = kDefaultBufferBytes, int version = kFormatVersion);
   // One encoded line (ending in '\n'); ms is the time the cap's X line gets. False when refused or not open.
   bool Line(std::int64_t ms, const std::string& line);
   // Writes the buffer to the sink and flushes it.

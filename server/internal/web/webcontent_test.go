@@ -390,6 +390,23 @@ func TestHistoryPage(t *testing.T) {
 			t.Errorf("history.html lacks %q", want)
 		}
 	}
+	// MITEMS4: the item tooltip by mouse events from game.json's itemInfo, in one box placed inside the view, on the
+	// Overview's boxes, the tiles and the purchase rows; no title attribute on an item (the timeline's bars keep theirs)
+	for _, want := range []string{`<div id="itemTip"></div>`, "M.data.match, all = m && m.itemInfo", "node.onmouseover = function ()",
+		"node.onmouseout = function (e)", "e.relatedTarget || e.toElement", "node.onmousemove = function ()",
+		"document.onmousemove = onDocMove;", "anchor.getBoundingClientRect()",
+		"de.clientWidth || window.innerWidth", "if (y < 4) { y = r.bottom + gap; }", "tipOn(box, slots[i], box);",
+		"tipOn(tile, slots[k], tbox);", "tipOn(tr, x, rbox, tr);", `{ unique: "Unique Passive", stackable: "Stackable Passive" }`,
+		`act.kind == "unique" ? "UNIQUE ACTIVE" : "ACTIVE"`, `"Cooldown: " + seconds(act.cooldown)`, `make("span", "tc", "Cost: ")`,
+		`{ Basic: "#33cc00", Advanced: "#0066ff", Legendary: "#9932ff" }`, `var TIP_COLOR = /^#[0-9A-Fa-f]{6}$/;`,
+		`String(p.t == null ? "" : p.t).split("\n")`, "window.onscroll = hideTip;", "background: rgba(0, 0, 0, .86); border: 1px solid #484848;"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("history.html lacks %q", want)
+		}
+	}
+	if titles := regexp.MustCompile(`\.title = `).FindAllStringIndex(page, -1); len(titles) != 1 || !strings.HasPrefix(page[titles[0][0]-1:], "b.title = clock(") {
+		t.Errorf("history.html: a title attribute besides the timeline bar's (%d)", len(titles))
+	}
 	check, use := strings.Index(page, sameOriginIconCheck), strings.Index(page, `"url(" + path + ")"`)
 	if strings.Count(page, "url(\" + ") != 1 || check < 0 || use < check || use-check > 120 {
 		t.Errorf("history.html: the icon's url() must come once, right after its check (check %d, url %d)", check, use)

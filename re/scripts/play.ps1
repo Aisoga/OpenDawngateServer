@@ -25,6 +25,8 @@
     drag config  its Config.package and Config_Ship.package define the option OptionDragGrab (DRAGGRAB2b) -> patch_config.py --drag-option-only
     collection   its game\Data\zz_CollectionItems.snap is current (the Collection's Items, COLLITEMS2; with server\data\content.json) -> installs it (setup_lane.py's step)
     halloween    its game\Data\zz_Halloween.snap is current (halloween.py --check; HOLIDAY1)            -> installs it (halloween.py)
+    buff icons   its game\Data\zz_BuffIcons.snap and DG_BuffIcons.package are current (BUFFICONS)    -> installs them (go run .\tools\bufficons)
+    role vim     its game\Data\DG_RoleVim.package and zz_RoleVim.snap are current (ROLETIP3; the host copy: the package) -> installs them (go run .\tools\roletip)
     client texts its AA_Server.package is current for 127.0.0.1 and maps\ (patch_locale.py --maps)       -> installs it (patch_locale.py)
     host copy    client\run_854_server\Dawngate patched, with the harness installed                     -> prints setup_server_copy.py
     map files    the host copy's MM_Map_v3, maps\ packages and bot profiles, as for the client copy  -> installs them (go run .\tools\mapsetup)
@@ -184,6 +186,54 @@ function Update-Halloween([string]$copy, [string]$what) {
     # only when the server runs with --halloween), byte for byte what halloween.py makes now from the copy's own
     # AssetData.snap (setup_lane.py's halloween_step, setup_all.py's step too)
     Update-AddedArchive $copy $what 'halloween.py' "Halloween decoration ($what, game\Data\zz_Halloween.snap)" 'an older one'
+}
+function Update-BuffIcons([string]$copy, [string]$what) {
+    # BUFFICONS: the copy's buff icons by the release setup's own code (server\tools\bufficons): game\Data\zz_BuffIcons.snap
+    # (the six recoloured icons) and DG_BuffIcons.package (the jungle, Parasite and MM buff scripts
+    # with their new icon paths), build 854's pinned bytes (setup_lane.py's buff_icons_step, setup_all.py's step too)
+    $label = "buff icons ($what`: game\Data\zz_BuffIcons.snap, DG_BuffIcons.package)"
+    $goExe = (Get-Command go.exe -ErrorAction SilentlyContinue).Source
+    if (-not $goExe -and (Test-Path 'C:\Program Files\Go\bin\go.exe')) { $goExe = 'C:\Program Files\Go\bin\go.exe' }
+    if (-not $goExe) {
+        Missing "$label`: needs Go" @('install it from https://go.dev/dl/ (docs/development/building.md)')
+        return
+    }
+    $env:GOTOOLCHAIN = 'local'
+    Push-Location (Join-Path $RepoRoot 'server')
+    try {
+        $null = & $goExe run ./tools/bufficons --check $copy
+        if ($LASTEXITCODE -eq 0) { Ok $label; return }
+        Write-Host "  install  $label" -ForegroundColor Yellow
+        & $goExe run ./tools/bufficons $copy | ForEach-Object { Write-Host "           $_" -ForegroundColor Gray }
+        $null = & $goExe run ./tools/bufficons --check $copy
+        if ($LASTEXITCODE -eq 0) { Ok $label }
+        else { Missing "installing the $label failed (is the game running from the $what?)" @("cd server; go run ./tools/bufficons $copy") }
+    } finally { Pop-Location }
+}
+function Update-RoleVim([string]$copy, [string]$what, [switch]$ScriptsOnly) {
+    # ROLETIP3: the copy's role-vim tooltip files by the release setup's own code (server\tools\roletip):
+    # game\Data\DG_RoleVim.package (the scripts) in both copies, and in the client copy game\Data\zz_RoleVim.snap (the
+    # HUD class's settings saying the scripts are there) (setup_lane.py's role_vim_step, setup_all.py's step too)
+    $files = if ($ScriptsOnly) { 'DG_RoleVim.package' } else { 'DG_RoleVim.package, zz_RoleVim.snap' }
+    $label = "role vim tooltip ($what`: game\Data\$files)"
+    $flags = @(if ($ScriptsOnly) { '--host' })
+    $goExe = (Get-Command go.exe -ErrorAction SilentlyContinue).Source
+    if (-not $goExe -and (Test-Path 'C:\Program Files\Go\bin\go.exe')) { $goExe = 'C:\Program Files\Go\bin\go.exe' }
+    if (-not $goExe) {
+        Missing "$label`: needs Go" @('install it from https://go.dev/dl/ (docs/development/building.md)')
+        return
+    }
+    $env:GOTOOLCHAIN = 'local'
+    Push-Location (Join-Path $RepoRoot 'server')
+    try {
+        $null = & $goExe run ./tools/roletip @flags --check $copy
+        if ($LASTEXITCODE -eq 0) { Ok $label; return }
+        Write-Host "  install  $label" -ForegroundColor Yellow
+        & $goExe run ./tools/roletip @flags $copy | ForEach-Object { Write-Host "           $_" -ForegroundColor Gray }
+        $null = & $goExe run ./tools/roletip @flags --check $copy
+        if ($LASTEXITCODE -eq 0) { Ok $label }
+        else { Missing "installing the $label failed (is the game running from the $what?)" @("cd server; go run ./tools/roletip $($flags -join ' ') $copy") }
+    } finally { Pop-Location }
 }
 function Update-Maps([string]$copy, [string]$what, [switch]$Client) {
     # MAPED2b: the copy's map files by the release setup's own code (server\tools\mapsetup --maps maps\): the
@@ -429,6 +479,9 @@ try {
     }
     # HOLIDAY1: the Halloween decoration, shown when the server turns it on (dgserver --halloween)
     if ((Test-Path $Python) -and (Test-Path (Join-Path $ClientDir 'game\Dawngate.exe'))) { Update-Halloween $ClientDir 'client copy' }
+    if (Test-Path (Join-Path $ClientDir 'game\Dawngate.exe')) { Update-BuffIcons $ClientDir 'client copy' }
+    # ROLETIP3: the role-vim tooltip's scripts and its HUD class's settings
+    if (Test-Path (Join-Path $ClientDir 'game\Dawngate.exe')) { Update-RoleVim $ClientDir 'client copy' }
     # LBMIN: the client texts (game\Data\Locale\en-us\AA_Server.package: the login texts and links, the Leaderboard's
     # rule), byte for byte what patch_locale.py makes now for 127.0.0.1 (setup_all.py's step too); a copy whose links
     # go to a website (setup_all.py --web-domain) is left to setup_all.py, which knows the domain
@@ -463,6 +516,8 @@ try {
     } else { $hostReady = $true }
     # PLAYPROF, MAPED2b: the match host loads the bots' profiles and the maps from the host copy's own archives
     if ((Test-Path (Join-Path $HostCopy 'game\Dawngate.exe'))) { Update-Maps $HostCopy 'host copy' }
+    # ROLETIP3: the match host makes the role-vim tooltip's carriers from the scripts in its copy
+    if ((Test-Path (Join-Path $HostCopy 'game\Dawngate.exe'))) { Update-RoleVim $HostCopy 'host copy' -ScriptsOnly }
 
     $stale = Get-StaleGmsSource
     if ($stale) {

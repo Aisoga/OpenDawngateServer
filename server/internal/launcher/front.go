@@ -219,6 +219,12 @@ type frontSession struct {
 	// line about them (both under awayMu)
 	awayRate    tokenBucket
 	awayDropped int
+
+	// icons are the history page's item icons from this server, re-encoded (front_icons.go), by file name; iconLines
+	// counts the lines about them (both under iconMu)
+	iconMu    sync.Mutex
+	icons     map[string]*iconEntry
+	iconLines int
 }
 
 func (s *frontSession) ports() (blaze, qos int) {
@@ -561,8 +567,14 @@ func (f *Front) serveHTTP(c net.Conn) {
 	}
 	// the game's crash and error reports (CrashRpt: a memory dump, the game's log and preferences, pictures of every
 	// screen) stay on this PC, and its web content is this Start-Client's own copy (front_scrub.go): the front answers them
-	// itself and passes only the pages' JSON to the server
-	if fields := strings.Fields(string(first)); len(fields) < 2 || isCrashReportPath(first) || !isServerData(pathOf(fields[1])) {
+	// itself and passes only the pages' JSON to the server; the history page's item icons come from the server too, but
+	// as the front's own encoding of the picture (front_icons.go)
+	fields := strings.Fields(string(first))
+	if len(fields) >= 2 && isItemIconRequest(pathOf(fields[1])) {
+		f.serveItemIcon(c, bufio.NewReader(rest))
+		return
+	}
+	if len(fields) < 2 || isCrashReportPath(first) || !isServerData(pathOf(fields[1])) {
 		f.httpLocal.ServeConn(&replayConn{Conn: c, r: rest})
 		return
 	}

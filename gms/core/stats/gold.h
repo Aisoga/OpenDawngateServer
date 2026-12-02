@@ -11,6 +11,7 @@
 // bonus - the handlers' changes.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -69,6 +70,19 @@ double HunterBonusPart(double effective, double factor = 1.1);
 // nGameObject.IsCreep (GameObject_IsCreep 0x00880FB0): NPC types 3 (jungle), 6, 7, 8 (the buff creatures, the parasite).
 bool IsCreepType(int npcType);
 
+// The Tactician's hits on an enemy shaper (modifier_Role_Tactician's ProcTactician): a hit whose marker the Tactician
+// doesn't hold yet requests the 5-s marker on the Tactician itself and grants rangedVim / meleeVim (20 each) with
+// nGoldSourceType.Role. So every ModifierCreated of a marker on a player's creature is one such grant; the markers'
+// static GUIDs (SPID of the names):
+constexpr std::uint32_t kGuidTacticianRangedMarker = 0xC061BCB0u;  // modifier_Role_Tactician_RangedMarker
+constexpr std::uint32_t kGuidTacticianMeleeMarker = 0xC309436Bu;   // modifier_Role_Tactician_MeleeMarker
+constexpr double kTacticianHitVim = 20.0;                          // the script's rangedVim and meleeVim
+enum class TacticianHit : int { None, Ranged, Melee };
+TacticianHit TacticianHitOf(std::uint32_t abilityGuid);
+// A ModifierCreated body (one 41-byte record: +0 carrier, +8 ability): the marker's kind and its carrier. None for any
+// other ability or a short body.
+TacticianHit TacticianHitOfRecord(const std::uint8_t* body, std::size_t n, std::uint32_t* carrier);
+
 class RoleLedger {
  public:
   // A reward grant's role part: `asBonus` when it went out as LabsPlayer_GrantGold's bonus (telemetry stat 19), false
@@ -78,8 +92,13 @@ class RoleLedger {
   void OnHandlerChange(int seat, std::uint32_t staticGuid, double delta);
   void OnPredatorXp(int seat, double part);
   void OnHunterDamage(int seat, double hp);
+  // A Tactician's marker (ROLETIP2): `vim` the script's grant for that hit. Not part of InRoleStat: these grants are
+  // the script's own (the harass that AddGoldStats derives from stat 19), counted here for the role-vim tooltip.
+  void OnTacticianHit(int seat, TacticianHit h, double vim);
 
   double Part(int seat, RolePart p) const;
+  double TacticianRanged(int seat) const;
+  double TacticianMelee(int seat) const;
   // What telemetry stat 19 holds of the host's role parts: the bonuses granted as a bonus and the handlers' changes.
   double InRoleStat(int seat) const;
   double PredatorXp(int seat) const;
@@ -89,6 +108,7 @@ class RoleLedger {
   struct Seat {
     double parts[static_cast<int>(RolePart::Count)] = {};
     double asBonus = 0.0, handlers = 0.0, predatorXp = 0.0, hunterDamage = 0.0;
+    double tacticianRanged = 0.0, tacticianMelee = 0.0;
   };
   Seat seats_[kSeats];
 };

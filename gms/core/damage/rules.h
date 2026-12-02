@@ -48,6 +48,20 @@ constexpr unsigned kHitKnockback = 0x400;
 inline bool MayCrit(unsigned descLo, bool snapshot, bool structureTarget) {
   return snapshot && !structureTarget && (descLo & kIsBasic) && !(descLo & kCanNotCrit) && !(descLo & kIsSpellOverload);
 }
+// Step 1: a basic attack's magical add-on, the extra hit a shaper's basic attack deals on top of its own damage, is
+// marked IsBasic + IsMagicalDamage + IgnoreBasicAttackScaling by every script that deals one (Faris's Reconfigure
+// bonus on both basics, Vex's Health Shredder shots, Kensu's haunted arrows, Zalgus's second book; two more scripts
+// define such descriptors without using them). A structure takes none (the user's decision of 2026-11-26): every one
+// of those scripts but Faris's leaves structures out itself, as the game's own on-hit rule (nAbility.ShouldProcOnHit)
+// does. A plain magical basic (no IgnoreBasicAttackScaling) and a physical hit that carries the flag (Kensu's, Ronan's
+// and Voluc's own basic damage) still hit structures.
+inline bool IsBasicMagicalAddOn(unsigned descLo) {
+  const unsigned m = kIsBasic | kIsMagical | kIgnoreBasicAttackScaling;
+  return (descLo & m) == m;
+}
+inline bool StructureRefusesHit(unsigned descLo, bool structureTarget) {
+  return structureTarget && IsBasicMagicalAddOn(descLo);
+}
 // Step 14: the heal core's exact test (0x008E0720): no overload of an overload, a basic, an item or true damage.
 inline bool MayOverload(unsigned descLo, bool snapshot) {
   return snapshot && !(descLo & (kIsSpellOverload | kIsBasic | kIsItem | kIsTrueDamage));

@@ -1795,6 +1795,8 @@ std::vector<CampView> CampViews() {
     v.knownRespawnAt[1] = c.know.KnownRespawnAt(2);
     v.spawns = c.timer.Spawns();
     v.role = static_cast<int>(c.role);
+    if (KnowledgeMode(c)) v.icons = (c.know.Icon(1) ? 2 : 0) | (c.know.Icon(2) ? 4 : 0);
+    v.members = c.members;
     out.push_back(v);
   }
   return out;

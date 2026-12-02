@@ -39,9 +39,11 @@ ITEMSHOP_SYNTH_SHA = "5094c226d16433e5616eaede8b29ea86fb503aa34bb508d9b2a017b9cc
 # the item list of the made-up content (server/testdata/collection/content.json), and a made-up code.snap (the synth
 # movie) with the tags b"OURTAGS" and that list through the collection spec, as collection_test.go pins them
 COLLECTION_LIST_SHA = "60ed944ce678df5c0caea1bf3ff28d8f8f6ebce6f392082d3158fd1c78a5f9ea"
-COLLECTION_SYNTH_SHA = "21d215ab94977f7f988ded0ba1e566179c6cecd0a2009ec1b22b3ef4d27b658f"
+COLLECTION_SYNTH_SHA = "3012430dd923f121ed0bdf5c6e48320574eddac63f3e758c050bb05d74767474"
 # the same with a second class's tags b"MORETAGS" after them (the lobby's ready check's Part), as collection_test.go
-COLLECTION_SYNTH_TWO_SHA = "2f3800a7868beb2ae38f53cea46f4b64d3024eda71cad46f80d985cfd668ef14"
+COLLECTION_SYNTH_TWO_SHA = "3e149615ba7eed38a69713add060232cdb50275197b9cfbf03905db340fd5747"
+# the role-vim tooltip's archive zz_RoleVim.snap (its settings saying "package 1"), as collection_test.go pins it
+ROLEVIM_ARCHIVE_SHA = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
 
 
 def sha(b):
@@ -517,9 +519,10 @@ def main(argv):
           "the channel file for a copy's server (moviepatch.ChannelFile)")
     check([(p.class_name, p.char_id, p.depth) for p in parts] == [("CollectionItems", 2000, 2000), ("LobbyReady", 2001, 2001),
                                                                   ("LeaderboardRating", 2002, 2002),
-                                                                  ("ProfileModes", 2003, 2003)],
+                                                                  ("ProfileModes", 2003, 2003),
+                                                                  ("RoleVimTip", 2004, 2004)],
           "the collection spec's classes: CollectionItems 2000/2000, LobbyReady 2001/2001, LeaderboardRating 2002/2002, "
-          "ProfileModes 2003/2003")
+          "ProfileModes 2003/2003, RoleVimTip 2004/2004")
     ltags = plm.read_tags(parts[1].tags)
     lt = plm.tags_of(ltags, 0, len(ltags))
     check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags) and
@@ -560,8 +563,33 @@ def main(argv):
           ptags[pt[3][2]:pt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2003, 2003) + b"\0" and
           all(s in ptags for s in (b"profile.select", b"profile.state", b"playerProfile", b"Tab000", b"All Modes")),
           "profile_tags.hex: DefineSprite, DoABC, SymbolClass 2003 -> ProfileModes, PlaceObject3 at 2003")
-    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags,
-          "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, then the Profile's")
+    # the role's vim in the match HUD's role icon tooltip: the fifth class (character and depth 2004; ROLETIP3)
+    vtags = plm.read_tags(parts[4].tags)
+    vt = plm.tags_of(vtags, 0, len(vtags))
+    check([c for c, *_ in vt] == [39, 82, 76, 70] and vt[-1][3] == len(vtags) and
+          plm._pairs(vtags, vt[2][2], vt[2][3]) == [(2004, "RoleVimTip")] and
+          vtags[vt[3][2]:vt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2004, 2004) + b"\0" and
+          vtags[vt[1][2]:vt[1][2] + 15] == b"\x01\0\0\0rolevimtip\0" and
+          all(s in vtags for s in (b"modifier_DG_RoleVim", b"Global.GetAbilityDescription", b"Collection/dgrolevim.json",
+                                   b"dawngate-rolevim\t1", b"maxis.Hud.ShaperPanel", b"mcRole", b"applyData",
+                                   b"REMOVED_FROM_STAGE", b"PositionToolTip", b"mTooltipAlign",
+                                   b"com.greensock.TweenLite", b"killTweensOf")),
+          "roletip_tags.hex: DefineSprite, DoABC, SymbolClass 2004 -> RoleVimTip, PlaceObject3 at 2004")
+    # the user's rule for the match: nothing that can take the client down (no socket, no UI channel, no chat)
+    check(all(w not in vtags for w in (b"Socket", b"ServerChannel", b"Channel/dgchannel.json", b"ChatManager")),
+          "roletip_tags.hex: no socket, UI channel or chat")
+    check(all(f"^HUD!0x{i:08x}".encode() in vtags and patch_locale.HUD_LINES[i].encode() in vtags
+              for i in range(0x5E70C102, 0x5E70C10F)),
+          "the role-vim class's texts: the locale step's HUD lines 0x5e70c102-0x5e70c10e, keys and English fallbacks")
+    check(cs.extra == ((plm.ROLEVIM_SETTINGS_PATH, b"dawngate-rolevim\t1\npackage\t0\nend\n"),) and
+          plm.ROLEVIM_SETTINGS_ON == b"dawngate-rolevim\t1\npackage\t1\nend\n",
+          "the role-vim settings: package 0 in the front end's archive, package 1 in the step's")
+    rv = plm.role_vim_archive()
+    check(sha(rv) == ROLEVIM_ARCHIVE_SHA and plm.ROLEVIM_ARCHIVE.lower() > os.path.basename(cs.rel).lower(),
+          f"zz_RoleVim.snap as collection_test.go pins it ({len(rv)} bytes), sorting after zz_CollectionItems.snap")
+    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags,
+          "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, the Profile's, then the "
+          "role-vim tooltip's")
     if game and os.environ.get("DAWNGATE_COLLECTION_GO"):
         # moviepatch's TestBuildCollection854 output and the content it was made from (<file>.content.json)
         go_out = os.environ["DAWNGATE_COLLECTION_GO"]

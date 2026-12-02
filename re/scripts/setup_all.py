@@ -23,6 +23,10 @@ Steps, in order. Each one checks its result, is skipped when its result is curre
                  game/Data/Locale/en-us/AA_Server.package (the login screen's texts, its links at the server's pages),
                  made from the copy's own Locale.package; current means byte for byte (the Go setup's are the same).
                  --maps (default this checkout's maps/, from a worktree without a package the main checkout's): with a map package there, the lobby's map line names none.
+  role vim tooltip  (and host role vim tooltip) the release setup's step, `go run ./tools/roletip [--host]`:
+                 game/Data/DG_RoleVim.package (the role-vim tooltip's scripts) in both copies, and in the client copy
+                 game/Data/zz_RoleVim.snap (the HUD class's settings: the scripts are there); current means byte for
+                 byte what the Go setup makes.
   client maps    (and host maps) the release setup's map steps, `go run ./tools/mapsetup --maps <maps/> [--client]`:
                  zz_MM_Map_v3.snap, zz_<name>.snap of every package in maps/ (compiled from its map.json and the
                  copy's files), zz_BotProfiles.snap (the bot profiles, the maps' catalog entries, the Locus zap's sound) and, in the client
@@ -825,6 +829,47 @@ class Setup:
                                              "(is the game running from this copy?)")
         return self.report(DONE, step, f"{line} (was: {why})")
 
+    def step_buff_icons(self, step, copy):
+        """BUFFICONS: a client copy's buff icons by the release setup's own code (`go run ./tools/bufficons <copy>`,
+        with --check when this run only checks): game/Data/zz_BuffIcons.snap (the six recoloured icons) and
+        game/Data/DG_BuffIcons.package (the eleven jungle, Parasite and MM buff scripts with their new icon paths),
+        made from the copy's own Alpha.snap and ServerData.package. Current means build 854's pinned bytes. Every
+        client copy; the host copy doesn't need them. Each line the Go setup prints is reported here."""
+        return self.go_tool_step(step, "bufficons", [], copy, ("zz_BuffIcons.snap", "DG_BuffIcons.package"))
+
+    def step_role_vim(self, step, copy, client):
+        """ROLETIP3: a copy's role-vim tooltip files by the release setup's own code (`go run ./tools/roletip [--host]
+        <copy>`, with --check when this run only checks): game/Data/DG_RoleVim.package (our scripts: the carriers the
+        match host sets, the text the HUD's class asks for; no game input) in both copies, and in a client copy
+        game/Data/zz_RoleVim.snap (the class's settings saying "package 1", so it asks the game for the script only
+        where the package is). Each line the Go setup prints is reported here."""
+        names = ("DG_RoleVim.package", "zz_RoleVim.snap") if client else ("DG_RoleVim.package",)
+        return self.go_tool_step(step, "roletip", [] if client else ["--host"], copy, names)
+
+    def go_tool_step(self, step, tool, args, copy, names):
+        """One setup step run by a server/tools/<tool> command on a copy (--check when this run only checks); its
+        added files `names` in game/Data are never the pristine copy's."""
+        if not self.needs(step, Go=self.tools.get("go")):
+            return False
+        if not self.check:
+            for name in names:
+                self.never_pristine(os.path.join(copy, "game", "Data", name))
+        cmd = [self.tools["go_exe"], "run", "./tools/" + tool] + list(args) + (["--check"] if self.check else []) + [copy]
+        print("    $ " + subprocess.list2cmdline(cmd), flush=True)
+        r = subprocess.run(cmd, capture_output=True, env=dict(os.environ, GOTOOLCHAIN="local"),
+                           cwd=os.path.join(self.code, "server"))
+        ok = True
+        for line in r.stdout.decode("utf-8", "replace").splitlines():
+            m = re.match(r"\s*\[(\w+)\]\s+(.*)$", line)
+            if m:
+                state = {"ok": OK, "done": DONE, "note": NOTE, "skipped": SKIP}.get(m.group(1), m.group(1))
+                ok = self.report(state if state in (OK, DONE, NOTE, SKIP) + BAD else FAILED, step, m.group(2)) and ok
+        if r.returncode and ok:
+            err = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            return self.report(FAILED, step, f"server/tools/{tool} exit {r.returncode}: "
+                                             f"{err[-1] if err else '(no output)'}")
+        return ok and not r.returncode
+
     def step_maps(self, step, copy, client):
         """MAPED2b: a copy's map files by the release setup's own code (`go run ./tools/mapsetup --maps <maps/>
         [--client] <copy>`, with --check when this run only checks): game/Data/zz_MM_Map_v3.snap (build 854's archive,
@@ -1270,6 +1315,8 @@ class Setup:
             config = self.step_config("client config", self.client, LOCAL)
             self.step_locale("client texts", self.client, LOCAL)
             self.step_halloween("halloween", self.client)
+            self.step_buff_icons("buff icons", self.client)
+            self.step_role_vim("role vim tooltip", self.client, True)
             client = bool(exe and config)
             client_copy = True
         raknet = self.step_raknet()
@@ -1290,6 +1337,7 @@ class Setup:
         host = False
         if host_copy:
             self.step_maps("host maps", self.host, False)
+            self.step_role_vim("host role vim tooltip", self.host, False)
             exe = self.needs("host exe", certificates=certs) and \
                 self.step_exe("host exe", self.host, os.path.join(self.certs, "ca_modulus.bin"), "local", LOCAL,
                               exact=False)
@@ -1333,6 +1381,8 @@ class Setup:
             self.step_config("client config", self.client, host)
             self.step_locale("client texts", self.client, host)
             self.step_halloween("halloween", self.client)
+            self.step_buff_icons("buff icons", self.client)
+            self.step_role_vim("role vim tooltip", self.client, True)
             self.step_maps("client maps", self.client, True)
             self.step_chat_rooms("chat rooms", self.client)
             self.step_after_action("after action review", self.client, host)

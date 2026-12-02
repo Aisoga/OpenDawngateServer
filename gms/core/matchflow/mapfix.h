@@ -21,6 +21,12 @@
 //    modifier_base_regen and starts MM's modifier_MM_base_regen on the same object. Off by default: MM's scripts are
 //    unfinished (point 2; the haste has no duration and a speed token of 300 %), so SM's regeneration stays the
 //    default (ASSUMPTIONS MF7).
+// 4. Not a fix but a deliberate change, on every level, under its own switch ([host] ward_keeps_recall, 1): a ward
+//    placed during a recall no longer ends the recall. modifier_returntobase's OnAbilityUsed returns false for every
+//    ability (the recall ends), a ward too, although a ward in reach is placed without the shaper moving
+//    (requiresAgent false, CastOnTop). The wrapper returns true for ability_Item_Ward and ability_Outlaw_Passive_Ward
+//    and leaves every other ability to the script's own handler. A ward out of reach still ends the recall: the shaper
+//    walks first. 0 = the game's rule.
 #pragma once
 
 #include <cctype>
@@ -72,10 +78,11 @@ inline BaseRegen ChooseBaseRegen(int option, bool mmLevel) {
   return option == 1 && mmLevel ? BaseRegen::kMm : BaseRegen::kAsPlaced;
 }
 
-// The Lua the host runs before dgsim_mapfix.lua: its switches.
-inline std::string PreChunk(bool fixups) {
+// The Lua the host runs before dgsim_mapfix.lua: its switches, [host] map_script_fixups (MM_Map_v3's fix-ups, points
+// 1 and 2) and ward_keeps_recall (point 4), each on its own.
+inline std::string PreChunk(bool fixups, bool wardKeepsRecall) {
   return std::string("dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = ") + (fixups ? "true" : "false") +
-         " return 'ok'";
+         " dgsim_mapfix.wardKeepsRecall = " + (wardKeepsRecall ? "true" : "false") + " return 'ok'";
 }
 
 }  // namespace mapfix

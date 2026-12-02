@@ -56,13 +56,29 @@ var OptionsLines = map[uint32]string{
 
 // HUDLines are the item shop's inline refund's lines (client_ui/itemshop/ShopRefund.as's LINE_*): the Sell button's
 // label for a purchase that can be undone, the line above it and the tooltip's line; the class puts the price in for
-// ~price~, as the shop's own "Sell for ~price~ vim?" (0x0B5A6F63).
+// ~price~, as the shop's own "Sell for ~price~ vim?" (0x0B5A6F63). From 0x5E70C101 the role icon's vim tooltip: the
+// text of roletip's modifier_DG_RoleVim, whose tokens are its four carriers' stacks (the HUD class reads the
+// numbers), then the class's own lines: the total per role (1 Gladiator ... 4 Predator) and the role's parts.
 var HUDLines = map[uint32]string{
 	0x5E70C001: "Refund",
 	0x5E70C002: "Refund for ~price~ vim?",
 	0x5E70C003: "Refunds for: ~price~",
 	0x5E70C004: "Refund for ~item~ and ~price~ vim?",
 	0x5E70C005: "Refunds for: ~item~ and ~price~",
+	0x5E70C101: "dgrolevim ~r~ ~a~ ~b~ ~c~",
+	0x5E70C102: "Total Vim gained from Gladiator",
+	0x5E70C103: "Total Vim gained from Tactician",
+	0x5E70C104: "Total Vim gained from Hunter",
+	0x5E70C105: "Total Vim gained from Predator",
+	0x5E70C106: "Killing blows on lane minions",
+	0x5E70C107: "Stored vim (melee only)",
+	0x5E70C108: "Near minions and creatures when they die",
+	0x5E70C109: "Ranged hits on enemy shapers",
+	0x5E70C10A: "Melee hits on enemy shapers",
+	0x5E70C10B: "Bonus vim from jungle creatures",
+	0x5E70C10C: "Kills",
+	0x5E70C10D: "Assists",
+	0x5E70C10E: "Spirit well workers",
 }
 
 // LabsAlertsLines are the match rules' refusals in the HUD's alert line: the text keys of the ClientFeedbackDefs

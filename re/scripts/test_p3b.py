@@ -44,6 +44,9 @@ references are computed with the Go setup's own ca_modulus.bin):
                  code.snap, spec collection, the release's data\\content.json); the host copy has none
   halloween     the client copy's game\\Data\\zz_Halloween.snap = halloween.build(its own AssetData.snap); the host
                  copy has none
+  role vim tooltip  both copies' game\\Data\\DG_RoleVim.package = the Go setup's pinned scripts (ROLEVIM_PACKAGE_SHA256,
+                 roletip.PackageSHA256: our Lua sources, no game input), and the client copy's game\\Data\\zz_RoleVim.snap
+                 = patch_login_movie.role_vim_archive() (the HUD class's settings, "package 1"); the host copy has none
   MM_Map_v3      both copies' game\\Data\\zz_MM_Map_v3.snap = build 854's archive (MM_ARCHIVE_SHA256: the Go
                  setup's pin, which its Python twin makes too; the PhysX mesh is the cooked one the setup ships
                  as data), and the release has no host\\physcook.exe (no cooking at setup any more)
@@ -71,6 +74,9 @@ import halloween  # noqa: E402
 
 # the archive the setup makes from build 854's files (server/internal/setup/mapmm's pin)
 MM_ARCHIVE = "zz_MM_Map_v3.snap"
+# ROLETIP3: the role-vim tooltip's scripts, the same bytes in every copy (server/internal/setup/roletip's PackageSHA256)
+ROLEVIM_PACKAGE = "DG_RoleVim.package"
+ROLEVIM_PACKAGE_SHA256 = "b3c9decce396d4b785ff00a5295f5045a42e2b2620546a190402814ec88965af"
 # RULES0b: the match rules' ClientFeedbackDefs, which the Go setup adds to zz_BotProfiles.snap (botprofiles.RulesFeedback)
 RULES_FEEDBACK_FILES = ("AssetData/Binary/Rules_ShopClosed.ClientFeedbackDef.bin",
                         "AssetData/Binary/Rules_ItemNotAllowed.ClientFeedbackDef.bin",
@@ -320,6 +326,27 @@ def main(argv):
         r.check(got == want, f"client {halloween.ARCHIVE} = halloween.py", f"{sha(got)[:16]} vs {sha(want)[:16]}")
         r.check(not os.path.isfile(j(host, *hw_rel.split("/"))), "the host copy has no Halloween archive")
         print(f"client {halloween.ARCHIVE}: {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")
+
+    print("role vim tooltip")
+    for name, have, copy in (("client", have_client, client), ("host", have_host, host)):
+        if not have:
+            r.line(f"no {name} copy")
+            continue
+        p = j(copy, "game", "Data", ROLEVIM_PACKAGE)
+        got = sha(read(p)) if os.path.isfile(p) else "(missing)"
+        r.check(got == ROLEVIM_PACKAGE_SHA256, f"{name} {ROLEVIM_PACKAGE} = the pinned scripts",
+                f"{got[:16]} vs {ROLEVIM_PACKAGE_SHA256[:16]}")
+        print(f"{name} {ROLEVIM_PACKAGE}: {got}  ({'equal' if got == ROLEVIM_PACKAGE_SHA256 else 'DIFFERENT'})")
+    rv_rel = "game/Data/" + patch_login_movie.ROLEVIM_ARCHIVE
+    if have_client:
+        want = patch_login_movie.role_vim_archive()
+        p = j(client, *rv_rel.split("/"))
+        got = read(p) if os.path.isfile(p) else b""
+        r.check(got == want, f"client {patch_login_movie.ROLEVIM_ARCHIVE} = patch_login_movie.role_vim_archive()",
+                f"{sha(got)[:16]} vs {sha(want)[:16]}")
+        print(f"client {patch_login_movie.ROLEVIM_ARCHIVE}: {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")
+    if have_host:
+        r.check(not os.path.isfile(j(host, *rv_rel.split("/"))), "the host copy has no role-vim settings")
 
     print("MM_Map_v3")
     mm_rel = "game/Data/" + MM_ARCHIVE

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/setup/snap"
 )
 
 // CollectionTags are the Collection's Items class's four tags: DefineSprite 2000, DoABC (the class), SymbolClass 2000
@@ -27,16 +28,20 @@ var collectionTagsHex string
 // The same movie carries the custom game lobby's ready check (client_ui/lobby, LobbyReady: a READY toggle for the
 // players on the teams, a mark on each tile, the host's START held until all are ready; the server's side is
 // blaze/ready.go), character and depth 2001, the Leaderboard's Rating column (client_ui/leaderboard,
-// LeaderboardRating), 2002, and the Profile's game-type tabs (client_ui/profile, ProfileModes; blaze/profilemodes.go),
-// 2003. Another class of the front end's movie is one more Part in More (the
-// next free id and depth), with its tags file embedded here and the same Part in re/scripts/patch_login_movie.py's
-// SPECS["collection"].
+// LeaderboardRating), 2002, the Profile's game-type tabs (client_ui/profile, ProfileModes; blaze/profilemodes.go),
+// 2003, and the role's vim in the match HUD's role icon tooltip (client_ui/roletip, RoleVimTip: the front end's movie
+// also runs the match HUD), 2004, with its default settings (RoleVimSettingsPath: no script package; the setup's role
+// vim tooltip step adds the archive that says otherwise, RoleVimArchive). Another class of the front end's movie is one
+// more Part in More (the next free id and depth), with its tags file embedded here and the same Part in
+// re/scripts/patch_login_movie.py's SPECS["collection"].
 var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.snap",
 	Rel: "game/Data/zz_CollectionItems.snap", MoviePath: "UI/Scaleform/CDN/swf/code/UIRuntime.gfx",
 	Class: "CollectionItems", CharID: 2000, Depth: 2000, Tags: CollectionTags, Items: true, Channel: true,
 	More: []Part{{Class: "LobbyReady", CharID: 2001, Depth: 2001, Tags: LobbyTags},
 		{Class: "LeaderboardRating", CharID: 2002, Depth: 2002, Tags: LeaderboardTags},
-		{Class: "ProfileModes", CharID: 2003, Depth: 2003, Tags: ProfileTags}}}
+		{Class: "ProfileModes", CharID: 2003, Depth: 2003, Tags: ProfileTags},
+		{Class: "RoleVimTip", CharID: 2004, Depth: 2004, Tags: RoleVimTags}},
+	Extra: []snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(false)}}}
 
 // LobbyTags are the lobby's ready check's four tags: DefineSprite 2001, DoABC (the class), SymbolClass 2001 ->
 // LobbyReady, PlaceObject3 of 2001 at depth 2001 without an instance name.
@@ -60,6 +65,40 @@ var ProfileTags = mustHex(profileTagsHex)
 
 //go:embed profile_tags.hex
 var profileTagsHex string
+
+// RoleVimTags are the role-vim tooltip's four tags (client_ui/roletip, RoleVimTip: the role's vim in the match HUD's
+// role icon tooltip, read through the game's GetAbilityDescription from the script package DG_RoleVim.package):
+// DefineSprite 2004, DoABC (the class), SymbolClass 2004 -> RoleVimTip, PlaceObject3 of 2004 at depth 2004 without an
+// instance name.
+var RoleVimTags = mustHex(roleVimTagsHex)
+
+//go:embed roletip_tags.hex
+var roleVimTagsHex string
+
+// RoleVimSettingsPath is the role-vim tooltip's settings file, which client_ui/roletip/RoleVimTip.as reads as
+// Collection/dgrolevim.json. The class asks the game for the script modifier_DG_RoleVim only when the file says
+// "package 1": the game asserts on a script name it doesn't know, so the line comes from the setup step that installs
+// the script package (RoleVimArchive, an archive that sorts after zz_CollectionItems.snap, whose entry the game's file
+// depot then takes). zz_CollectionItems.snap holds the default, "package 0": the class always asks for the file, and a
+// missing one would cost a FileDepot.cpp 138 assert ("load failed").
+const RoleVimSettingsPath = "UI/Scaleform/Collection/dgrolevim.json"
+
+// RoleVimArchiveRel is the setup's archive with the settings that say "package 1".
+const RoleVimArchiveRel = "game/Data/zz_RoleVim.snap"
+
+// RoleVimSettings is the settings file: its first line, the package line, then its end.
+func RoleVimSettings(havePackage bool) []byte {
+	p := "0"
+	if havePackage {
+		p = "1"
+	}
+	return []byte("dawngate-rolevim\t1\npackage\t" + p + "\nend\n")
+}
+
+// RoleVimArchive is zz_RoleVim.snap's bytes: the settings file saying "package 1", alone.
+func RoleVimArchive() []byte {
+	return snap.Pack([]snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(true)}})
+}
 
 // ItemsPath is the Collection's item list in zz_CollectionItems.snap, which client_ui/collection/CollectionItems.as
 // reads as Collection/dgitems.json. The file (UTF-8, LF, tab-separated):

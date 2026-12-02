@@ -40,6 +40,7 @@
 #include "core/replication/fresh_sample.h"
 #include "core/replication/modifiers.h"
 #include "core/replication/outgoing.h"
+#include "core/replication/owner_only.h"
 #include "core/session/gms_session.h"
 #include "core/session/pump.h"
 #include "core/session/spectators.h"
@@ -66,6 +67,7 @@
 #include "perks.h"
 #include "refund.h"
 #include "replicate.h"
+#include "rolevim.h"
 #include "maprules.h"
 #include "shoprules.h"
 #include "surrender.h"
@@ -1335,6 +1337,8 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   // fow_gold_team_only (1): AA's mAvailableGold only to the player's team and the spectators.
   // FADE1c ([host] fog_client_hysteresis): see AudienceByte.
   void SetFogClientHysteresis(float units) { fogClientHysteresis_ = units; }
+  // ROLETIP2 ([host] role_vim_tip): the role-vim tooltip's carriers go only to their owner (core/replication/owner_only.h)
+  void SetOwnerOnly(const std::vector<uint32_t>& guids) { ownerOnly_.Set(guids); }
   void SetLandingSample(bool on) { landingSample_ = on; }  // FOGSLIDE: see LandingStep
   void SetFogExitJump(bool on) { fogExitJump_ = on; }      // FOGSLIDE: see FogStep's exit
   void SetTeamPrivate(bool visibleByTeam, bool deltasByVision, bool serverEventsByObject, bool castersByKnown,
@@ -2102,7 +2106,46 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
 
   // SEC4B: a message with modifier records (AB, 8F, 95) to `to`, each record's caster 0 for the recipients that don't
   // know it. `recordsAt`: where the records start. The number of sends.
+  // ROLETIP2: an owner-only record (the role-vim tooltip's carriers) stays in the copy of its carrier's owner and is
+  // left out of everyone else's (an AB without its record goes to nobody else).
   int SendWithRecords(gms::ISender& out, uint16_t to, const gms::Bytes& m, size_t recordsAt, const char* what) {
+    std::vector<gms::RecordsView> owned;
+    if (ownerOnly_.Any() &&
+        ownerOnly_.Split(m, recordsAt, to, rolevim::OwnerBitsOf(MessageObjectId(m)),
+                         !m.empty() && m[0] == gms::kGmsModifierCreated, &owned)) {
+      ++ownerOnlySplits_;
+      uint16_t reached = 0;
+      int n = 0;
+      for (const gms::RecordsView& v : owned) {
+        n += SendCastersByKnown(out, v.players, v.msg, recordsAt, what);
+        reached = static_cast<uint16_t>(reached | v.players);
+      }
+      ownerOnlyWithheld_ += Popcount(static_cast<uint16_t>(to & ~reached));
+      return n;
+    }
+    return SendCastersByKnown(out, to, m, recordsAt, what);
+  }
+
+  // ROLETIP2: the AB and AC of an owner-only instance (the role-vim tooltip's carriers) to its carrier's owner only.
+  void LimitToOwners(const std::vector<repl::Outgoing>& msgs, std::vector<gms::OutgoingRoute>* routes) {
+    for (size_t i = 0; i < msgs.size(); ++i) {
+      const gms::Bytes& m = msgs[i].msg;
+      uint32_t carrier = 0;
+      if (m.size() >= 1 + gms::kModifierRecordSize && m[0] == gms::kGmsModifierCreated) {
+        if (ownerOnly_.IsOwnerOnly(gms::GetU32LE(m.data() + 9))) carrier = gms::GetU32LE(m.data() + 1);
+      } else if (m.size() >= 1 + gms::kModifierUpdateSize && m[0] == gms::kGmsModifierUpdated) {
+        carrier = ownerOnly_.CarrierOfInstance(gms::GetU32LE(m.data() + 5));
+      }
+      if (!carrier) continue;
+      gms::OutgoingRoute& r = (*routes)[i];
+      const uint16_t owner = gms::OwnerOnlyModifiers::Recipients(true, r.players, rolevim::OwnerBitsOf(carrier));
+      ownerOnlyWithheld_ += Popcount(static_cast<uint16_t>(r.players & ~owner));
+      ++ownerOnlyLimited_;
+      r.players = owner;
+    }
+  }
+
+  int SendCastersByKnown(gms::ISender& out, uint16_t to, const gms::Bytes& m, size_t recordsAt, const char* what) {
     if (castersByKnown_) {
       const std::vector<gms::CasterView> views = gms::SplitModifierCasters(m, recordsAt, to, KnownPlayers);
       if (!views.empty()) {
@@ -2167,6 +2210,12 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     if (visibleByTeam_ && m.visibleAt >= 0 && static_cast<size_t>(m.visibleAt) < msg.size())
       msg[static_cast<size_t>(m.visibleAt)] =
           AudienceByte(pl.visibleAudience, msg[static_cast<size_t>(m.visibleAt)], MessageObjectId(msg));
+    if (ownerOnly_.Any() && !msg.empty() && msg[0] == gms::kGmsObjectCreateComplete) {  // ROLETIP2
+      const uint16_t bit = static_cast<uint16_t>(1u << pl.index);
+      std::vector<gms::RecordsView> owned;
+      if (ownerOnly_.Split(msg, 5, bit, rolevim::OwnerBitsOf(MessageObjectId(msg)), false, &owned) && !owned.empty())
+        msg = owned[0].msg;
+    }
     if (castersByKnown_ && !msg.empty() && msg[0] == gms::kGmsObjectCreateComplete) {
       const std::vector<gms::CasterView> views =
           gms::SplitModifierCasters(msg, 5, static_cast<uint16_t>(1u << pl.index), KnownPlayers);
@@ -2549,6 +2598,8 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
       }
       if (m.msg.size() > 1 && m.msg[0] == gms::kGmsModifierCreated) {
         matchstats::cc::OnModifierCreated(m.msg.data() + 1, m.msg.size() - 1);  // MSTATS4
+        rolevim::OnModifierCreated(m.msg.data() + 1, m.msg.size() - 1);  // ROLETIP2: a Tactician's marker
+        ownerOnly_.NoteCreated(m.msg.data() + 1, m.msg.size() - 1);      // ROLETIP2: a carrier's instance
         if (mods_.OnCreated(m.msg.data() + 1, m.msg.size() - 1)) ++modsRegistered_;
         else Log("replication: ModifierCreated of %zu B not registered: %s", m.msg.size() - 1, gms::Hex(m.msg).c_str());
         if (modTrace_.OnCreated(m.msg.data() + 1, m.msg.size() - 1)) traced[i] = true;
@@ -2570,6 +2621,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     }
     fogPlayersTick_.clear();
     gms::RouteOutgoing(&routes, kAllPlayers, eventsByVision_ && fog_ && fogReady_);
+    if (ownerOnly_.Any()) LimitToOwners(msgs, &routes);  // ROLETIP2
     const uint16_t world = WorldMask();
     int sent = 0, dropped = 0, viaDeletion = 0;
     for (size_t i = 0; i < msgs.size(); ++i) {
@@ -2842,7 +2894,14 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
       uint16_t seers = 0;
       const bool alive = repl::ObjectSeers(carrier, &seers);
       // SEC4B: this tick's seers; a fog exit's 95 replaces the whole set of a client that missed this
-      const uint16_t to = static_cast<uint16_t>(alive ? VisibleThisTick(carrier, seers) & world : 0);
+      uint16_t to = static_cast<uint16_t>(alive ? VisibleThisTick(carrier, seers) & world : 0);
+      if (ownerOnly_.CarrierOfInstance(inst)) {  // ROLETIP2: a carrier's end to its owner only
+        const uint16_t owner = gms::OwnerOnlyModifiers::Recipients(true, to, rolevim::OwnerBitsOf(carrier));
+        ownerOnlyWithheld_ += Popcount(static_cast<uint16_t>(to & ~owner));
+        ++ownerOnlyLimited_;
+        to = owner;
+        ownerOnly_.Forget(inst);
+      }
       if (to) SendTo(out, to, ad, nullptr);
       ++modEnds_;
       Log("replication: modifier %08X on %08X ended -> ModifierDeleted to players 0x%04x%s; registry %zu", inst, carrier,
@@ -3400,6 +3459,14 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
           "box events by sight; %d AA sends without mAvailableGold",
           visibleUpdates_[0], visibleUpdates_[1], visibleUpdates_[2], visibleUpdates_[3], casterSplits_, a4Stops_,
           a4StopsWithheld_, a4StopsViaDeletion_, a4DrawBoxes_, goldStripped_);
+    }
+    // ROLETIP2, when they changed
+    const int ownerNow = ownerOnlySplits_ + ownerOnlyWithheld_;  // not every AC of the owner alone
+    if (ownerNow != ownerOnlyReported_) {
+      ownerOnlyReported_ = ownerNow;
+      Log("owner only (ROLETIP2): %d record message(s) split, %d AB/AC/AD limited to the carrier's owner; %d player "
+          "send(s) withheld",
+          ownerOnlySplits_, ownerOnlyLimited_, ownerOnlyWithheld_);
     }
     // FOGSOUND: the messages about objects their recipients don't see, when they changed
     const int evNow = evUnseenMessages_ + evFoggedCreates_;
@@ -4154,6 +4221,9 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   int visibleUpdates_[gms::kVisibleAudiences] = {};
   int visibleLogged_[gms::kVisibleAudiences] = {};
   int visibleLogLimit_ = 200;
+  // ROLETIP2: the role-vim tooltip's carriers only to their owner; the counts of the stats line
+  gms::OwnerOnlyModifiers ownerOnly_;
+  int ownerOnlySplits_ = 0, ownerOnlyLimited_ = 0, ownerOnlyWithheld_ = 0, ownerOnlyReported_ = 0;
   int casterSplits_ = 0, a4Stops_ = 0, a4StopsWithheld_ = 0, a4StopsViaDeletion_ = 0, a4DrawBoxes_ = 0;
   int goldStripped_ = 0, privateReported_ = 0;
   // SEC5 ([host] fog_creates_by_vision, 1): a new object's create held from the players whose team doesn't see it
@@ -4743,6 +4813,8 @@ bool GmsHostStart(void* sim, void* levelAsset, const char* levelName, unsigned s
                            HostOptionInt("server_events_by_object", 1) != 0,
                            HostOptionInt("modifier_casters_by_known", 1) != 0,
                            HostOptionInt("fow_gold_team_only", 1) != 0, HostOptionInt("visible_log_limit", 200));
+  // ROLETIP2: the role-vim tooltip's carriers (rolevim.h) only to their owner
+  g->match->SetOwnerOnly(rolevim::OwnerOnlyGuids());
   // SEC5: a new object's create only to the players whose team sees it, the others at first sight
   const bool createsByVision = HostOptionInt("fog_creates_by_vision", 1) != 0;
   g->match->SetCreateHold(createsByVision, HostOptionInt("fog_creates_log_limit", 200));

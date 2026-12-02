@@ -13,11 +13,14 @@ Checks gms/engine/lua/dgsim_bots_api.lua (and its probe and tests) without the g
      (GUARDCORE): the Guardian's special conditions and special cooldown against the Cores' Destroyed modifiers, for
      all 32 sets of living Cores; it must pass ("N checks, 0 failed"). And tests/test_dgsim_mapfix.lua (MAPLUA):
      dgsim_mapfix.lua over MM_Map_v3's Flocklord buffs and modifier_MM_regenSpeed; it must pass too.
+  5. always: tests/test_roletip_scripts.lua (ROLETIP1) over server/internal/setup/roletip/scripts, the role-vim
+     tooltip's scripts (compiled in 1, their integers in 2): the carriers' fields and the display script's
+     TranslateToken against stubs; it must pass ("N checks, 0 failed").
 
 Usage (from the repo root; tools/ is gitignored, so in a worktree pass the main checkout's jars or let the script find
 them through the git common dir):
     python -I re/scripts/bots_lua_check.py [--callers re/out/serverdata_lua/lua] [--java <java.exe>] [--luaj <jar>]
-Exit code 0 when 1-3 pass (4 is informational; its GUARDCORE test counts).
+Exit code 0 when 1-3 and 5 pass (4 is informational; its GUARDCORE and MAPLUA tests count).
 """
 import argparse
 import glob
@@ -31,6 +34,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 LUA_DIR = os.path.join(REPO, "gms", "engine", "lua")
 TESTS = os.path.join(LUA_DIR, "tests")
+# ROLETIP1: the role-vim tooltip's scripts, which the setup ships in DG_RoleVim.package (server/internal/setup/roletip)
+ROLETIP_DIR = os.path.join(REPO, "server", "internal", "setup", "roletip", "scripts")
+ROLETIP_SCRIPTS = [os.path.join(ROLETIP_DIR, f"modifier_DG_RoleVim{s}.lua") for s in ("", "_Role", "_1", "_2", "_3")]
 FILES = [
     os.path.join(LUA_DIR, "dgsim_bots_api.lua"),
     os.path.join(LUA_DIR, "dgsim_bots_report.lua"),
@@ -51,9 +57,10 @@ FILES = [
     os.path.join(LUA_DIR, "dgsim_mapedimport.lua"),  # MAPED-IMPORT's picture probe (compiled only)
     os.path.join(LUA_DIR, "dgsim_maptags.lua"),  # MAPTAGS' probe (compiled only)
     os.path.join(LUA_DIR, "dgsim_camptimer.lua"),  # CAMPTIMER's probe (compiled only)
+    os.path.join(LUA_DIR, "dgsim_roletip0.lua"),  # ROLETIP0's probe (compiled only)
     os.path.join(LUA_DIR, "dgsim_mapfix.lua"),  # MAPLUA's fix-ups of MM_Map_v3's scripts and their test
     os.path.join(TESTS, "test_dgsim_mapfix.lua"),
-]
+] + ROLETIP_SCRIPTS + [os.path.join(TESTS, "test_roletip_scripts.lua")]  # ROLETIP1's scripts and their test
 # the tier-3 functions whose callers the smoke test runs (docs/data/server_lua_missing_api.csv)
 TIER3_GETTERS = {"GetNumTowers", "GetOuterTower", "GetVulnerableStructures", "GetClosestBaseStructure",
                  "GetMinesForTeam", "GetFollowersForTitan", "IsTitanNodeLocked"}
@@ -157,8 +164,8 @@ def main():
         print("  " + e)
     ok &= not errors
 
-    bad = [b for p in FILES[:2] for b in float_check(p)]
-    print(f"float: {len(bad)} integer literal(s) >= 2^24 in the shims")
+    bad = [b for p in FILES[:2] + ROLETIP_SCRIPTS for b in float_check(p)]
+    print(f"float: {len(bad)} integer literal(s) >= 2^24 in the shims and the role-vim scripts")
     for b in bad:
         print("  " + b)
     ok &= not bad
@@ -167,6 +174,15 @@ def main():
     m = re.search(r"(\d+) checks, (\d+) failed", out)
     passed = bool(m) and m.group(2) == "0"
     print(f"tests: {m.group(0) if m else 'no result'}")
+    if not passed:
+        print(out.strip())
+    ok &= passed
+
+    # ROLETIP1: the role-vim tooltip's scripts in a stub world (our own code only, so always)
+    out = run_lua(args.java, args.luaj, [os.path.join(TESTS, "test_roletip_scripts.lua"), ROLETIP_DIR])
+    m = re.search(r"(\d+) checks, (\d+) failed", out)
+    passed = bool(m) and m.group(2) == "0"
+    print(f"roletip: {m.group(0) if m else 'no result'}")
     if not passed:
         print(out.strip())
     ok &= passed

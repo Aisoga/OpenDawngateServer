@@ -612,10 +612,12 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 // joinCustomGame is joinGame for a custom game (B15): JOIN GAME (TIDX 0xFFFF or a team) and SPECTATE GAME (TIDX 2)
 // from the browser, or a player of the game coming back (a reconnect, or a lobby player who had left). A new player
 // gets a team with room (0xFFFF: the smaller of teams 0 and 1), joins only before the start unless it spectates, and
-// takes the next Blaze slot. A practice group's player always gets team 0, the group's own: its lobby shows only that
-// team, and the bots fill the other (VPSLIVE: a client answering a stale invite asked for TIDX 1 and played unseen
-// against its group). The reply is JoinGameResponse, then NotifyGameSetup with the join context; the others get
-// NotifyPlayerJoining (the admin's roster manager adds the player at its NotifyPlayerJoinCompleted).
+// takes the next Blaze slot. A team player who left the lobby before the start is held to the same rule after it: it
+// may come back only as a spectator (in its old slot). A practice group's player always gets team 0, the group's own:
+// its lobby shows only that team, and the bots fill the other (VPSLIVE: a client answering a stale invite asked for
+// TIDX 1 and played unseen against its group). The reply is JoinGameResponse, then NotifyGameSetup with the join
+// context; the others get NotifyPlayerJoining (the admin's roster manager adds the player at its
+// NotifyPlayerJoinCompleted).
 func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	me := r.Conn.Session.Persona.ID
 	gid, _ := r.Body.Int("GID")
@@ -653,6 +655,20 @@ func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	back := hp != nil
 	if code, why := hg.custom.joinRefusal(me, attrValue(hg.game.Attrs, AttrPrivateMatch) == "1", attrValue(attrs, AttrPrivateAuthToken)); code != 0 && (!back || hg.custom.kicked[me]) {
 		return fail(code, why)
+	}
+	// SPECBACK: a team player who left the lobby before the start has no seat in the match (startGame never listed
+	// it, and the host refuses its hello), so after the start it comes back as a newcomer would: only as a spectator.
+	// Its old team would put it on a team of the server's roster that the host doesn't have, a client that never
+	// leaves its loading screen. A spectator who joined after the start keeps its place among the spectators.
+	unseated := back && hp.removed && !hp.atStart && !hg.inGameAt.IsZero() && hp.p.Team != SpectatorTeam
+	if unseated {
+		if tidx != SpectatorTeam {
+			return fail(ErrGameInProgress, "started: it left the lobby before the start, so only a spectator may join")
+		}
+		if counts[SpectatorTeam] >= hg.game.TeamCap {
+			return fail(ErrTeamFull, fmt.Sprintf("team %d full", SpectatorTeam))
+		}
+		hp.p.Team = SpectatorTeam
 	}
 	if !back {
 		switch {
@@ -702,7 +718,10 @@ func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	conn := r.Conn
 	conn.OnSessionEnd(func() { hg.sessionEnded(conn, me) })
 	what := "joins"
-	if back {
+	switch {
+	case unseated:
+		what = "is back as a spectator, without a seat in the match"
+	case back:
 		what = "is back"
 	}
 	team := fmt.Sprintf("team %d", hp.p.Team)

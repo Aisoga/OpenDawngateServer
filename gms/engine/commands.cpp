@@ -1436,6 +1436,7 @@ unsigned SendTeamPing(void* sim, unsigned team, std::uint32_t pinger, std::uint3
   ++g_st.pings;
   Push(mask, gms::BuildMiniMapPing(pinger, target, v, pingType),
        std::string("bot ping (MiniMapPing) to its team: ") + (why ? why : ""));
+  matchrec::OnBotPing(pinger, target, pos, pingType);  // the match recorder: source "bot:ping"
   return mask;
 }
 

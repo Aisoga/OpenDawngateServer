@@ -13,7 +13,9 @@
 
 #include "bots.h"
 #include "bots2.h"
+#include "core/bots2/world.h"
 #include "core/matchrec/matchrec.h"
+#include "core/matchrec/world.h"
 #include "core/protocol/commands.h"
 #include "core/stats/stats.h"
 #include "director.h"
@@ -42,6 +44,13 @@ bool g_seatKnown[kSeats] = {};
 std::uint32_t g_creature[kSeats] = {};
 std::int64_t g_lastFlushMs = 0;
 unsigned g_exceptions = 0;
+// the world lines (format 2)
+bool g_world = true;
+bool g_units = false;  // format 3: the single units ([host] match_record_units, with the world only)
+mr::FaultGate g_worldFaults(mr::kMaxWorldFaults);
+int g_testFaultS = 0;  // [host] test_matchrec_fault
+mr::WorldRecorder g_worldRec;
+std::int64_t g_nextWorldMs = 0;
 
 // The recorder's own cost and output, per match minute and for the whole match.
 struct Cost {
@@ -49,6 +58,11 @@ struct Cost {
   double maxCallUs = 0.0; // the longest single call (a tick's snapshots, a command, an event)
   unsigned calls = 0, ticks = 0;
   std::uint64_t snapshots = 0, commands = 0, events = 0, other = 0;
+  // the world samples, their lines and bytes, their time (reading, building and encoding; buildUs without the encoding)
+  // and the longest
+  std::uint64_t worldSamples = 0, worldLines = 0, worldBytes = 0;
+  std::uint64_t unitLines = 0, unitBytes = 0;  // the U lines (format 3), counted in the world's too
+  double worldUs = 0.0, worldMaxUs = 0.0, buildUs = 0.0;
 };
 Cost g_min, g_all;
 std::int64_t g_minute = 0;
@@ -111,6 +125,11 @@ void Put(std::int64_t ms, const std::string& line) {
     case 'S': ++g_min.snapshots, ++g_all.snapshots; break;
     case 'C': ++g_min.commands, ++g_all.commands; break;
     case 'E': ++g_min.events, ++g_all.events; break;
+    case 'V': case 'W': case 'L': case 'T': case 'K': case 'Q': case 'O': case 'R': case 'U':
+      for (Cost* c : {&g_min, &g_all}) ++c->worldLines, c->worldBytes += line.size();
+      if (line[0] == 'U')
+        for (Cost* c : {&g_min, &g_all}) ++c->unitLines, c->unitBytes += line.size();
+      break;
     default: ++g_min.other, ++g_all.other; break;
   }
   g_w.Line(ms, line);
@@ -299,6 +318,16 @@ void LogMinute(const Cost& c, std::int64_t minute, std::uint64_t bytes) {
       static_cast<unsigned long long>(bytes), static_cast<unsigned long long>(g_w.Stats().bytes),
       static_cast<unsigned long long>(g_w.Stats().writes), c.us / 1000.0, c.calls, c.ticks ? c.us / c.ticks : 0.0,
       c.ticks, c.maxCallUs);
+  if (g_world)
+    Log("matchrec: %s: world: %llu sample(s), %llu line(s), %llu bytes; %.2f ms (reading and building it %.2f ms), %.0f us "
+        "a sample, the longest %.0f us",
+        what, static_cast<unsigned long long>(c.worldSamples), static_cast<unsigned long long>(c.worldLines),
+        static_cast<unsigned long long>(c.worldBytes), c.worldUs / 1000.0, c.buildUs / 1000.0,
+        c.worldSamples ? c.worldUs / static_cast<double>(c.worldSamples) : 0.0, c.worldMaxUs);
+  if (g_world && g_units)
+    Log("matchrec: %s: units: %llu line(s), %llu bytes (in the world's), %.1f a sample", what,
+        static_cast<unsigned long long>(c.unitLines), static_cast<unsigned long long>(c.unitBytes),
+        c.worldSamples ? static_cast<double>(c.unitLines) / static_cast<double>(c.worldSamples) : 0.0);
 }
 
 void Open(void* sim) {
@@ -312,7 +341,8 @@ void Open(void* sim) {
   GetSystemTime(&t);
   g_path = std::string(h.dataDir) + "\\" + mr::FileName(h.match, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
   std::unique_ptr<mr::FileSink> sink = mr::FileSink::Create(g_path);
-  if (!sink || !g_w.Open(std::move(sink), g_cap)) {
+  const int format = mr::FormatFor(g_world, g_units);
+  if (!sink || !g_w.Open(std::move(sink), g_cap, mr::kDefaultBufferBytes, format)) {
     Log("matchrec (MATCHREC): %s could not be opened: not recording (the match goes on)", g_path.c_str());
     return;
   }
@@ -333,14 +363,22 @@ void Open(void* sim) {
   // BOTS2c: each team's bot brain (head to head: bot_ai_team1 / bot_ai_team2)
   Put(0, mr::EncodeMeta("bot_ai_team1", bots2::BrainOfTeam(1)));
   Put(0, mr::EncodeMeta("bot_ai_team2", bots2::BrainOfTeam(2)));
+  if (g_world) {
+    Put(0, mr::EncodeMeta("world_hz", std::to_string(mr::kWorldHz)));
+    Put(0, mr::EncodeMeta("keyframe_ms", std::to_string(mr::kKeyframeMs)));
+    if (g_units) Put(0, mr::EncodeMeta("units", "1"));  // format 3: the U lines in every world sample
+  }
   int seats = 0;
   for (int i = 0; i < kSeats; ++i) {
     WriteSeat(sim, i);
     seats += g_seatKnown[i] ? 1 : 0;
   }
   g_minBytes0 = 0;
-  Log("matchrec (MATCHREC): recording to %s: %d seat(s), snapshots at %g Hz, cap %zu bytes", g_path.c_str(), seats,
-      g_hz, g_w.Cap());
+  Log("matchrec (MATCHREC): recording to %s: %d seat(s), snapshots at %g Hz, cap %zu bytes, format %d%s", g_path.c_str(),
+      seats, g_hz, g_w.Cap(), format,
+      !g_world  ? ""
+      : g_units ? " (the world once a second, with every minion, creature and worker)"
+                : " (the world once a second)");
 }
 
 }  // namespace
@@ -353,12 +391,23 @@ bool Enabled() {
     if (g_hz > 30) g_hz = 30;
     const int mb = HostOptionInt("match_record_cap_mb", 64);
     g_cap = static_cast<std::size_t>(mb < 1 ? 1 : mb > 1024 ? 1024 : mb) * 1024u * 1024u;
-    if (g_enabled)
+    g_world = HostOptionInt("match_record_world", 1) != 0;  // format 2
+    g_testFaultS = HostOptionInt("test_matchrec_fault", 0);
+    const bool unitsAsked = HostOptionInt("match_record_units", 0) != 0;  // format 3
+    g_units = unitsAsked && g_world;
+    if (g_enabled) {
       Log("matchrec (MATCHREC): on ([host] match_record 1): snapshots at %g Hz ([host] match_record_hz), at most %zu "
           "bytes a match ([host] match_record_cap_mb)",
           g_hz, g_cap);
-    else
-      Log("matchrec (MATCHREC): off ([host] match_record 0)");
+      if (g_units)
+        Log("matchrec: units on ([host] match_record_units 1): every minion, creature and worker in each world sample "
+            "(format 3)");
+      else if (unitsAsked)
+        Log("matchrec: units off: [host] match_record_units 1 needs match_record_world 1 (this match writes format 1)");
+    } else {
+      Log("matchrec (MATCHREC): off ([host] match_record 0)%s",
+          unitsAsked ? "; [host] match_record_units 1 does nothing without it" : "");
+    }
   }
   return g_enabled == 1;
 }
@@ -387,6 +436,98 @@ void Tick(void* sim) {
     g_min = Cost();
     g_minute = minute;
   }
+}
+
+bool WorldDue() {
+  if (!g_world || g_enabled != 1 || g_worldFaults.Off() || !Recording() || !match::Started() || match::Ended())
+    return false;
+  return NowMs() >= g_nextWorldMs;
+}
+
+double NowUs() {
+  LARGE_INTEGER t;
+  QueryPerformanceCounter(&t);
+  if (!g_freq.QuadPart) QueryPerformanceFrequency(&g_freq);
+  return static_cast<double>(t.QuadPart) * 1e6 / static_cast<double>(g_freq.QuadPart);
+}
+
+namespace {
+
+// The sample's grid: the next one a period later, no burst after a late or failed one.
+void NextWorld(std::int64_t ms) {
+  const std::int64_t period = 1000 / mr::kWorldHz;
+  g_nextWorldMs = g_nextWorldMs + period > ms ? g_nextWorldMs + period : ms + period;
+}
+
+void WorldSample(const gms::bots2::World& w, float laneWidth, double buildUs) {
+  if (g_testFaultS > 0 && match::MatchSeconds() >= g_testFaultS)
+    RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);  // [host] test_matchrec_fault: a test of the guard
+  const double t0 = NowUs();
+  const std::int64_t ms = NowMs();
+  static bool configured = false;
+  if (!configured) {
+    configured = true;
+    mr::WorldConfig cfg;
+    cfg.laneWidth = laneWidth;
+    cfg.units = g_units;
+    g_worldRec = mr::WorldRecorder(cfg);
+  }
+  std::vector<mr::CampState> camps;
+  for (const director::CampView& v : director::CampViews()) {
+    mr::CampState c;
+    c.marker = v.marker;
+    c.name = v.name;
+    c.role = v.role;
+    std::memcpy(c.pos, v.pos, sizeof c.pos);
+    c.alive = v.alive;
+    c.spawns = v.spawns;
+    c.respawnAt = v.respawnAt;
+    c.knownRespawnAt[0] = v.knownRespawnAt[0];
+    c.knownRespawnAt[1] = v.knownRespawnAt[1];
+    c.icons = v.icons;
+    c.members = v.members;
+    camps.push_back(std::move(c));
+  }
+  std::vector<std::string> lines;
+  lines.reserve(64);
+  g_worldRec.Sample(ms, w, camps, &lines);
+  for (const std::string& l : lines) Put(ms, l);
+  const double us = NowUs() - t0;
+  for (Cost* c : {&g_min, &g_all}) {
+    ++c->worldSamples;
+    c->worldUs += us + buildUs;
+    c->buildUs += buildUs;
+    c->worldMaxUs = std::max(c->worldMaxUs, us + buildUs);
+    c->us += us + buildUs;  // the recorder's whole time includes the world's
+    c->maxCallUs = std::max(c->maxCallUs, us + buildUs);
+    ++c->calls;
+  }
+}
+
+void SehWorldSample(const gms::bots2::World& w, float laneWidth, double buildUs) {
+  __try {
+    WorldSample(w, laneWidth, buildUs);
+  } __except (WorldFault(GetExceptionInformation(), "the world sample")) {
+  }
+}
+
+}  // namespace
+
+unsigned long WorldFault(void* exceptionPointers, const char* what) {
+  SehNote(static_cast<EXCEPTION_POINTERS*>(exceptionPointers), what);
+  if (WorldDue()) NextWorld(NowMs());  // the build's fault: the sample's own has moved on already
+  if (g_worldFaults.Note()) {
+    Log("matchrec: %d faults in the world's lines: no more of them in this match (the other lines and the match go on)",
+        mr::kMaxWorldFaults);
+    Put(NowMs(), mr::EncodeMeta("world_off", std::to_string(NowMs())));
+  }
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void OnWorld(const gms::bots2::World& w, float laneWidth, double buildUs) {
+  if (!WorldDue()) return;
+  NextWorld(NowMs());
+  SehWorldSample(w, laneWidth, buildUs);
 }
 
 void OnAction(unsigned index, const char* source, const gms::ActionCommand& c) {
@@ -441,6 +582,12 @@ void OnBotRequest(std::uint32_t self, const char* where, std::uint32_t guid, int
   Spent spent;
   Put(NowMs(), mr::EncodeCommand(NowMs(), mr::FromBotRequest(SeatOfCreature(self), where, guid, slot, target, pos,
                                                              result)));
+}
+
+void OnBotPing(std::uint32_t pinger, std::uint32_t target, const float* pos, std::uint8_t pingType) {
+  if (!Enabled() || !g_world || !Recording()) return;  // format 1 stays as it was
+  Spent spent;
+  Put(NowMs(), mr::EncodeCommand(NowMs(), mr::FromBotPing(SeatOfCreature(pinger), target, pos, pingType)));
 }
 
 void OnBotItemUse(std::uint32_t self, const char* where, std::uint32_t item, int invSlot, bool used, float gold) {

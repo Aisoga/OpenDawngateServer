@@ -314,6 +314,8 @@ func (s *Setup) Server(o ServerOptions) error {
 		s.stepLocale("client texts", s.ClientCopy(), o.Address)
 		s.stepBotProfiles("client bots", s.ClientCopy())
 		s.stepHalloween("halloween", s.ClientCopy())
+		s.stepBuffIcons("buff icons", s.ClientCopy())
+		s.stepRoleVim("role vim tooltip", s.ClientCopy(), true)
 		s.stepMapMM("client MM_Map_v3", s.ClientCopy())
 		s.stepFolderMaps("client", s.ClientCopy())
 	}
@@ -321,6 +323,7 @@ func (s *Setup) Server(o ServerOptions) error {
 	patched := false
 	if host {
 		s.stepBotProfiles("host bots", s.HostCopy())
+		s.stepRoleVim("host role vim tooltip", s.HostCopy(), false)
 		s.stepMapMM("host MM_Map_v3", s.HostCopy())
 		s.stepFolderMaps("host", s.HostCopy())
 		exe := false
@@ -376,6 +379,8 @@ func (s *Setup) Client(server string, ca []byte) error {
 		s.stepLocale("client texts", s.ClientCopy(), server)
 		s.stepBotProfiles("client bots", s.ClientCopy())
 		s.stepHalloween("halloween", s.ClientCopy())
+		s.stepBuffIcons("buff icons", s.ClientCopy())
+		s.stepRoleVim("role vim tooltip", s.ClientCopy(), true)
 		s.stepMapMM("client MM_Map_v3", s.ClientCopy())
 		s.stepFolderMaps("client", s.ClientCopy())
 		s.stepMatchOptions("bot check box", s.ClientCopy())

@@ -245,6 +245,73 @@
           "b": 0
         }
       ]
+    },
+    "itemInfo": {
+      "2011516473": {
+        "name": "Blink",
+        "type": "spell",
+        "group": "Utility",
+        "cost": 0,
+        "stats": [],
+        "passives": [],
+        "active": {
+          "parts": [
+            {
+              "t": "Teleports a short way."
+            }
+          ],
+          "cooldown": 300
+        }
+      },
+      "75803296": {
+        "name": "Abolition",
+        "type": "item",
+        "tier": "Advanced",
+        "group": "Offense",
+        "cost": 1500,
+        "stats": [
+          [
+            {
+              "t": "+25",
+              "c": "#55FF55"
+            },
+            {
+              "t": " Power"
+            }
+          ],
+          [
+            {
+              "t": "+12.5"
+            },
+            {
+              "t": " Haste"
+            }
+          ],
+          [
+            {
+              "t": "+10 Armor"
+            }
+          ]
+        ],
+        "passives": [
+          {
+            "kind": "unique",
+            "title": "Abolish",
+            "parts": [
+              {
+                "t": "Deals "
+              },
+              {
+                "t": "30",
+                "c": "#FF8800"
+              },
+              {
+                "t": " damage.\nOnce."
+              }
+            ]
+          }
+        ]
+      }
     }
   }
 }

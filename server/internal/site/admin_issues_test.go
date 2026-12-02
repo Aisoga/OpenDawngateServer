@@ -171,8 +171,41 @@ func TestAdminTokens(t *testing.T) {
 		t.Fatalf("stored: %+v %v", at, found)
 	}
 	e := tf.lastAudit()
-	if e.Action != "api token create" || e.Target != "token "+itoa(at.ID)+` "claude"` {
-		t.Errorf("audit: %+v", e)
+	if e.Action != "api token create" || e.Target != "token "+itoa(at.ID)+` "claude"` || e.Detail != "scope issues,accounts" ||
+		at.Scope != store.ScopeBoth || !strings.Contains(body, `API token `+itoa(at.ID)+` &#34;claude&#34; (issues and accounts):`) {
+		t.Errorf("audit: %+v, scope %v", e, at.Scope)
+	}
+	if !strings.Contains(body, `<option value="both" selected>`) || !strings.Contains(body, "<td>issues and accounts</td>") {
+		t.Errorf("the form's default or the list's scope:\n%s", body)
+	}
+	// the scope chosen: an unknown one refused, each one stored, audited, listed and checked by the API
+	for _, bad := range []string{"admin", "all", "issues,admin"} {
+		if code, _, _ := tf.adminPost(c, "/admin/tokens", map[string]string{"name": "logins", "scope": bad}); code != 400 {
+			t.Errorf("scope %q: %d", bad, code)
+		}
+	}
+	for _, tc := range []struct {
+		name, scope, label, refused, allowed string
+		want                                 store.TokenScope
+	}{
+		{"logins", "accounts", "accounts only", "/api/issues", "/api/accounts/" + itoa(tf.alice.UserID), store.ScopeAccounts},
+		{"verdicts", "issues", "issues only", "/api/accounts/" + itoa(tf.alice.UserID), "/api/issues", store.ScopeIssues},
+	} {
+		code, body, _ := tf.adminPost(c, "/admin/tokens", map[string]string{"name": tc.name, "scope": tc.scope})
+		m := secretRE.FindStringSubmatch(body)
+		if code != 200 || m == nil || !strings.Contains(body, "<td>"+tc.label+"</td>") {
+			t.Fatalf("make %s: %d\n%s", tc.name, code, body)
+		}
+		st, _, _ := tf.st.APITokenByHash(issues.TokenHash(m[1]))
+		if e := tf.lastAudit(); st.Scope != tc.want || e.Detail != "scope "+tc.scope {
+			t.Errorf("%s: stored %v, audit %+v", tc.name, st.Scope, e)
+		}
+		if code, _, _ := tf.api("GET", tc.refused, m[1], "", ""); code != 403 {
+			t.Errorf("%s on %s: %d", tc.name, tc.refused, code)
+		}
+		if code, _, _ := tf.api("GET", tc.allowed, m[1], "", ""); code != 200 {
+			t.Errorf("%s on %s: %d", tc.name, tc.allowed, code)
+		}
 	}
 	for _, x := range append(tf.audit(), store.AuditEntry{Detail: tf.logText()}) {
 		if strings.Contains(x.Target+x.Detail+x.Actor, tok) {

@@ -39,7 +39,9 @@ func guardFront(t *testing.T, guard func(f *Front) *gameGuard, extra ...string) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { lf.Close() })
-	f := &Front{Log: logging.New(lf), Layout: l, Bookmarks: bm, TunnelIP: net.ParseIP(frontLocal), RedirectorTLS: tlsCfg, ConnectTimeout: 3 * time.Second}
+	lg := logging.New(lf)
+	lg.Path = lf.Name() // for the tests that read the front's log (front_icons_test.go)
+	f := &Front{Log: lg, Layout: l, Bookmarks: bm, TunnelIP: net.ParseIP(frontLocal), RedirectorTLS: tlsCfg, ConnectTimeout: 3 * time.Second}
 	f.Guard = guard(f)
 	if err := f.Start(); err != nil {
 		t.Fatal(err)

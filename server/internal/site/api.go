@@ -25,13 +25,21 @@ import (
 // API reads no cookie, so a browser's session can't be used against it and it needs no CSRF token. A missing,
 // malformed, unknown or revoked token gets the same 401 (no hint whether a token existed); each presented token that
 // isn't valid is a failed login of its address (limits.API(), always on: 5 free, then a lockout), and each valid token
-// has a request rate (DefaultAPIRate). Bodies are JSON (Content-Type application/json) within the site's 8 KB.
+// has a request rate (DefaultAPIRate). Each token has a scope (store.TokenScope, chosen when it is made): the issue
+// routes, the accounts' routes or both; a route outside it answers 403. Bodies are JSON (Content-Type
+// application/json) within the site's 8 KB.
 //
 // The API shows what the players' pages show (the claims' display names, notes, links and dates), plus each claim's
 // id and hidden flag; never a login name, an account id or an e-mail address. A verdict is audited as
 // "api:<token name>".
 //
 // Routes: GET /api/issues?state=&since=&withdrawn=, GET /api/issues/{id}, POST /api/issues/{id}/verdict.
+//
+// The accounts' part (also behind the token): POST /api/auth/check checks a game login for another program on the
+// server's machine (a right password answers the account's id, display name, admin flag, or its status; a wrong pair
+// is one answer whether the name exists or not), and GET /api/accounts/{id} answers an account's status. These show an
+// account id and a display name, never a login name, an e-mail address or anything of the password, and they change
+// nothing in the store.
 
 // DefaultAPIRate is each token's requests: 60 at once, then one a second. A review reads the list once (every
 // issue with its claims) and gives a handful of verdicts.
@@ -43,12 +51,19 @@ const maxVerdictClaims = 50
 type apiState struct {
 	limits Limiter
 	rate   *buckets // per token id
+	// logins is the credentials check's limiter: dgserver's (Config.Limits, the game login's and the password forms'),
+	// or without limits one of the site's own with the game's defaults (limits.Default()), so the check is never
+	// unlimited.
+	logins Limiter
 }
 
 func newAPIState(cfg Config) *apiState {
-	a := &apiState{limits: cfg.APILimits}
+	a := &apiState{limits: cfg.APILimits, logins: cfg.Limits}
 	if a.limits == nil {
 		a.limits = limits.New(limits.API(), cfg.Now)
+	}
+	if a.logins == nil {
+		a.logins = limits.New(limits.Default(), cfg.Now)
 	}
 	rate := cfg.APIRate
 	if rate.PerMinute <= 0 {
@@ -58,14 +73,24 @@ func newAPIState(cfg Config) *apiState {
 	return a
 }
 
+// apiRoutes mounts the API; each route names the token scope it needs (store.TokenScope: a token made for a program
+// that checks logins can't give verdicts, a reviewer's can't check passwords). The catch-all needs any valid token.
 func (s *Site) apiRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /api/issues", s.apiHandler(s.apiList))
-	m.HandleFunc("GET /api/issues/{id}", s.apiHandler(s.apiIssue))
-	m.HandleFunc("POST /api/issues/{id}/verdict", s.apiHandler(s.apiVerdict))
-	m.HandleFunc("/api/", s.apiHandler(func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	m.HandleFunc("GET /api/issues", s.apiHandler(store.ScopeIssues, s.apiList))
+	m.HandleFunc("GET /api/issues/{id}", s.apiHandler(store.ScopeIssues, s.apiIssue))
+	m.HandleFunc("POST /api/issues/{id}/verdict", s.apiHandler(store.ScopeIssues, s.apiVerdict))
+	m.HandleFunc("POST /api/auth/check", s.apiHandler(store.ScopeAccounts, s.apiAuthCheck))
+	m.HandleFunc("GET /api/accounts/{id}", s.apiHandler(store.ScopeAccounts, s.apiAccount))
+	m.HandleFunc("/api/", s.apiHandler(0, func(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
 		apiError(w, http.StatusNotFound, "no such API request: GET /api/issues, GET /api/issues/{id}, "+
-			"POST /api/issues/{id}/verdict")
+			"POST /api/issues/{id}/verdict, POST /api/auth/check, GET /api/accounts/{id}")
 	}))
+}
+
+// apiScopeRefusal is the 403's text per scope a route needs.
+var apiScopeRefusal = map[store.TokenScope]string{
+	store.ScopeIssues:   "this token may not read issues or give verdicts (its scope is accounts)",
+	store.ScopeAccounts: "this token may not check logins or read accounts (its scope is issues)",
 }
 
 // ---- the JSON ----
@@ -230,8 +255,9 @@ func bearer(h string) (token string, presented bool) {
 }
 
 // apiHandler checks the request's token before the API's handler runs: the address's lockout first (failed tokens),
-// then the token (by its SHA-256; unknown or revoked: 401, a failure of the address), then the token's rate.
-func (s *Site) apiHandler(h func(w http.ResponseWriter, r *http.Request, tok store.APIToken)) http.HandlerFunc {
+// then the token (by its SHA-256; unknown or revoked: 401, a failure of the address), then the token's rate, then its
+// scope (need; 0 = any valid token): a valid token outside its scope gets 403, which is no failure of the address.
+func (s *Site) apiHandler(need store.TokenScope, h func(w http.ResponseWriter, r *http.Request, tok store.APIToken)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		addr := clientAddr(r)
 		if wait, why := s.api.limits.Login(addr, ""); wait > 0 {
@@ -281,6 +307,15 @@ func (s *Site) apiHandler(h func(w http.ResponseWriter, r *http.Request, tok sto
 		}
 		if err := s.cfg.Store.TouchAPIToken(tok.ID, now); err != nil && s.cfg.Log != nil {
 			s.cfg.Log("%s %s: the API token's last use: %v", addr, r.URL.Path, err)
+		}
+		if need != 0 && !tok.Scope.Allows(need) {
+			text, ok := apiScopeRefusal[need]
+			if !ok || tok.Scope == 0 {
+				text = "this token may not make this request"
+			}
+			writeJSON(w, http.StatusForbidden, APIError{Error: text})
+			noteFor(w, "refused: api:%s (scope %q) may not use the %s routes", tok.Name, tok.Scope.String(), need)
+			return
 		}
 		h(w, r, tok)
 	}
@@ -354,15 +389,18 @@ func (s *Site) apiIssue(w http.ResponseWriter, r *http.Request, tok store.APITok
 	writeJSON(w, http.StatusOK, apiIssueOf(d))
 }
 
-func (s *Site) apiVerdict(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+// apiBody reads a request's JSON body into v: Content-Type application/json (else 415), exactly one JSON value
+// without unknown fields (else 400 with usage and the decoder's error), within the site's body limit (else 413).
+// secret: the body holds a password, so the 400 names only the kind of fault (the decoder's text can quote a
+// character of the body or a field name the caller typed). false = it answered already.
+func apiBody(w http.ResponseWriter, r *http.Request, v any, usage string, secret bool) bool {
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
 		apiError(w, http.StatusUnsupportedMediaType, "the body must be JSON (Content-Type: application/json)")
-		return
+		return false
 	}
-	var req APIVerdictRequest
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	err := dec.Decode(&req)
+	err := dec.Decode(v)
 	if err == nil && dec.Decode(&struct{}{}) != io.EOF {
 		err = errors.New("more than one JSON value")
 	}
@@ -370,10 +408,26 @@ func (s *Site) apiVerdict(w http.ResponseWriter, r *http.Request, tok store.APIT
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			apiError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the body is larger than %d bytes", tooBig.Limit))
-			return
+			return false
 		}
-		apiError(w, http.StatusBadRequest, `the body: {"verdict": "confirmed|disproven|closed|reopen", "note": "...", `+
-			`"claims": [ids]}: `+err.Error())
+		why := err.Error()
+		if secret {
+			switch {
+			case strings.HasPrefix(why, "json: unknown field "):
+				why = "an unknown field"
+			case why != "more than one JSON value":
+				why = "not a JSON object of this form"
+			}
+		}
+		apiError(w, http.StatusBadRequest, "the body: "+usage+": "+why)
+		return false
+	}
+	return true
+}
+
+func (s *Site) apiVerdict(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var req APIVerdictRequest
+	if !apiBody(w, r, &req, `{"verdict": "confirmed|disproven|closed|reopen", "note": "...", "claims": [ids]}`, false) {
 		return
 	}
 	who := accounts.Actor{API: tok.Name, Source: "api " + clientAddr(r)}
@@ -393,6 +447,123 @@ func (s *Site) apiVerdict(w http.ResponseWriter, r *http.Request, tok store.APIT
 		return
 	}
 	writeJSON(w, http.StatusOK, APIVerdictAnswer{Done: done, Issue: apiIssueOf(d)})
+}
+
+// ---- the accounts ----
+
+// APIAuthCheckRequest is POST /api/auth/check's body: a game login's name and password.
+type APIAuthCheckRequest struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
+// APIAuthOK is the check's answer to a right password of an active account.
+type APIAuthOK struct {
+	OK      bool   `json:"ok"` // true
+	Account int64  `json:"account"`
+	Display string `json:"display"` // the account's first display name ("" = none)
+	Admin   bool   `json:"admin"`
+}
+
+// APIAuthRefused is the check's every other answer (also 200): reason credentials (a wrong name or password, the same
+// bytes for both), disabled, banned or deleted (only after a right password), or locked (the login limiter: RetryAfter
+// seconds; the password wasn't checked).
+type APIAuthRefused struct {
+	OK         bool   `json:"ok"` // false
+	Reason     string `json:"reason"`
+	RetryAfter int    `json:"retryAfter,omitempty"`
+}
+
+// APIAccount is GET /api/accounts/{id}'s answer.
+type APIAccount struct {
+	Account int64  `json:"account"`
+	Status  string `json:"status"` // active, disabled, banned or deleted
+	Display string `json:"display"`
+	Admin   bool   `json:"admin"`
+}
+
+// apiAuthReasons are the refusals after a right password, by the accounts' code.
+var apiAuthReasons = map[uint16]string{
+	accounts.CodeUserInactive: store.StatusDisabled.String(),
+	accounts.CodeBanned:       store.StatusBanned.String(),
+	accounts.CodeDeactivated:  store.StatusDeleted.String(),
+}
+
+// apiAuthCheck checks a game login for another program (POST /api/auth/check) as the website's own login does
+// (issues.go issuesLogin): the login limiter first, keyed by the request's address (behind a proxy the forwarded one:
+// proxy.go fromProxy) and the login name; then accounts.Authenticate (argon2id, a dummy check for an unknown name, no
+// store write; never Policy.Login, which would count as a game login); the result goes back to the limiter (a wrong
+// name or password is a failure). The log names the outcome and the account id, never the login name (the limiter's
+// reason holds it, so it isn't logged) or anything of the password.
+func (s *Site) apiAuthCheck(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	var req APIAuthCheckRequest
+	if !apiBody(w, r, &req, `{"name": "...", "password": "..."}`, true) {
+		return
+	}
+	addr, key := clientAddr(r), accountKey(req.Name)
+	if wait, _ := s.api.logins.Login(addr, key); wait > 0 {
+		secs := int(math.Ceil(wait.Seconds()))
+		noteFor(w, "api:%s: auth check: locked (retry in %d s)", tok.Name, secs)
+		writeJSON(w, http.StatusOK, APIAuthRefused{Reason: "locked", RetryAfter: max(secs, 1)})
+		return
+	}
+	cred, res := accounts.Authenticate(s.cfg.Store, req.Name, req.Password)
+	if res.Code == accounts.CodeSystem {
+		noteFor(w, "api:%s: auth check: %s", tok.Name, res.Note)
+		writeJSON(w, http.StatusInternalServerError, APIError{Error: "the server could not check the login just now"})
+		return
+	}
+	reason, rightPassword := apiAuthReasons[res.Code]
+	rightPassword = rightPassword || res.Code == 0
+	s.api.logins.LoginDone(addr, key, rightPassword)
+	switch {
+	case !rightPassword: // an unknown name, a wrong password, no password yet, a name or password too long
+		noteFor(w, "api:%s: auth check: refused (credentials)", tok.Name)
+		writeJSON(w, http.StatusOK, APIAuthRefused{Reason: "credentials"})
+		return
+	case res.Code != 0:
+		noteFor(w, "api:%s: auth check: account %d refused (%s)", tok.Name, cred.UserID, reason)
+		writeJSON(w, http.StatusOK, APIAuthRefused{Reason: reason})
+		return
+	}
+	a, found, err := s.cfg.Store.Summary(cred.UserID)
+	if err != nil || !found {
+		noteFor(w, "api:%s: auth check: account %d: the store: %v (found %v)", tok.Name, cred.UserID, err, found)
+		writeJSON(w, http.StatusInternalServerError, APIError{Error: "the server could not check the login just now"})
+		return
+	}
+	noteFor(w, "api:%s: auth check: account %d ok", tok.Name, cred.UserID)
+	writeJSON(w, http.StatusOK, APIAuthOK{OK: true, Account: a.UserID, Display: firstPersona(a),
+		Admin: a.Role == store.RoleAdmin})
+}
+
+func firstPersona(a store.AccountSummary) string {
+	if len(a.Personas) == 0 {
+		return ""
+	}
+	return a.Personas[0]
+}
+
+// apiAccount answers an account's status by its id (GET /api/accounts/{id}): a program that checked a login keeps the
+// id and asks again later (a ban or a deletion since).
+func (s *Site) apiAccount(w http.ResponseWriter, r *http.Request, tok store.APIToken) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var a store.AccountSummary
+	found := false
+	if err == nil && id > 0 {
+		if a, found, err = s.cfg.Store.Summary(id); err != nil {
+			noteFor(w, "the store: %v", err)
+			writeJSON(w, http.StatusInternalServerError, APIError{Error: "the server could not read the account just now"})
+			return
+		}
+	}
+	if !found {
+		apiError(w, http.StatusNotFound, "no such account")
+		return
+	}
+	noteFor(w, "api:%s: account %d %s", tok.Name, a.UserID, a.Status)
+	writeJSON(w, http.StatusOK, APIAccount{Account: a.UserID, Status: a.Status.String(), Display: firstPersona(a),
+		Admin: a.Role == store.RoleAdmin})
 }
 
 // ---- verdicts (the API's and the admin page's) ----

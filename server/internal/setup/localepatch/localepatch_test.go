@@ -36,14 +36,14 @@ func MadeUp() []byte {
 // The SHA-256s re/scripts/patch_locale.py gives for the same inputs (test_ph2b.py pins the same values).
 const (
 	madeUpSHA        = "97766712cea3cf54c20204922cc472d86ac9d592c40e955f7c1a635e0567f25e"
-	madeUpLaneB      = "3a939e09b3b6d22526a355358b935f8e037ab62104ce1d77a18afd258b3d8f9e" // --host 127.0.0.2
-	madeUpWebDomain  = "96dc615dc877edc1c83a2f26a717874347944a6e37418b25726af6ac89d2474f" // 192.168.1.20, Play.Example.org:8443
-	madeUpLobbyAny   = "973302352cb2224712f56c2abafb008c6fba80648b3aa3ee4396061d3d69681c" // 127.0.0.2, LobbyMapAny, testMaps
+	madeUpLaneB      = "98e37f9112b556c468902ba2906ed405235dfadc423c6524565c245ef4879dae" // --host 127.0.0.2
+	madeUpWebDomain  = "225eafe63dd276a45cec5409ba84d8f9c2dae7da3f8b749282423a134cbbf17d" // 192.168.1.20, Play.Example.org:8443
+	madeUpLobbyAny   = "b96303fcaf5f0b885a231ba4c160c7a9552d442d6d5b515b8d71955d17fece26" // 127.0.0.2, LobbyMapAny, testMaps
 	synthLocaleSHA   = "528ce9623b3b1542fa600b1036136a3c39e8e68bb586019fb3a6d3c2f6374832" // synthgame.Locale()
-	synthLocal       = "57932ebc55f5a9453093b4da45dacdd1a870793c6f912d8894b2713216e00e9d" // the synthetic game, 127.0.0.1
-	game854Local     = "1fa1c776fadf3be4ec1708f6540c3650571b1e635ac81be68a5fcf61ec1b4b89" // build 854, --host 127.0.0.1
-	game854LaneB     = "103db2724325b2540e0b7b54b608a98eb95a0342507494fbd24091854238e1e6" // --host 127.0.0.2
-	game854WebDomain = "7469279b09f522c943574384ad16509eb941c696c65edbfdf476c9410b599863" // 203.0.113.7, dawngate.example.org
+	synthLocal       = "527599725457536246acdf970c8c251439fcf3e51b2730e8db928d718bcafa78" // the synthetic game, 127.0.0.1
+	game854Local     = "ea649a14ba613de5ee4459703a61b8c0d88072798a73801a7546fb885307fede" // build 854, --host 127.0.0.1
+	game854LaneB     = "3434b1cd8ab0424c92f3dfc336fe5de8360818bb4022a3754b22288b697706d6" // --host 127.0.0.2
+	game854WebDomain = "220c9c1f993559ff145d2617eed2a402adc658f36bd7481eccf3440cb4c552be" // 203.0.113.7, dawngate.example.org
 )
 
 // testMaps are a maps folder's packages (test_ph2b.py's MAPS): CM_Ring, and one named like MM_Map_v3 (its line is the

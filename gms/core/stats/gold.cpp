@@ -121,6 +121,26 @@ double HunterBonusPart(double effective, double factor) {
 
 bool IsCreepType(int npcType) { return npcType == 3 || (npcType >= 6 && npcType <= 8); }
 
+TacticianHit TacticianHitOf(std::uint32_t abilityGuid) {
+  switch (abilityGuid) {
+    case kGuidTacticianRangedMarker: return TacticianHit::Ranged;
+    case kGuidTacticianMeleeMarker: return TacticianHit::Melee;
+    default: return TacticianHit::None;
+  }
+}
+
+TacticianHit TacticianHitOfRecord(const std::uint8_t* body, std::size_t n, std::uint32_t* carrier) {
+  constexpr std::size_t kRecord = 41, kAbilityAt = 8;
+  if (!body || n < kRecord) return TacticianHit::None;
+  auto u32 = [&](std::size_t at) {
+    return static_cast<std::uint32_t>(body[at]) | static_cast<std::uint32_t>(body[at + 1]) << 8 |
+           static_cast<std::uint32_t>(body[at + 2]) << 16 | static_cast<std::uint32_t>(body[at + 3]) << 24;
+  };
+  const TacticianHit h = TacticianHitOf(u32(kAbilityAt));
+  if (h != TacticianHit::None && carrier) *carrier = u32(0);
+  return h;
+}
+
 void RoleLedger::OnRoleGold(int seat, GrantContext c, bool lastHit, double amount, bool asBonus) {
   if (!ValidSeat(seat) || !(amount > 0.0)) return;
   seats_[seat].parts[static_cast<int>(PartOfGrant(c, lastHit))] += amount;
@@ -140,6 +160,16 @@ void RoleLedger::OnPredatorXp(int seat, double part) {
 void RoleLedger::OnHunterDamage(int seat, double hp) {
   if (ValidSeat(seat) && hp > 0.0) seats_[seat].hunterDamage += hp;
 }
+
+void RoleLedger::OnTacticianHit(int seat, TacticianHit h, double vim) {
+  if (!ValidSeat(seat) || !(vim > 0.0)) return;
+  if (h == TacticianHit::Ranged) seats_[seat].tacticianRanged += vim;
+  else if (h == TacticianHit::Melee) seats_[seat].tacticianMelee += vim;
+}
+
+double RoleLedger::TacticianRanged(int seat) const { return ValidSeat(seat) ? seats_[seat].tacticianRanged : 0.0; }
+
+double RoleLedger::TacticianMelee(int seat) const { return ValidSeat(seat) ? seats_[seat].tacticianMelee : 0.0; }
 
 double RoleLedger::Part(int seat, RolePart p) const {
   return ValidSeat(seat) && p != RolePart::Count ? seats_[seat].parts[static_cast<int>(p)] : 0.0;

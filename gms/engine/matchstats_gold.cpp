@@ -11,6 +11,7 @@
 #include "log.h"
 #include "matchstats.h"
 #include "passives.h"
+#include "rolevim.h"
 
 using namespace game;
 namespace st = gms::stats;
@@ -29,7 +30,11 @@ DWORD SehNote(EXCEPTION_POINTERS* ep, const char* what) {
   return EXCEPTION_EXECUTE_HANDLER;
 }
 
-bool Active() { return !g_done && matchstats::Enabled(); }
+// ROLETIP2: the derived harass per seat, for rolevim's end line
+double g_harass[st::kSeats];
+bool g_harassKnown[st::kSeats];
+
+bool Active() { return !g_done && (matchstats::Enabled() || rolevim::Enabled()); }
 
 // The role modifiers' cStaticAbility, cached once found (null before the level's abilities are loaded).
 struct RoleStatic {
@@ -160,6 +165,20 @@ void OnHit(void* attacker, void* target, int creditSeat, bool sameTeam, float hp
   g_ledger.OnHunterDamage(creditSeat, st::HunterBonusPart(effective));
 }
 
+void OnTacticianHit(std::uint32_t carrier, st::TacticianHit hit, double vim) {
+  if (!Active() || hit == st::TacticianHit::None) return;
+  const int seat = SehSeatOfObject(carrier);
+  if (seat >= 0) g_ledger.OnTacticianHit(seat, hit, vim);
+}
+
+const st::RoleLedger& Ledger() { return g_ledger; }
+
+bool DerivedHarass(int seat, double* harass) {
+  if (seat < 0 || seat >= st::kSeats || !g_harassKnown[seat]) return false;
+  *harass = g_harass[seat];
+  return true;
+}
+
 void AtMatchEnd(void* sim, st::Accumulator& acc) {
   if (g_done || !matchstats::Enabled() || !sim) return;
   g_done = true;
@@ -172,6 +191,8 @@ void AtMatchEnd(void* sim, st::Accumulator& acc) {
     const bool ok = SehTelemetry(sim, seat, rec, &records, &count);
     if (ok) ++read;
     const st::GoldSplit g = st::AddGoldStats(acc, seat, ok ? rec : nullptr, g_ledger);
+    g_harass[seat] = g.harass;
+    g_harassKnown[seat] = ok;
     auto part = [&](st::RolePart p) { return g_ledger.Part(seat, p); };
     Log("match: gold by source (MSTATS2) player %d (role %u): goldTotal %.2f, sources %.2f (diff %.2f), mTotalGold %.2f; "
         "xpTotal %.2f, sources %.2f, mExperience %.2f; goldRole %.2f = the host's role parts in it %.2f + harass %.2f; "

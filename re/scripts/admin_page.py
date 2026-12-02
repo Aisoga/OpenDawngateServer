@@ -13,7 +13,8 @@ It logs in as an admin (an account given the role with dgserver --make-admin), t
     notice <text>                                  send every player online the text (Message to all players,
                                                    confirmed); prints the page's answer; with --wait-online or
                                                    --wait-match first waits as status does
-    token <name>                                   make an API token of the issue tracker on /admin/tokens and
+    token <name> [--scope both|issues|accounts]    make an API token on /admin/tokens (the scope: the issue
+                                                   routes, the accounts' routes or both, the default) and
                                                    write it to --out (needed; the token is never printed)
     invite [uses] [days] [note]                    make an invite code (default 1 use, 14 days); prints
                                                    "code: <code>" and writes it to --out
@@ -40,6 +41,7 @@ Usage:
     ... invite 1 1 "release check" --out <file>
     ... --wait-match --after 40 notice "Server update at 20:00 UTC"   (a notice seen in a match)
     ... token reviewer --out <file outside the repository>
+    ... token logins --scope accounts --out <file outside the repository>
     admin_page.py --base https://192.168.20.40 --cafile <pem> --password-file <file> --code-file <file> register player2 Player2
 """
 import argparse
@@ -167,6 +169,8 @@ def main():
     ap.add_argument("--wait-match-over", action="store_true",
                     help="status/delete/notice: first wait until a match with a player was seen and is gone again")
     ap.add_argument("--out", help="invite: write the code to this file; token: write the token to it")
+    ap.add_argument("--scope", choices=["both", "issues", "accounts"],
+                    help="token: what it may use (default: the page's default, both)")
     ap.add_argument("--code", default="", help="register: the invite code")
     ap.add_argument("--code-file", help="register: read the invite code from this file")
     ap.add_argument("action", choices=["status", "delete", "matches", "end-match", "audit", "signup", "invite", "register",
@@ -267,7 +271,10 @@ def main():
     if a.action == "token":
         if not a.out or len(a.args) != 1:
             ap.error("token <name> --out <file>")
-        code, page = site.post("/admin/tokens", {"name": a.args[0]})
+        form = {"name": a.args[0]}
+        if a.scope:
+            form["scope"] = a.scope
+        code, page = site.post("/admin/tokens", form)
         m = re.search(r'<p class="secret">([^<]+)</p>', page)
         say(f"token {a.args[0]!r}: {code} {text(page)}")
         if code != 200 or not m:

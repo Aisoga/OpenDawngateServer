@@ -11,6 +11,7 @@ import (
 
 	"dawngate/server/internal/accounts"
 	"dawngate/server/internal/issues"
+	"dawngate/server/internal/limits"
 	"dawngate/server/internal/store"
 )
 
@@ -47,7 +48,7 @@ func newTrackerFixture(t *testing.T, mut func(*Config)) *trackerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at, err := tf.st.CreateAPIToken("reviewer", hash, "admin boss (account 1)", t0)
+	at, err := tf.st.CreateAPIToken("reviewer", hash, store.ScopeBoth, "admin boss (account 1)", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ func decode[T any](t *testing.T, body string) T {
 func TestAPIAuth(t *testing.T) {
 	tf := newTrackerFixture(t, nil)
 	revokedTok, revokedHash, _ := issues.NewToken()
-	rt, _ := tf.st.CreateAPIToken("old", revokedHash, "admin boss (account 1)", t0)
+	rt, _ := tf.st.CreateAPIToken("old", revokedHash, store.ScopeBoth, "admin boss (account 1)", t0)
 	if err := tf.st.RevokeAPIToken(rt.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -418,4 +419,338 @@ func playerPassword(t *testing.T, tf *trackerFixture) string {
 		t.Fatal(err)
 	}
 	return pw
+}
+
+// ---- the accounts' routes ----
+
+// authCheck sends POST /api/auth/check with the fixture's token; from != "" adds X-Forwarded-For (a spoofed entry
+// first, the proxy's own last, as nginx appends it).
+func (tf *trackerFixture) authCheck(from, name, password string) (int, string) {
+	tf.t.Helper()
+	b, _ := json.Marshal(APIAuthCheckRequest{Name: name, Password: password})
+	req, _ := http.NewRequest("POST", tf.srv.URL+"/api/auth/check", strings.NewReader(string(b)))
+	req.Header.Set("Authorization", "Bearer "+tf.token)
+	req.Header.Set("Content-Type", "application/json")
+	if from != "" {
+		req.Header.Set("X-Forwarded-For", "6.6.6.6, "+from)
+	}
+	res, err := tf.srv.Client().Do(req)
+	if err != nil {
+		tf.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(out)
+}
+
+// alicePassword gives alice@example.com a password and returns it.
+func alicePassword(t *testing.T, tf *trackerFixture) string {
+	t.Helper()
+	_, pw, err := accounts.ResetPasswordByID(tf.st, tf.alice.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pw
+}
+
+// noSecrets checks that the answers and the log hold no login name and nothing of the passwords.
+func noSecrets(t *testing.T, tf *trackerFixture, texts []string, secrets ...string) {
+	t.Helper()
+	for _, s := range append(secrets, "alice@example.com", "Alice@Example") {
+		for _, x := range append(texts, tf.logText()) {
+			if strings.Contains(x, s) {
+				t.Errorf("%q in %q", s, x)
+			}
+		}
+	}
+}
+
+// The credentials check: a right login, an admin, an unknown name and a wrong password byte-identical, each status
+// only after a right password, the token (none, revoked: 401) and the body's rules; nothing in the store changes.
+func TestAPIAuthCheck(t *testing.T) {
+	lim := &fakeLimiter{} // the game's limiter is asked; its lockout is TestAPIAuthCheckLockout's
+	tf := newTrackerFixture(t, func(c *Config) { c.Limits = lim })
+	pw := alicePassword(t, tf)
+	before, _, _ := tf.st.Summary(tf.alice.UserID)
+	var seen []string
+	code, body := tf.authCheck("", "alice@example.com", pw)
+	if want := `{"ok":true,"account":` + itoa(tf.alice.UserID) + `,"display":"Alice","admin":false}` + "\n"; code != 200 || body != want {
+		t.Errorf("right login: %d %s, want %s", code, body, want)
+	}
+	seen = append(seen, body)
+	// the login name as the game compares it: trimmed, any case
+	if code, body := tf.authCheck("", "  Alice@Example.COM ", pw); code != 200 || !strings.Contains(body, `"ok":true`) {
+		t.Errorf("the name in another case: %d %s", code, body)
+	}
+	boss, _, _ := tf.st.Summary(tf.bossID)
+	code, body = tf.authCheck("", "boss", tf.pw)
+	if want := `{"ok":true,"account":` + itoa(tf.bossID) + `,"display":"` + firstPersona(boss) + `","admin":true}` + "\n"; code != 200 || body != want {
+		t.Errorf("the admin: %d %s, want %s", code, body, want)
+	}
+	// refusals: the same bytes whether the name exists or not
+	refused := `{"ok":false,"reason":"credentials"}` + "\n"
+	for _, tc := range []struct{ what, name, pw string }{
+		{"unknown name", "nobody@example.com", pw},
+		{"wrong password", "alice@example.com", "wrong-password-1"},
+		{"no password yet", "bob@example.com", pw},
+		{"empty", "", ""},
+		{"name too long", strings.Repeat("a", 300), pw},
+	} {
+		code, body := tf.authCheck("", tc.name, tc.pw)
+		if code != 200 || body != refused {
+			t.Errorf("%s: %d %s", tc.what, code, body)
+		}
+		seen = append(seen, body)
+	}
+	// each status, only after a right password
+	for _, st := range []store.Status{store.StatusDisabled, store.StatusBanned, store.StatusDeleted} {
+		if err := tf.st.SetStatus(tf.alice.UserID, st); err != nil {
+			t.Fatal(err)
+		}
+		code, body := tf.authCheck("", "alice@example.com", pw)
+		if want := `{"ok":false,"reason":"` + st.String() + `"}` + "\n"; code != 200 || body != want {
+			t.Errorf("%s: %d %s, want %s", st, code, body, want)
+		}
+		if _, body := tf.authCheck("", "alice@example.com", "wrong-password-1"); body != refused {
+			t.Errorf("%s with a wrong password: %s", st, body)
+		}
+		seen = append(seen, body)
+	}
+	if err := tf.st.SetStatus(tf.alice.UserID, store.StatusActive); err != nil {
+		t.Fatal(err)
+	}
+	// no store change: the last login as before
+	if after, _, _ := tf.st.Summary(tf.alice.UserID); !after.LastLogin.Equal(before.LastLogin) {
+		t.Errorf("the last login changed: %v -> %v", before.LastLogin, after.LastLogin)
+	}
+	// the token: none and revoked get the API's 401
+	revokedTok, revokedHash, _ := issues.NewToken()
+	rt, _ := tf.st.CreateAPIToken("old", revokedHash, store.ScopeBoth, "admin boss (account 1)", t0)
+	if err := tf.st.RevokeAPIToken(rt.ID); err != nil {
+		t.Fatal(err)
+	}
+	creds := `{"name":"alice@example.com","password":"` + pw + `"}`
+	for _, tok := range []string{"", revokedTok} {
+		code, body, h := tf.api("POST", "/api/auth/check", tok, "application/json", creds)
+		if code != 401 || body != `{"error":"`+apiUnauthorized+`"}`+"\n" || h.Get("WWW-Authenticate") == "" {
+			t.Errorf("token %q: %d %s", tok, code, body)
+		}
+	}
+	// the body's rules: JSON only, no unknown fields, one value; the 400 never echoes the body
+	for _, tc := range []struct {
+		what, ctype, body string
+		code              int
+		has               string
+	}{
+		{"unknown field", "application/json", `{"name":"alice@example.com","password":"` + pw + `","remember":true}`, 400, "an unknown field"},
+		{"two values", "application/json", creds + creds, 400, "more than one JSON value"},
+		{"broken", "application/json", `{"name":"alice@example.com","password":` + pw + `}`, 400, "not a JSON object of this form"},
+		{"a number", "application/json", `{"name":"alice@example.com","password":12345678}`, 400, "not a JSON object of this form"},
+		{"a form", "application/x-www-form-urlencoded", "name=alice%40example.com&password=" + pw, 415, "must be JSON"},
+		{"too big", "application/json", `{"name":"` + strings.Repeat("a", 9000) + `","password":"x"}`, 413, "larger than"},
+	} {
+		code, body, _ := tf.api("POST", "/api/auth/check", tf.token, tc.ctype, tc.body)
+		if code != tc.code || !strings.Contains(body, tc.has) || !strings.HasPrefix(body, `{"error":"`) {
+			t.Errorf("%s: %d %s", tc.what, code, body)
+		}
+		seen = append(seen, body)
+	}
+	if code, _, _ := tf.api("GET", "/api/auth/check", tf.token, "", ""); code != 404 {
+		t.Errorf("GET: %d", code)
+	}
+	noSecrets(t, tf, seen, pw, tf.pw, "wrong-password-1", "12345678")
+	// the limiter: asked before each check by the login name's key, told the result (a right password with a status
+	// is no failure); a body refused before the check isn't counted
+	calls := strings.Join(lim.calls, "\n")
+	for _, s := range []string{"login alice@example.com\ndone alice@example.com true", "done nobody@example.com false",
+		"login alice@example.com\ndone alice@example.com false", "done bob@example.com false", "done boss true"} {
+		if !strings.Contains(calls, s) {
+			t.Errorf("the limiter's calls have no %q:\n%s", s, calls)
+		}
+	}
+	if n := strings.Count(calls, "login "); n != 14 {
+		t.Errorf("%d checks asked the limiter, want 14:\n%s", n, calls)
+	}
+	for _, s := range []string{"POST /api/auth/check -> 200: api:reviewer: auth check: account " + itoa(tf.alice.UserID) + " ok",
+		"api:reviewer: auth check: refused (credentials)", "auth check: account " + itoa(tf.alice.UserID) + " refused (banned)"} {
+		if !strings.Contains(tf.logText(), s) {
+			t.Errorf("the log has no %q:\n%s", s, tf.logText())
+		}
+	}
+}
+
+// The lockout: the login limiter (here dgserver's, with the game's defaults) counts the forwarded address behind a
+// proxy: after 6 wrong passwords for a name from one address that address waits (retryAfter, also with the right
+// password) while another address goes on; without proxy mode every request is the caller's own address.
+func TestAPIAuthCheckLockout(t *testing.T) {
+	var tf *trackerFixture
+	tf = newTrackerFixture(t, func(c *Config) {
+		c.Proxy, c.PublicURL = true, "https://play.example.org/"
+		c.Limits = limits.New(limits.Default(), func() time.Time { return tf.clock() })
+	})
+	pw := alicePassword(t, tf)
+	for i := range 6 {
+		if _, body := tf.authCheck("203.0.113.9", "alice@example.com", "wrong-password-1"); !strings.Contains(body, `"credentials"`) {
+			t.Fatalf("wrong password %d: %s", i+1, body)
+		}
+	}
+	code, body := tf.authCheck("203.0.113.9", "alice@example.com", pw)
+	if want := `{"ok":false,"reason":"locked","retryAfter":30}` + "\n"; code != 200 || body != want {
+		t.Errorf("locked: %d %s, want %s", code, body, want)
+	}
+	if _, body := tf.authCheck("198.51.100.7", "alice@example.com", pw); !strings.Contains(body, `"ok":true`) {
+		t.Errorf("another address: %s", body)
+	}
+	tf.advance(20 * time.Second)
+	if _, body := tf.authCheck("203.0.113.9", "alice@example.com", pw); body != `{"ok":false,"reason":"locked","retryAfter":10}`+"\n" {
+		t.Errorf("20 s later: %s", body)
+	}
+	tf.advance(11 * time.Second)
+	if _, body := tf.authCheck("203.0.113.9", "alice@example.com", pw); !strings.Contains(body, `"ok":true`) {
+		t.Errorf("after the lockout: %s", body)
+	}
+	if !strings.Contains(tf.logText(), "203.0.113.9 POST /api/auth/check -> 200: api:reviewer: auth check: locked (retry in 30 s)") {
+		t.Errorf("the log:\n%s", tf.logText())
+	}
+	noSecrets(t, tf, nil, pw, "wrong-password-1")
+
+	// without proxy mode (and without dgserver's limits: the site's own limiter) the header counts for nothing: the
+	// caller's own address is locked for every player
+	tf2 := newTrackerFixture(t, nil)
+	pw2 := alicePassword(t, tf2)
+	for range 6 {
+		tf2.authCheck("203.0.113.9", "alice@example.com", "wrong-password-1")
+	}
+	if _, body := tf2.authCheck("198.51.100.7", "alice@example.com", pw2); !strings.Contains(body, `"locked"`) {
+		t.Errorf("no proxy mode: %s", body)
+	}
+}
+
+// The account's status by its id; 404 for none; the token as for every request.
+func TestAPIAccount(t *testing.T) {
+	tf := newTrackerFixture(t, nil)
+	get := func(id string) (int, string) {
+		code, body, _ := tf.api("GET", "/api/accounts/"+id, tf.token, "", "")
+		return code, body
+	}
+	var seen []string
+	code, body := get(itoa(tf.alice.UserID))
+	if want := `{"account":` + itoa(tf.alice.UserID) + `,"status":"active","display":"Alice","admin":false}` + "\n"; code != 200 || body != want {
+		t.Errorf("alice: %d %s, want %s", code, body, want)
+	}
+	for _, st := range []store.Status{store.StatusDisabled, store.StatusBanned, store.StatusActive} {
+		if err := tf.st.SetStatus(tf.alice.UserID, st); err != nil {
+			t.Fatal(err)
+		}
+		if _, body := get(itoa(tf.alice.UserID)); !strings.Contains(body, `"status":"`+st.String()+`"`) {
+			t.Errorf("%s: %s", st, body)
+		}
+	}
+	code, body = get(itoa(tf.bossID))
+	if code != 200 || !strings.HasSuffix(body, `"admin":true}`+"\n") {
+		t.Errorf("the admin: %d %s", code, body)
+	}
+	seen = append(seen, body)
+	// deleted by its player
+	pw := alicePassword(t, tf)
+	if res := accounts.DeleteAccount(tf.st, "alice@example.com", pw); res.Code != 0 {
+		t.Fatal(res.Note)
+	}
+	code, body = get(itoa(tf.alice.UserID))
+	if code != 200 || !strings.Contains(body, `"status":"deleted","display":"`+store.DeletedName+`"`) {
+		t.Errorf("deleted: %d %s", code, body)
+	}
+	seen = append(seen, body)
+	for _, id := range []string{"999999", "0", "-1", "abc", "1e3"} {
+		if code, body := get(id); code != 404 || body != `{"error":"no such account"}`+"\n" {
+			t.Errorf("%s: %d %s", id, code, body)
+		}
+	}
+	if code, _, _ := tf.api("GET", "/api/accounts/"+itoa(tf.alice.UserID), "", "", ""); code != 401 {
+		t.Errorf("no token: %d", code)
+	}
+	noSecrets(t, tf, seen, pw)
+	if !strings.Contains(tf.logText(), "GET /api/accounts/"+itoa(tf.alice.UserID)+" -> 200: api:reviewer: account "+itoa(tf.alice.UserID)+" banned") {
+		t.Errorf("the log:\n%s", tf.logText())
+	}
+}
+
+// A token's scope (chosen when it is made): a token for the accounts' routes is refused every issue route (403, the
+// store unchanged) and a token for the issue routes every accounts' route; each works within its scope, a token with
+// both works everywhere, the catch-all takes any valid token, and a 403 is no failed token of the address (the
+// valid token still works after more refusals than the lockout allows).
+func TestAPIScope(t *testing.T) {
+	tf := newTrackerFixture(t, nil)
+	pw := alicePassword(t, tf)
+	scoped := func(name string, scope store.TokenScope) string {
+		tok, hash, _ := issues.NewToken()
+		if _, err := tf.st.CreateAPIToken(name, hash, scope, "admin boss (account 1)", t0); err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	issuesTok, accountsTok := scoped("verdicts", store.ScopeIssues), scoped("logins", store.ScopeAccounts)
+	creds := `{"name":"alice@example.com","password":"` + pw + `"}`
+	verdict := `{"verdict":"confirmed","note":"Two timed videos agree."}`
+	type route struct{ method, path, ctype, body string }
+	issueRoutes := []route{{"GET", "/api/issues", "", ""}, {"GET", "/api/issues/MN1", "", ""},
+		{"POST", "/api/issues/MN1/verdict", "application/json", verdict}}
+	accountRoutes := []route{{"POST", "/api/auth/check", "application/json", creds},
+		{"GET", "/api/accounts/" + itoa(tf.alice.UserID), "", ""}}
+	noIssues := `{"error":"this token may not read issues or give verdicts (its scope is accounts)"}` + "\n"
+	noAccounts := `{"error":"this token may not check logins or read accounts (its scope is issues)"}` + "\n"
+	var seen []string
+	for round := range 2 { // twice: 10 refusals, more than the 5 failed tokens that lock an address
+		for _, r := range issueRoutes {
+			code, body, h := tf.api(r.method, r.path, accountsTok, r.ctype, r.body)
+			if code != 403 || body != noIssues || h.Get("Content-Type") != "application/json; charset=utf-8" {
+				t.Errorf("round %d: the accounts' token on %s %s: %d %s", round, r.method, r.path, code, body)
+			}
+		}
+		for _, r := range accountRoutes {
+			code, body, _ := tf.api(r.method, r.path, issuesTok, r.ctype, r.body)
+			if code != 403 || body != noAccounts {
+				t.Errorf("round %d: the issues' token on %s %s: %d %s", round, r.method, r.path, code, body)
+			}
+			seen = append(seen, body)
+		}
+	}
+	if d, _, _ := tf.st.IssueDetail("MN1", 0); d.State != store.IssueOpen || len(tf.audit()) != 0 {
+		t.Fatalf("a refused verdict changed the store: %s, audit %+v", d.State, tf.audit())
+	}
+	if !strings.Contains(tf.logText(), `POST /api/issues/MN1/verdict -> 403: refused: api:logins (scope "accounts") may not use the issues routes`) ||
+		!strings.Contains(tf.logText(), `POST /api/auth/check -> 403: refused: api:verdicts (scope "issues") may not use the accounts routes`) {
+		t.Errorf("the log:\n%s", tf.logText())
+	}
+	// within the scope: every route works (the verdict first by the issues' token, then reopened by the token with both)
+	for _, r := range issueRoutes {
+		if code, body, _ := tf.api(r.method, r.path, issuesTok, r.ctype, r.body); code != 200 {
+			t.Errorf("the issues' token on %s %s: %d %s", r.method, r.path, code, body)
+		}
+	}
+	for _, r := range accountRoutes {
+		code, body, _ := tf.api(r.method, r.path, accountsTok, r.ctype, r.body)
+		if code != 200 || strings.Contains(body, "error") || strings.Contains(body, `"ok":false`) {
+			t.Errorf("the accounts' token on %s %s: %d %s", r.method, r.path, code, body)
+		}
+		seen = append(seen, body)
+	}
+	if e := tf.lastAudit(); e.Actor != "api:verdicts" || e.Action != "issue verdict" {
+		t.Errorf("the verdict's audit: %+v", e)
+	}
+	both := append(append([]route{}, issueRoutes[:2]...), accountRoutes...)
+	both = append(both, route{"POST", "/api/issues/MN1/verdict", "application/json", `{"verdict":"reopen"}`})
+	for _, r := range both {
+		code, body, _ := tf.api(r.method, r.path, tf.token, r.ctype, r.body)
+		if code != 200 || strings.Contains(body, `"ok":false`) {
+			t.Errorf("the token with both on %s %s: %d %s", r.method, r.path, code, body)
+		}
+		seen = append(seen, body)
+	}
+	for _, tok := range []string{issuesTok, accountsTok} {
+		if code, body, _ := tf.api("GET", "/api/nothing", tok, "", ""); code != 404 || !strings.Contains(body, "no such API request") {
+			t.Errorf("the catch-all: %d %s", code, body)
+		}
+	}
+	noSecrets(t, tf, seen, pw)
 }

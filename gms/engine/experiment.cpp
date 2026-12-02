@@ -1454,6 +1454,7 @@ void ExperimentInstall(const char* gameDir, unsigned long mainThreadId) {
     d.shields = opt("damage_shields", 1) != 0;
     d.reportZero = opt("damage_report_zero", 0) != 0;
     d.eventOwnInstance = opt("damage_event_instance", 1) != 0;
+    d.structureAddOns = opt("damage_structure_addons", 0) != 0;
     g_damage = DamageInstall(d);
   } else {
     Log("damage hook off (damage = 0)");

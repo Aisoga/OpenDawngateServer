@@ -19,6 +19,7 @@ import (
 	"dawngate/server/internal/setup/hostcopy"
 	"dawngate/server/internal/setup/localepatch"
 	"dawngate/server/internal/setup/moviepatch"
+	"dawngate/server/internal/setup/roletip"
 	"dawngate/server/internal/setup/snap"
 	"dawngate/server/internal/setup/synthzip"
 )
@@ -74,11 +75,11 @@ func again(s *Setup) *Setup {
 }
 
 var allSteps = []string{"certificates", "client copy", "client exe", "client config", "client texts", "host copy",
-	"host exe", "host config", "host DLL", "content"}
+	"host exe", "host config", "host DLL", "content", "role vim tooltip", "host role vim tooltip"}
 
 // synthLocal is the client copy's AA_Server.package for 127.0.0.1 from the synthetic archive's Locale.package: what
 // re/scripts/patch_locale.py makes from the same file (test_ph2b.py and localepatch_test.go pin the same SHA-256).
-const synthLocal = "57932ebc55f5a9453093b4da45dacdd1a870793c6f912d8894b2713216e00e9d"
+const synthLocal = "527599725457536246acdf970c8c251439fcf3e51b2730e8db928d718bcafa78"
 
 func localeSHA(t *testing.T, copy string) string {
 	t.Helper()
@@ -148,6 +149,24 @@ func TestServerSetupAndRerun(t *testing.T) {
 	if c, err := content.Load(s.Content()); err != nil || c.Format != content.Format {
 		t.Errorf("content: %v", err)
 	}
+	// the role-vim tooltip: the scripts in both copies, the class's settings ("package 1") in the player copy only
+	pkg, err := roletip.BuildPackage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, copy := range []string{s.ClientCopy(), s.HostCopy()} {
+		if b, err := os.ReadFile(filepath.Join(copy, filepath.FromSlash(roletip.PackageRel))); err != nil ||
+			!bytes.Equal(b, pkg) {
+			t.Errorf("%s: no %s (%v)", copy, roletip.PackageFile, err)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.RoleVimArchiveRel))); err != nil ||
+		!bytes.Equal(b, moviepatch.RoleVimArchive()) {
+		t.Errorf("client copy: no role-vim settings archive (%v)", err)
+	}
+	if isFile(filepath.Join(s.HostCopy(), filepath.FromSlash(moviepatch.RoleVimArchiveRel))) {
+		t.Error("the host copy got the role-vim settings")
+	}
 	for _, leftover := range []string{"client.partial", "client.extract", "host.partial", "host.extract"} {
 		if exists(filepath.Join(s.Root, leftover)) {
 			t.Errorf("%s left behind", leftover)
@@ -184,14 +203,22 @@ func TestCheckWritesNothing(t *testing.T) {
 	if err := os.WriteFile(cfg, orig, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// and the role-vim settings gone from the player copy: the step is Missing (the class would stay silent)
+	rv := filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.RoleVimArchiveRel))
+	if err := os.Remove(rv); err != nil {
+		t.Fatal(err)
+	}
 	s3 := again(s)
 	s3.Check = true
 	if err := s3.Server(ServerOptions{Address: Local}); !errors.Is(err, ErrIncomplete) {
 		t.Fatalf("Check: %v", err)
 	}
 	want := every(OK)
-	want["host DLL"], want["client config"] = Stale, Stale
+	want["host DLL"], want["client config"], want["role vim tooltip"] = Stale, Stale, Missing
 	expect(t, s3, want)
+	if isFile(rv) {
+		t.Error("Check wrote the role-vim settings")
+	}
 	if b, _ := os.ReadFile(cfg); !bytes.Equal(b, orig) {
 		t.Error("Check patched")
 	}
@@ -200,7 +227,7 @@ func TestCheckWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = every(OK)
-	want["host DLL"], want["client config"] = Done, Done
+	want["host DLL"], want["client config"], want["role vim tooltip"] = Done, Done, Done
 	expect(t, s4, want)
 }
 
@@ -280,7 +307,8 @@ func TestClientForAnotherServer(t *testing.T) {
 	}
 	expect(t, s, map[string]Status{"client copy": Done, "client exe": Done, "client config": Done, "client texts": Done,
 		"bot check box": Done, "chat rooms": Done, "after action review": Done, "shop refund": Done, "halloween": Done,
-		"collection items": Done, "preferred region": Done, "party region": Done, "drag scroll option": Done})
+		"buff icons": Skipped, "collection items": Done, "preferred region": Done, "party region": Done,
+		"drag scroll option": Done, "role vim tooltip": Done})
 	aar := moviepatch.AfterAction
 	aar.WebHost = "192.168.1.20" // the review's pages come from the copy's server
 	mt := moviepatch.MatchType
@@ -300,7 +328,7 @@ func TestClientForAnotherServer(t *testing.T) {
 	// UI channel (the copy's own server, not the default: a class dialling the default would reach nobody)
 	if b, err := os.ReadFile(filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.Collection.Rel))); err != nil {
 		t.Errorf("%s: %v", moviepatch.Collection.What, err)
-	} else if a, err := snap.Parse(b); err != nil || len(a.Entries) != 3 || a.Entries[1].Name != moviepatch.ItemsPath ||
+	} else if a, err := snap.Parse(b); err != nil || len(a.Entries) != 4 || a.Entries[1].Name != moviepatch.ItemsPath ||
 		a.Entries[2].Name != moviepatch.ChannelPath {
 		t.Errorf("%s: %v, %d entries", moviepatch.Collection.What, err, len(a.Entries))
 	} else if c, err := a.Read(a.Entries[2]); err != nil || string(c) != "dawngate-channel\t1\nhost\t192.168.1.20\nport\t10039\nend\n" {
@@ -330,7 +358,7 @@ func TestClientForAnotherServer(t *testing.T) {
 	}
 	expect(t, s2, map[string]Status{"client copy": OK, "client exe": OK, "client config": OK, "client texts": OK,
 		"bot check box": OK, "chat rooms": OK, "after action review": OK, "preferred region": OK, "party region": OK, "halloween": OK,
-		"drag scroll option": OK})
+		"buff icons": Skipped, "drag scroll option": OK, "role vim tooltip": OK})
 	// a map's archive in the copy: the create dialog's map list names it (its dropdown), and drops it again
 	mmArchive := filepath.Join(s.ClientCopy(), "game", "Data", "zz_MM_Map_v3.snap")
 	added := filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.MatchOptions.Rel))

@@ -30,8 +30,9 @@
      BUILD.txt (commit, Go version, every file's SHA-256). The compiled classes of the server picker, the bot check box,
      the chat rooms opened by default and the After Action Review's tabs are checked to be in the SWF tags Start-Client.exe
      embeds (picker_tags.hex, matchoptions_tags.hex, chatrooms_tags.hex, aftaction_tags.hex, matchtype_tags.hex, pvplobby_tags.hex, itemshop_tags.hex,
-     collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex: the Collection's class, the lobby's
-     ready check, the Leaderboard's Rating column and the Profile's game-type tabs go into the same movie;
+     collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex, roletip_tags.hex: the Collection's
+     class, the lobby's ready check, the Leaderboard's Rating column, the Profile's game-type tabs and the role-vim
+     tooltip go into the same movie;
      options_tags.hex, the Options menu's drag scroll check box),
      and those in
      the built Start-Client.exe; the notices name their AGPL sources and the development-only tools (the Flex SDK compiler, FFDec), which aren't shipped.
@@ -195,6 +196,7 @@ $collection = Test-UiClass "the Collection's items" 'collection_tags.hex' 'colle
 $lobbyReady = Test-UiClass "the custom lobby's ready check" 'lobby_tags.hex' 'lobby' 'LobbyReady'
 $leaderboardRating = Test-UiClass "the Leaderboard's Rating column" 'leaderboard_tags.hex' 'leaderboard' 'LeaderboardRating'
 $profileModes = Test-UiClass "the Profile's game-type tabs" 'profile_tags.hex' 'profile' 'ProfileModes'
+$roleVimTip = Test-UiClass "the role-vim tooltip" 'roletip_tags.hex' 'roletip' 'RoleVimTip'
 $dragOption = Test-UiClass "the Options menu's drag scroll check box" 'options_tags.hex' 'options' 'DragGrabOption'
 $tagsBytes = $picker.Bytes; $firstLine = $picker.First
 # start-server links the setup with the tags too (only Start-Client.exe uses them); its notice names them if it holds them
@@ -310,13 +312,13 @@ function New-Notices([string]$sep, [string]$programs, [string]$contain, [string[
     }
     $n += @('', 'The MSVC static runtime in dgsim.dll needs no notice.')
     if ($pickerFirst) {
-        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs and the shop''s inline refund ----', '',
+        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund and the role-vim tooltip ----', '',
             $pickerFirst,
             "this project's own code under the GNU AGPL v3 (LICENSE.txt); their sources are client_ui/serverpicker/ServerPicker.as,",
-            'client_ui/matchoptions/BotCheckbox.as, client_ui/chatrooms/AutoRooms.as, client_ui/aftaction/AfterActionTabs.as and',
-            'client_ui/itemshop/ShopRefund.as in the',
+            'client_ui/matchoptions/BotCheckbox.as, client_ui/chatrooms/AutoRooms.as, client_ui/aftaction/AfterActionTabs.as,',
+            'client_ui/itemshop/ShopRefund.as and client_ui/roletip/RoleVimTip.as in the',
             'source repository, published with the rest of the code. On the player''s PC, Start-Client adds these tags to copies of',
-            'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s and the item shop''s movies taken',
+            'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s, the item shop''s and the front end''s movies taken',
             'from the player''s own game files; no file of the game is in this release.',
             'Two tools are used only during development, to compile and inspect those classes; nothing of them is in this release',
             'and none of their code is in the compiled classes: the Apache Flex SDK compiler (mxmlc, Apache License 2.0) and',

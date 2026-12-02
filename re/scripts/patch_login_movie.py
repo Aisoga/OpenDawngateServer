@@ -54,7 +54,12 @@ also holds the item list, UI/Scaleform/Collection/dgitems.json (item_list), writ
 custom game lobby's ready check, client_ui/lobby/LobbyReady.as (its tags server/internal/setup/moviepatch/lobby_tags.hex
 after the Collection's, character and depth 2001) and the Leaderboard's Rating column,
 client_ui/leaderboard/LeaderboardRating.as (leaderboard_tags.hex, after the lobby's, 2002) and
-client_ui/profile/ProfileModes.as (profile_tags.hex, after the Leaderboard's, 2003): a spec's `more` Parts are
+client_ui/profile/ProfileModes.as (profile_tags.hex, after the Leaderboard's, 2003) and the role's vim in the match
+HUD's role icon tooltip, client_ui/roletip/RoleVimTip.as (roletip_tags.hex, after the Profile's, 2004; the front end's
+movie also runs the match HUD), with its default settings UI/Scaleform/Collection/dgrolevim.json in the archive
+(ROLEVIM_SETTINGS_OFF, "package 0": the class asks the game for the role-vim script only when the settings say the
+script package is installed; the setup's role vim tooltip step adds zz_RoleVim.snap, role_vim_archive(), whose entry
+the game's file depot takes over this one): a spec's `more` Parts are
 further classes of its movie, each with its own id and depth, their tags in order (another class of that movie is one more Part, here and in Go's
 moviepatch.Collection.More). --tags <file> replaces all of a spec's tags.
 And for the Options menu's grab-style drag scroll check box (--spec options): client_ui/options/DragGrabOption.as,
@@ -150,7 +155,10 @@ SPECS = {
                        # id and depth; moviepatch.Collection's More, in the same order)
                        more=(Part("LobbyReady", 2001, 2001, os.path.join(MOVIEPATCH, "lobby_tags.hex")),
                              Part("LeaderboardRating", 2002, 2002, os.path.join(MOVIEPATCH, "leaderboard_tags.hex")),
-                             Part("ProfileModes", 2003, 2003, os.path.join(MOVIEPATCH, "profile_tags.hex")))),
+                             Part("ProfileModes", 2003, 2003, os.path.join(MOVIEPATCH, "profile_tags.hex")),
+                             Part("RoleVimTip", 2004, 2004, os.path.join(MOVIEPATCH, "roletip_tags.hex"))),
+                       extra=(("UI/Scaleform/Collection/dgrolevim.json",
+                               b"dawngate-rolevim\t1\npackage\t0\nend\n"),)),
     "options": Spec("the Options menu's drag scroll check box", "game/Data/Options.snap", "game/Data/zz_Options.snap",
                     "UI/Scaleform/Options/Options_GameSettings.gfx", os.path.join(MOVIEPATCH, "options_tags.hex"),
                     "DragGrabOption"),
@@ -159,6 +167,19 @@ SPECS = {
 # the default (no settings), since the class always asks for it and a missing file costs a FileDepot.cpp 138 assert
 # ("load failed") at every match start; a test writes its own. moviepatch.RefundSettings.
 REFUND_SETTINGS_PATH, REFUND_SETTINGS = SPECS["itemshop"].extra[0]
+# The role-vim tooltip's settings file (client_ui/roletip/RoleVimTip.as reads it as Collection/dgrolevim.json): the
+# front end's archive holds "package 0"; the setup step that installs the script package DG_RoleVim.package adds
+# zz_RoleVim.snap with "package 1" (role_vim_archive), which sorts after zz_CollectionItems.snap, so the game's file
+# depot takes its entry. moviepatch.RoleVimSettingsPath, RoleVimSettings, RoleVimArchive.
+ROLEVIM_SETTINGS_PATH, ROLEVIM_SETTINGS_OFF = SPECS["collection"].extra[0]
+ROLEVIM_SETTINGS_ON = ROLEVIM_SETTINGS_OFF.replace(b"package\t0", b"package\t1")
+ROLEVIM_ARCHIVE = "zz_RoleVim.snap"
+
+
+def role_vim_archive():
+    """zz_RoleVim.snap's bytes: the role-vim tooltip's settings saying "package 1", alone (moviepatch.RoleVimArchive)."""
+    return pack_bytes([(ROLEVIM_SETTINGS_PATH, ROLEVIM_SETTINGS_ON)])
+
 PICKER = SPECS["picker"]
 
 # The create dialog's map list (client_ui/matchoptions/BotCheckbox.as reads it as Battlegrounds/dgmaps.json; the game's

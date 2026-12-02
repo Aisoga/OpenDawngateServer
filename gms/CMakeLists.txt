@@ -107,10 +107,13 @@ add_library(dgsim SHARED
   core/stats/sources.cpp       # MSTATS3: the source table and its fallbacks, engine-free (also in gms_tests)
   engine/matchstats_gold.cpp   # MSTATS2: gold and XP by source (the telemetry block), the roles' bonuses
   core/stats/gold.cpp          # MSTATS2: gold/XP by source and the role parts, engine-free (also in gms_tests)
+  engine/rolevim.cpp           # ROLETIP2: the role-vim tooltip's carriers on the human players (core/stats/rolevim)
+  core/stats/rolevim.cpp       # ROLETIP2: the role-vim tooltip's slot model, engine-free (also in gms_tests)
   engine/bots2.cpp             # BOTS2: the second bot brain on the host (snapshot, thinks, execution, census)
   core/bots2/brain.cpp         # BOTS2: the second bot brain's decision layer, engine-free (also in gms_tests)
   engine/matchrec.cpp          # MATCHREC: the match recorder ([host] match_record; the file: core/matchrec)
   core/matchrec/matchrec.cpp   # MATCHREC: the recorder's records, buffered writer, size cap and rate (also in gms_tests)
+  core/matchrec/world.cpp      # the match recorder's world lines, format 2 (also in gms_tests)
   core/matchflow/flow.cpp      # D1c-live: the match flow's engine-free rules (also in gms_tests)
   core/matchflow/maprules.cpp  # MAPRULES4: the kill race, the time limit, the alerts, the start level (also in gms_tests)
   engine/maprules.cpp          # MAPRULES4: a map's victory rules and start level on the host (core/matchflow/maprules)
@@ -154,6 +157,7 @@ if(RAKNET_FOUND)
     core/session/pump.cpp
     core/replication/modifiers.cpp  # D2g-live: the modifier registry
     core/replication/outgoing.cpp   # D2g-live: the outgoing vector's routing, per-second counts
+    core/replication/owner_only.cpp # ROLETIP2: modifiers only their carrier's owner gets
     core/postgame/postgame.cpp      # D8-live: the match end and the post-game (BF 00, C1 01-05, the rewards)
     core/surrender/surrender.cpp    # D8b-core: surrender (CA 00-04, the per-team vote)
     core/vision/vision.cpp          # D2g-fog-core: the fog-of-war vision model
@@ -241,7 +245,11 @@ if(RAKNET_FOUND)
     tests/test_stats.cpp        # MSTATS1: the match statistics' accumulator (core/stats), the lines and the line budget
     tests/test_stats_cc.cpp     # MSTATS4: crowd control (kinds, intervals, unions, teams), wards placed (core/stats/cc.h)
     tests/test_stats_gold.cpp   # MSTATS2: gold and XP by source, the role parts (core/stats/gold)
+    tests/test_stats_rolevim.cpp  # ROLETIP2: the role-vim slots, the change filter, the Lua chunk (core/stats/rolevim)
+    tests/test_owner_only.cpp   # ROLETIP2: the carriers' messages only to their owner (core/replication/owner_only.h)
     tests/test_matchrec.cpp     # MATCHREC: the recorder's records, the writer's buffer and size cap, the rate
+    tests/test_matchrec_world.cpp  # the match recorder's world lines (format 2: fronts, structures, camps, ...)
+    tests/test_matchrec_units.cpp  # the match recorder's single units (format 3: minions, creatures, workers)
     tests/test_refund.cpp       # REFUND1: the undo history per slot, its clearing, the undo plan (core/commands/refund.h)
     tests/test_rules_shop.cpp   # RULES4a: Shop on Death's pass, the item pools, MayTransact (core/rules/shop.h)
     tests/test_itempassives.cpp # ITEMDEATH: item passives while dead and at the respawn (core/damage/itempassives.h)
@@ -260,8 +268,10 @@ if(RAKNET_FOUND)
     core/stats/cc.cpp
     core/stats/sources.cpp
     core/stats/gold.cpp
+    core/stats/rolevim.cpp
     core/bots2/brain.cpp
     core/matchrec/matchrec.cpp
+    core/matchrec/world.cpp
   )
   add_dependencies(gms_tests gms_script)  # D3-core: a test runs gms_script.exe --shaper-select on loopback
   target_compile_options(gms_tests PRIVATE /W4)

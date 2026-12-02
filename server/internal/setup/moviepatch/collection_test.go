@@ -3,6 +3,7 @@ package moviepatch
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/setup/gamecontent"
+	"dawngate/server/internal/setup/localepatch"
 	"dawngate/server/internal/setup/snap"
 	"dawngate/server/internal/setup/testgame"
 )
@@ -20,9 +22,9 @@ import (
 // pins the same hashes (COLLECTION_LIST_SHA, COLLECTION_SYNTH_SHA).
 const (
 	collectionList  = "60ed944ce678df5c0caea1bf3ff28d8f8f6ebce6f392082d3158fd1c78a5f9ea"
-	collectionSynth = "21d215ab94977f7f988ded0ba1e566179c6cecd0a2009ec1b22b3ef4d27b658f"
+	collectionSynth = "3012430dd923f121ed0bdf5c6e48320574eddac63f3e758c050bb05d74767474"
 	// the same with a second class, tags "MORETAGS" as LobbyReady at 2001/2001
-	collectionSynthTwo = "2f3800a7868beb2ae38f53cea46f4b64d3024eda71cad46f80d985cfd668ef14"
+	collectionSynthTwo = "3e149615ba7eed38a69713add060232cdb50275197b9cfbf03905db340fd5747"
 )
 
 func madeUpContent(t *testing.T) *content.Content {
@@ -194,9 +196,13 @@ func TestCollectionTags(t *testing.T) {
 		t.Fatal(err)
 	}
 	arc, err := snap.Parse(out)
-	if err != nil || len(arc.Entries) != 3 || arc.Entries[0].Name != sp.MoviePath || arc.Entries[1].Name != ItemsPath ||
-		arc.Entries[2].Name != ChannelPath {
+	if err != nil || len(arc.Entries) != 4 || arc.Entries[0].Name != sp.MoviePath || arc.Entries[1].Name != ItemsPath ||
+		arc.Entries[2].Name != ChannelPath || arc.Entries[3].Name != RoleVimSettingsPath {
 		t.Fatalf("the archive: %v, %+v", err, arc)
+	}
+	// the role-vim tooltip's default settings: no script package (the role vim step's archive says otherwise)
+	if b, err := arc.Read(arc.Entries[3]); err != nil || string(b) != "dawngate-rolevim\t1\npackage\t0\nend\n" {
+		t.Errorf("the role-vim settings in the archive %q, %v", b, err)
 	}
 	if b, err := arc.Read(arc.Entries[2]); err != nil || string(b) != "dawngate-channel\t1\nhost\t127.0.0.1\nport\t10039\nend\n" {
 		t.Errorf("the channel file in the archive %q, %v", b, err)
@@ -384,6 +390,84 @@ func TestProfileTags(t *testing.T) {
 	}
 }
 
+func TestRoleVimTags(t *testing.T) {
+	// DefineSprite 2004, DoABC "rolevimtip", SymbolClass 2004 -> RoleVimTip, PlaceObject3 at depth 2004
+	p := Collection.More[3]
+	if p.Class != "RoleVimTip" || p.CharID != 2004 || p.Depth != 2004 || !bytes.Equal(p.Tags, RoleVimTags) {
+		t.Fatalf("the fifth Part: %s %d/%d", p.Class, p.CharID, p.Depth)
+	}
+	tags, err := tagsOf(p.Tags, 0, len(p.Tags))
+	if err != nil || len(tags) != 4 || tags[3].end != len(p.Tags) {
+		t.Fatalf("roletip_tags.hex: %d tags, %v", len(tags), err)
+	}
+	for i, code := range []int{39, 82, 76, 70} {
+		if tags[i].code != code {
+			t.Errorf("tag %d: code %d, want %d", i, tags[i].code, code)
+		}
+	}
+	if d := p.Tags[tags[1].start:tags[1].end]; !bytes.HasPrefix(d, []byte("\x01\x00\x00\x00rolevimtip\x00")) {
+		t.Errorf("DoABC %x…: not lazy and named rolevimtip", d[:16])
+	}
+	// the script it asks for, the game's call, its settings file and the package line, the panel and its role icon,
+	// the tooltip's own classes (no addHorizontalRule: the rule belongs to the last part line, no line of its own)
+	for _, s := range []string{"modifier_DG_RoleVim", "dgrolevim", "Global.GetAbilityDescription", "Collection/dgrolevim.json",
+		"dawngate-rolevim\t1", "package", "maxis.Hud.ShaperPanel", "mcRole", "mRollOverType", "Tooltip", "applyData",
+		"maxis.ToolTipData", "maxis.LineFormatData", "REMOVED_FROM_STAGE",
+		// the game's placement and slide-in: the tooltip placed again for its new size (ROLETIP6)
+		"PositionToolTip", "mTooltipAlign", "com.greensock.TweenLite", "killTweensOf"} {
+		if !bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class lacks %q", s)
+		}
+	}
+	// no socket, no UI channel, no chat: nothing in a match that could take the client down
+	for _, s := range []string{"Socket", "ServerChannel", "Channel/dgchannel.json", "ChatManager", "XMLSocket"} {
+		if bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class holds %q", s)
+		}
+	}
+	// its English fallbacks are the HUD lines the locale step adds
+	for id := uint32(0x5E70C102); id <= 0x5E70C10E; id++ {
+		line, ok := localepatch.HUDLines[id]
+		key := fmt.Sprintf("^HUD!0x%08x", id)
+		if !ok || !bytes.Contains(p.Tags, []byte(key)) || !bytes.Contains(p.Tags, []byte(line)) {
+			t.Errorf("%s: the line %q (in the locale step: %v) not in the class with its key", key, line, ok)
+		}
+	}
+	ps, err := pairs(p.Tags, tags[2].start, tags[2].end)
+	if err != nil || len(ps) != 1 || ps[0] != (pair{2004, "RoleVimTip"}) {
+		t.Errorf("SymbolClass %+v, %v: want 2004 -> RoleVimTip", ps, err)
+	}
+	d := p.Tags[tags[3].start:tags[3].end]
+	if !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(2004, 2004), []byte{0})) {
+		t.Errorf("PlaceObject3 %x: not character 2004 at depth 2004 without a name", d)
+	}
+}
+
+// roleVimArchive is zz_RoleVim.snap's SHA-256 (re/scripts/test_picker.py pins the same, ROLEVIM_ARCHIVE_SHA).
+const roleVimArchive = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
+
+func TestRoleVimArchive(t *testing.T) {
+	if got := string(RoleVimSettings(true)); got != "dawngate-rolevim\t1\npackage\t1\nend\n" {
+		t.Errorf("the settings with the package: %q", got)
+	}
+	out := RoleVimArchive()
+	a, err := snap.Parse(out)
+	if err != nil || len(a.Entries) != 1 || a.Entries[0].Name != RoleVimSettingsPath {
+		t.Fatalf("zz_RoleVim.snap: %v, %+v", err, a)
+	}
+	if b, err := a.Read(a.Entries[0]); err != nil || !bytes.Equal(b, RoleVimSettings(true)) {
+		t.Errorf("its settings %q, %v", b, err)
+	}
+	// the game's file depot takes a path's entry from the archive mounted last (alphabetically, without regard to
+	// case): the step's archive must sort after the front end's
+	if !(strings.ToLower(filepath.Base(RoleVimArchiveRel)) > strings.ToLower(filepath.Base(Collection.Rel))) {
+		t.Errorf("%s sorts before %s", RoleVimArchiveRel, Collection.Rel)
+	}
+	if got := sum(out); got != roleVimArchive {
+		t.Errorf("zz_RoleVim.snap: %d bytes, %s; patch_login_movie.py's: %s", len(out), got, roleVimArchive)
+	}
+}
+
 // The player's own code.snap of build 854 with the item list of its own game data (skipped without the game files).
 func TestBuildCollection854(t *testing.T) {
 	raw, err := os.ReadFile(testgame.Data(t, "code.snap"))
@@ -405,8 +489,8 @@ func TestBuildCollection854(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, err := snap.Parse(out)
-	if err != nil || len(a.Entries) != 3 || a.Entries[0].Name != sp.MoviePath || a.Entries[1].Name != ItemsPath ||
-		a.Entries[2].Name != ChannelPath {
+	if err != nil || len(a.Entries) != 4 || a.Entries[0].Name != sp.MoviePath || a.Entries[1].Name != ItemsPath ||
+		a.Entries[2].Name != ChannelPath || a.Entries[3].Name != RoleVimSettingsPath {
 		t.Fatalf("the archive: %v, %+v", err, a)
 	}
 	movie, err := a.Read(a.Entries[0])
@@ -416,7 +500,8 @@ func TestBuildCollection854(t *testing.T) {
 	s, err := scan(inflate(t, movie[8:]))
 	if err != nil || !s.names["CollectionItems"] || !s.ids[2000] || !s.depths[2000] || !s.names["LobbyReady"] ||
 		!s.ids[2001] || !s.depths[2001] || !s.names["LeaderboardRating"] || !s.ids[2002] || !s.depths[2002] ||
-		!s.names["ProfileModes"] || !s.ids[2003] || !s.depths[2003] {
+		!s.names["ProfileModes"] || !s.ids[2003] || !s.depths[2003] || !s.names["RoleVimTip"] || !s.ids[2004] ||
+		!s.depths[2004] {
 		t.Errorf("the patched movie: %v", err)
 	}
 	// for a byte-for-byte comparison with the Python twin: the archive, and beside it the content it was made from

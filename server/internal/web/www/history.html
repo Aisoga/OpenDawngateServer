@@ -18,7 +18,9 @@
   has no label for is listed under Other stats with its own name. Same rules
   as home.html: self-contained (the client's own game:// pictures and font families), ES5 (no bind, no flexbox),
   server text always as text nodes. The one picture from the server: an item's icon, itemicons/<item>.png beside the
-  page, used only after the path passed ICON_PATH.
+  page, used only after the path passed ICON_PATH (on the released path Start-Client's front fetches it from the
+  server and hands the game its own encoding of the picture). An item's tooltip (MITEMS4) is game.json's itemInfo,
+  shown by mouse events in one box (#itemTip) kept inside the view.
 -->
 <style type="text/css">
   html, body { margin: 0; padding: 0; background: transparent; }
@@ -185,6 +187,29 @@
   table.buys td.sell { color: #e58a7f; }
   table.buys td.undo { color: #d9c27a; }
   body.embed table.buys td { height: 25px; font-size: 12px; }
+  table.buys tr.tipped td { background: rgba(179, 129, 78, .10); }
+
+  /* The item tooltip (MITEMS4): the in-match shop's hover tooltip (BuildItemShopItemTooltip in the HUD's tooltip box:
+     black at 86 % with a #484848 edge, the name in its tier's colour, the cost in gold, the stat and passive lines at
+     12) with the Collection card's icon and kind line. One box for the page, placed by script beside the hovered item. */
+  #itemTip { position: absolute; z-index: 100; display: none; left: 0; top: 0; width: 300px; padding: 8px 10px 9px 10px;
+             background: rgba(0, 0, 0, .86); border: 1px solid #484848; color: #d8d8d8; font-size: 12px; line-height: 15px;
+             text-align: left; white-space: normal; pointer-events: none;
+             -webkit-box-shadow: 0 3px 10px rgba(0, 0, 0, .7); box-shadow: 0 3px 10px rgba(0, 0, 0, .7); }
+  #itemTip .th { position: relative; min-height: 40px; padding-left: 48px; }
+  #itemTip .th .ico { position: absolute; left: 0; top: 0; }
+  #itemTip .tn { font-size: 15px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #itemTip .tk { font-size: 11px; color: #9a9d8d; white-space: nowrap; overflow: hidden; }
+  #itemTip .tc { float: right; margin-left: 8px; font-size: 12px; color: #d8d8d8; }
+  #itemTip .tc .gold { color: #ffcc00; }
+  #itemTip .tline { height: 1px; margin: 6px 0 5px 0; background: rgba(255, 255, 255, .14); }
+  #itemTip .st { color: #ffffff; }
+  #itemTip .tp { margin-top: 5px; }
+  #itemTip .lab { color: #9999ff; }
+  #itemTip .ttl { color: #ffff99; }
+  #itemTip .cd { margin-top: 3px; color: #aaaaaa; }
+  body.embed #itemTip { width: 270px; font-size: 11px; line-height: 14px; }
+  body.embed #itemTip .tn { font-size: 14px; }
 
   .msg { padding: 24px; text-align: center; font-size: 15px; }
   .foot { margin-top: 14px; font-size: 12px; color: #77796d; text-align: center; }
@@ -812,6 +837,7 @@
   function setTab(id) { M.tab = id; renderMatch(); }
 
   function renderMatch() {
+    hideTip();   // its item's box is about to go
     var title = el("matchTitle"), line = el("matchLine"), body = clearNode(el("tabBody"));
     renderTabs();
     if (!M.data) {
@@ -1086,6 +1112,7 @@
   function iconSize() { return EMBED ? 20 : 22; }
 
   // An item's box: its first letter, covered by its picture when the server has one; an empty slot without an item.
+  // The item's name and details are its tooltip (tipOn), never a title attribute.
   function itemIcon(it, size) {
     var box = make("span", it ? "ico" : "ico empty");
     box.style.width = size + "px";
@@ -1100,8 +1127,165 @@
       pic.style.backgroundImage = "url(" + path + ")";
       box.appendChild(pic);
     }
-    box.title = name;
     return box;
+  }
+
+  // ---- The item tooltip (MITEMS4) ------------------------------------------------------------------------------
+  // game.json's match.itemInfo has, by the item's asset id, what the shop's tooltip shows: name, type (item, spell,
+  // consumable), tier, group, cost, stats (each line as runs), passives and active ({kind, title, parts, cooldown}).
+  // Runs are {t, c}: text with "\n" line breaks, c a colour "#RRGGBB" or none. An item without an entry shows its name.
+  // Mouse events, not CSS :hover: the box shows on mouseover and goes on a mouseout that leaves the hovered node.
+  var TIER_COLORS = { Basic: "#33cc00", Advanced: "#0066ff", Legendary: "#9932ff" };
+  var OTHER_COLOR = "#e3dda8";   // battle spells, consumables and unknown items (the shop's FUN_004A7BE0)
+  var TIP_COLOR = /^#[0-9A-Fa-f]{6}$/;
+  var PASSIVE_LABELS = { unique: "Unique Passive", stackable: "Stackable Passive" };
+  var TIP = { anchor: null, row: null, node: null };
+
+  function itemInfoOf(it) {
+    var m = M.data && M.data.match, all = m && m.itemInfo, key = it ? String(it.id) : "";
+    return all && typeof all == "object" && all.hasOwnProperty(key) && all[key] && typeof all[key] == "object" ? all[key] : null;
+  }
+
+  // Appends runs as text nodes (each "\n" a line break), a run with a valid colour in a span of that colour.
+  function addRuns(parent, parts) {
+    var xs = list(parts);
+    for (var i = 0; i < xs.length; i++) {
+      var p = xs[i] || {}, into = parent;
+      if (typeof p.c == "string" && TIP_COLOR.test(p.c)) {
+        into = make("span", "");
+        into.style.color = p.c;
+        parent.appendChild(into);
+      }
+      var lines = String(p.t == null ? "" : p.t).split("\n");
+      for (var k = 0; k < lines.length; k++) {
+        if (k > 0) { into.appendChild(document.createElement("br")); }
+        if (lines[k]) { into.appendChild(document.createTextNode(lines[k])); }
+      }
+    }
+  }
+
+  function kindWords(inf) {
+    var w = inf.type == "spell" ? "Battle Spell" : inf.type == "consumable" ? "Consumable" :
+            (TIER_COLORS.hasOwnProperty(inf.tier) ? inf.tier + " Item" : "Item");
+    return inf.group && inf.type != "consumable" ? w + " / " + inf.group : w;   // a consumable's card says only that
+  }
+
+  function seconds(s) { return (Math.round(s * 10) / 10) + (s == 1 ? " second" : " seconds"); }
+
+  // The tooltip's contents for an item (it: a slot or purchase entry of game.json).
+  function buildTip(tip, it) {
+    clearNode(tip);
+    var inf = itemInfoOf(it), name = inf && inf.name ? inf.name : it.name || "Unknown item";
+    var head = make("div", "th");
+    head.appendChild(itemIcon(it, 40));
+    var nm = make("div", "tn", name);
+    nm.style.color = inf && inf.type == "item" && TIER_COLORS.hasOwnProperty(inf.tier) ? TIER_COLORS[inf.tier] : OTHER_COLOR;
+    head.appendChild(nm);
+    if (inf) {
+      var kind = make("div", "tk");
+      if (inf.cost > 0) {
+        var cost = make("span", "tc", "Cost: ");
+        cost.appendChild(make("span", "gold", num(inf.cost)));
+        kind.appendChild(cost);
+      }
+      kind.appendChild(document.createTextNode(kindWords(inf)));
+      head.appendChild(kind);
+    }
+    tip.appendChild(head);
+    if (!inf) { return; }
+    var stats = list(inf.stats), passives = list(inf.passives), act = inf.active && typeof inf.active == "object" ? inf.active : null;
+    if (stats.length || passives.length || act) { tip.appendChild(make("div", "tline")); }
+    for (var i = 0; i < stats.length; i++) {
+      var line = make("div", "st");
+      addRuns(line, stats[i]);
+      tip.appendChild(line);
+    }
+    for (i = 0; i < passives.length; i++) {
+      var p = passives[i] || {}, pd = make("div", "tp");
+      pd.appendChild(make("span", "lab", PASSIVE_LABELS.hasOwnProperty(p.kind) ? PASSIVE_LABELS[p.kind] : "Passive"));
+      if (p.title) {
+        pd.appendChild(document.createTextNode(" - "));
+        pd.appendChild(make("span", "ttl", p.title));
+      }
+      pd.appendChild(document.createTextNode(": "));
+      addRuns(pd, p.parts);
+      tip.appendChild(pd);
+    }
+    if (act) {
+      var ad = make("div", "tp");
+      if (inf.type != "spell") {   // a battle spell's text stands alone, as on its Collection card
+        ad.appendChild(make("span", "lab", act.kind == "unique" ? "UNIQUE ACTIVE" : "ACTIVE"));
+        if (act.title) {
+          ad.appendChild(document.createTextNode(" - "));
+          ad.appendChild(make("span", "ttl", act.title));
+        }
+        ad.appendChild(document.createTextNode(": "));
+      }
+      addRuns(ad, act.parts);
+      tip.appendChild(ad);
+      if (typeof act.cooldown == "number" && act.cooldown > 0) { tip.appendChild(make("div", "cd", "Cooldown: " + seconds(act.cooldown))); }
+    }
+  }
+
+  // Places the box above the anchor, centred; below it when there is no room above; always inside the view (the
+  // home view's 1440 x 633, the review's panel of about 1074 x 562; clientWidth leaves the scroll bar out).
+  function placeTip(tip, anchor) {
+    var r = anchor.getBoundingClientRect(), de = document.documentElement;
+    var vw = de.clientWidth || window.innerWidth, vh = de.clientHeight || window.innerHeight;
+    var sx = window.pageXOffset || 0, sy = window.pageYOffset || 0, w = tip.offsetWidth, h = tip.offsetHeight, gap = 6;
+    var x = Math.max(4, Math.min(r.left + r.width / 2 - w / 2, vw - w - 4));
+    var y = r.top - h - gap;
+    if (y < 4) { y = r.bottom + gap; }
+    if (y + h > vh - 4) { y = Math.max(4, vh - h - 4); }
+    tip.style.left = Math.round(x + sx) + "px";
+    tip.style.top = Math.round(y + sy) + "px";
+  }
+
+  function showTip(it, anchor, row) {
+    var tip = el("itemTip");
+    if (!tip) { return; }
+    if (TIP.anchor != anchor) {
+      hideTip();
+      buildTip(tip, it);
+      TIP.anchor = anchor;
+      TIP.row = row || null;
+      if (TIP.row) { TIP.row.className += " tipped"; }
+    }
+    tip.style.visibility = "hidden";
+    tip.style.display = "block";
+    placeTip(tip, anchor);
+    tip.style.visibility = "visible";
+  }
+
+  function hideTip() {
+    var tip = el("itemTip");
+    if (tip) { tip.style.display = "none"; }
+    if (TIP.row) { TIP.row.className = TIP.row.className.replace(/ tipped/g, ""); }
+    TIP.anchor = null;
+    TIP.row = null;
+    TIP.node = null;
+  }
+
+  function within(node, root) {
+    for (; node; node = node.parentNode) { if (node == root) { return true; } }
+    return false;
+  }
+
+  // The tooltip of an item on a node (its box, a tile, a purchase row), placed by the item's box. mousemove shows it
+  // too (a view that forwards only moves, not the over/out pairs, still gets it), and a move outside the node hides it
+  // (onDocMove) when no mouseout came.
+  function tipOn(node, it, anchor, row) {
+    node.onmouseover = function () { showTip(it, anchor, row); TIP.node = node; };
+    node.onmousemove = function () { if (TIP.anchor != anchor) { showTip(it, anchor, row); TIP.node = node; } };
+    node.onmouseout = function (e) {
+      e = e || window.event;
+      if (!within(e.relatedTarget || e.toElement, node)) { hideTip(); }
+    };
+  }
+
+  function onDocMove(e) {
+    e = e || window.event;
+    if (TIP.node && !within(e.target || e.srcElement, TIP.node)) { hideTip(); }
   }
 
   // A seat's slots 0-10: the item in each, or null.
@@ -1130,7 +1314,9 @@
     var td = make("td", "items"), slots = seatSlots(s), sz = iconSize();
     for (var i = 0; i < ITEM_SLOTS + SPELL_SLOTS; i++) {
       if (i == ITEM_SLOTS) { td.appendChild(make("span", "slotgap")); }
-      td.appendChild(itemIcon(slots[i], sz));
+      var box = itemIcon(slots[i], sz);
+      if (slots[i]) { tipOn(box, slots[i], box); }
+      td.appendChild(box);
     }
     return td;
   }
@@ -1165,9 +1351,10 @@
         var grp = make("div", "grp");
         grp.appendChild(make("div", "what", groups[g][0]));
         for (var k = groups[g][1]; k < groups[g][2]; k++) {
-          var tile = make("div", "tile");
-          tile.appendChild(itemIcon(slots[k], EMBED ? 32 : 40));
+          var tile = make("div", "tile"), tbox = itemIcon(slots[k], EMBED ? 32 : 40);
+          tile.appendChild(tbox);
           tile.appendChild(make("div", "nm", slots[k] ? slots[k].name || "?" : ""));
+          if (slots[k]) { tipOn(tile, slots[k], tbox); }
           grp.appendChild(tile);
         }
         box.appendChild(grp);
@@ -1188,9 +1375,10 @@
       for (i = 0; i < xs.length; i++) {
         var x = xs[i] || {}, kind = BUY_KINDS.hasOwnProperty(x.kind) ? x.kind : "buy", tr = make("tr", kind);
         tr.appendChild(make("td", "when", msClock(x.ms)));
-        var it = make("td", "ic");
-        it.appendChild(itemIcon(x, EMBED ? 20 : 24));
+        var it = make("td", "ic"), rbox = itemIcon(x, EMBED ? 20 : 24);
+        it.appendChild(rbox);
         tr.appendChild(it);
+        tipOn(tr, x, rbox, tr);
         tr.appendChild(make("td", "nm", x.name || "Unknown item"));
         tr.appendChild(make("td", kind, BUY_KINDS[kind]));
         tb.appendChild(tr);
@@ -1455,6 +1643,7 @@
     var h = location.hash || "";
     if (h == lastHash) { return; }
     lastHash = h;
+    hideTip();
     var id = matchFromHash();
     el("listView").style.display = id ? "none" : "block";
     el("matchView").style.display = id ? "block" : "none";
@@ -1507,6 +1696,8 @@
     if (n >= 1 && n <= 50) { PAGE_N = n; }
     L.who = ME ? "me" : "all";
     el("moreBtn").onclick = loadMore;
+    window.onscroll = hideTip;   // the tooltip stays by its item only while the page stands still
+    document.onmousemove = onDocMove;
     setText("build", clientCall("getBuildVersion") || "?");
     if ("onhashchange" in window) { window.onhashchange = route; } else { setInterval(route, 300); }
     if (param("latest") == "1" && !matchFromHash()) {
@@ -1559,5 +1750,6 @@
 
   <p class="foot">A restored community server: not run by Waystone Games or Electronic Arts. &middot; client <span id="build">?</span></p>
 </div>
+<div id="itemTip"></div>
 </body>
 </html>

@@ -3,6 +3,8 @@ package accounts
 import (
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"dawngate/server/internal/store"
@@ -183,4 +185,47 @@ func SetMode(st *store.Store, live *ModeSetting, m Mode, now time.Time) (Mode, e
 	}
 	live.Set(m)
 	return before, nil
+}
+
+// SetSkinByID is the admin page's Grant (grant true) and Revoke of a custom skin (SKINOWN):
+// the skin's catalogID goes into the account's inventory (count 1) or out of it, and a revoke also ends
+// a saved choice of it (each user setting SKIN_0x<default skin> whose value is the skin: the client's
+// ClientAccountSettings_SaveShaperSelectSettings key), so the next shaper select starts on the default skin. Which
+// catalogIDs are custom skins is the caller's check. A deleted account is refused. changed is false when the account
+// already had (or lacked) the skin; cleared counts the saved choices removed.
+func SetSkinByID(st *store.Store, id int64, catalogID uint32, grant bool) (c store.Credentials, changed bool, cleared int, err error) {
+	c, err = byID(st, id)
+	if err != nil {
+		return c, false, 0, err
+	}
+	if c.Status == store.StatusDeleted {
+		return c, false, 0, ErrDeleted
+	}
+	value := strconv.FormatUint(uint64(catalogID), 10)
+	_, err = st.Update(id, func(a *store.Account) {
+		// ECON5: a change writes its ledger row (kind admin, currency item), as the inventory page's actions do
+		if grant {
+			changed = a.Items[catalogID] == 0
+			if changed {
+				a.NewLedger = append(a.NewLedger, store.LedgerEntry{Kind: store.LedgerAdmin, Currency: store.CurrencyItem,
+					Delta: 1, CatalogID: catalogID, Note: "custom skin grant"})
+			}
+			a.Items[catalogID] = 1
+			return
+		}
+		n, had := a.Items[catalogID]
+		changed = had
+		delete(a.Items, catalogID)
+		if n > 0 {
+			a.NewLedger = append(a.NewLedger, store.LedgerEntry{Kind: store.LedgerAdmin, Currency: store.CurrencyItem,
+				Delta: -int64(n), CatalogID: catalogID, Note: "custom skin revoke"})
+		}
+		for k, v := range a.Settings {
+			if strings.HasPrefix(strings.ToUpper(k), "SKIN_0X") && strings.TrimSpace(v) == value {
+				delete(a.Settings, k)
+				cleared++
+			}
+		}
+	})
+	return c, changed, cleared, err
 }

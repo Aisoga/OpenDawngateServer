@@ -225,6 +225,7 @@ def main(argv):
     lobby = patch_locale.lobby_map_for(maps)
     r.check(os.path.isfile(j(maps, "README.txt")), "the release has maps\\README.txt")
     r.line(f"map packages in {maps}: {'yes (the lobby line ' + repr(lobby) + ')' if lobby else 'none'}")
+    r.check(os.path.isfile(j(a.release, "skins", "README.txt")), "the release has skins\\README.txt (SKINDIST2)")
 
     print("client texts (PH2b)")
     added = j(client, *patch_locale.REL.split("/"))

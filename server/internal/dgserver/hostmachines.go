@@ -31,6 +31,8 @@ type regionFlags struct {
 
 	agentPinCert string // REGION5: --agent-pin-cert, the main server's gateway_cert.pem instead of --agent-pin (test lanes)
 
+	testAgentSkins string // SKINHOSTM: --test-agent-skins, a test aid (agentSkins)
+
 	names stringList // PREF1: --region-name ALIAS=NAME, repeatable
 }
 
@@ -43,6 +45,9 @@ func addRegionFlags(fs *flag.FlagSet, r *regionFlags) {
 	fs.StringVar(&r.agentPin, "agent-pin", "", "with --agent-tls: the main server's gateway key pin (64 hex digits, its banner's)")
 	fs.StringVar(&r.agentPinCert, "agent-pin-cert", "", "with --agent-tls instead of --agent-pin: the main server's gateway certificate file "+
 		"(gateway_cert.pem; a test lane's main server on the same PC)")
+	fs.StringVar(&r.testAgentSkins, "test-agent-skins", "", "TEST AID, with --agent-tls: tell the main server this host copy "+
+		"holds less than its record says: none, or comma-separated SKIN (left out) or SKIN=other (another version); a skin the "+
+		"record doesn't hold is ignored")
 	fs.Var(&r.names, "region-name", "ALIAS=NAME: the name players see for a region (--region's or a --host-machine's; local "+
 		"without --region), e.g. na=NA (Virginia); 1-32 characters; repeatable. Default: the alias in capitals")
 }
@@ -165,6 +170,9 @@ func (c config) agentLink(ag *gmshost.Agent) error {
 		if r.agentPin != "" || r.agentPinCert != "" {
 			return errors.New("--agent-pin needs --agent-tls")
 		}
+		if r.testAgentSkins != "" {
+			return errors.New("--test-agent-skins needs --agent-tls")
+		}
 		return nil
 	}
 	if r.agentPin == "" && r.agentPinCert != "" { // REGION5
@@ -191,6 +199,105 @@ func (c config) agentLink(ag *gmshost.Agent) error {
 		relayHost = ip.String()
 	}
 	ag.Link = gmshost.AgentLink{Pin: pin, Relay: net.JoinHostPort(relayHost, strconv.Itoa(c.gmsControlPort)),
-		Maps: gmshost.OfferMaps(c.mapVersions), SharedIPs: c.hostsBind()}
+		Maps: gmshost.OfferMaps(c.mapVersions), SharedIPs: c.hostsBind(), Skins: c.agentSkins(ag)}
 	return nil
+}
+
+// agentSkins is AgentLink.Skins (SKINHOSTM): the host copy's record of its custom skins (the one its setup wrote from
+// this machine's own skins folder and custom_skins), read again at each registration, so a restart with another set
+// reports that one. No record (no --gms-dir, a copy set up before the record existed) or a broken one: none, with a
+// line. --test-agent-skins (a test aid) names other versions of, or leaves out, skins the record holds; it can never
+// name a skin the copy doesn't hold.
+func (c config) agentSkins(ag *gmshost.Agent) func() []gmshost.OfferedSkin {
+	gmsDir, test := c.gmsDir, c.regions.testAgentSkins
+	return func() []gmshost.OfferedSkin {
+		rec, ok, why, err := hostSkins(gmsDir)
+		switch {
+		case err != nil:
+			ag.Log.Logf("agent", "this host copy's custom skins: its record doesn't read (%v): none named to the main server", err)
+			return nil
+		case !ok:
+			ag.Log.Logf("agent", "this host copy's custom skins: %s: none named to the main server", why)
+			return nil
+		}
+		out, notes := gmshost.OfferSkins(rec)
+		for _, n := range notes {
+			ag.Log.Logf("agent", "this host copy's custom skins: %s: left out", n)
+		}
+		if test != "" {
+			var tnotes []string
+			out, tnotes = testAgentSkins(out, test)
+			ag.Log.Logf("agent", "TEST: --test-agent-skins %q (a test aid): the main server is told %s", test,
+				strings.Join(tnotes, "; "))
+		}
+		return out
+	}
+}
+
+// testAgentSkins applies --test-agent-skins to the record's list: "none" names none; else comma-separated
+// "<skin>" (leave it out) or "<skin>=other" (name it with another version: every hex digit of its own flipped). A skin
+// the record doesn't hold is ignored (noted): the aid can only make the machine look as if it held less.
+func testAgentSkins(rec []gmshost.OfferedSkin, spec string) ([]gmshost.OfferedSkin, []string) {
+	if strings.TrimSpace(spec) == "none" {
+		return nil, []string{"none"}
+	}
+	drop, other := map[string]bool{}, map[string]bool{}
+	var notes []string
+	for _, part := range strings.Split(spec, ",") {
+		name, how, _ := strings.Cut(strings.ToLower(strings.TrimSpace(part)), "=")
+		if name == "" {
+			continue
+		}
+		if how == "other" {
+			other[name] = true
+		} else {
+			drop[name] = true
+		}
+	}
+	var out []gmshost.OfferedSkin
+	held := map[string]bool{}
+	for _, k := range rec {
+		held[k.Name] = true
+		switch {
+		case drop[k.Name]:
+			notes = append(notes, k.Name+" left out")
+		case other[k.Name]:
+			k.Version = flipHex(k.Version)
+			notes = append(notes, k.Name+" as version "+k.Version[:16])
+			out = append(out, k)
+		default:
+			out = append(out, k)
+		}
+	}
+	for n := range drop {
+		if !held[n] {
+			notes = append(notes, n+" isn't in the record (ignored)")
+		}
+	}
+	for n := range other {
+		if !held[n] {
+			notes = append(notes, n+" isn't in the record (ignored)")
+		}
+	}
+	sort.Strings(notes)
+	words := make([]string, 0, len(out))
+	for _, k := range out {
+		words = append(words, k.Name+" "+k.Version[:16])
+	}
+	if len(words) == 0 {
+		words = []string{"none"}
+	}
+	return out, append(notes, "named: "+strings.Join(words, ", "))
+}
+
+// flipHex turns every hex digit d of v into 15-d (another valid version of the same length).
+func flipHex(v string) string {
+	const digits = "0123456789abcdef"
+	b := []byte(v)
+	for i, ch := range b {
+		if j := strings.IndexByte(digits, ch); j >= 0 {
+			b[i] = digits[15-j]
+		}
+	}
+	return string(b)
 }

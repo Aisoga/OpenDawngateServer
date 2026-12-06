@@ -78,6 +78,8 @@ type config struct {
 	// ("" = <dataDir>\content.json; no content without a data folder).
 	dataDir, contentPath string
 	policy               blaze.Policy
+	income               blaze.Income       // ECON4: the Waypoints income from games (--waypoints-*; on with the economy)
+	reset                blaze.EconomyReset // ECON7: the reset of the accounts made before the economy (--economy-reset*)
 	mm                   matchmaker.Config  // B10a: the PvP matchmaker's rules
 	mmRefuse             bool               // B10b test aid: refuse every startMatchmaking
 	testLoginErrors      []uint16           // test aid: the n-th login's error reply (--test-login-errors)
@@ -114,6 +116,16 @@ type config struct {
 	halloween            bool               // HOLIDAY1: the map's Halloween decoration in every hosted match (--halloween)
 	issues               bool               // M22: the issue tracker's pages for players on the website (--issues)
 	shaperSelect         blaze.ShaperSelect // D3-live step 4: --shaper-select, --free-rotation, --shaper-timers
+	customSkins          bool               // SKIN1: --custom-skins, the checkout's skins folder (--skins ..\skins)
+	skinsDir             string             // SKINPKG2: the skin packages offered in shaper select (--skins <dir>)
+	skinsFree            string             // SKINOWN: the custom skins everyone owns (--skins-free <name>,...|all)
+	economy              bool               // ECON1: the skin economy (--economy on|off; off by default)
+	storeFile            string             // ECON1: the operator's store.ini (--store-file; "" = none)
+	// SKINGUARD (skinguard.go): the clients without the tunnel that hold the host copy's skins (--trust-skins), a
+	// direct client's skins (--client-skins, a test aid), join and queue only with every skin (--skins-required)
+	skinTrust     blaze.MapTrust
+	clientSkins   map[netip.Addr][]tunnel.InstalledSkin
+	skinsRequired bool
 
 	// MAPED-GUARD: the host copy's hashes of the maps folder's archives (mapVersions) and their start-up lines, the
 	// installed maps of clients without the tunnel (--client-maps, a test aid), and --tunnel-client's player copy
@@ -125,6 +137,8 @@ type config struct {
 
 	// MAPED-DIST: map delivery (mapdist.go; --serve-maps, --serve-maps-max-mb)
 	mapServe mapServe
+	// SKINDIST1: skin delivery (skindist.go; --serve-skins, --serve-skins-max-mb)
+	skinServe skinServe
 	// B14: the kill switches every login gets (--kill-switches), a broadcast message from the command line
 	// (--broadcast), the operator's broadcast file ("" = none; main makes <data>\broadcast.txt the default) and the
 	// broadcasts' default display flags (--broadcast-flags)
@@ -225,7 +239,27 @@ func openData(cfg config) (*store.Store, *content.Content, string, error) {
 		st.Close()
 		return nil, nil, "", err
 	}
+	var custom []content.CustomSkin
+	var skipped []string
+	skinsNote := ""
+	if dir := cfg.skins(); dir != "" { // the skin packages' items in shaper select (who owns them: SKINOWN)
+		var err error
+		if custom, skipped, skinsNote, err = serverSkins(dir, cfg.gmsDir, c); err == nil {
+			err = c.AddCustomSkins(custom)
+		}
+		if err != nil {
+			st.Close()
+			return nil, nil, "", err
+		}
+	}
 	info := fmt.Sprintf("content %s: %d items, %d shapers", file, len(c.Items), len(c.Shapers))
+	if cfg.skins() != "" {
+		info += fmt.Sprintf(", %d custom skin(s)", len(custom))
+		if len(skipped) > 0 {
+			info += fmt.Sprintf(" (left out by the five-skin limit: %s)", strings.Join(skipped, ", "))
+		}
+		info += "; " + skinsNote
+	}
 	if len(c.Withheld) > 0 { // content.withheldItems: never granted, sold, listed or dropped
 		info += fmt.Sprintf(", %d withheld", len(c.Withheld))
 	}
@@ -257,9 +291,14 @@ func makeContent(dir, file string) error {
 	if err := c.Write(file); err != nil {
 		return err
 	}
-	items, _, _ := c.Grant(content.OwnAll)
+	ownable := 0 // every inventory item that isn't testing-only (the cosmetics too, which the grant leaves to the rule)
+	for _, it := range c.Items {
+		if it.ItemType != content.ItemInvalid && !it.TestingOnly {
+			ownable++
+		}
+	}
 	fmt.Printf("wrote %s: %d items (%d ownable), %d shapers, %d perks, %d match items, %d loot bags\n",
-		file, len(c.Items), len(items), len(c.Shapers), len(c.Perks), len(c.MatchItems), len(c.LootBags))
+		file, len(c.Items), ownable, len(c.Shapers), len(c.Perks), len(c.MatchItems), len(c.LootBags))
 	return makeArt(dir, file, c) // the icons, portraits and fonts beside it (itemicons.go)
 }
 
@@ -633,6 +672,16 @@ func start(cfg config) (*instance, error) {
 	if err != nil {
 		return nil, err
 	}
+	skinsFree, err := skinAccess(cfg, cont)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	econ, err := buildEconomy(cfg, cont, skinsFree) // ECON1: the cosmetics' states, offers and prices
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
 	// the sign-up mode in force: --signup, or the admin page's choice if --signup is as at the last start; the
 	// admin page changes it while the server runs (Policy.Live, shared by Blaze and the website)
 	mode, modeNote, err := accounts.StartMode(st, cfg.accounts.Mode, time.Now())
@@ -710,6 +759,8 @@ func start(cfg config) (*instance, error) {
 	bz.GMSPort = gp
 	bz.GMSHost = cfg.gmsBind // "" = the public host
 	bz.Store, bz.Content, bz.Policy = st, cont, cfg.policy
+	bz.Income = cfg.income              // ECON4
+	bz.Reset = cfg.reset                // ECON7
 	bz.Hosts = in.hosts                 // nil without --gms-dir: B8's announced GMS port
 	wireRegions(cfg, in.hosts, bz, log) // REGION5: regions.go
 	bz.MM = matchmaker.New(cfg.mm)
@@ -764,6 +815,12 @@ func start(cfg config) (*instance, error) {
 	bz.MapServed = cfg.mapServe.served.Serves // MAPED-DIST: the refusals' text names the download
 	bz.Halloween = cfg.halloween
 	bz.ShaperSelect = cfg.shaperSelect
+	bz.SkinsFree = skinsFree
+	bz.Economy = econ
+	if err := cfg.skinGuard(bz, cont); err != nil { // SKINGUARD: the server's versions, the direct clients, skins_required
+		st.Close()
+		return nil, err
+	}
 	bz.KillSwitches = cfg.killSwitches
 	bz.Limits = in.limits
 	bz.SessionEnd = cfg.sessionEnd
@@ -798,6 +855,9 @@ func start(cfg config) (*instance, error) {
 	if cfg.mapServe.served != nil { // MAPED-DIST: the maps it hands out (mapdist.go)
 		httpSrv.Maps = cfg.mapServe.served
 	}
+	if cfg.skinServe.served != nil { // SKINDIST1: the skins it hands out (skindist.go)
+		httpSrv.Skins = cfg.skinServe.served
+	}
 	httpSrv.Home = newHomeCache(homeStatus(homeSourceOf(bz)), bz.Now).JSON // HOME1: the home page's live data (home.go)
 	if cfg.testHomeJSON != "" {
 		httpSrv.Home = testHomeFile(cfg.testHomeJSON, httpSrv.Home)
@@ -808,7 +868,8 @@ func start(cfg config) (*instance, error) {
 	// MHIST2: the match history's JSON (history.go)
 	if bz.Store != nil {
 		hist := newHistory(bz.Store, bz.Content, cfg.historyNames, bz.Now, log.Logf)
-		hist.watched = bz.WatchedMatch // SPECSTATS: a spectator's review opens the match it watched
+		hist.watched = bz.WatchedMatch                             // SPECSTATS: a spectator's review opens the match it watched
+		hist.economy, hist.loggedInAt = cfg.economy, bz.LoggedInAt // ECON9: the asking player's own earnings
 		httpSrv.History = hist.Serve
 		if cfg.testHistorySeed != "" { // MHIST3's test aid (historyseed.go)
 			if note, err := seedHistory(bz.Store, bz.Content, cfg.testHistorySeed, bz.Now()); err != nil {
@@ -931,6 +992,12 @@ func start(cfg config) (*instance, error) {
 	}
 	log.Logf("stub", "%s; %s; new accounts: %s owned, EC %d, PC %d; FTUE done for all: %v; perk pages: %d%s", accounts, contentInfo,
 		p.Owned, p.StartEC, p.StartPC, p.FTUEDone, p.PerkPages, testNote)
+	if cfg.income.Enabled { // ECON4 (income.go)
+		log.Logf("stub", "%s", describeIncome(cfg.income))
+	}
+	if cfg.economy { // ECON7 (reset.go): the switch's state and the gift
+		log.Logf("stub", "economy reset: %s", cfg.reset.Describe())
+	}
 	mmNotes := ""
 	if cfg.hostsOn() { // B10d: only a match host can fill the seats
 		if cfg.mmBots {
@@ -947,7 +1014,7 @@ func start(cfg config) (*instance, error) {
 			len(cfg.testLoginErrors), describeLoginErrors(cfg.testLoginErrors))
 	}
 	log.Logf("stub", "PvP matchmaking: %s%s", bz.MM.Config(), mmNotes)
-	for _, note := range append(append(append([]string(nil), cfg.mapsNotes...), cfg.mapVersionNotes...), cfg.mapServe.notes...) {
+	for _, note := range append(append(append([]string(nil), cfg.mapsNotes...), cfg.mapVersionNotes...), append(cfg.mapServe.notes, cfg.skinServe.notes...)...) {
 		log.Logf("stub", "%s", note)
 	}
 	if len(cfg.clientMaps) > 0 {
@@ -969,6 +1036,16 @@ func start(cfg config) (*instance, error) {
 	}
 	if cfg.hostsOn() || cfg.shaperSelect.On {
 		log.Logf("stub", "shaper select (D3-live): %s", cfg.shaperSelect.Describe())
+	}
+	if n := len(cont.CustomSkinItems()); n > 0 {
+		log.Logf("stub", "custom skins: %d; who owns them: %s", n, skinsFree.Describe())
+		log.Logf("stub", "%s", bz.DescribeSkinGuard())
+	}
+	if !cont.Empty() || cfg.economy || cfg.storeFile != "" {
+		log.Logf("stub", "skin economy: %s", econ.Describe())
+		for _, note := range econ.Notes() {
+			log.Logf("stub", "skin economy: %s", note)
+		}
 	}
 	if cfg.hostsOn() || cfg.halloween {
 		log.Logf("stub", "Halloween decoration (HOLIDAY1): %s", describeHalloween(cfg.halloween))
@@ -1310,6 +1387,19 @@ func Run(args []string, h Hooks) int {
 	startPC := fs.Uint("start-pc", uint(cfg.policy.StartPC), "paid currency (Waypoints) of new accounts")
 	fs.BoolVar(&cfg.policy.FTUEDone, "ftue-done", cfg.policy.FTUEDone, "every account is past the first-time-user (Practice-only) gate (the default; kept for old command lines)")
 	ftueRequired := fs.Bool("ftue-required", false, "the original's first-time-user gate: a new account sees the Practice-only screen until its FTUE flag is set (off by default)")
+	cfg.income = blaze.DefaultIncome()
+	fs.Float64Var(&cfg.income.PerMinute, "waypoints-per-minute", cfg.income.PerMinute, "Waypoints a finished game pays per match minute (with the economy on)")
+	fs.Float64Var(&cfg.income.MinutesCap, "waypoints-minutes-cap", cfg.income.MinutesCap, "the most match minutes a game's Waypoints pay for")
+	fs.Float64Var(&cfg.income.Win, "waypoints-win", cfg.income.Win, "Waypoints a won game adds")
+	fs.Float64Var(&cfg.income.FirstWin, "waypoints-first-win", cfg.income.FirstWin, "Waypoints the first win of the UTC day adds")
+	fs.Float64Var(&cfg.income.PracticeFactor, "waypoints-practice-factor", cfg.income.PracticeFactor, "the factor of a game's Waypoints without players on both teams, or in a practice, bots, unrated or rules game (0 to 1)")
+	fs.Float64Var(&cfg.income.MinMinutes, "waypoints-min-minutes", cfg.income.MinMinutes, "a game shorter than this many minutes pays no Waypoints")
+	dailyCap := fs.Uint("waypoints-daily-cap", 0, "the most Waypoints an account gets from games per UTC day (0 = no cap)")
+	cfg.reset = blaze.DefaultEconomyReset()
+	fs.BoolVar(&cfg.reset.Enabled, "economy-reset", false, "the one-time reset of the accounts made before the economy (only with --economy on): at its next login each loses its shipped shaper skins and ward skins that aren't everyone's and its saved choices of them, and gets the gift in Waypoints, once; back up the database first")
+	resetGift := fs.Uint("economy-reset-gift", blaze.DefaultResetGift, "the reset's gift in Waypoints (with --economy-reset)")
+	resetPerGame := fs.Uint("economy-reset-gift-per-game", blaze.DefaultResetPerGame, "the reset's gift for each finished game the account has in the match history, practice games too (with --economy-reset)")
+	resetGamesCap := fs.Uint("economy-reset-gift-games-cap", blaze.DefaultResetGamesCap, "the most the reset's per-game gift pays (with --economy-reset)")
 	perkPages := fs.Uint("perk-pages", uint(cfg.policy.PerkPages), "the most perk pages an account can have (the loadout page's STCK; B7c)")
 	fs.BoolVar(&cfg.policy.SpentElsewhere, "test-spent-elsewhere", false, "test aid (B7c-live): every purchase finds its currency's balance spent elsewhere (set to 0) and is refused for insufficient funds")
 	cfg.mm = blaze.DefaultMatchmaking()
@@ -1333,8 +1423,12 @@ func Run(args []string, h Hooks) int {
 	level := fs.String("map", blaze.HostedLevel, "the map every hosted game loads: SM_Map_v5 (the game's map) or MM_Map_v3 (the cut one-lane map; every player's copy and the host copy need its zz_MM_Map_v3.snap) or a map of --maps, by its name or tag; a custom game's name tag may pick another (--custom-maps)")
 	fs.StringVar(level, "level", blaze.HostedLevel, "the same as --map")
 	fs.StringVar(&cfg.mapsDir, "maps", "", "a folder of map packages (a sub-folder with map.json each) this server may host besides SM_Map_v5 and MM_Map_v3, by --map and --custom-maps with their names or tags; every player's copy and the host copy need each map's archive, which their setup compiles from the same folder")
-	cfg.mapServe.flags(fs) // MAPED-DIST: --serve-maps, --serve-maps-max-mb
+	cfg.mapServe.flags(fs)  // MAPED-DIST: --serve-maps, --serve-maps-max-mb
+	cfg.skinServe.flags(fs) // SKINDIST1: --serve-skins, --serve-skins-max-mb
 	trustMaps := fs.String("trust-maps", "none", "the players without the tunnel who may play a map beside SM_Map_v5 (MM_Map_v3): none (the server can't check their copies; they can't join or queue for its games, and their own games play on SM_Map_v5), all, or comma-separated addresses and networks (192.168.1.7,10.0.0.0/8); through the tunnel a player may when its Start-Client is this server's release")
+	trustSkins := fs.String("trust-skins", "none", "the players without the tunnel whose copies the skin guard takes as holding the host copy's custom skins (as --trust-maps): none (the default: such a player holds none, so a game with one offers no custom skin), all, or comma-separated addresses and networks; through the tunnel each Start-Client names its copy's skins with their versions")
+	clientSkins := fs.String("client-skins", "", "test aid: the custom skins in the copies of players without the tunnel, by address, as a Start-Client names them in its tunnel hello: <address>=<skin>:<version>+<skin>:<version>,... (an address with nothing after = holds none); wins over --trust-skins")
+	skinsRequired := fs.String("skins-required", "off", "on: join and queue are refused to a player whose copy lacks one of the custom skins this server offers (in its version), with the map check's error; off (the default): such a player plays and nobody in its game is offered the skin it lacks")
 	clientMaps := fs.String("client-maps", "", "test aid: the maps installed in the copies of players without the tunnel, by address, as a Start-Client names them in its tunnel hello: <address>=<archive>:<sha256>+<archive>:<sha256>,... (an address with nothing after = has none); such a player plays a map of --maps only with the host copy's version of its archive, whatever --trust-maps says")
 	fs.StringVar(&cfg.tunnelMaps, "tunnel-maps", "", "--tunnel-client: the player copy (the folder with game\\Data) whose installed maps (MM_Map_v3's and --maps' archives, with their SHA-256) the session hello names, as Start-Client names its copy's; default none named (the server then goes by the release)")
 	fs.StringVar(&cfg.tunnelRelease, "tunnel-release", "", "--tunnel-client test aid: the release name its session hello gives instead of this build's (a server with --allow-any-client lets it in as another release)")
@@ -1356,6 +1450,11 @@ func Run(args []string, h Hooks) int {
 	fs.Uint64Var(&cfg.testRollSeed, "test-roll-seed", 0, "test aid: the seed of every custom game's All Random rolls and draft (its pick order, the starting team, the random picks), instead of a random one; 0 = off")
 	fs.DurationVar(&cfg.testDraft, "test-draft", 0, "test aid: in every draft the server acts for every drafter this long (e.g. 2s) into each step, through the same checks as a player's calls: it declares the roles, bans and picks for every seat on turn, makes one pick-order swap and one trade, and marks everyone ready; in an Army Pick or Clone Pick vote every voter votes and locks; 0 = off")
 	fs.DurationVar(&cfg.customAutoStart, "custom-autostart", 0, "a custom game whose humans all moved to the spectators starts by itself after this (e.g. 5s; 0 = off): a game of bots alone with --custom-bots, for tests")
+	fs.StringVar(&cfg.skinsDir, "skins", "", "a folder of skin packages (a sub-folder <shaper>_<skin> each) offered in shaper select to the accounts that own them (an admin's grant on the admin page, admins, --skins-free); only for players whose copies have their files, which their setup builds from the same folder; when the host copy (--gms-dir) has the setup's record of its skins, only those, in its order (\"\" = none)")
+	fs.BoolVar(&cfg.customSkins, "custom-skins", false, "the same as --skins with the checkout's skins folder (beside server\\); --skins wins")
+	fs.StringVar(&cfg.skinsFree, "skins-free", "", `the custom skins every account owns: their names, comma-separated, or "all" (default: none; admins and the accounts granted one on the admin page own it; --local-trust makes every skin the player's)`)
+	economyFlag := fs.String("economy", "off", `the skin economy: on (shaper skins and ward skins are bought with Waypoints, custom skins held unless the store file prices them or --skins-free names them; announcer packs and shapers stay free) or off (every skin, ward and announcer is everyone's, the store's fixed prices)`)
+	fs.StringVar(&cfg.storeFile, "store-file", "", `the operator's store file (store.ini): prices and states of single skins and wards, the type prices and the custom skins' default; a name it can't set stops the start, a custom skin that isn't loaded is only a note ("" = none: the first prices, shaper skin 750 and ward 400 Waypoints)`)
 	fs.BoolVar(&cfg.shaperSelect.On, "shaper-select", false, "match hosts run shaper select with each player's shapers, skins, wards and announcers from its account (D3-live)")
 	freeRotation := fs.String("free-rotation", "", `shaper select: shapers in the free rotation, comma-separated ("gunman,PC_Otter,Fenmore")`)
 	shaperTimers := fs.String("shaper-timers", "", "shaper select: <pick ms>,<role/perk ms>,<skin ms>,<reveal ms> (default: the host's; practice 300000,300000,15500,16)")
@@ -1448,6 +1547,7 @@ func Run(args []string, h Hooks) int {
 		return 2
 	}
 	cfg.policy.PerkPages = uint32(*perkPages)
+	cfg.income.DailyCap = uint32(min(*dailyCap, math.MaxUint32))
 	if notes, err := addFolderMaps(cfg.mapsDir); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --maps:", err)
 		return 2
@@ -1506,6 +1606,26 @@ func Run(args []string, h Hooks) int {
 	} else {
 		cfg.mapTrust = mt
 	}
+	if st, err := blaze.ParseSkinTrust(*trustSkins); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	} else {
+		cfg.skinTrust = st
+	}
+	if cs, err := blaze.ParseClientSkins(*clientSkins); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	} else if len(cs) > 0 {
+		cfg.clientSkins = cs
+	}
+	switch strings.ToLower(strings.TrimSpace(*skinsRequired)) {
+	case "on", "true", "1":
+		cfg.skinsRequired = true
+	case "off", "false", "0", "":
+	default:
+		fmt.Fprintf(os.Stderr, "dgserver: --skins-required %q: on or off\n", *skinsRequired)
+		return 2
+	}
 	if cm, err := blaze.ParseClientMaps(*clientMaps); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
@@ -1514,6 +1634,10 @@ func Run(args []string, h Hooks) int {
 	}
 	cfg.mapVersions, cfg.mapVersionNotes = mapVersions(cfg.mapsDir, cfg.gmsDir)
 	if err := cfg.mapServe.start(&cfg); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	}
+	if err := cfg.skinServe.start(&cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
 	}
@@ -1547,6 +1671,21 @@ func Run(args []string, h Hooks) int {
 		return 2
 	}
 	cfg.halloween = halloweenOn
+	economyOn, economyErr := discordhook.ParseOnOff(*economyFlag)
+	if economyErr != nil {
+		fmt.Fprintln(os.Stderr, "dgserver: --economy:", economyErr)
+		return 2
+	}
+	cfg.economy = economyOn
+	cfg.income.Enabled = economyOn // ECON4: the Waypoints income comes with the economy (and the start balance of 100)
+	if err := applyIncomeFlags(&cfg, set); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	}
+	if err := applyResetFlags(&cfg, *resetGift, *resetPerGame, *resetGamesCap); err != nil { // ECON7 (reset.go)
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	}
 	issuesOn, issuesErr := discordhook.ParseOnOff(*issuesFlag)
 	if issuesErr != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --issues:", issuesErr)
@@ -1934,4 +2073,28 @@ func waitForStop(seconds int, stop <-chan struct{}) {
 	case <-timeout:
 	case <-stop:
 	}
+}
+
+// skins is the skin packages' folder: --skins, else with --custom-skins the checkout's skins folder (beside server\,
+// checkoutSkins).
+func (c config) skins() string {
+	if c.skinsDir != "" || !c.customSkins {
+		return c.skinsDir
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return filepath.Join("..", "skins")
+	}
+	return checkoutSkins(filepath.Dir(exe))
+}
+
+// checkoutSkins is the checkout's skins folder for a dgserver in dir: beside the nearest folder named server above
+// it (server\bin, a lane's server\bin\lane_X), else ..\..\skins of dir.
+func checkoutSkins(dir string) string {
+	for d, i := dir, 0; i < 4; d, i = filepath.Dir(d), i+1 {
+		if strings.EqualFold(filepath.Base(d), "server") {
+			return filepath.Join(filepath.Dir(d), "skins")
+		}
+	}
+	return filepath.Join(dir, "..", "..", "skins")
 }

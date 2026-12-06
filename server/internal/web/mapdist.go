@@ -20,15 +20,30 @@ const (
 	MapPackagePrefix = "dawngate/mappkg/"
 )
 
-// MapDownloads is how many map packages the HTTP port sends at once; a further request gets 503 (the client tries
-// again at its next login).
-const MapDownloads = 4
+// SkinPackagesPath is skin delivery's list (skindist): a line "<name> <size> <sha256> <version>" per skin the server
+// hands out, in its order; 404 when it hands out none or has skin delivery off. SkinPackagePrefix + a skin's name is
+// its packed package as a bundle (skindist's format). Through the tunnel only, as the maps.
+const (
+	SkinPackagesPath  = "dawngate/skinpkgs.txt"
+	SkinPackagePrefix = "dawngate/skinpkg/"
+)
 
-// MapPackages is what the HTTP port hands out (dgserver's mapdist.Served).
-type MapPackages interface {
+// MapDownloads is how many map packages the HTTP port sends at once; a further request gets 503 (the client tries
+// again at its next login). SkinDownloads is the same for skin packages (counted apart).
+const (
+	MapDownloads  = 4
+	SkinDownloads = 4
+)
+
+// Packages are what the HTTP port hands out of one kind: the list's text and a package by its key (a map's tag, a
+// skin's name).
+type Packages interface {
 	Manifest() []byte
-	Package(tag string) (size int64, write func(io.Writer) error, ok bool)
+	Package(key string) (size int64, write func(io.Writer) error, ok bool)
 }
+
+// MapPackages is what the HTTP port hands out of maps (dgserver's mapdist.Served).
+type MapPackages = Packages
 
 // mapDist counts the packages being sent.
 type mapDist struct {
@@ -36,15 +51,47 @@ type mapDist struct {
 	sem  chan struct{}
 }
 
+// distKind is one kind of delivery on the HTTP port.
+type distKind struct {
+	noun, list, prefix string
+	pkgs               Packages
+	slots              *mapDist
+	max                int
+}
+
+func (h *HTTP) mapKind() distKind {
+	return distKind{noun: "map", list: MapPackagesPath, prefix: MapPackagePrefix, pkgs: h.Maps, slots: &h.mapDist,
+		max: MapDownloads}
+}
+
+func (h *HTTP) skinKind() distKind {
+	return distKind{noun: "skin", list: SkinPackagesPath, prefix: SkinPackagePrefix, pkgs: h.Skins, slots: &h.skinDist,
+		max: SkinDownloads}
+}
+
 // isMapDist says whether a request path is map delivery's.
-func isMapDist(p string) bool {
+func isMapDist(p string) bool { return isDist(p, MapPackagesPath, MapPackagePrefix) }
+
+// isSkinDist says whether a request path is skin delivery's.
+func isSkinDist(p string) bool { return isDist(p, SkinPackagesPath, SkinPackagePrefix) }
+
+func isDist(p, list, prefix string) bool {
 	p = strings.TrimPrefix(p, "/")
-	return p == MapPackagesPath || strings.HasPrefix(p, MapPackagePrefix)
+	return p == list || strings.HasPrefix(p, prefix)
 }
 
 // serveMapDist answers the manifest or a package (GET and HEAD). A package streams with its Content-Length; at most
 // MapDownloads at once.
 func (h *HTTP) serveMapDist(c net.Conn, peer, method, target string) {
+	h.serveDist(c, peer, method, target, h.mapKind())
+}
+
+// serveSkinDist answers skin delivery's list or a package, as serveMapDist; at most SkinDownloads at once.
+func (h *HTTP) serveSkinDist(c net.Conn, peer, method, target string) {
+	h.serveDist(c, peer, method, target, h.skinKind())
+}
+
+func (h *HTTP) serveDist(c net.Conn, peer, method, target string, k distKind) {
 	const who = "http"
 	p := strings.TrimPrefix(urlPath(target), "/")
 	head := method == "HEAD"
@@ -60,35 +107,35 @@ func (h *HTTP) serveMapDist(c net.Conn, peer, method, target string) {
 		reply("405 Method Not Allowed", "text/plain", []byte("GET only\n"), "")
 		return
 	}
-	if p == MapPackagesPath {
-		body := h.Maps.Manifest()
-		reply("200 OK", "text/plain", body, fmt.Sprintf(", %d bytes (the map packages' list)", len(body)))
+	if p == k.list {
+		body := k.pkgs.Manifest()
+		reply("200 OK", "text/plain", body, fmt.Sprintf(", %d bytes (the %s packages' list)", len(body), k.noun))
 		return
 	}
-	tag := strings.TrimPrefix(p, MapPackagePrefix)
-	size, write, ok := h.Maps.Package(tag)
+	key := strings.TrimPrefix(p, k.prefix)
+	size, write, ok := k.pkgs.Package(key)
 	if !ok {
-		reply("404 Not Found", "text/plain", []byte("This server doesn't hand out that map.\n"), "")
+		reply("404 Not Found", "text/plain", []byte("This server doesn't hand out that "+k.noun+".\n"), "")
 		return
 	}
-	h.mapDist.once.Do(func() { h.mapDist.sem = make(chan struct{}, MapDownloads) })
+	k.slots.once.Do(func() { k.slots.sem = make(chan struct{}, k.max) })
 	select {
-	case h.mapDist.sem <- struct{}{}:
-		defer func() { <-h.mapDist.sem }()
+	case k.slots.sem <- struct{}{}:
+		defer func() { <-k.slots.sem }()
 	default:
-		reply("503 Service Unavailable", "text/plain", []byte("Busy handing out maps; try again later.\n"), " (busy)")
+		reply("503 Service Unavailable", "text/plain", []byte("Busy handing out "+k.noun+"s; try again later.\n"), " (busy)")
 		return
 	}
 	out := fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", size)
 	if _, err := c.Write([]byte(out)); err != nil || head {
 		return
 	}
-	h.Log.Logf(who, "%s GET %s -> 200 OK, sending the map package (%d bytes)", peer, target, size)
+	h.Log.Logf(who, "%s GET %s -> 200 OK, sending the %s package (%d bytes)", peer, target, k.noun, size)
 	if err := write(deadlineWriter{c}); err != nil {
-		h.Log.Logf(who, "%s the map package %s: %s: %v", peer, tag, logging.ErrName(err), err)
+		h.Log.Logf(who, "%s the %s package %s: %s: %v", peer, k.noun, key, logging.ErrName(err), err)
 		return
 	}
-	h.Log.Logf(who, "%s the map package %s sent (%d bytes)", peer, tag, size)
+	h.Log.Logf(who, "%s the %s package %s sent (%d bytes)", peer, k.noun, key, size)
 }
 
 // deadlineWriter gives every write a minute: a client that stops reading frees its slot.

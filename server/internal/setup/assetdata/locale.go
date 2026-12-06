@@ -93,3 +93,9 @@ func (l *Locale) lookup(table, id uint32) any {
 	}
 	return nil
 }
+
+// HasTable says whether a table of that id is there (the FNV-1 of a lower-cased table name).
+func (l *Locale) HasTable(table uint32) bool {
+	_, ok := l.tables[table]
+	return ok
+}

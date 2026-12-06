@@ -1,0 +1,8 @@
+{
+  "comment": "A test fixture: the blade in two golds by a striped mask of our own.",
+  "layers": [
+    {"name": "stripes", "mask": ["stripes"], "ramp": {"lum": [0, 1], "stops": [[0, 40, 20, 5], [1, 250, 200, 90]]}},
+    {"name": "the rest dark", "mask": ["all"], "minus": ["stripes"], "ramp": {"lum": [0, 1], "stops": [[0, 5, 5, 8], [1, 60, 60, 70]]}}
+  ],
+  "overlays": []
+}

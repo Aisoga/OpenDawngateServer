@@ -2,6 +2,7 @@ package blaze
 
 import (
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -60,7 +61,7 @@ func b7cPayloads(t testing.TB) []struct {
 		got         []byte
 	}{
 		{"b7c_getcompletedata_reply", "Blaze::BattlegroundsAccounts::BGAMetagameGetCompleteAccountDataResponse",
-			CompleteAccountDataReply(f.server.basicDataOf(f.acct, pid), InventoryOf(f.acct, f.content), []store.PerkPage{b7cPage1})},
+			CompleteAccountDataReply(f.server.basicDataOf(f.acct, pid), InventoryOf(f.acct, f.content, nil, Owner{}), []store.PerkPage{b7cPage1})},
 		{"b7c_getgameitems_reply", "Blaze::BGEcommerce::GetGameItemsResponse", GetGameItemsReply(GameItemsOf(f.content, DefaultPerkPages))},
 		{"b7c_getperkpagedata_reply", "Blaze::BattlegroundsAccounts::BGAGetPerkPageDataResponse",
 			PerkPageDataReply(pid, []store.PerkPage{b7cPage1})},
@@ -194,8 +195,10 @@ func TestPerkPagesAndPurchases(t *testing.T) {
 	ps.expectError(0x820, CmdBGEPurchaseWithEC, 15, ErrBGEProductNotFound)
 	ps.send(0x820, CmdBGEPurchaseWithEC, 16, purchaseRequest("268435462", 0x10000006, 0, "1", 2)) // Spark: 1 + 2 > 2
 	ps.expectError(0x820, CmdBGEPurchaseWithEC, 16, ErrBGEInvalidItem)
-	ps.send(0x820, CmdBGEPurchaseWithPC, 17, purchaseRequest("268435460", 0x10000004, 750, "1", 1)) // a skin: 750 PC > 700
-	ps.expectError(0x820, CmdBGEPurchaseWithPC, 17, ErrBGEInsufficientFunds)
+	// a skin: with the economy off every shipped skin is default, owned by the rule (ECON2; the price check is
+	// TestEconomyPurchases')
+	ps.send(0x820, CmdBGEPurchaseWithPC, 17, purchaseRequest("268435460", 0x10000004, 750, "1", 1))
+	ps.expectError(0x820, CmdBGEPurchaseWithPC, 17, ErrBGEInvalidItem)
 	ps.send(0x820, CmdBGEPurchaseWithEC, 18, purchaseRequest("268435467", 0x1000000B, 300, "1", 5)) // 5 x 2000 EC > 9350
 	ps.expectError(0x820, CmdBGEPurchaseWithEC, 18, ErrBGEInsufficientFunds)
 	// bad pages: an unknown page, a cell off the board, a socket the shape lacks, two gems in one socket
@@ -221,11 +224,38 @@ func TestPerkPagesAndPurchases(t *testing.T) {
 		"[blaze]    account 1000000001: perk pages [2] created\n",
 		"(purchaseWithEC refused: 10000 EC needed, 9350 left)",
 		"(purchaseWithPC refused: ember: 1 owned, 1 more would pass the limit 1)",
+		"(purchaseWithPC refused: ember_frost: already owned (default: everyone's))",
 		"(updatePerkPage: page 1 refused: shape 0 (Spark): no socket 2)",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
 		}
+	}
+
+	// ECON2: each purchase wrote its ledger row (newest first): Destiny for the shape and the gem, Waypoints for the page
+	st, err := openTestStore(t, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.Ledger(store.FirstUserID, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		cur        store.Currency
+		delta, bal int64
+		id         uint32
+	}
+	var got []row
+	for _, e := range rows {
+		if e.Kind != store.LedgerPurchase || e.Note != fmt.Sprintf("offer %d", e.CatalogID) {
+			t.Errorf("ledger row %+v", e)
+		}
+		got = append(got, row{e.Currency, e.Delta, e.Balance, e.CatalogID})
+	}
+	if want := []row{{store.CurrencyWaypoints, -300, 700, 0x1000000B}, {store.CurrencyDestiny, -150, 9350, 0x10000007},
+		{store.CurrencyDestiny, -500, 9500, 0x10000006}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("ledger %+v, want %+v", got, want)
 	}
 
 	// restart: the same file, a new server; the pages, items, balances and the profile are kept

@@ -244,6 +244,11 @@ type CreateGame struct {
 
 	// MapRules (MAPRULES4) are the map's own victory rules and start level (maprules.go); nil = none (omitted).
 	MapRules *MapRules `json:"mapRules,omitempty"`
+
+	// Skins (SKINHOSTM; never sent) are the server's custom skins with its versions and the Noun names its roster
+	// lists carry: the manager takes out of every roster it sends a host machine's host (createGame, updateRoster,
+	// startGame) each skin that machine's copy doesn't hold in that version (skins.go).
+	Skins []GameSkin `json:"-"`
 }
 
 // LevelFlagHalloween is CreateGame.LevelFlags' bit for the Halloween decoration (setup/halloween.LevelFlag: the
@@ -625,6 +630,16 @@ type AgentAuth struct {
 	Gateway string            `json:"gateway,omitempty"`
 	Pin     string            `json:"pin,omitempty"`
 	Maps    map[string]string `json:"maps,omitempty"`
+	// SKINHOSTM, the TLS link only: its host copy's custom skins with their versions, from the copy's setup record
+	// (skinset; at most MaxOfferedSkins, each name once). Not in the proof (link.go checkLinkOffer). Absent = none.
+	Skins []OfferedSkin `json:"skins,omitempty"`
+}
+
+// OfferedSkin is a custom skin and its version (skinc's per-skin SHA-256, 64 lower-case hex) as a host machine's
+// agentAuth and the main server's agentReady name them (SKINHOSTM).
+type OfferedSkin struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 // AgentReady says the agent is registered. Addr is the agent's address as the server sees it: the
@@ -636,6 +651,9 @@ type AgentReady struct {
 	// UTC), which names the agent's match folders
 	Now     int64  `json:"now,omitempty"`
 	Started string `json:"started,omitempty"`
+	// SKINHOSTM: the custom skins this server offers with its versions, so the agent's log can name what its own copy
+	// lacks or holds in another version (an agent before SKINHOSTM ignores it)
+	Skins []OfferedSkin `json:"skins,omitempty"`
 }
 
 // AgentStatus is the agent's heartbeat (every 5 s): the matches whose hosts run there.

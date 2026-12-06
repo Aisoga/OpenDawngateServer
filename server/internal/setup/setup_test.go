@@ -79,7 +79,7 @@ var allSteps = []string{"certificates", "client copy", "client exe", "client con
 
 // synthLocal is the client copy's AA_Server.package for 127.0.0.1 from the synthetic archive's Locale.package: what
 // re/scripts/patch_locale.py makes from the same file (test_ph2b.py and localepatch_test.go pin the same SHA-256).
-const synthLocal = "527599725457536246acdf970c8c251439fcf3e51b2730e8db928d718bcafa78"
+const synthLocal = "dafc6a0c1683716e2c4504b77c68233a672ae33dcf158188d0e83f8ae6d0b89a"
 
 func localeSHA(t *testing.T, copy string) string {
 	t.Helper()
@@ -342,7 +342,7 @@ func TestClientForAnotherServer(t *testing.T) {
 	d, _ := exepatch.Describe(exe)
 	if d["redirector"] != "192.168.1.20" || d["bind"] != "as-shipped" || d["ca_sha256"] != certs.Fingerprint(set.CAModulus) ||
 		d["heaplocks"] != "on" || d["numfmt"] != "on" || d["averages"] != "on" || d["fade"] != "on" ||
-		d["profilereload"] != "on" {
+		d["profilereload"] != "on" || d["ownership"] != "on" {
 		t.Errorf("client exe %v", d)
 	}
 	cfg, _ := os.ReadFile(filepath.Join(s.ClientCopy(), "game", "Data", "Config_Ship.package"))

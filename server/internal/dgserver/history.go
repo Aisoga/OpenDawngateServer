@@ -6,10 +6,14 @@ package dgserver
 // --match-history-names off blanks every human's name except the asking player's own (the page's me=, which is
 // Client.getLocalPlayerName(): not an authentication, the page has no session) and refuses other players' lists.
 // Shapers, items, battle spells and spirit stones are named from the server's content; a bot is "Bot".
+// ECON9: with the skin economy on, the asking player's own seat carries what the game paid them ("earned": Waypoints
+// and Destiny, once recorded), but only when the request comes from where that player is logged in now
+// (blaze.Server.LoggedInAt: the same tunnel session, or the same address); me= alone shows nothing of it.
 
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -63,6 +67,10 @@ type historyGames struct {
 	// server started (a spectator has no seat, so it isn't in the player's list); missing for none. The page's
 	// ?latest=1 (the After Action Review's MATCH STATS) opens it when it is newer than the player's own newest match.
 	Watched int64 `json:"watched,omitempty"`
+	// Earnings (ECON9): the asking player (me=) is logged in where the request comes from and the skin economy is on,
+	// so their own seat carries "earned" once the server has recorded it (a matchmade game's a little after its end,
+	// at the karma vote); missing otherwise, and then no seat has "earned"
+	Earnings bool `json:"earnings,omitempty"`
 }
 
 type historyPlayer struct {
@@ -75,6 +83,7 @@ type historyGame struct {
 	ServerTime int64              `json:"serverTime"`
 	Names      bool               `json:"names"`
 	Match      historyMatchDetail `json:"match"`
+	Earnings   bool               `json:"earnings,omitempty"` // as games.json's (ECON9)
 }
 
 // historyHead is what a match says in the list and in game.json.
@@ -140,6 +149,16 @@ type historySeat struct {
 	CS       int64  `json:"cs"`
 	Gold     int64  `json:"gold"`
 	Level    int64  `json:"level"`
+	// Earned (ECON9) is what the game paid the seat's player, on the asking player's own seat only and only to them
+	// (historyGames.Earnings); missing when not recorded (a bot, a game from before the economy or with it off, a
+	// matchmade game's rewards still held for the karma vote)
+	Earned *historyEarned `json:"earned,omitempty"`
+}
+
+// historyEarned is a seat's earnings: the Waypoints and Destiny the game paid (either may be 0).
+type historyEarned struct {
+	Waypoints uint32 `json:"waypoints"`
+	Destiny   uint32 `json:"destiny"`
 }
 
 // historySeatDetail is one seat in game.json.
@@ -228,6 +247,11 @@ type history struct {
 	perks map[int64]string    // a spirit stone modifier's SPID (AssetID of its name) -> the stone's title
 	// watched is the match a persona last watched as a spectator, 0 none (SPECSTATS: blaze.Server.WatchedMatch; nil: none)
 	watched func(persona int64) int64
+	// economy is the skin economy's switch (--economy): off, no seat shows its earnings (ECON9)
+	economy bool
+	// loggedInAt reports whether account user is logged in where an HTTP request comes from (blaze.Server.LoggedInAt;
+	// nil: nobody is), the condition for the asking player's own earnings (ECON9)
+	loggedInAt func(user int64, from net.Addr) bool
 }
 
 // newHistory reads the content's names once (it doesn't change while the server runs).
@@ -295,14 +319,14 @@ func perkTitle(p content.Perk, c *content.Content) string {
 }
 
 // Serve is web.HTTP.History.
-func (h *history) Serve(kind string, q url.Values) (int, []byte) {
+func (h *history) Serve(kind string, q url.Values, from net.Addr) (int, []byte) {
 	var v any
 	code, errCode, msg := http.StatusOK, "", ""
 	switch kind {
 	case web.HistoryGames:
-		v, code, errCode, msg = h.games(q)
+		v, code, errCode, msg = h.games(q, from)
 	case web.HistoryGame:
-		v, code, errCode, msg = h.game(q)
+		v, code, errCode, msg = h.game(q, from)
 	default:
 		code, errCode, msg = http.StatusNotFound, "notFound", "no such data"
 	}
@@ -316,17 +340,28 @@ func (h *history) Serve(kind string, q url.Values) (int, []byte) {
 	return code, b
 }
 
-// me is the asking player's persona id (me=), 0 when there's none or the name is unknown.
-func (h *history) me(q url.Values) int64 {
+// me is the asking player's persona id (me=), 0 when there's none or the name is unknown; own is the same id when
+// that player may see their own seat's earnings (ownEarnings), else 0.
+func (h *history) me(q url.Values, from net.Addr) (me, own int64) {
 	name := strings.TrimSpace(q.Get("me"))
 	if name == "" {
-		return 0
+		return 0, 0
 	}
-	_, p, ok := h.st.PersonaByName(name)
+	a, p, ok := h.st.PersonaByName(name)
 	if !ok {
-		return 0
+		return 0, 0
 	}
-	return p.ID
+	if h.ownEarnings(a.UserID, from) {
+		own = p.ID
+	}
+	return p.ID, own
+}
+
+// ownEarnings is ECON9's rule: a seat's earnings are its player's own, so they show only with the economy on and to a
+// request from where that player's account is logged in now (the client's own web view; a browser at the same
+// address or tunnel session while the player plays). me= is only what the page says, so it alone is never enough.
+func (h *history) ownEarnings(user int64, from net.Addr) bool {
+	return h.economy && h.loggedInAt != nil && user != 0 && h.loggedInAt(user, from)
 }
 
 // number reads a non-negative integer parameter (def when missing or empty); ok false for anything else.
@@ -339,7 +374,7 @@ func number(q url.Values, name string, def int64) (int64, bool) {
 	return n, err == nil && n >= 0
 }
 
-func (h *history) games(q url.Values) (any, int, string, string) {
+func (h *history) games(q url.Values, from net.Addr) (any, int, string, string) {
 	before, ok := number(q, "before", 0)
 	if !ok {
 		return nil, http.StatusBadRequest, "badRequest", "before must be a match id"
@@ -366,8 +401,9 @@ func (h *history) games(q url.Values) (any, int, string, string) {
 	keep := func(m store.Match) bool {
 		return (unrated == 1 || !m.Unrated) && (typ == historyTypeAll || historyType(m) == typ)
 	}
-	me := h.me(q)
-	d := historyGames{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names, Matches: []historyMatch{}}
+	me, own := h.me(q, from)
+	d := historyGames{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names, Matches: []historyMatch{},
+		Earnings: own != 0}
 	if me != 0 && h.watched != nil {
 		d.Watched = h.watched(me)
 	}
@@ -397,14 +433,14 @@ func (h *history) games(q url.Values) (any, int, string, string) {
 	for _, m := range ms {
 		hm := historyMatch{historyHead: h.head(m), Seats: []historySeat{}}
 		for _, s := range m.Seats {
-			hm.Seats = append(hm.Seats, h.seat(s, me))
+			hm.Seats = append(hm.Seats, h.seat(s, me, own))
 		}
 		d.Matches = append(d.Matches, hm)
 	}
 	return d, http.StatusOK, "", ""
 }
 
-func (h *history) game(q url.Values) (any, int, string, string) {
+func (h *history) game(q url.Values, from net.Addr) (any, int, string, string) {
 	id, ok := number(q, "id", 0)
 	if !ok || id < 1 {
 		return nil, http.StatusBadRequest, "badRequest", "id must be a match id"
@@ -417,15 +453,15 @@ func (h *history) game(q url.Values) (any, int, string, string) {
 	if !found {
 		return nil, http.StatusNotFound, "notFound", "no such match"
 	}
-	me := h.me(q)
-	d := historyGame{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names,
+	me, own := h.me(q, from)
+	d := historyGame{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names, Earnings: own != 0,
 		Match: historyMatchDetail{historyHead: h.head(m), Seats: []historySeatDetail{}, Timeline: m.Timeline,
 			ItemInfo: map[string]*historyItemInfo{}}}
 	if len(d.Match.Timeline) == 0 || !json.Valid(d.Match.Timeline) {
 		d.Match.Timeline = json.RawMessage("null")
 	}
 	for _, s := range m.Seats {
-		sd := historySeatDetail{historySeat: h.seat(s, me), Stats: map[string]int64{}, Sources: []historySource{},
+		sd := historySeatDetail{historySeat: h.seat(s, me, own), Stats: map[string]int64{}, Sources: []historySource{},
 			Items: []historyItem{}, Purchases: []historyPurchase{}}
 		for k, v := range s.Stats {
 			sd.Stats[k] = v
@@ -483,13 +519,17 @@ func (h *history) head(m store.Match) historyHead {
 }
 
 // seat is a seat with the names rule applied: a bot is "Bot"; a human's name shows when the server shows names or
-// the seat is the asking player's (me, 0 = none).
-func (h *history) seat(s store.MatchSeat, me int64) historySeat {
+// the seat is the asking player's (me, 0 = none). The seat of own (0 = none: me isn't logged in where the request
+// comes from, or the economy is off) carries its recorded earnings (ECON9).
+func (h *history) seat(s store.MatchSeat, me, own int64) historySeat {
 	hs := historySeat{Seat: s.Seat, Team: s.Team, Bot: s.Bot, You: !s.Bot && me != 0 && s.PersonaID == me,
 		Shaper: blaze.ShaperTitle(s.Noun, h.c), Noun: s.Noun, Role: s.Role, Won: s.Won, Left: s.Left,
 		Kills: s.Kills, Deaths: s.Deaths, Assists: s.Assists, CS: s.CS, Gold: s.Gold, Level: s.Level}
 	if s.Role > 0 && s.Role < len(historyRoles) {
 		hs.RoleName = historyRoles[s.Role]
+	}
+	if own != 0 && !s.Bot && s.PersonaID == own && s.Earned != nil {
+		hs.Earned = &historyEarned{Waypoints: s.Earned.Waypoints, Destiny: s.Earned.Destiny}
 	}
 	switch {
 	case s.Bot:

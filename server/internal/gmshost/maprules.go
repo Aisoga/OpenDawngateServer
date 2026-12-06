@@ -34,6 +34,7 @@ func (r *MapRules) Empty() bool { return r == nil || *r == MapRules{} }
 // a log line), and none when they set nothing.
 func (m *Manager) gameFor(mt *Match, who string) CreateGame {
 	g := mt.Game
+	g.Roster = m.rosterFor(mt, g.Roster, who) // SKINHOSTM: no skin a host machine's copy lacks (skins.go)
 	if g.MapRules.Empty() {
 		g.MapRules = nil
 		return g

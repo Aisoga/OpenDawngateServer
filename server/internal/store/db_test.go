@@ -304,14 +304,14 @@ func TestSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"personas", "items", "settings", "stats", "perk_pages", "history_shapers", "history_days",
-		"history_day_shapers", "history_day_roles", "list_members", "mode_ratings", "mode_rating_days"} {
+		"history_day_shapers", "history_day_roles", "list_members", "mode_ratings", "mode_rating_days", "ledger"} {
 		var rows int
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&rows); err != nil || rows != 0 {
 			t.Errorf("%s: %d rows left (%v)", table, rows, err)
 		}
 	}
 	// every table of the schema (version 6: the match history, which an account's deletion leaves alone; version 8: the
-	// issue tracker, whose claims DeleteAccount removes)
+	// issue tracker, whose claims DeleteAccount removes; version 14: the ledger, which goes with the account)
 	var tables []string
 	each(r.db, func(rows *sql.Rows) error {
 		var name string
@@ -320,7 +320,7 @@ func TestSchema(t *testing.T) {
 		return err
 	}, `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
 	if want := []string{"accounts", "api_tokens", "audit", "counters", "history_day_roles", "history_day_shapers",
-		"history_days", "history_shapers", "invites", "issue_claims", "issue_videos", "issues", "items", "list_members",
+		"history_days", "history_shapers", "invites", "issue_claims", "issue_videos", "issues", "items", "ledger", "list_members",
 		"match_seats", "matches", "mode_rating_days", "mode_ratings", "perk_pages", "personas", "schema_version",
 		"server_settings", "settings", "signups", "stats"}; !slices.Equal(tables, want) {
 		t.Errorf("tables %q\nwant %q", tables, want)

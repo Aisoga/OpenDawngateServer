@@ -170,6 +170,9 @@ func checkLinkOffer(a AgentAuth, mainPorts string) error {
 			return fmt.Errorf("match gateway pin %q is not 64 hex digits", a.Pin)
 		}
 	}
+	if err := checkOfferedSkins(a.Skins); err != nil { // SKINHOSTM (skins.go); the skins aren't in the proof
+		return err
+	}
 	if len(a.Maps) > maxOfferedMaps {
 		return fmt.Errorf("%d maps offered (at most %d)", len(a.Maps), maxOfferedMaps)
 	}
@@ -363,7 +366,9 @@ func (m *Manager) linkHello(c net.Conn, r *LineReader, h AgentHello, peer, expor
 	if started.IsZero() {
 		started = processStart
 	}
-	if err := a.send(AgentReady{Addr: ip.String(), Now: time.Now().UnixMilli(), Started: started.UTC().Format(StartedLayout)}); err != nil {
+	ours := m.ServerSkins() // SKINHOSTM: this server's skins and versions, for the machine's log and ours
+	if err := a.send(AgentReady{Addr: ip.String(), Now: time.Now().UnixMilli(), Started: started.UTC().Format(StartedLayout),
+		Skins: ours}); err != nil {
 		reject("agentReady not sent: " + err.Error())
 		return
 	}
@@ -371,9 +376,13 @@ func (m *Manager) linkHello(c net.Conn, r *LineReader, h AgentHello, peer, expor
 	if auth.Gateway != "" {
 		gw = auth.Gateway + " (pin " + auth.Pin[:16] + ")"
 	}
-	m.log.Logf(who, "host machine %q (region %s) from %s registered over the TLS link (%s): GMS host %s, bind %s, ports %d-%d, match gateway %s, %d maps",
-		h.Name, mach.Region, peer, h.Build, auth.Public, auth.Bind, first, last, gw, len(auth.Maps))
+	m.log.Logf(who, "host machine %q (region %s) from %s registered over the TLS link (%s): GMS host %s, bind %s, ports %d-%d, match gateway %s, %d maps, %d custom skins",
+		h.Name, mach.Region, peer, h.Build, auth.Public, auth.Bind, first, last, gw, len(auth.Maps), len(auth.Skins))
 	m.machineRegistered(h.Name, auth.Maps) // REGION5: region_link.go
+	m.SetMachineSkins(h.Name, auth.Skins)  // SKINHOSTM: skins.go (a new registration replaces the last one's)
+	if len(ours) > 0 || len(auth.Skins) > 0 {
+		m.log.Logf(who, "%s", describeMachineSkins(h.Name, auth.Skins, ours))
+	}
 
 	m.mu.Lock()
 	if m.closed {

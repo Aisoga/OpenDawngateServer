@@ -21,6 +21,10 @@
   page, used only after the path passed ICON_PATH (on the released path Start-Client's front fetches it from the
   server and hands the game its own encoding of the picture). An item's tooltip (MITEMS4) is game.json's itemInfo,
   shown by mouse events in one box (#itemTip) kept inside the view.
+  What a game paid the player (the skin economy): game.json's own seat may carry earned {waypoints, destiny}, which the
+  server gives only to the logged-in player themselves; the match head then shows "+N Waypoints . +M Destiny" (the
+  non-zero parts) beside the result. A matchmade game's is recorded a little after its end (the karma vote), so while
+  the answer says earnings but the seat has none yet, the page asks game.json again every few seconds for a short time.
 -->
 <style type="text/css">
   html, body { margin: 0; padding: 0; background: transparent; }
@@ -99,6 +103,7 @@
   #matchHead .shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
                       background: -webkit-linear-gradient(left, rgba(22, 24, 24, .96) 0%, rgba(22, 24, 24, .9) 55%, rgba(22, 24, 24, .2) 85%, rgba(22, 24, 24, .5) 100%); }
   #matchTitle { position: relative; font-size: 28px; white-space: nowrap; }
+  #matchTitle .earned { margin-left: 18px; font-family: FrizQuaReg, Arial, sans-serif; font-size: 16px; letter-spacing: 0; color: #d9a46a; }
   #matchLine { position: relative; margin-top: 4px; font-size: 14px; color: #cfd4b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #tabs, #modeTabs { margin: 10px 0 0 0; height: 32px; border-bottom: 1px solid rgba(179, 129, 78, .45); }
   #modeTabs { margin: 4px 0 6px 0; }
@@ -814,12 +819,15 @@
   }
 
   // ---- A match ------------------------------------------------------------------------------------------
-  var M = { id: 0, data: null, error: null, tab: "overview", seat: -1, metric: "gold", gotAt: 0 };
+  var M = { id: 0, data: null, error: null, tab: "overview", seat: -1, metric: "gold", gotAt: 0, earnTries: 0 };
+  var EARN_WAIT_MS = 5000;   // the wait between two reads of a held game's earnings
+  var EARN_TRIES = 24;       // at most this many reads (two minutes)
+  var EARN_WINDOW_SEC = 180; // only for a match that ended at most this long ago
 
   function openMatch(id) { location.hash = "match=" + id; }
 
   function loadMatch(id) {
-    M.id = id; M.data = null; M.error = null; M.seat = -1;
+    M.id = id; M.data = null; M.error = null; M.seat = -1; M.earnTries = 0;
     renderMatch();
     getJSON("game.json?id=" + id + "&me=" + encodeURIComponent(ME), function (d, err) {
       if (M.id != id) { return; }
@@ -831,7 +839,57 @@
         M.error = err || { code: "notFound" };
       }
       renderMatch();
+      waitForEarned(id);
     });
+  }
+
+  // The player's own earnings of the match (game.json's earned on their seat), null when there are none to show.
+  function earnedOf(m) {
+    var me = mySeat(m);
+    return me && me.earned ? me.earned : null;
+  }
+
+  // "+87 Waypoints . +12 Destiny": the non-zero parts; "" for none.
+  function earnedText(e) {
+    var parts = [];
+    if (e && e.waypoints > 0) { parts.push("+" + num(e.waypoints) + " Waypoints"); }
+    if (e && e.destiny > 0) { parts.push("+" + num(e.destiny) + " Destiny"); }
+    return parts.join(SEP);
+  }
+
+  // A matchmade game's earnings are recorded at the karma vote, a little after its end: while the server says the
+  // player sees their earnings (earnings) but the seat has none yet, and the match ended moments ago, read game.json
+  // again after EARN_WAIT_MS (at most EARN_TRIES times) and show the line once it is there. Nothing else changes.
+  function waitForEarned(id) {
+    var d = M.data;
+    if (M.id != id || !d || !d.earnings || !mySeat(d.match) || earnedOf(d.match) || M.earnTries >= EARN_TRIES ||
+        d.serverTime - d.match.ended + (now() - M.gotAt) / 1000 > EARN_WINDOW_SEC) { return; }
+    M.earnTries++;
+    setTimeout(function () {
+      if (M.id != id) { return; }
+      getJSON("game.json?id=" + id + "&me=" + encodeURIComponent(ME), function (d2) {
+        if (M.id != id || !M.data) { return; }
+        var e = d2 && d2.match ? earnedOf(d2.match) : null;
+        if (e) {
+          mySeat(M.data.match).earned = e;
+          renderEarned();
+        } else {
+          waitForEarned(id);
+        }
+      });
+    }, EARN_WAIT_MS);
+  }
+
+  // The match head's earnings span (inside #matchTitle, after the result).
+  function renderEarned() {
+    var title = el("matchTitle"), old = el("matchEarned");
+    if (old) { title.removeChild(old); }
+    var text = M.data ? earnedText(earnedOf(M.data.match)) : "";
+    if (text) {
+      var span = make("span", "earned", text);
+      span.id = "matchEarned";
+      title.appendChild(span);
+    }
   }
 
   function setTab(id) { M.tab = id; renderMatch(); }
@@ -849,6 +907,7 @@
     var m = M.data.match, o = outcome(m);
     setText(title, o.text.toUpperCase());
     title.className = "head " + o.cls;
+    renderEarned();
     var why = reasonText(m.reason), age = (M.data.serverTime - m.ended) + (now() - M.gotAt) / 1000;
     setText(line, (m.kindName || m.kind) + (m.rules ? " (Rules: " + m.rules + ")" : "") + SEP + m.map + SEP + clock(m.durationSec) +
             (m.winner ? SEP + winText(m) : why ? SEP + why : "") +

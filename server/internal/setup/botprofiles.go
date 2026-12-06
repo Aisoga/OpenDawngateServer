@@ -42,7 +42,17 @@ func (s *Setup) stepBotProfiles(step, copy string) bool {
 	if err != nil {
 		return s.report(Failed, step, err.Error())
 	}
-	want, err := botprofiles.Build(data, append(maps, rules, zap)...)
+	srcs := append(maps, rules, zap)
+	var sb *skinBuild
+	if s.Skins != "" { // the custom skins' assets, art and skinned events (setup/skinc, setup/skins)
+		if sb = s.customSkins(copy); sb.err != nil {
+			return s.report(Failed, step, sb.err.Error())
+		}
+		if len(sb.built.Skins) > 0 {
+			srcs = append(srcs, sb.built.Source)
+		}
+	}
+	want, err := botprofiles.Build(data, srcs...)
 	if err != nil {
 		return s.report(Failed, step, err.Error())
 	}
@@ -52,6 +62,9 @@ func (s *Setup) stepBotProfiles(step, copy string) bool {
 	if len(maps) > 0 {
 		line = fmt.Sprintf("%s: %d bot profile(s), %d match rules text(s), the Locus zap's sound and the catalog entries of %d map(s) (%s)",
 			s.show(added), len(botprofiles.Profiles), len(rules.Entries), len(maps), hex.EncodeToString(h[:])[:16])
+	}
+	if sb != nil {
+		line += fmt.Sprintf(", with %d custom skin(s)%s", len(sb.built.Skins), sb.note())
 	}
 	have, err := os.ReadFile(added)
 	if err == nil && bytes.Equal(have, want) {

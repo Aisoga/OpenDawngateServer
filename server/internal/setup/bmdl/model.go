@@ -16,6 +16,7 @@ type Model struct {
 	Meshes    []Mesh
 	Parts     []Part
 	Bones     int
+	BoneNames []string // the skeleton's bone names in index order (what a vertex's Joints index)
 }
 
 // Material is a material's shader and its textures.
@@ -37,6 +38,8 @@ type Mesh struct {
 	Normals   [][3]float32
 	UVs       [][2]float32
 	Colors    [][4]uint8
+	Joints    [][4]uint8   // the skin's bone indices (UBYTE4, usage 7), skeleton indices
+	Weights   [][4]float32 // their weights (UBYTE4N, usage 6), byte/255
 	Indices   []uint16
 }
 
@@ -56,6 +59,8 @@ const (
 	usageNormal   = 1
 	usageUV       = 4
 	usageColor    = 5
+	usageWeights  = 6
+	usageJoints   = 7
 )
 
 // Decode parses a .bmdl file into its drawable content.
@@ -76,6 +81,11 @@ func Decode(raw []byte) (*Model, error) {
 	m.Bounds, _ = mn.F["bounds"].([]float32)
 	if sk, ok := t.Root.F["skeleton"].(*Node); ok {
 		m.Bones = int(U32(sk.F["bone_count"]))
+		bones, _ := sk.F["bones"].([]*Node)
+		for _, b := range bones {
+			name, _ := b.F["name"].(string)
+			m.BoneNames = append(m.BoneNames, name)
+		}
 	}
 	mats, _ := mn.F["materials"].([]*Node)
 	for _, mt := range mats {
@@ -198,6 +208,24 @@ func decodeMesh(me *Node) (Mesh, error) {
 				}
 			}
 			out.Colors = list
+		case usageWeights, usageJoints:
+			if typ != 4 && typ != 5 && typ != 8 { // UBYTE4N as D3DCOLOR, UBYTE4, UBYTE4N
+				continue
+			}
+			if usage == usageJoints {
+				list := make([][4]uint8, n)
+				for v := range list {
+					copy(list[v][:], vb[v*stride+off:v*stride+off+4])
+				}
+				out.Joints = list
+				continue
+			}
+			list := make([][4]float32, n)
+			for v := range list {
+				b := vb[v*stride+off:]
+				list[v] = [4]float32{float32(b[0]) / 255, float32(b[1]) / 255, float32(b[2]) / 255, float32(b[3]) / 255}
+			}
+			out.Weights = list
 		}
 	}
 	if out.Positions == nil {

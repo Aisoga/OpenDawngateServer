@@ -138,6 +138,28 @@ func parseCatalog(d []byte) ([]entry, error) {
 	return out, nil
 }
 
+// Listing is one entry of a catalog as a new entry would copy it: its source file and tags.
+type Listing struct {
+	Name, Source string
+	Tags         []string
+}
+
+// CatalogListing reads a catalog's entries by lower-cased asset name (SKINPKG3: a per-skin noun's copy takes its
+// variant's tags).
+func CatalogListing(d []byte) (map[string]Listing, error) {
+	entries, err := parseCatalog(d)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Listing{}
+	for _, e := range entries {
+		if e.name != "" {
+			out[strings.ToLower(e.name)] = Listing{Name: e.name, Source: e.source, Tags: e.tags}
+		}
+	}
+	return out, nil
+}
+
 // classOf is an asset name's class, what follows its first dot (the client's rule).
 func classOf(name string) string {
 	_, c, _ := strings.Cut(name, ".")

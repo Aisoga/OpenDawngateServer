@@ -300,8 +300,12 @@ func (f *Front) folderMaps() []moviepatch.Map {
 // WriteServerList writes the list's archive into the player copy (the folder that holds game\Data); it remembers
 // the copy, so a change through the login writes the list again. An empty copy only forgets it.
 func (f *Front) WriteServerList(copy string) error {
+	var skins []tunnel.InstalledSkin
+	if copy != "" {
+		skins = tunnel.ReadInstalledSkins(copy) // the skin guard: what the game about to start holds
+	}
 	f.listMu.Lock()
-	f.listCopy = copy
+	f.listCopy, f.listSkins = copy, skins
 	f.listMu.Unlock()
 	if copy == "" {
 		return nil

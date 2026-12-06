@@ -6,6 +6,7 @@
 - [During a match](#during-a-match)
 - [Playing over a network](#playing-over-a-network)
 - [Making maps](#making-maps)
+- [Custom skins](#custom-skins)
 - [Reporting a problem](#reporting-a-problem)
 
 ## Starting up
@@ -209,6 +210,52 @@ Only one game runs at a time. Close the other game (or the other `Start-Client.e
 
 **A map you got from a server opens read-only**
 It came through map delivery (it has a `delivered.txt`), and that server would replace your changes at your next login there. Use File > *Save as My Own Copy*, which makes a package of your own under a new name.
+
+## Custom skins
+
+**A skin is left out at the start: a `[skipped] … skins` line**
+The setup of `Start-Server.exe` (`host skins`) or `Start-Client.exe` (`client skins`) checks every skin package before it builds it, and leaves out one it can't use; the others are built all the same. The line names the package and why:
+
+- *fails a rule: error textures.size kindra_example (knife.png): …*: the package breaks a rule of [the skin package format](development/skin-packages.md#the-rules). A finding reads `<severity> <rule> <skin> (<file>): <message>`; fix that file, or ask the skin's maker. `skinc check` (from the source code) shows every finding at once.
+- *left out by the five-skin limit: Kindra shows at most 5 skins and has 3 of its own: 2 custom skin(s) fit, this is number 3 in the set's order*: the shaper has no room for another skin ([Custom skins](hosting.md#custom-skins)). Operators: name the skins to keep first in `custom_skins`.
+- *custom_skins names it, but … has no such package* or *not named in custom_skins*: the `custom_skins` list and the `skins` folder disagree.
+- *a delivered package (delivered.txt): a server offers only its operator's own packages*: the folder came from another server through a `Start-Client.exe` in the same folder. Delete its `delivered.txt` to make it yours.
+- *its build gives version …, the server's is … (the game files or the compiler differ): left out, as the server would refuse it*: a downloaded skin doesn't come out as the server's on this game. The server runs another release, or a game file isn't the original: play with the server's release.
+- *offered by …, not in … yet*: the server offers a skin that hasn't been downloaded; the next login fetches it.
+
+If the line says a game file *is not the untouched build-854 file*, the game copy itself is damaged: delete the copy it names and start again, which makes it anew from `Dawngate.zip`.
+
+**`Start-Client.exe` says a skin was *not installed***
+The line after it says why:
+
+- *the skins folder has your own kindra_example …*: a skin you made or copied in has the server's skin's name. `Start-Client.exe` never replaces it, and the server lets it into a game only in its own version. Move your folder out of `skins` to get the server's.
+- *the compiler refuses it: …* or *it builds to version …, not the server's …*: the package doesn't build on your game as on the server's (another release, or other game files). Play with the server's release; tell the operator if it stays.
+- *package … was refused before (start Start-Client again to try it once more)*: it was refused earlier in this run.
+- *… more than a skin package may be* or a line about the kept packages: the package is too big, or your `skins` folder holds as many downloaded skins as it may keep. Delete downloaded skins you no longer need (folders with a `delivered.txt`).
+
+*not downloaded: … (tried again at your next login to it)* means the transfer failed (a dropped connection, or the server was busy handing out skins); the next login tries again.
+
+**My skins are locked, or shaper select offers only a few**
+
+The server runs the skin economy (the default): a new account owns each shaper's own look, The Lantern and every announcer pack, and buys other skins and wards with Waypoints, which every finished game of 10 minutes or more pays ([Waypoints and skins](playing.md#the-main-menu)). Open the Collection, click a locked skin and **Buy** it; it is yours at once. *Reward Only* on a skin means it isn't for sale: the server's admins grant it. If the Collection shows every skin unlocked but shaper select doesn't offer them, your game copy lacks the patch that draws the locks: start the game with this release's `Start-Client.exe`, whose setup adds it. On This PC you can switch it all off with `economy = off` in `Start-Client.ini`.
+
+Operators: `economy = off` in `Start-Server.ini` makes every skin and ward everyone's ([The skin economy](hosting.md#the-skin-economy)); a `store.ini` line that stops the start names the file and its line (*the store file …\store.ini line 3: …*).
+
+**You own a skin, but its card isn't on the skin page**
+
+- You haven't restarted since the download: close the game and start `Start-Client.exe` again.
+- Somebody else in the game lacks the skin, or has another version: then nobody in that game gets it ([Every player needs the skin](hosting.md#every-player-needs-the-skin)). It comes back in a game where everyone has it.
+- The shaper already has five skins: the server's start-up output has a *five-skin limit* line.
+- Operators: the server's log has a `skin guard: game N: <skin> ("<title>") withheld from everyone in it: …` line that names the player who lacks it and why, for example *its copy has no kindra_example (its Start-Client's tunnel hello names none)* or *its copy's kindra_example is …, not the server's version …*. A line *… withheld from everyone in it: it may run on the host machine na1, and its copy has no …* means a host machine the game may run on lacks the skin or has another version: copy the main server's `skins` folder to it again and restart it ([Setting up a host machine](hosting.md#setting-up-a-host-machine)).
+
+**"Error Code: 01310004" when you join a game or queue, with a *System* line about a custom skin**
+*You can't join "<game>": it uses the custom skin <title>, and your copy of Dawngate doesn't have it in this server's version.* (a running game), or *… this server requires its custom skins …* (a server with `skins_required = on`). Close the game and start `Start-Client.exe` again: it installs the skins it downloaded at your login. If the line says to copy the packages, the server doesn't hand them out: get them from its operator and put them into the `skins` folder beside `Start-Client.exe`. Operators: the log has `joinGame: game N: player P refused: …, and …: … (skin guard)` or `matchmaking for P refused: this server requires its custom skins (--skins-required), and <name> lack(s) them …`.
+
+**The server doesn't hand out a skin**
+Its start-up log has `WARNING: skin delivery: <name> isn't handed out: <why>`: for example a package bigger than `--serve-skins-max-mb`, more than 32 skins, a delivered package, or a package changed since the setup (start the server again). `skin delivery: hands out none: …` means the match hosts' copy has no record of its skins: start `Start-Server.exe` again so that its setup makes it.
+
+**The Collection's new skin cards have no picture**
+The first start after the skins changed rebuilds the game's picture cache (`Documents\Dawngate\portraits.snap`), about half a minute after the game starts. Close the Collection and open it again after that.
 
 ## Reporting a problem
 

@@ -56,6 +56,28 @@ func (a *Addr) Maps() (maps []InstalledMap, named bool) {
 	return a.sess.maps, a.sess.maps != nil
 }
 
+// Skins are the custom skins the session's Start-Client named in its hello with their versions (the player copy's
+// setup record, read when its game started), and named whether it named a list: false for a Start-Client from before
+// the skin guard (a session hello before skinsVersion), one that named none, or an address without a session. The
+// skin guard counts a client that named none as holding none (blaze.Server.SkinVersions).
+func (a *Addr) Skins() (skins []InstalledSkin, named bool) {
+	if a == nil || a.sess == nil {
+		return nil, false
+	}
+	a.sess.mu.Lock()
+	defer a.sess.mu.Unlock()
+	return a.sess.skins, a.sess.skins != nil
+}
+
+// FakeSessionSkinsAddr is FakeSessionAddr whose Start-Client also named skins (nil: none named, an older hello).
+func FakeSessionSkinsAddr(ip net.IP, port int, release string, same bool, skins []InstalledSkin) *Addr {
+	a := FakeSessionAddr(ip, port, release, same)
+	if skins != nil {
+		a.sess.skins = append([]InstalledSkin{}, skins...)
+	}
+	return a
+}
+
 // FakeSessionMapsAddr is FakeSessionAddr whose Start-Client also named maps (nil: none named, an older hello).
 func FakeSessionMapsAddr(ip net.IP, port int, release string, same bool, maps []InstalledMap) *Addr {
 	a := FakeSessionAddr(ip, port, release, same)

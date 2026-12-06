@@ -267,8 +267,8 @@ function Update-ExePatches([string]$copy, [string]$fix) {
     # rating); a copy patched before them is patched again (patch_client.py always starts from Dawngate.exe.orig)
     $exe = Join-Path $copy 'game\Dawngate.exe'
     $patcher = Join-Path $PSScriptRoot 'patch_client.py'
-    $label = 'client exe patches (map names, the profile box''s rating, the UI heaps'' locks, the UI''s numbers, the profile''s averages, the fade at the fog''s edge, the section .dgx, the drag grab, the Profile''s reload)'
-    $want = @('preload=all', 'maptable=on', 'rating=on', 'heaplocks=on', 'numfmt=on', 'averages=on', 'fade=on', 'dgx=on', 'draggrab=on', 'profilereload=on')
+    $label = 'client exe patches (map names, the profile box''s rating, the UI heaps'' locks, the UI''s numbers, the profile''s averages, the fade at the fog''s edge, the section .dgx, the drag grab, the Profile''s reload, skin and ward ownership)'
+    $want = @('preload=all', 'maptable=on', 'rating=on', 'heaplocks=on', 'numfmt=on', 'averages=on', 'fade=on', 'dgx=on', 'draggrab=on', 'profilereload=on', 'ownership=on')
     $show = @(& $Python -I $patcher --show $exe)
     if (-not @($want | Where-Object { $show -notcontains $_ }).Count) { Ok $label; return }
     Write-Host "  install  $label (an older patch)" -ForegroundColor Yellow

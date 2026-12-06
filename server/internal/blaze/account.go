@@ -65,6 +65,13 @@ func (s *Server) grant(acct store.Account) store.Account {
 		a.EC += s.Policy.StartEC
 		a.PC += s.Policy.StartPC
 		a.Granted = true
+		if s.econ().On() { // ECON7: made under the economy, never reset (reset.go)
+			a.EconEpoch = max(a.EconEpoch, ResetEpoch)
+		}
+		if s.Income.Enabled && s.Policy.StartPC > 0 { // ECON4: the start balance's ledger row (income.go)
+			a.NewLedger = append(a.NewLedger, store.LedgerEntry{Time: s.Now(), Kind: store.LedgerStart,
+				Currency: store.CurrencyWaypoints, Delta: int64(s.Policy.StartPC), Ref: StartRef, Note: "start balance"})
+		}
 	})
 	if err != nil && err != store.ErrNoAccount {
 		s.Log.Logf("blaze", "   (%v)", err)

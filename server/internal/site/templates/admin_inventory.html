@@ -1,0 +1,50 @@
+{{define "content"}}
+{{with .Admin.Econ}}{{with .Account}}
+<p>Account <b>{{.UserID}}</b> {{.Name}}{{if .Admin}} <b>admin</b>{{end}}, {{.Status}}.
+Waypoints: <b>{{.Waypoints}}</b>. Destiny: <b>{{.Destiny}}</b>.</p>
+{{if not .Deleted}}<form method="post" action="/admin/accounts/waypoints" class="row" autocomplete="off">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}">
+<label>Waypoints <small>(+ adds, - takes; never below 0)</small> <input type="text" name="amount" maxlength="9" required></label>
+<label>Reason <input type="text" name="reason" maxlength="120" required></label>
+<button type="submit">Adjust</button></form>{{end}}
+{{end}}
+{{if not .On}}<p class="note">The skin economy is off on this server: every shipped shaper skin, ward skin and
+announcer pack is everyone's (default). Only custom skins can be granted.</p>{{end}}
+{{if .Account}}{{$acc := .Account}}
+<h2>Cosmetics</h2>
+<div class="table-wrap"><table class="admin">
+<tr><th>Item</th><th>Kind</th><th>State</th><th>Price (Waypoints)</th><th>This account</th><th>Actions</th></tr>
+{{range .Items}}
+<tr><td title="{{.Name}} ({{.CatalogID}})">{{if .Title}}{{.Title}}{{else}}{{.Name}}{{end}}</td>
+<td>{{.Type}}{{if .Shaper}} ({{.Shaper}}){{end}}</td><td>{{.State}}</td><td>{{.Price}}</td>
+<td>{{.Owned}}{{if gt .Row 1}} ({{.Row}}){{end}}</td>
+<td>{{if .CanGrant}}<form method="post" action="/admin/accounts/item" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$acc.UserID}}"><input type="hidden" name="item" value="{{.CatalogID}}">
+<input type="hidden" name="do" value="grant"><button type="submit" class="small">Grant</button></form>{{end}}
+{{if .CanRevoke}}<form method="post" action="/admin/accounts/item" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$acc.UserID}}"><input type="hidden" name="item" value="{{.CatalogID}}">
+<input type="hidden" name="do" value="revoke"><button type="submit" class="small">Revoke</button></form>{{end}}
+{{if .CanRefund}}<form method="post" action="/admin/accounts/item" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$acc.UserID}}"><input type="hidden" name="item" value="{{.CatalogID}}">
+<input type="hidden" name="do" value="refund"><button type="submit" class="small">Refund {{.Paid}}</button></form>{{end}}</td></tr>
+{{end}}
+</table></div>
+<p class="note">Grant gives the account an item of its own: a sold one as a gift, or a held one (not for sale: a reward,
+an admin's test skin), which reaches an account only this way. Revoke takes it back and ends the saved choices the
+account no longer owns; Refund also pays back what the account paid at its last purchase of the item. An item the
+account owns by the server's rule (default, admin, free) can't be revoked. Changes count from the account's next
+login and shaper select.</p>
+<h2>Ledger</h2>
+{{if .Ledger}}<div class="table-wrap"><table class="admin">
+<tr><th>Time (UTC)</th><th>Kind</th><th>Currency</th><th>Change</th><th>Balance after</th><th>Item</th><th>Reference</th><th>Note</th></tr>
+{{range .Ledger}}
+<tr><td>{{.Time}}</td><td>{{.Kind}}</td><td>{{.Currency}}</td><td>{{.Change}}</td><td>{{.Balance}}</td><td>{{.Item}}</td><td>{{.Ref}}</td><td>{{.Note}}</td></tr>
+{{end}}
+</table></div>
+{{with .Older}}<p><a href="/admin/accounts/inventory?id={{$acc.UserID}}&amp;before={{.}}">Older rows</a></p>{{end}}
+{{else}}<p>No ledger rows.</p>{{end}}
+<p class="note">Every change of the account's Waypoints, Destiny and cosmetics the server made since the ledger
+began: purchases, the start balance, games' income, admins' grants, revokes, refunds and adjustments. Newest first.</p>
+{{end}}{{end}}
+<p><a href="/admin/accounts">Back to the accounts</a></p>
+{{end}}

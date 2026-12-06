@@ -49,6 +49,8 @@
 //	    [--telemetry-port 9988] [--gms-port 10042] [--gms-external] [--www DIR] [--certs DIR] [--log DIR]
 //	    [--seconds N] [--data DIR] [--content FILE] [--owned all|starter] [--start-ec N] [--start-pc N]
 //	    [--ftue-required] [--perk-pages 10] [--print-ports]
+//	    [--waypoints-per-minute 2.5] [--waypoints-minutes-cap 45] [--waypoints-win 25] [--waypoints-first-win 60]
+//	    [--waypoints-practice-factor 0.5] [--waypoints-min-minutes 10] [--waypoints-daily-cap 0]
 //	    [--gms-dir DIR [--gms-args "-multipleInstances"] [--gms-ports 10042-10051] [--gms-data DIR]
 //	    [--gms-options "key=value;..."] [--gms-warm N] [--gms-runner auto|none|CMD]]
 //	    [--agent-key FILE] [--gms-control-bind 127.0.0.1] [--gms-control-port 10040]

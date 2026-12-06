@@ -1,6 +1,7 @@
 // Package localepatch makes a player copy's added locale package game\Data\Locale\en-us\AA_Server.package:
-// changed copies of eleven of the copy's own string tables with the server's login texts and links, the
-// Leaderboard's rule, the custom lobby's map line, the item shop's refund lines and the match rules' alert lines, the region names (regions.go), byte for byte
+// changed copies of twelve of the copy's own string tables with the server's login texts and links, the
+// Leaderboard's rule, the custom lobby's map line, the item shop's refund lines and the match rules' alert lines, the
+// region names (regions.go), the main menu's Waypoints tooltip (economy.go), byte for byte
 // what re/scripts/patch_locale.py makes (that script's docstring has the rule). The client mounts every *.package of Locale\en-us and the one whose name
 // sorts first wins, so AA_Server.package overrides the shipped Locale.package, which stays untouched. The game's
 // text can't ship, so the package is made at setup time from the copy's own Locale.package.
@@ -378,7 +379,8 @@ func Tables(o Options) (map[uint32]map[uint32]string, error) {
 	t := map[uint32]map[uint32]string{BlazeErrors: ErrorLines, URLs: urls, LoginScreen: LoginLines,
 		FELeaderboard: LeaderboardLines, FEMatchType: MatchTypeLines, FECustomGameLobby: lobby, HUD: HUDLines,
 		LabsAlerts: LabsAlertsLines, OptionsTable: OptionsLines}
-	regionTables(t) // PREF3 (regions.go)
+	regionTables(t)               // PREF3 (regions.go)
+	t[FEMainMenu] = MainMenuLines // ECON9 (economy.go)
 	return t, nil
 }
 
@@ -477,7 +479,7 @@ func table(p *dbpf.Package, inst uint32) ([]byte, error) {
 	return nil, nil
 }
 
-// Build makes AA_Server.package from the copy's Locale.package (its bytes): the eleven tables changed, in instance
+// Build makes AA_Server.package from the copy's Locale.package (its bytes): the twelve tables changed, in instance
 // order, stored uncompressed (dbpf.WritePackage). A table missing from it (a synthetic test build) is made of the
 // appended lines alone.
 func Build(locale []byte, o Options) ([]byte, error) {

@@ -54,7 +54,12 @@ func init() { serverKeys = append(serverKeys, RoleKey, RegionKey, HostMachinesKe
 
 // hostMachineKeys are the keys a host machine's Start-Server.ini takes.
 var hostMachineKeys = []string{RoleKey, "main_server", "main_pin", "machine_name", "machine_key", "address", "bind",
-	"gateway_port", "gms_ports", "log_days", "wine", "folder", "zip", GameSourcesKey, "server_flags"}
+	"gateway_port", "gms_ports", "log_days", "wine", "folder", "zip", GameSourcesKey, "server_flags", CustomSkinsKey}
+
+// hostMachineMainSkinKeys are the main server's skin keys that mean nothing on a host machine: the main server decides
+// who owns a skin (skins_free), whether a player must hold every skin (skins_required) and hands the skins out
+// (serve_skins) for every game, wherever it runs. A host machine says so and doesn't read them (HostMachineSkinSetup).
+var hostMachineMainSkinKeys = []string{SkinsFreeKey, SkinsRequiredKey, ServeSkinsKey}
 
 // hostMachineControlPort is the host machine's relay port for its hosts' control connections (on 127.0.0.1); the
 // tests take 0 (any free port) so that they keep off a server on this PC.
@@ -348,6 +353,11 @@ folder = Dawngate-Data
 ; in your Downloads folder.
 zip =
 
+; Custom skins: copy the main server's skins folder next to this program and give the main server's custom_skins
+; here. A game that may run on this machine offers a custom skin only when this machine holds it in the main server's
+; version; both logs say which skins it holds. Who owns a skin and the downloads are the main server's.
+custom_skins = on
+
 ; More options for dgserver, separated by blanks. Empty: the defaults.
 server_flags =
 `
@@ -367,20 +377,35 @@ type hostMachineRun struct {
 	accountArgs       []string
 }
 
+// hostMachineKeyNotes are the start's notes on a host machine's ini: an unknown key, a main server's keys, and the main
+// server's skin keys (read on the main server only; custom_skins is the host machine's own).
+func hostMachineKeyNotes(cfg Config, path string) []string {
+	var notes, mainKeys, skinKeys []string
+	for _, k := range cfg.Unknown(hostMachineKeys...) {
+		if slices.Contains(hostMachineMainSkinKeys, k) {
+			skinKeys = append(skinKeys, k)
+		} else if slices.Contains(serverKeys, k) {
+			mainKeys = append(mainKeys, k)
+		} else {
+			notes = append(notes, fmt.Sprintf("%s: unknown option %q (ignored)", path, k))
+		}
+	}
+	if len(mainKeys) > 0 {
+		notes = append(notes, fmt.Sprintf("%s: a host machine doesn't use a main server's options (%s; ignored)", path, strings.Join(mainKeys, ", ")))
+	}
+	if len(skinKeys) > 0 {
+		notes = append(notes, fmt.Sprintf("%s: %s: the main server decides these for every game, also the ones that run here "+
+			"(ignored on a host machine; its custom_skins is read)", path, strings.Join(skinKeys, ", ")))
+	}
+	return notes
+}
+
 // runHostMachine is Start-Server with role = host-machine: the match-host copy (with Wine's prefix on Linux) and
 // dgserver in agent mode with its match gateway.
 func runHostMachine(o IO, cfg Config, r hostMachineRun) int {
 	path := r.path
-	var mainKeys []string
-	for _, k := range cfg.Unknown(hostMachineKeys...) {
-		if slices.Contains(serverKeys, k) {
-			mainKeys = append(mainKeys, k)
-		} else {
-			fmt.Fprintf(o.Out, "  note: %s: unknown option %q (ignored)\n", path, k)
-		}
-	}
-	if len(mainKeys) > 0 {
-		fmt.Fprintf(o.Out, "  note: %s: a host machine doesn't use a main server's options (%s; ignored)\n", path, strings.Join(mainKeys, ", "))
+	for _, n := range hostMachineKeyNotes(cfg, path) {
+		fmt.Fprintf(o.Out, "  note: %s\n", n)
 	}
 	if len(r.accountArgs) > 0 {
 		return o.fail("A host machine keeps no accounts: run the account commands on the main server.")
@@ -471,6 +496,12 @@ func runHostMachine(o IO, cfg Config, r hostMachineRun) int {
 	}
 	s := &setup.Setup{Layout: l, Out: o.Out, Live: o.Live, Check: r.check, FindZip: zipFinder(o, r.in, zipConf, sources), HostFiles: files,
 		Manifest: manifest, Maps: MapsDir(o.ExeDir)}
+	// custom_skins: the same packages as the main server's skins folder (the operator copies them, as maps)
+	skinsDir, skinSel, err := HostMachineSkinSetup(cfg, o.ExeDir)
+	if err != nil {
+		return o.fail("%v", err)
+	}
+	setupSkins(s, skinsDir, skinSel)
 	var release func()
 	if !r.check {
 		if release, err = setup.Lock(root); err != nil {

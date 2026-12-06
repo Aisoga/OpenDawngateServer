@@ -1,0 +1,7 @@
+{
+  "mesh": "fixture_parts",
+  "base": 0,
+  "diffuse": "tag_d.png",
+  "specular": "tag_s.png",
+  "parts": ["tag.json"]
+}

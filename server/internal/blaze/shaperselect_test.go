@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/economy"
 	"dawngate/server/internal/fire"
 	"dawngate/server/internal/gmshost"
 	"dawngate/server/internal/store"
@@ -22,7 +23,8 @@ func TestShaperContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// WARDSKIN: a ward and an announcer pack nobody owns (granted after the inventory above) are listed too
+	// WARDSKIN: a ward and an announcer pack the grant doesn't know (added after it); with the economy off they are
+	// default (listed), with it on the ward is sold
 	c.Items = append(c.Items, content.Item{CatalogID: 0x10000F01, Name: "wardskin_east", ItemType: content.ItemWardSkin,
 		Status: "none", Asset: "wardskin_east.Noun"}, content.Item{CatalogID: 0x10000F02, Name: "PC_Dancer_Announcer",
 		ItemType: content.ItemAnnouncerPack, Status: "none", Asset: "PC_Dancer.AnnouncerPack"})
@@ -58,6 +60,7 @@ func TestShaperContent(t *testing.T) {
 	}
 	a := store.Account{Items: all, Settings: map[string]string{}}
 	if skin.CatalogID != 0 {
+		a.Items[skin.CatalogID] = 1 // a row as an account granted under --owned all before ECON2 has it
 		a.Settings[fmt.Sprintf("SKIN_0x%X", first.CatalogID)] = fmt.Sprint(skin.CatalogID)
 	}
 	a.Settings["LOADOUT_0x1"] = "0" // not a skin
@@ -65,7 +68,7 @@ func TestShaperContent(t *testing.T) {
 		Shapes: []store.PerkShape{{ID: 0x10000006, Gems: []store.PerkGem{{ID: 0x10000007, Socket: 0}}}}},
 		{ID: 4, Name: "Page 2", Version: 1, Status: 1}}
 	var e gmshost.RosterEntry
-	ShaperContent(c, a, []string{second.Title}, &e)
+	ShaperContent(c, nil, Owner{Account: a, Access: SkinAccess{}}, []string{second.Title}, &e)
 	// D3-perks: the pages in the account's order, with their stats (the Spark is incomplete: one gem of two)
 	if want := []gmshost.PerkPage{{ID: 1, Version: 3, Attributes: []gmshost.PerkAttribute{{Attribute: 0, Op: 1, Milli: 400}}},
 		{ID: 4, Version: 1}}; !reflect.DeepEqual(e.PerkPages, want) {
@@ -102,11 +105,11 @@ func TestShaperContent(t *testing.T) {
 	t.Logf("%d shapers, %d skins of %d shapers, %d wards, %d announcers, saved %v", len(e.Shapers), n, len(e.Skins),
 		len(e.Wards), len(e.Announcers), e.SavedSkins)
 
-	// nothing owned: every shaper is 0 (visible under "Any" only) but the free rotation's (by item name and by
-	// PlayerClass), no skins and no saved skin (not owned); still every ward and announcer pack (WARDSKIN: the client
-	// counts them owned and offers them all)
+	// nothing owned, the economy off (ECON2): every shaper is 0 (visible under "Any" only) but the free rotation's (by
+	// item name and by PlayerClass); every shipped skin, ward and announcer pack is default, so the lists and the saved
+	// skin are those of the account that holds everything (WARDSKIN's every ward and announcer, as before)
 	var bare gmshost.RosterEntry
-	ShaperContent(c, store.Account{Settings: a.Settings}, []string{" " + strings.ToUpper(first.Name), second.Shaper}, &bare)
+	ShaperContent(c, nil, Owner{Account: store.Account{Settings: a.Settings}}, []string{" " + strings.ToUpper(first.Name), second.Shaper}, &bare)
 	for i, o := range bare.Shapers {
 		want := 0
 		if i < 2 {
@@ -116,17 +119,71 @@ func TestShaperContent(t *testing.T) {
 			t.Errorf("unowned entry %d: flags %#x, want %#x", i, o.Flags, want)
 		}
 	}
-	if len(bare.Skins) != 0 || len(bare.SavedSkins) != 0 {
-		t.Errorf("unowned: skins %v, saved %v", bare.Skins, bare.SavedSkins)
+	if !reflect.DeepEqual(bare.Skins, e.Skins) || !reflect.DeepEqual(bare.SavedSkins, e.SavedSkins) ||
+		!reflect.DeepEqual(bare.Wards, e.Wards) || !reflect.DeepEqual(bare.Announcers, e.Announcers) {
+		t.Errorf("unowned, the economy off: skins %v, saved %v, wards %v, announcers %v; want the owner's %v, %v, %v, %v",
+			bare.Skins, bare.SavedSkins, bare.Wards, bare.Announcers, e.Skins, e.SavedSkins, e.Wards, e.Announcers)
 	}
-	if !reflect.DeepEqual(bare.Wards, e.Wards) || !reflect.DeepEqual(bare.Announcers, e.Announcers) {
-		t.Errorf("unowned: wards %v, announcers %v; want every one: %v, %v", bare.Wards, bare.Announcers, e.Wards,
-			e.Announcers)
+
+	// the economy on (ECON2, R4.D6): the skins and wards the rule gives, every announcer pack (all default)
+	tb, err := economy.Build(c, economy.Settings{On: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lantern, east := "lantern.Noun", "wardskin_east.Noun"
+	var on gmshost.RosterEntry
+	ShaperContent(c, tb, Owner{Account: store.Account{Settings: a.Settings}}, nil, &on)
+	if len(on.Skins) != 0 || len(on.SavedSkins) != 0 || !reflect.DeepEqual(on.Wards, []string{lantern}) ||
+		!reflect.DeepEqual(on.Announcers, e.Announcers) {
+		t.Errorf("unowned, the economy on: skins %v, saved %v, wards %v (want only the default), announcers %v",
+			on.Skins, on.SavedSkins, on.Wards, on.Announcers)
+	}
+	// an older account's rows (granted under --owned all before ECON2) are honoured: its skin and saved skin
+	var rows gmshost.RosterEntry
+	ShaperContent(c, tb, Owner{Account: a}, nil, &rows)
+	if !reflect.DeepEqual(rows.Skins, e.Skins) || !reflect.DeepEqual(rows.SavedSkins, e.SavedSkins) ||
+		!reflect.DeepEqual(rows.Wards, []string{lantern}) {
+		t.Errorf("rows, the economy on: skins %v, saved %v, wards %v", rows.Skins, rows.SavedSkins, rows.Wards)
+	}
+	// a bought ward joins the default; an admin owns every skin and ward
+	bought := store.Account{Items: map[uint32]uint32{0x10000F01: 1}}
+	var buyer, admin gmshost.RosterEntry
+	ShaperContent(c, tb, Owner{Account: bought}, nil, &buyer)
+	ShaperContent(c, tb, Owner{Account: store.Account{Settings: a.Settings}, Admin: true}, nil, &admin)
+	if !reflect.DeepEqual(buyer.Wards, []string{lantern, east}) {
+		t.Errorf("a bought ward: wards %v", buyer.Wards)
+	}
+	if !reflect.DeepEqual(admin.Skins, e.Skins) || !reflect.DeepEqual(admin.SavedSkins, e.SavedSkins) ||
+		!reflect.DeepEqual(admin.Wards, e.Wards) {
+		t.Errorf("admin: skins %v, saved %v, wards %v", admin.Skins, admin.SavedSkins, admin.Wards)
+	}
+	for _, it := range admin.Shapers { // shapers stay as they were: an admin owns the shapers of its rows only
+		if it.Flags&gmshost.ShaperOwned != 0 {
+			t.Errorf("admin without rows owns shaper %s", it.Noun)
+		}
+	}
+
+	// never an empty ward list (an empty one makes the host accept any pick): content whose default ward is sold
+	sold := *c
+	sold.Items = append([]content.Item(nil), c.Items...)
+	for i := range sold.Items {
+		if sold.Items[i].Asset == lantern {
+			sold.Items[i].Status = content.StatusNone
+		}
+	}
+	tbSold, err := economy.Build(&sold, economy.Settings{On: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var empty gmshost.RosterEntry
+	ShaperContent(&sold, tbSold, Owner{}, nil, &empty)
+	if !reflect.DeepEqual(empty.Wards, []string{DefaultWardNoun}) {
+		t.Errorf("no ward owned: wards %v, want the client's default %s", empty.Wards, DefaultWardNoun)
 	}
 
 	// no content: nothing
 	var none gmshost.RosterEntry
-	ShaperContent(nil, a, nil, &none)
+	ShaperContent(nil, nil, Owner{Account: a, Access: SkinAccess{}}, nil, &none)
 	if !reflect.DeepEqual(none, gmshost.RosterEntry{}) {
 		t.Errorf("without content: %+v", none)
 	}
@@ -160,12 +217,13 @@ func TestShaperContentLeavesOutUntitledShapers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all[0x10000E01] == 0 || all[0x10000E02] == 0 {
-		t.Fatalf("the grant left out the untitled shaper or its skin: %v", all)
+	if all[0x10000E01] == 0 || all[0x10000E02] != 0 { // ECON2: no cosmetic in a grant
+		t.Fatalf("the grant left out the untitled shaper or gave its skin: %v", all)
 	}
+	all[0x10000E02] = 1
 	a := store.Account{Items: all, Settings: map[string]string{"SKIN_0x10000E01": fmt.Sprint(0x10000E02)}}
 	var e gmshost.RosterEntry
-	ShaperContent(c, a, []string{"Wraith", "PC_Wraith"}, &e)
+	ShaperContent(c, nil, Owner{Account: a, Access: SkinAccess{}}, []string{"Wraith", "PC_Wraith"}, &e)
 	var nouns []string
 	for _, o := range e.Shapers {
 		nouns = append(nouns, o.Noun)
@@ -185,7 +243,7 @@ func TestShaperContentLeavesOutUntitledShapers(t *testing.T) {
 		c.Items[i].Title = ""
 	}
 	var bare gmshost.RosterEntry
-	ShaperContent(c, a, nil, &bare)
+	ShaperContent(c, nil, Owner{Account: a, Access: SkinAccess{}}, nil, &bare)
 	nouns = nil
 	for _, o := range bare.Shapers {
 		nouns = append(nouns, o.Noun)
@@ -242,7 +300,7 @@ func TestShaperContentRealContent(t *testing.T) {
 			t.Fatal(err)
 		}
 		var e gmshost.RosterEntry
-		ShaperContent(c, store.Account{Items: items}, []string{"Weaver", "WeaponMaster"}, &e)
+		ShaperContent(c, nil, Owner{Account: store.Account{Items: items}, Access: SkinAccess{}}, []string{"Weaver", "WeaponMaster"}, &e)
 		if len(e.Shapers) != want {
 			t.Errorf("%s: %d shapers, want %d", policy, len(e.Shapers), want)
 		}

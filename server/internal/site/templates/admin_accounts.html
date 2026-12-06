@@ -7,7 +7,7 @@
 </form>
 {{if .Admin.Accounts}}
 <div class="table-wrap"><table class="admin">
-<tr><th>Account</th><th>Login name</th><th>Display name</th><th>Status</th><th>Created / last login (UTC)</th><th>Actions</th></tr>
+<tr><th>Account</th><th>Login name</th><th>Display name</th><th>Status</th><th>Created / last login (UTC)</th><th>Actions</th>{{if .Admin.Skins}}<th>Custom skins</th>{{end}}</tr>
 {{range .Admin.Accounts}}
 <tr>
 <td>{{.UserID}}{{if eq .Role 1}} <b>admin</b>{{end}}{{if .Self}} (you){{end}}</td>
@@ -15,7 +15,8 @@
 <td>{{.Displays}}</td>
 <td>{{.Status}}</td>
 <td>{{.Created}}<br>{{.LastLogin}}</td>
-<td>{{if .Deleted}}<span class="muted">deleted</span>{{else}}
+<td>{{if $.Admin.Economy}}<a href="/admin/accounts/inventory?id={{.UserID}}">Inventory</a>
+{{end}}{{if .Deleted}}<span class="muted">deleted</span>{{else}}
 {{if not .Self}}<form method="post" action="/admin/accounts/status">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}">
 <select name="status" aria-label="Status of account {{.UserID}}"><option value="active">active</option><option value="disabled">disabled</option><option value="banned">banned</option></select>
@@ -28,9 +29,17 @@
 <label class="check"><input type="checkbox" name="confirm" value="yes" required> sure</label>
 <button type="submit" class="small danger">Delete</button></form>{{end}}
 {{end}}</td>
+{{if $.Admin.Skins}}<td>{{if .Deleted}}<span class="muted">deleted</span>{{else}}{{$row := .}}
+{{range .Skins}}<form method="post" action="/admin/accounts/skin" class="skin">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$row.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}"><input type="hidden" name="skin" value="{{.Name}}">
+<span title="{{.Name}}">{{if .Title}}{{.Title}}{{else}}{{.Name}}{{end}}</span>: {{if .Granted}}granted <input type="hidden" name="do" value="revoke"><button type="submit" class="small">Revoke</button>{{else}}not granted <input type="hidden" name="do" value="grant"><button type="submit" class="small">Grant</button>{{end}}{{if .Free}} <span class="muted">(free for everyone)</span>{{end}}</form>
+{{end}}{{if eq .Role 1}}<span class="muted">an admin owns every custom skin</span>{{end}}{{end}}</td>{{end}}
 </tr>
 {{end}}
 </table></div>
+{{if .Admin.Skins}}<p class="note">Custom skins: a new account has none. An account owns a custom skin when it was granted here,
+when it is an admin, or when the server makes the skin free for everyone{{if .Admin.SkinsAllFree}} (this server makes every custom skin free){{end}}.
+A grant or revoke counts from the account's next shaper select; a revoke also ends the saved choice of the skin.</p>{{end}}
 <p class="note">At most 50 accounts, newest first. A status change acts at the account's next login (a disabled or
 banned player's client shows the game's own refusal); a player logged in keeps its session until it logs out.
 Delete removes the personal data as the player's own deletion does; the match history stays without the name.</p>

@@ -62,7 +62,7 @@ func TestWithheldNotGrantedOrSold(t *testing.T) {
 	var e gmshost.RosterEntry
 	owner := store.Account{Items: map[uint32]uint32{idGolem: 1, idParagon: 1, idGreen: 1},
 		Settings: map[string]string{fmt.Sprintf("SKIN_0x%08X", idGolem): fmt.Sprint(idGreen)}}
-	ShaperContent(c, owner, nil, &e)
+	ShaperContent(c, nil, Owner{Account: owner, Access: SkinAccess{}}, nil, &e)
 	if got := e.Skins["golem.Noun"]; !slices.Equal(got, []string{"golem_anzerani.Noun"}) || len(e.SavedSkins) != 0 {
 		t.Errorf("skins %v, saved %v", e.Skins, e.SavedSkins)
 	}
@@ -75,7 +75,7 @@ func TestWithheldNotGrantedOrSold(t *testing.T) {
 			t.Errorf("%s: the starter parts are gone: %v", policy, items)
 		}
 	}
-	for _, o := range OffersOf(c) {
+	for _, o := range OffersOf(c, nil) {
 		if c.IsWithheld(o.CatalogID) {
 			t.Errorf("offer for %d", o.CatalogID)
 		}

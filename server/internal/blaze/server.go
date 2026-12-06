@@ -21,6 +21,7 @@ import (
 
 	"dawngate/server/internal/accounts"
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/economy"
 	"dawngate/server/internal/fire"
 	"dawngate/server/internal/gmshost"
 	"dawngate/server/internal/limits"
@@ -54,8 +55,17 @@ type Server struct {
 	// Content is the game's catalog (B7a, dgserver --content); nil or empty = none: new accounts get
 	// no items and the store is empty, as before B7a.
 	Content *content.Content
+	// Economy is the skin economy's table for Content (ECON1, dgserver --economy, --store-file): the cosmetics'
+	// states, the catalog's offers and version; nil = the economy off (economy.Off), today's fixed catalog.
+	Economy *economy.Table
 	// Policy is what new accounts get and which account flags the server forces (B7a).
 	Policy Policy
+	// Income is the Waypoints income from games (M36, ECON4, income.go; dgserver --waypoints-*): off (Enabled false)
+	// unless the economy is on.
+	Income Income
+	// Reset is the operator's one-time economy reset of the accounts made before the economy, with its Waypoints gift
+	// (M36, ECON7, reset.go; dgserver --economy-reset*): off unless switched on, and only with the economy on.
+	Reset EconomyReset
 	// TunnelFlow names the tunnel session behind a match host's GMS connection (tunnel.Gateway.FlowSession; nil without
 	// the tunnel); NoHelloCheck answers every verifyHello with yes (--gms-hello-check off). tunnel.go's verifyHello.
 	TunnelFlow   func(netip.AddrPort) (uint64, bool)
@@ -112,6 +122,21 @@ type Server struct {
 	// MapServed says whether the server hands a map's package to the players' Start-Clients (map delivery, MAPED-DIST:
 	// dgserver's --serve-maps; nil: none): a version refusal's message then says that Start-Client downloads it.
 	MapServed func(level string) bool
+
+	// The skin guard (skinguard.go): a custom skin is offered in a game only when every human client of it holds the
+	// server's version. SkinVersions are the server's versions (the host copy's record, by lower-cased name; dgserver
+	// fills them from --gms-dir); a skin without one is held only by clients SkinTrust trusts. SkinTrust names the
+	// clients without the tunnel that hold the host copy's skins (dgserver --trust-skins; the zero value none),
+	// ClientSkins a direct client's skins as a tunnel hello names them (dgserver --client-skins, a test aid; it wins
+	// over SkinTrust). SkinsRequired refuses join and queue to a client without every offered skin (dgserver
+	// --skins-required). SkinServed says whether skin delivery hands a skin out (nil: none), for the refusal's text.
+	SkinVersions  map[string][32]byte
+	SkinTrust     MapTrust
+	ClientSkins   map[netip.Addr][]tunnel.InstalledSkin
+	SkinsRequired bool
+	SkinServed    func(name string) bool
+	skinStats     skinStats
+
 	// Release is the server's release name, which the map check's message to a player names ("" = not named).
 	Release string
 	// LeaderboardMinGames is the fewest games an account needs for the main menu's Leaderboard (LBFIX, dgserver
@@ -131,6 +156,9 @@ type Server struct {
 	// ShaperSelect asks the match hosts for shaper select with each player's content (D3-live step 4,
 	// dgserver --shaper-select, --free-rotation, --shaper-timers; shaperselect.go). Off = the host decides.
 	ShaperSelect ShaperSelect
+	// SkinsFree is who owns a custom skin besides the accounts granted it and the admins (SKINOWN, skinaccess.go:
+	// dgserver --skins-free, --local-trust). Zero = nobody else.
+	SkinsFree SkinAccess
 	// KillSwitches are the client features the server switches off (B14, dgserver --kill-switches; sysmsg.go): every
 	// login gets them as the Messaging system message TYPE 300 TAG 0. nil = none sent (all allowed, as before B14).
 	KillSwitches []int64
@@ -211,6 +239,7 @@ type Server struct {
 	SessionEnd SessionEndNotice
 
 	gameIDs atomic.Int64 // game ids, from 1
+	run     string       // ECON4: this server run's key (NewServer), with a game id the key of the game's Waypoints grant
 	hosted  hostedGames  // games with a match host (C1)
 	groups  playgroups   // playgroups, e.g. a game's chat (B11)
 	mm      mmState      // matchmaking sessions and their timer (B10a)
@@ -447,7 +476,8 @@ const Service = "battlegrounds-1-pc"
 func NewServer(log *logging.Log, host string, qosPort int) *Server {
 	s := &Server{Log: log, Host: host, QosPort: qosPort, Service: Service, Now: time.Now, Store: store.New(),
 		NewKey: randomKey, GMSPort: GMSPort, Policy: DefaultPolicy(), MM: matchmaker.New(DefaultMatchmaking()),
-		LeaderboardMinGames: LeaderboardMinGames, RatingLeaderboard: true, ShowRating: true, handlers: map[key]Handler{}}
+		LeaderboardMinGames: LeaderboardMinGames, RatingLeaderboard: true, ShowRating: true, handlers: map[key]Handler{},
+		Income: DefaultIncome(), Reset: DefaultEconomyReset(), run: newRunKey(time.Now())}
 	registerUtil(s)
 	registerAuthentication(s)
 	registerUserSessions(s)

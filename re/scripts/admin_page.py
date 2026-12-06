@@ -9,6 +9,16 @@ It logs in as an admin (an account given the role with dgserver --make-admin), t
     end-match                                      wait until a match has a player "in the match", wait --after
                                                    seconds more, then end it (the host's abortGame); prints the page
     audit                                          print the audit log's newest entries
+    grant <login name> <item> [--register]         the skin economy's Inventory page (ECON5): wait (up to --timeout)
+                                                   until the account exists, then Grant it the item (a cosmetic's
+                                                   name, e.g. a custom skin's package name: its catalogID is read
+                                                   from the page), with --reason; prints the players online at the
+                                                   grant (0: no client had logged in yet) and the item's row after
+                                                   it. --register first registers the account on /signup as a player
+                                                   would, with the same password as the admin's (--display its
+                                                   display name)
+    inventory <login name> [item ...]              print the account's Inventory page: its balances, the rows of
+                                                   the named items (all without names) and the ledger's newest rows
     signup <open|invite|closed>                    set the sign-up mode
     notice <text>                                  send every player online the text (Message to all players,
                                                    confirmed); prints the page's answer; with --wait-online or
@@ -40,6 +50,8 @@ Usage:
     ... end-match [--after 20] [--timeout 300] [--reason "live check"]
     ... invite 1 1 "release check" --out <file>
     ... --wait-match --after 40 notice "Server update at 20:00 UTC"   (a notice seen in a match)
+    ... --register --display player1 --reason "live check" grant player1@x.io kindra_swap
+    ... inventory player1@x.io kindra_swap
     ... token reviewer --out <file outside the repository>
     ... token logins --scope accounts --out <file outside the repository>
     admin_page.py --base https://192.168.20.40 --cafile <pem> --password-file <file> --code-file <file> register player2 Player2
@@ -114,12 +126,43 @@ def text(page):
     return "; ".join(out) or "(no message)"
 
 
-def account_id(site, name):
-    code, page = site.request("/admin/accounts?" + urllib.parse.urlencode({"q": name}))
+def find_account(site, name):
+    """The account's id on the accounts page, or None."""
+    _, page = site.request("/admin/accounts?" + urllib.parse.urlencode({"q": name}))
     for m in re.finditer(r"<td>(\d+)(?: <b>admin</b>)?(?: \(you\))?</td>\s*<td>([^<]+?)(?: <span|</td>)", page):
-        if m.group(2).strip().lower() == name.lower():
+        if html.unescape(m.group(2)).strip().lower() == name.lower():
             return m.group(1)
-    raise SystemExit(f"no account {name!r} on the accounts page ({code})")
+    return None
+
+
+def account_id(site, name):
+    uid = find_account(site, name)
+    if uid is None:
+        raise SystemExit(f"no account {name!r} on the accounts page")
+    return uid
+
+
+INV_ROW_RE = re.compile(r'<tr><td title="([^"]+) \((\d+)\)">(.*?)</td>\s*<td>(.*?)</td><td>(.*?)</td><td>(.*?)</td>\s*'
+                        r'<td>(.*?)</td>', re.S)
+
+
+def inventory(site, uid):
+    """The Inventory page's balances line and its cosmetics rows: (name, catalogID, title, kind, state, price, owned)."""
+    code, page = site.request("/admin/accounts/inventory?" + urllib.parse.urlencode({"id": uid}))
+    if code != 200:
+        raise SystemExit(f"the Inventory page of account {uid}: {code} {text(page)}")
+    m = re.search(r"Waypoints: <b>(\d+)</b>\. Destiny: <b>(\d+)</b>", page)
+    head = f"Waypoints {m.group(1)}, Destiny {m.group(2)}" if m else "(no balances)"
+    rows = [tuple(html.unescape(re.sub("<[^>]+>", "", g)).strip() for g in r.groups()) for r in INV_ROW_RE.finditer(page)]
+    ledger = []
+    for row in re.findall(r"<tr><td>(\d{4}-[^<]*)</td>(.*?)</tr>", page, re.S):
+        cells = [row[0]] + [html.unescape(c).strip() for c in re.findall(r"<td>(.*?)</td>", row[1], re.S)]
+        ledger.append(" | ".join(re.sub("<[^>]+>", "", c) for c in cells))
+    return head, rows, ledger
+
+
+def say_row(r):
+    say(f"  {r[2]} ({r[0]}, {r[1]}): {r[3]}, {r[4]}, price {r[5] or '-'}, this account: {r[6]}")
 
 
 def matches(site):
@@ -173,8 +216,10 @@ def main():
                     help="token: what it may use (default: the page's default, both)")
     ap.add_argument("--code", default="", help="register: the invite code")
     ap.add_argument("--code-file", help="register: read the invite code from this file")
+    ap.add_argument("--register", action="store_true", help="grant: first register the account on /signup")
+    ap.add_argument("--display", default="", help="register, grant --register: the display name")
     ap.add_argument("action", choices=["status", "delete", "matches", "end-match", "audit", "signup", "invite", "register",
-                                       "token", "notice"])
+                                       "token", "notice", "grant", "inventory"])
     ap.add_argument("args", nargs="*")
     a = ap.parse_args()
     if not a.cafile and not a.insecure:
@@ -199,17 +244,62 @@ def main():
         if a.code_file:
             with open(a.code_file, encoding="utf-8") as f:
                 invite = f.read().strip()
-        fields = {"name": a.args[0], "display": a.args[1] if len(a.args) > 1 else "", "password": pw, "password2": pw,
-                  "code": invite}
+        fields = {"name": a.args[0], "display": a.args[1] if len(a.args) > 1 else a.display, "password": pw,
+                  "password2": pw, "code": invite}
         code, page = site.post("/signup", fields, form="/signup")
         say(f"register {a.args[0]} on /signup{' with an invite code' if invite else ''}: {code} {text(page)}")
         return 0 if code == 200 else 1
     if not a.name:
         ap.error("--name (the admin's login name)")
+    if a.action == "grant" and len(a.args) != 2:
+        ap.error("grant <login name> <item>")
+    if a.action == "grant" and a.register:  # the player's own registration (a site of its own: no admin cookie)
+        reg = Site(a.base, a.cafile, a.insecure)
+        fields = {"name": a.args[0], "display": a.display, "password": pw, "password2": pw, "code": ""}
+        code, page = reg.post("/signup", fields, form="/signup")
+        say(f"register {a.args[0]} on /signup (players online: {online(reg)}): {code} {text(page)}")
     code, page = site.post("/admin/login", {"name": a.name, "password": pw})
     say(f"admin login as {a.name}: {code} {text(page)}")
     if code != 200:
         return 1
+    if a.action in ("grant", "inventory"):
+        name = a.args[0] if a.args else ap.error(f"{a.action} <login name> ...")
+        uid = find_account(site, name)
+        end = time.monotonic() + a.timeout
+        while uid is None and time.monotonic() < end:
+            time.sleep(1)
+            uid = find_account(site, name)
+        if uid is None:
+            say(f"no account {name!r} within {a.timeout} s")
+            return 1
+        head, rows, ledger = inventory(site, uid)
+        want = [x.lower() for x in a.args[1:]]
+        if a.action == "inventory":
+            say(f"account {uid} {name}: {head}")
+            for r in rows:
+                if not want or r[0].lower() in want or r[2].lower() in want:
+                    say_row(r)
+            for line in ledger[:20]:
+                say(f"  ledger: {line}")
+            return 0
+        row = next((r for r in rows if r[0].lower() == want[0] or r[2].lower() == want[0]), None)
+        if row is None:
+            say(f"no item {a.args[1]!r} on account {uid}'s Inventory page ({len(rows)} rows)")
+            return 1
+        say(f"account {uid} {name} before the grant: {head}")
+        say_row(row)
+        say(f"players online at the grant: {online(site)}")
+        code, page = site.post("/admin/accounts/item", {"id": uid, "item": row[1], "do": "grant",
+                                                         "reason": a.reason or "live check"})
+        say(f"grant {row[0]} ({row[1]}) to account {uid} {name}: {code} {text(page)}")
+        head, rows, ledger = inventory(site, uid)
+        after = next((r for r in rows if r[1] == row[1]), None)
+        say(f"account {uid} {name} after the grant: {head}")
+        if after:
+            say_row(after)
+        for line in ledger[:3]:
+            say(f"  ledger: {line}")
+        return 0 if code == 200 and after and after[6].startswith("owned") else 1
     if a.action in ("status", "delete", "notice") and (a.wait_online or a.wait_match or a.wait_match_over):
         if a.wait_online and not wait_for(site, f"{a.wait_online} player(s) online",
                                           lambda: online(site) >= a.wait_online, a.timeout):

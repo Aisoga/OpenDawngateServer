@@ -930,7 +930,7 @@
 		"id": "SS6",
 		"area": "Shaper select and lobby",
 		"title": "Ward skins and announcer packs for everyone",
-		"assumed": "In shaper select every account can pick any ward skin and announcer pack, owned or not.",
+		"assumed": "The original let every account pick any ward skin and announcer pack in shaper select, owned or not, as our servers do when their skin economy is off.",
 		"lookFor": "Whether an account that didn't own a ward skin could pick one in shaper select.",
 		"top": false,
 		"order": 104

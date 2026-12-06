@@ -114,5 +114,8 @@ func SyntheticExe() []byte {
 		put(s.va, s.orig)
 	}
 	put(optTable, optTableFirst)
+	for _, s := range ownershipSites() {
+		put(s.va, s.orig)
+	}
 	return b
 }

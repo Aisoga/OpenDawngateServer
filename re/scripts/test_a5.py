@@ -73,6 +73,8 @@ DGX_OUTPUT_SHA256 = "38060cc4855556502cf00e52abf27ad010de8ba9fd06c808205bf364c6d
 DRAGGRAB_OUTPUT_SHA256 = "32ae4cff8509842192a1aa9c5516278616417aeb2ad25b2f49775c48d996bd07"
 # PROFILE2: the default output, DRAGGRAB_OUTPUT with the Profile's same-player check jumped over (one byte)
 PROFILE_RELOAD_OUTPUT_SHA256 = "c12c60ec198f1e4577e6e45484dcafe591c45ee853af13c5827802b127d458c5"
+# ECONC1: the default output, PROFILE_RELOAD_OUTPUT with skins and wards owned by the inventory (13 sites in place)
+OWNERSHIP_OUTPUT_SHA256 = "f78a27bc63e362b81209b057b62e9c1abc1db6057a1bea0dd35af02455c676e5"
 RATING_SUMMARY = MAPTABLE_SUMMARY + "; the profile box shows the rating the server sends (rating cave at 0x011ab170)"
 EXE = None  # set in __main__
 
@@ -122,21 +124,22 @@ class PatchClientTest(unittest.TestCase):
         cls.vsize_at = pe.sections[0].get_file_offset() + 8
         cls.local, cls.local_summary = pc.patch_bytes(cls.orig, MODULUS)
         cls.a4, cls.a4_summary = pc.patch_bytes(cls.orig, MODULUS, laa=False, preload=False, maptable=False,
-                                                rating=False, heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False)
+                                                rating=False, heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
         cls.q3b, cls.q3b_summary = pc.patch_bytes(cls.orig, MODULUS, preload=False, maptable=False, rating=False,
-                                                  heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False)
+                                                  heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
         cls.sndbank, cls.sndbank_summary = pc.patch_bytes(cls.orig, MODULUS, maptable=False, rating=False,
-                                                          heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False)
+                                                          heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
         cls.maptable, cls.maptable_summary = pc.patch_bytes(cls.orig, MODULUS, rating=False, heaplocks=False,
-                                                            numfmt=False, averages=False, fade=False, dgx=False, profilereload=False)
+                                                            numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
         cls.rating, cls.rating_summary = pc.patch_bytes(cls.orig, MODULUS, heaplocks=False, numfmt=False, averages=False,
-                                                        fade=False, dgx=False, profilereload=False)
-        cls.heaplocks, cls.heaplocks_summary = pc.patch_bytes(cls.orig, MODULUS, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False)
-        cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, averages=False, fade=False, dgx=False, profilereload=False)
-        cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False)
-        cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False)
-        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False)
-        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False)
+                                                        fade=False, dgx=False, profilereload=False, ownership=False)
+        cls.heaplocks, cls.heaplocks_summary = pc.patch_bytes(cls.orig, MODULUS, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
+        cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
+        cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False)
+        cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False)
+        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False)
+        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False)
+        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False)
 
     def at(self, data, va, n):
         return data[self.off(va):self.off(va) + n]
@@ -326,22 +329,66 @@ class PatchClientTest(unittest.TestCase):
             "; an executable section", "; the middle-mouse drag grabs the ground when the preference OptionDragGrab "
             "is on (cave at 0x01c84010, the Options menu's 13-entry gameplay table at 0x01c84400); an executable section"))
 
-    def test_local_default_is_draggrab_output_plus_profile_reload(self):
+    def test_profile_reload_output_is_draggrab_output_plus_profile_reload(self):
         # PROFILE2: one byte, the jnz past the same player's id (75 08) becomes a jmp (EB 08)
-        self.assertEqual(sha256(self.local), PROFILE_RELOAD_OUTPUT_SHA256)
-        self.assertEqual(diff_ranges(self.draggrab, self.local),
+        self.assertEqual(sha256(self.profilereload), PROFILE_RELOAD_OUTPUT_SHA256)
+        self.assertEqual(diff_ranges(self.draggrab, self.profilereload),
                          [(self.off(pc.PROFILE_RELOAD_SITE), self.off(pc.PROFILE_RELOAD_SITE) + 1)])
         self.assertEqual(self.at(self.orig, pc.PROFILE_RELOAD_SITE, 2), pc.PROFILE_RELOAD_ORIG)
-        self.assertEqual(self.at(self.local, pc.PROFILE_RELOAD_SITE, 2), pc.PROFILE_RELOAD_NEW)
+        self.assertEqual(self.at(self.profilereload, pc.PROFILE_RELOAD_SITE, 2), pc.PROFILE_RELOAD_NEW)
         # what it jumps over: cmp [esi+0x46c8],edi before it; cmp [esi+0x46cc],ebx and jz (the same id: no load) after
         # it, then the store of the new id that it jumps to
         self.assertEqual(self.at(self.orig, pc.PROFILE_RELOAD_SITE - 6, 6), bytes.fromhex("39bec8460000"))
         self.assertEqual(self.at(self.orig, pc.PROFILE_RELOAD_SITE + 2, 8), bytes.fromhex("399ecc460000742b"))
         self.assertEqual(self.at(self.orig, pc.PROFILE_RELOAD_SITE + 10, 6), bytes.fromhex("89bec8460000"))
-        self.assertEqual([pc.describe(d)["profilereload"] for d in (self.orig, self.draggrab, self.local)],
+        self.assertEqual([pc.describe(d)["profilereload"] for d in (self.orig, self.draggrab, self.profilereload)],
                          ["as-shipped", "as-shipped", "on"])
-        self.assertEqual(self.local_summary, self.draggrab_summary + "; the Profile loads its player again when asked "
+        self.assertEqual(self.profilereload_summary, self.draggrab_summary + "; the Profile loads its player again when asked "
                          "(its mode tabs)")
+
+    def test_local_default_is_profile_reload_output_plus_ownership(self):
+        # ECONC1: 11 type guards and two dead tests, in place; nothing else changes
+        self.assertEqual(sha256(self.local), OWNERSHIP_OUTPUT_SHA256)
+        sites = pc.ownership_sites()
+        self.assertEqual(len(sites), 13)
+        spans = [(self.off(va), self.off(va) + len(new)) for va, _o, new, _w in sites]
+        for start, end in diff_ranges(self.profilereload, self.local):
+            self.assertTrue(any(a <= start and end <= b for a, b in spans), hex(start))
+        for va, orig, new, what in sites:
+            self.assertEqual(len(orig), len(new), what)
+            self.assertEqual(self.at(self.orig, va, len(orig)), orig, what)
+            self.assertEqual(self.at(self.local, va, len(new)), new, what)
+        # the guards: mov edx,0x2E; bt edx,eax; jc/jnc with the shipped displacement; mov eax,[esi] (the type) before
+        for va, orig, form, what in pc.OWNERSHIP_GUARDS:
+            orig = bytes.fromhex(orig)
+            self.assertEqual(self.at(self.orig, va - 2, 2), bytes.fromhex("8b06"), what)
+            self.assertEqual(self.at(self.local, va, 10),
+                             bytes.fromhex("ba2e0000000fa3c2") + (b"\x72" if form == "A" else b"\x73") + orig[9:], what)
+            if form == "A":  # both jumps went to the inventory path
+                self.assertEqual(va + 5 + orig[4], va + 10 + orig[9], what)
+            else:  # the first fell into it
+                self.assertEqual(va + 5 + orig[4], va + 10, what)
+        self.assertEqual(pc.OWNERSHIP_MASK & 1, 0)  # shapers stay owned (the user's rule)
+        self.assertEqual(pc.OWNERSHIP_MASK & 0x0C, 0x0C)  # perks and gems as shipped
+        # the two rewrites, as written out by hand: call Collection_IsOwned 0x00878840 with the asset they hold
+        self.assertEqual(self.at(self.local, pc.OWNERSHIP_SKINS_SITE, 20),
+                         bytes.fromhex("894424486a0056e8d9a4350083c4089090909090"))
+        self.assertEqual(self.at(self.local, pc.OWNERSHIP_WARDS_SITE, 16),
+                         bytes.fromhex("506a0057e8b7d1350083c4088ac85890"))
+        # around them: GetBestOffer's call before, the owned byte's store and the offer's test after
+        self.assertEqual(self.at(self.orig, pc.OWNERSHIP_SKINS_SITE - 5, 5), bytes.fromhex("e8e5b45900"))
+        self.assertEqual(self.at(self.orig, pc.OWNERSHIP_SKINS_SITE + 20, 13), bytes.fromhex("8b97e81f00008b4c242c880411"))
+        self.assertEqual(self.at(self.orig, pc.OWNERSHIP_WARDS_SITE - 5, 5), bytes.fromhex("e8c0e15900"))
+        self.assertEqual(self.at(self.orig, pc.OWNERSHIP_WARDS_SITE + 16, 4), bytes.fromhex("3bc37409"))
+        # the Shaper Gallery's details (ShaperDetails_Refresh) stay as shipped on purpose (ECON-R2 4)
+        self.assertEqual(self.at(self.local, 0x0050E7AF, 31), self.at(self.orig, 0x0050E7AF, 31))
+        self.assertEqual([pc.describe(d)["ownership"] for d in (self.orig, self.profilereload, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        half = bytearray(self.local)
+        half[self.off(pc.OWNERSHIP_WARDS_SITE):self.off(pc.OWNERSHIP_WARDS_SITE) + 16] = pc.OWNERSHIP_WARDS_ORIG
+        self.assertEqual(pc.describe(bytes(half))["ownership"], "unknown")
+        self.assertEqual(self.local_summary, self.profilereload_summary + "; skins and wards owned by the inventory "
+                         "(the Collection's locks, shaper select), shapers always")
 
     def test_number_format_output_is_heap_locks_output_plus_number_format(self):
         self.assertEqual(sha256(self.numfmt), NUMFMT_OUTPUT_SHA256)
@@ -428,6 +475,7 @@ class PatchClientTest(unittest.TestCase):
         changed |= {(self.off(pc.AVERAGES_BLOCK), len(pc.AVERAGES_NEW))}  # since AVGPREC the averages
         changed |= {(self.off(va), len(n)) for va, _o, n, _w in pc.FADE_SITES}  # since FADE1 the fade
         changed |= {(self.off(pc.PROFILE_RELOAD_SITE), 2)}  # since PROFILE2 the Profile's reload
+        changed |= {(self.off(va), len(n)) for va, _o, n, _w in pc.ownership_sites()}  # since ECONC1 the ownership
         for start, end in diff_ranges(self.orig, lan):
             self.assertTrue(any(s <= start and end <= s + n for s, n in changed), hex(start))
         self.assertIn("sockets as shipped", summary)
@@ -490,7 +538,8 @@ class PatchClientTest(unittest.TestCase):
         for va in (pc.BIND_CALLS[0], pc.BIND_THUNK, pc.REDIRECTOR_HOST, pc.NOUPNP_JNZ, pc.PRELOAD_COUNT, pc.MAP_MISS,
                    pc.MAP_RESUME, pc.NUMFMT_FORMAT, pc.NUMFMT_STEP, pc.NUMFMT_1E15, pc.AVERAGES_BLOCK,
                    pc.FADE_APPLY + 0xDF, pc.FADE_TARGET + 0x3D, pc.FADE_HOOK, pc.FADE_FRONT + 0x8C,
-                   pc.FADE_PARAM, pc.DRAG_HOOK, pc.DRAG_SPEC_SITES[0][0], pc.DRAG_SPEC_SITES[1][0]):
+                   pc.FADE_PARAM, pc.DRAG_HOOK, pc.DRAG_SPEC_SITES[0][0], pc.DRAG_SPEC_SITES[1][0],
+                   pc.OWNERSHIP_GUARDS[0][0], pc.OWNERSHIP_GUARDS[-1][0], pc.OWNERSHIP_SKINS_SITE, pc.OWNERSHIP_WARDS_SITE):
             bad = bytearray(self.orig)
             bad[self.off(va)] ^= 0xFF
             for profile, kw in [("local", {}), ("lan", {"server_host": "192.168.1.20"})]:
@@ -505,45 +554,47 @@ class PatchClientTest(unittest.TestCase):
             with open(mod, "wb") as f:
                 f.write(MODULUS)
             pc.main(["patch_client.py", exe, mod])
+            self.assertEqual(sha256(read(exe)), OWNERSHIP_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off"])
             self.assertEqual(sha256(read(exe)), PROFILE_RELOAD_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off"])
             self.assertEqual(sha256(read(exe)), DRAGGRAB_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--drag-grab", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--drag-grab", "off"])
             self.assertEqual(sha256(read(exe)), DGX_OUTPUT_SHA256)
             with self.assertRaises(SystemExit):  # the drag grab lives in .dgx
-                pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off"])
+                pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off"])
             self.assertEqual(sha256(read(exe)), FADE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off"])
             self.assertEqual(sha256(read(exe)), AVERAGES_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off"])
             self.assertEqual(sha256(read(exe)), NUMFMT_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off"])
             self.assertEqual(sha256(read(exe)), HEAPLOCKS_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off"])
             self.assertEqual(sha256(read(exe)), RATING_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--rating", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--rating", "off"])
             self.assertEqual(sha256(read(exe)), MAPTABLE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--maptable", "off",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--maptable", "off",
                      "--rating", "off"])
             self.assertEqual(sha256(read(exe)), SNDBANK_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--preload", "off",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--preload", "off",
                      "--maptable", "off", "--rating", "off"])
             self.assertEqual(sha256(read(exe)), Q3B_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--laa", "off", "--preload",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--laa", "off", "--preload",
                      "off", "--maptable", "off",
                      "--rating", "off"])
             self.assertEqual(sha256(read(exe)), A4_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--profile", "lan", "--server-host", "192.168.1.20"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--profile", "lan", "--server-host", "192.168.1.20"])
             lan = read(exe)
             self.assertEqual(self.at(lan, pc.REDIRECTOR_HOST, 12), b"192.168.1.20")
             self.assertEqual(self.at(lan, pc.BIND_THUNK, 6), pc.JMP_BIND)
             self.assertEqual(sha256(read(exe + ".orig")), BUILD_854_SHA256)
             pc.main(["patch_client.py", exe, mod, "127.0.0.1"])  # the A4 command line, back to local
-            self.assertEqual(sha256(read(exe)), PROFILE_RELOAD_OUTPUT_SHA256)
+            self.assertEqual(sha256(read(exe)), OWNERSHIP_OUTPUT_SHA256)
             with self.assertRaises(SystemExit):  # refused before anything is written
-                pc.main(["patch_client.py", exe, mod, "--profile-reload", "off", "--profile", "lan"])
-            self.assertEqual(sha256(read(exe)), PROFILE_RELOAD_OUTPUT_SHA256)
+                pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--profile", "lan"])
+            self.assertEqual(sha256(read(exe)), OWNERSHIP_OUTPUT_SHA256)
 
 
 class RefusalWithoutExeTest(unittest.TestCase):

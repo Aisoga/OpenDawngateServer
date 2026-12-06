@@ -130,6 +130,57 @@ type MatchSeat struct {
 	// Inventory and Purchases (M32) are seatStats.inventory and .purchases as JSON (a list of 11 item asset ids by
 	// slot; a list of {ms, kind, id}); nil = none. Read by Match only.
 	Inventory, Purchases json.RawMessage
+	// Earned is what the seat's account earned in the game (M36, ECON3; schema 14): nil = not recorded (a bot, a game
+	// before the economy, rewards still held for the karma vote). InsertMatch writes it, SetSeatEarned later; every
+	// read of a match's seats carries it (ECON9's "+N Waypoints" on the match stats tab and the history page).
+	Earned *SeatEarned
+}
+
+// SeatEarned is what one seat earned in its game (match_seats.earned_destiny, .earned_waypoints).
+type SeatEarned struct {
+	Destiny   uint32
+	Waypoints uint32
+}
+
+// earnedColumns are a seat's earned values for its INSERT (NULL when not recorded).
+func (st MatchSeat) earnedColumns() (destiny, waypoints any) {
+	if st.Earned == nil {
+		return nil, nil
+	}
+	return int64(st.Earned.Destiny), int64(st.Earned.Waypoints)
+}
+
+// ErrNoSeat is returned by SetSeatEarned when the match has no seat of that account.
+var ErrNoSeat = errors.New("store: no such seat")
+
+// SetSeatEarned records what the account's seat earned in the stored match (a game whose rewards were granted after
+// it was stored: D8c's karma vote). It replaces an earlier record. ErrNoSeat if the match has no seat of the account.
+func (s *Store) SetSeatEarned(matchID, userID int64, e SeatEarned) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`UPDATE match_seats SET earned_destiny = ?, earned_waypoints = ? WHERE match_id = ? AND user_id = ?`,
+		int64(e.Destiny), int64(e.Waypoints), matchID, userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNoSeat
+	}
+	return nil
+}
+
+// FinishedGames counts the account's games in the match history that it played to the end (its seats not left; every
+// kind of game): ECON7's reset gift pays per game. The seats are found through the account's personas (the
+// match_seats_persona index).
+func (s *Store) FinishedGames(userID int64) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM match_seats WHERE persona_id IN (SELECT persona_id FROM personas
+		WHERE user_id = ?) AND left_match = 0`, userID).Scan(&n)
+	return n, err
 }
 
 // MaxMatchPage is the most matches one page returns (MatchesOf, RecentMatches).
@@ -169,12 +220,13 @@ func (s *Store) InsertMatch(m Match) (int64, error) {
 				return 0, err
 			}
 		}
+		destiny, waypoints := st.earnedColumns()
 		if _, err := tx.Exec(`INSERT INTO match_seats (match_id, seat, persona_id, user_id, team, bot, noun, role, won,
-			left_match, kills, deaths, assists, cs, gold, level, stats, sources, inventory, purchases)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			left_match, kills, deaths, assists, cs, gold, level, stats, sources, inventory, purchases, earned_destiny,
+			earned_waypoints) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, st.Seat, nullID(st.PersonaID), nullID(st.UserID), st.Team, st.Bot, int64(st.Noun), st.Role, st.Won, st.Left,
 			st.Kills, st.Deaths, st.Assists, st.CS, st.Gold, st.Level, string(stats), string(st.Sources),
-			string(st.Inventory), string(st.Purchases)); err != nil {
+			string(st.Inventory), string(st.Purchases), destiny, waypoints); err != nil {
 			return 0, fmt.Errorf("seat %d: %w", st.Seat, err)
 		}
 	}
@@ -377,11 +429,16 @@ func (s *Store) loadSeats(ms []Match, sources bool) error {
 		var persona, user sql.NullInt64
 		var noun int64
 		var stats, srcJSON, invJSON, buyJSON string
+		var destiny, waypoints sql.NullInt64
 		if err := r.Scan(&matchID, &st.Seat, &persona, &user, &st.Name, &st.Team, &st.Bot, &noun, &st.Role, &st.Won, &st.Left,
-			&st.Kills, &st.Deaths, &st.Assists, &st.CS, &st.Gold, &st.Level, &stats, &srcJSON, &invJSON, &buyJSON); err != nil {
+			&st.Kills, &st.Deaths, &st.Assists, &st.CS, &st.Gold, &st.Level, &stats, &srcJSON, &invJSON, &buyJSON,
+			&destiny, &waypoints); err != nil {
 			return err
 		}
 		st.PersonaID, st.UserID, st.Noun = persona.Int64, user.Int64, uint32(noun)
+		if destiny.Valid || waypoints.Valid {
+			st.Earned = &SeatEarned{Destiny: uint32(destiny.Int64), Waypoints: uint32(waypoints.Int64)}
+		}
 		if stats != "" && stats != "{}" {
 			if err := json.Unmarshal([]byte(stats), &st.Stats); err != nil {
 				return fmt.Errorf("match %d seat %d: stats: %v", matchID, st.Seat, err)
@@ -400,7 +457,7 @@ func (s *Store) loadSeats(ms []Match, sources bool) error {
 		m.Seats = append(m.Seats, st)
 		return nil
 	}, `SELECT ms.match_id, ms.seat, ms.persona_id, ms.user_id, COALESCE(p.name, ''), ms.team, ms.bot, ms.noun, ms.role, ms.won,
-		ms.left_match, ms.kills, ms.deaths, ms.assists, ms.cs, ms.gold, ms.level, ms.stats, `+src+`
-		FROM match_seats ms LEFT JOIN personas p ON p.persona_id = ms.persona_id
+		ms.left_match, ms.kills, ms.deaths, ms.assists, ms.cs, ms.gold, ms.level, ms.stats, `+src+`, ms.earned_destiny,
+		ms.earned_waypoints FROM match_seats ms LEFT JOIN personas p ON p.persona_id = ms.persona_id
 		WHERE ms.match_id IN (?`+strings.Repeat(`, ?`, len(ids)-1)+`) ORDER BY ms.match_id, ms.seat`, ids...)
 }

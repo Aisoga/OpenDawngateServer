@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/economy"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 )
@@ -28,7 +29,9 @@ func registerBattlegroundsAccounts(s *Server) {
 			return nil
 		}
 		id := r.Conn.Session.Persona.ID
-		return CompleteAccountDataReply(r.Server.basicDataOf(acct, id), InventoryOf(acct, r.Server.Content), acct.PerkPages)
+		// ECON8b: no custom skin this client can't know (clientskins.go): the owner's lacking skins are the client's
+		return CompleteAccountDataReply(r.Server.basicDataOf(acct, id), InventoryOf(acct, r.Server.Content, r.Server.econ(),
+			r.Server.ownerOf(acct, r.Server.clientLacks(r.Conn))), acct.PerkPages)
 	})
 	registerPerkPages(s)
 	s.Register(ComponentBattlegroundsAccounts, CmdBGAGetBasicData, "getBasicData", func(r *Request) []byte {
@@ -57,7 +60,9 @@ func registerBattlegroundsAccounts(s *Server) {
 	})
 	s.Register(ComponentBattlegroundsAccounts, CmdBGAGetUserSettings, "getUserSettings", func(r *Request) []byte {
 		acct, _ := r.account()
-		return GetUserSettingsReply(r.Server.userSettings(acct.Settings)) // M27: the default region (regions.go)
+		// M27: the default region (regions.go); ECON8b: no saved choice naming an item the client can't know
+		return GetUserSettingsReply(r.Server.userSettings(clientSettings(r.Server.Content, r.Server.clientLacks(r.Conn),
+			acct.Settings)))
 	})
 	// saveUserSettings (SaveUserSettingsRequest, table 0x012E3414: USET map<string,string>; RPC job
 	// 0x011BBD3C at 0x004106D2, response class SaveUserSettingsResponse without members, so the reply
@@ -174,13 +179,32 @@ type InventoryItem struct {
 	Count     uint32
 }
 
-// InventoryOf lists the account's items that the content knows, by catalogID. Items of an unknown
-// catalogID (content from another build) are left out, since their type is unknown.
-func InventoryOf(a store.Account, c *content.Content) []InventoryItem {
+// InventoryOf is the account's effective ownership, by catalogID (ECON2, R4.D3): its inventory rows that the content
+// knows (items of an unknown catalogID, content from another build or a custom skin whose package isn't loaded, are
+// left out, since their type is unknown), plus every cosmetic the ownership rule gives it without a row (t, nil = the
+// economy off: the default ones, every shipped one with the economy off; an admin's; a free or local-trust custom
+// skin), as many as Grant gave before (MaxOwnable, at least 1). The client's patch ECONC1 makes the Collection, shaper
+// select's skin page and its ward carousel read this list again as build 754 did, so a skin owned by rule but missing
+// here would show locked; without the patch build 854 reads it only for perk shapes and gems.
+//
+// An account with every shipped cosmetic in its rows (granted under --owned all before ECON2) gets the same list as
+// before; a new account's list with the economy off is the same as the rows of an --owned all account were.
+func InventoryOf(a store.Account, c *content.Content, t *economy.Table, o Owner) []InventoryItem {
 	var list []InventoryItem
 	for id, n := range a.Items {
-		if it, ok := c.Item(id); ok && it.ItemType != content.ItemInvalid && n > 0 {
+		// a row of a custom skin the owner's client lacks stays out (ECON8b: the client can't know it), as one whose
+		// package isn't loaded does (no item)
+		if it, ok := c.Item(id); ok && it.ItemType != content.ItemInvalid && n > 0 && !o.Access.withheld(it) {
 			list = append(list, InventoryItem{CatalogID: id, Type: it.ItemType, Count: n})
+		}
+	}
+	if c != nil && !c.Empty() {
+		if t == nil {
+			t = economy.Off(c)
+		}
+		o.Account = a
+		for _, it := range t.OwnedByRule(c, o.Holder()) {
+			list = append(list, InventoryItem{CatalogID: it.CatalogID, Type: it.ItemType, Count: max(it.MaxOwnable, 1)})
 		}
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].CatalogID < list[j].CatalogID })

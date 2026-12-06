@@ -266,3 +266,36 @@ func (s *Store) SetSetting(key, value string, now time.Time) error {
 		now.UTC().Format(timeFormat))
 	return err
 }
+
+// ItemCounts returns, for each of these accounts, its inventory counts of these items (the admin page's custom skins,
+// SKINOWN); an account or item without a row is missing from the maps.
+func (s *Store) ItemCounts(userIDs []int64, catalogIDs []uint32) (map[int64]map[uint32]uint32, error) {
+	out := make(map[int64]map[uint32]uint32, len(userIDs))
+	if len(userIDs) == 0 || len(catalogIDs) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(userIDs)+len(catalogIDs))
+	for _, id := range userIDs {
+		args = append(args, id)
+	}
+	for _, id := range catalogIDs {
+		args = append(args, int64(id))
+	}
+	q := `SELECT user_id, catalog_id, count FROM items WHERE user_id IN (?` + strings.Repeat(`, ?`, len(userIDs)-1) +
+		`) AND catalog_id IN (?` + strings.Repeat(`, ?`, len(catalogIDs)-1) + `)`
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := each(s.db, func(r *sql.Rows) error {
+		var user int64
+		var id, n uint32
+		if err := r.Scan(&user, &id, &n); err != nil {
+			return err
+		}
+		if out[user] == nil {
+			out[user] = map[uint32]uint32{}
+		}
+		out[user][id] = n
+		return nil
+	}, q, args...)
+	return out, err
+}

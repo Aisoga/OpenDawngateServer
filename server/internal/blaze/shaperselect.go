@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/economy"
 	"dawngate/server/internal/gmshost"
 	"dawngate/server/internal/store"
 )
@@ -75,18 +76,25 @@ func (ss ShaperSelect) Describe() string {
 	return fmt.Sprintf("on: the roster's content from the accounts; free rotation %s; timers %s", free, timers)
 }
 
-// owned reports whether the account owns the item: its inventory, or an item everyone has (alwaysOwned, e.g.
-// the default ward and announcer pack).
-func owned(a store.Account, it content.Item) bool {
-	return a.Items[it.CatalogID] > 0 || it.Status == "alwaysOwned"
-}
+// DefaultWardNoun is the ward every client draws first in shaper select's carousel (wardskin_default, The Lantern:
+// carousel entry 0 is hard-wired, DAT_0154220C; ECON-R1 §3). ShaperContent lists it when the rule left a player no
+// ward at all, as an empty list would make the host accept any pick (shaper_select.cpp kShaperSelectVanity).
+const DefaultWardNoun = "wardskin_default.Noun"
 
 // ShaperContent fills e with the account's shaper select content (the fields gmshost.RosterEntry carries for a
-// human). Without content nothing is filled (the host then gives every human its default list).
-func ShaperContent(c *content.Content, a store.Account, freeRotation []string, e *gmshost.RosterEntry) {
+// human), every "owned" by the server's one rule (t, nil = the economy off; o: the account, its role, the custom-skin
+// access and the game's lacking skins; ownership.go). A custom skin the skin guard withholds in this game is owned by
+// nobody there, whatever the inventory says; nothing of the account changes (its saved choice stays for later games).
+// Without content nothing is filled (the host then gives every human its default list).
+func ShaperContent(c *content.Content, t *economy.Table, o Owner, freeRotation []string, e *gmshost.RosterEntry) {
 	if c.Empty() {
 		return
 	}
+	if t == nil {
+		t = economy.Off(c)
+	}
+	a, h := o.Account, o.Holder()
+	owned := func(it content.Item) bool { return t.Owns(h, it) }
 	free := map[string]bool{}
 	for _, n := range freeRotation {
 		free[strings.ToLower(strings.TrimSpace(n))] = true
@@ -102,25 +110,28 @@ func ShaperContent(c *content.Content, a store.Account, freeRotation []string, e
 			continue
 		}
 		byClass[it.Shaper] = it
-		o := gmshost.ShaperOffer{Noun: it.Asset}
-		if owned(a, it) {
-			o.Flags |= gmshost.ShaperOwned
+		so := gmshost.ShaperOffer{Noun: it.Asset}
+		if owned(it) {
+			so.Flags |= gmshost.ShaperOwned
 		}
 		if inRotation(it) {
-			o.Flags |= gmshost.ShaperFreeRotation
+			so.Flags |= gmshost.ShaperFreeRotation
 		}
-		e.Shapers = append(e.Shapers, o)
+		e.Shapers = append(e.Shapers, so)
 	}
+	hasWards := false
 	for _, it := range c.Items {
 		if it.TestingOnly || it.Asset == "" {
 			continue
 		}
-		// WARDSKIN: every ward skin and announcer pack, owned or not. Build 854's client counts every collection type
-		// but perk shapes and gems as owned (Collection_IsOwned 0x00878840), so its
-		// ward carousel and announcer list offer them all and a click sends C8 0E for any of them
-		// (ShaperSelect_OnWardClicked 0x00515260, _OnSelectAnouncerPack 0x00512DE0); the host refuses a C8 0E outside
-		// this list, which with --owned starter left the shown pick without effect in the match.
-		if it.ItemType != content.ItemWardSkin && it.ItemType != content.ItemAnnouncerPack && !owned(a, it) {
+		hasWards = hasWards || it.ItemType == content.ItemWardSkin
+		// Skins and wards by the rule; announcer packs all (every one is default, also with the economy on).
+		// WARDSKIN listed every ward because build 854's client counts every collection type but perk shapes and gems
+		// as owned (Collection_IsOwned 0x00878840), so its carousel offers them all and a click sends C8 0E for any
+		// (ShaperSelect_OnWardClicked 0x00515260); the host refuses a C8 0E outside this list. With the economy off
+		// every shipped ward is default, so the list is still every ward; with it on it is the owned ones (ECON2,
+		// R4.D6): an unowned pick is refused by the host and the match keeps the default ward.
+		if it.ItemType != content.ItemAnnouncerPack && !owned(it) {
 			continue
 		}
 		switch it.ItemType {
@@ -136,6 +147,9 @@ func ShaperContent(c *content.Content, a store.Account, freeRotation []string, e
 		case content.ItemAnnouncerPack:
 			e.Announcers = append(e.Announcers, it.Asset)
 		}
+	}
+	if hasWards && len(e.Wards) == 0 { // never empty: an empty list accepts any ward (R4.0)
+		e.Wards = []string{DefaultWardNoun}
 	}
 	// USET SKIN_0x<catalogID of the shaper's default skin, hex> = <the skin's catalogID, decimal>
 	// (ClientAccountSettings_SaveShaperSelectSettings 0x00411E30, written at EnterGame when the skin isn't the
@@ -157,7 +171,7 @@ func ShaperContent(c *content.Content, a store.Account, freeRotation []string, e
 		sh, ok1 := c.Item(uint32(def))
 		sk, ok2 := c.Item(uint32(skin))
 		if !ok1 || !ok2 || sh.ItemType != content.ItemShaper || sk.ItemType != content.ItemShaperSkin ||
-			sk.Shaper != sh.Shaper || !owned(a, sk) {
+			sk.Shaper != sh.Shaper || !owned(sk) {
 			continue
 		}
 		if _, offered := byClass[sh.Shaper]; !offered { // a shaper the list leaves out (SHAPERPOOL)
@@ -253,9 +267,14 @@ func perkComplete(c *content.Content, shape content.Perk, gems []store.PerkGem) 
 }
 
 // shaperSelectSpec puts dgserver's shaper select into a hosted game's createGame: the flag, the timers and every
-// human's content from its account.
-func (s *Server) shaperSelectSpec(spec *gmshost.CreateGame, players []*hostedPlayer) {
+// human's content from its account. The skin guard (skinguard.go) withholds a custom skin that not every human client
+// of the game (players: createGame's humans) holds; the custom skins left in the lists are the game's in use (hg, nil
+// in tests). Where the match host will run isn't known yet, so a skin must also be held in the server's version by every
+// host machine the game may be placed on (hostLacks, SKINHOSTM). spec.Skins tells the host manager the server's skins
+// (gameSkins), so a roster it sends a host machine's host never names one that machine lacks.
+func (s *Server) shaperSelectSpec(hg *hostedGame, spec *gmshost.CreateGame, players []*hostedPlayer) {
 	if !s.ShaperSelect.On {
+		hg.setSkinsInUse(nil)
 		return
 	}
 	spec.ShaperSelect = true
@@ -267,12 +286,15 @@ func (s *Server) shaperSelectSpec(spec *gmshost.CreateGame, players []*hostedPla
 			spec.Timers[k] = v
 		}
 	}
+	lacking := s.gameSkinGuard(hg, players, nil)
+	spec.Skins = s.gameSkins()
 	for i := range spec.Roster {
 		if spec.Roster[i].Bot || i >= len(players) || s.Store == nil {
 			continue
 		}
 		if a, ok := s.Store.Account(players[i].userID); ok {
-			ShaperContent(s.Content, a, s.ShaperSelect.FreeRotation, &spec.Roster[i])
+			ShaperContent(s.Content, s.econ(), s.ownerOf(a, lacking), s.ShaperSelect.FreeRotation, &spec.Roster[i])
 		}
 	}
+	hg.setSkinsInUse(s.customSkinsIn(spec.Roster))
 }

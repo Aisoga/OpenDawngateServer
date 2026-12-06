@@ -171,6 +171,13 @@ Patches (each checks the original bytes first):
            name Preferences.prop is written with) is config data: patch_config.py's drag-grab lines. Ship the exe with the
            Options movie (zz_Options.snap): an exe with the entry and without the movie's box makes the movie call an
            "is undefined" ExternalInterface name at every opening.
+  ownership Since ECONC1 (--ownership off leaves it out): shaper skins and wards are owned by the inventory again, as in
+           build 754 (854's hotfix made everything but perks and gems owned). The 11 inlined guards after
+           Collection_GetCollectionItemFromAsset become a type-mask test (mov edx, 0x2E; bt edx, eax; jc/jnc), so skins,
+           perks, gems and wards ask the inventory and shapers, announcers, avatars and the loadout page stay owned; shaper
+           select's skin page (0x0051E35B) and ward carousel (0x0051B680) call Collection_IsOwned(asset) in place of
+           854's dead "client data exists" test. All in place (ownership_sites()); the Shaper Gallery's details
+           (0x0050E7AF) stay as shipped.
 
 Profiles (roadmap A5, docs/RUNNING_THE_CLIENT.md "Playing across machines (A5)"):
   local    (default) everything above; redirector host 127.0.0.1 (or a loopback address given as [host]
@@ -363,6 +370,64 @@ NUMFMT_1E15_VALUE = bytes.fromhex("00003426f56b0c43")
 PROFILE_RELOAD_SITE = 0x004EE25B
 PROFILE_RELOAD_ORIG = bytes.fromhex("7508")  # jnz 0x004EE265: the low dword differs, so set it
 PROFILE_RELOAD_NEW = bytes.fromhex("eb08")   # jmp 0x004EE265: always
+# ECONC1: skins and wards owned by the inventory again (build 754's check, which 854's hotfix made "always owned").
+# Each of the 11 inlined guards "type 2 or 3 asks the inventory, else owned" (right after
+# Collection_GetCollectionItemFromAsset 0x008784F0, eax = the item's collection type) becomes a bit test of the type in
+# OWNERSHIP_MASK: mov edx, MASK; bt edx, eax; and the guard's second jump with its displacement kept, jc where both
+# jumps went to the inventory path (form "A"), jnc where the first fell into it and the second skipped it ("B"). bt
+# takes the bit index mod 32, so the unknown type -1 (bit 31) stays owned. 0x2E = skins (1), perks (2), gems (3),
+# wards (5); shapers (0) stay always owned (the user's rule: shapers stay free), as do the loadout page, announcers and
+# avatars. edx is dead at every guard (it follows a call; both exits write or ignore it).
+OWNERSHIP_MASK = 0x2E
+COLLECTION_IS_OWNED = 0x00878840              # cdecl bool (asset, offer **out or 0), callee keeps ebx/esi/edi/ebp
+OWNERSHIP_GUARDS = (                          # (va, the shipped 10 bytes, form, what)
+    (0x0087886A, "83f802740a83f8037405", "A", "Collection_IsOwned's guard"),
+    (0x00878914, "83f802740583f8037530", "B", "Collection_IsOnSale's guard"),
+    (0x00878B4A, "83f802740983f8037404", "A", "the Owned tag predicate's guard"),
+    (0x00878BB1, "83f802741083f803740b", "A", "the Unowned tag predicate's guard"),
+    (0x00879457, "83f802740983f8037404", "A", "the first sort's guard (left item)"),
+    (0x008794B7, "83f802740983f8037404", "A", "the first sort's guard (right item)"),
+    (0x00879617, "83f802740983f8037404", "A", "the second sort's guard (left item)"),
+    (0x0087967A, "83f802740983f8037404", "A", "the second sort's guard (right item)"),
+    (0x0087A3D3, "83f802740583f803755c", "B", "Collection_GetDescription's guard"),
+    (0x0087B3EE, "83f802740583f8037530", "B", "the search filter's first guard"),
+    (0x0087B5AF, "83f802740583f8037538", "B", "the search filter's second guard"),
+)
+# ShaperSelect_RefreshSkins 0x0051E070: the skin card's owned byte (+0x1FE8[i]) was "client data exists" (854's dead
+# lookup: mov ecx,[esp+0x80]; mov [esp+0x48],eax; xor al,al; cmp [ecx+0x24],ebx; je; mov al,1). Now the offer is kept,
+# then al = Collection_IsOwned(esi = the skin asset, 0); the 5 bytes left are nops. Only al is read afterwards.
+OWNERSHIP_SKINS_SITE = 0x0051E35B
+OWNERSHIP_SKINS_ORIG = bytes.fromhex("8b8c2480000000" "89442448" "32c0" "395924" "7402" "b001")
+# ShaperSelectUI_FillWardData 0x0051B0A0: a ward's "owned" cl (canBuy = offer && !cl) was "client data exists" (mov
+# edx,[esp+0x88]; xor cl,cl; cmp [edx+0x24],ebx; je; mov cl,1). Now eax (the offer) is kept around
+# cl = Collection_IsOwned(edi = the ward asset, 0).
+OWNERSHIP_WARDS_SITE = 0x0051B680
+OWNERSHIP_WARDS_ORIG = bytes.fromhex("8b94248800000032c9395a247402b101")
+
+
+def _call(at, target):
+    """E8 rel32 at `at` to `target`."""
+    return b"\xe8" + struct.pack("<i", target - (at + 5))
+
+
+def ownership_sites():
+    """ECONC1's sites: [(va, shipped bytes, new bytes, what)], each the same length. ShaperDetails_Refresh's skins
+    (0x0050E7AF, the Shaper Gallery of shaper select) stay as 854 has them on purpose: restored, the gallery could buy a
+    skin during shaper select that the match's skin list can't hold (ECON-R2 4)."""
+    out = []
+    for va, orig, form, what in OWNERSHIP_GUARDS:
+        orig = bytes.fromhex(orig)
+        jump = b"\x72" if form == "A" else b"\x73"  # jc / jnc, the second jump's displacement kept
+        out.append((va, orig, b"\xba" + struct.pack("<I", OWNERSHIP_MASK) + b"\x0f\xa3\xc2" + jump + orig[9:], what))
+    va = OWNERSHIP_SKINS_SITE
+    skins = (bytes.fromhex("89442448" "6a00" "56")                       # mov [esp+0x48],eax; push 0; push esi
+             + _call(va + 7, COLLECTION_IS_OWNED) + bytes.fromhex("83c408") + b"\x90" * 5)  # call; add esp,8; nops
+    out.append((va, OWNERSHIP_SKINS_ORIG, skins, "shaper select's skin page (owned byte)"))
+    va = OWNERSHIP_WARDS_SITE
+    wards = (bytes.fromhex("50" "6a00" "57")                             # push eax; push 0; push edi
+             + _call(va + 4, COLLECTION_IS_OWNED) + bytes.fromhex("83c408" "8ac8" "58" "90"))  # add esp,8; mov cl,al; pop eax
+    out.append((va, OWNERSHIP_WARDS_ORIG, wards, "shaper select's ward carousel (owned)"))
+    return out
 # AVGPREC: the profile's averages, in StatsManager_OnShaperHistoryStatsResult with the games in st(0)
 AVERAGES_BLOCK = 0x00AA63C8
 # as shipped: 1 / games, the seconds' integer division and the list's head, then each total times the reciprocal
@@ -1023,7 +1088,7 @@ def check_data_suffix(suffix):
 
 def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, client_bind=None, data_suffix=None,
                 laa=True, preload=True, maptable=True, rating=True, heaplocks=True, numfmt=True, averages=True,
-                fade=True, dgx=True, draggrab=True, profilereload=True):
+                fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True):
     """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab needs dgx (without
     the section it is left out: the cave lives there)."""
     server, cave_address = resolve_profile(profile, host, server_host, client_bind)
@@ -1246,6 +1311,14 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
     if profilereload:
         data[off(PROFILE_RELOAD_SITE):off(PROFILE_RELOAD_SITE) + len(PROFILE_RELOAD_NEW)] = PROFILE_RELOAD_NEW
         summary += "; the Profile loads its player again when asked (its mode tabs)"
+    # --- ECONC1: skins and wards owned by the inventory again (the Collection's locks and price, shaper select)
+    sites = ownership_sites()
+    for va, want, _new, what in sites:
+        expect(va, want, what)
+    if ownership:
+        for va, _want, new, _what in sites:
+            data[off(va):off(va) + len(new)] = new
+        summary += "; skins and wards owned by the inventory (the Collection's locks, shaper select), shapers always"
     return bytes(data), summary
 
 
@@ -1327,6 +1400,10 @@ def describe(data):
         out["draggrab"] = "unknown"
     out["profilereload"] = {PROFILE_RELOAD_NEW: "on", PROFILE_RELOAD_ORIG: "as-shipped"}.get(
         at(PROFILE_RELOAD_SITE, len(PROFILE_RELOAD_ORIG)), "unknown")
+    sites = ownership_sites()
+    got = tuple(at(va, len(want)) for va, want, _new, _what in sites)
+    out["ownership"] = {tuple(new for _va, _want, new, _what in sites): "on",
+                        tuple(want for _va, want, _new, _what in sites): "as-shipped"}.get(got, "unknown")
     return out
 
 
@@ -1361,6 +1438,9 @@ def main(argv):
                     help="AVGPREC: the profile's averages are real divisions at full precision (8.7, not 8.6); on by default")
     ap.add_argument("--profile-reload", choices=("on", "off"), default="on",
                     help="PROFILE2: the Profile loads the same player again when asked (its mode tabs); on by default")
+    ap.add_argument("--ownership", choices=("on", "off"), default="on",
+                    help="ECONC1: shaper skins and wards are owned by the inventory (the Collection's locks, prices and "
+                         "buy button; shaper select's skin page and ward carousel), shapers always; on by default")
     ap.add_argument("--fade", choices=("on", "off"), default="on",
                     help="FADE1: enemy creatures are drawn by their team's sight and fade in and out; on by default")
     ap.add_argument("--rating", choices=("on", "off"), default="on",
@@ -1398,7 +1478,8 @@ def main(argv):
                                     maptable=args.maptable == "on", rating=args.rating == "on",
                                     heaplocks=args.heap_locks == "on", numfmt=args.number_format == "on",
                                     averages=args.averages == "on", fade=args.fade == "on", dgx=args.dgx == "on",
-                                    draggrab=args.drag_grab != "off", profilereload=args.profile_reload == "on")
+                                    draggrab=args.drag_grab != "off", profilereload=args.profile_reload == "on",
+                                    ownership=args.ownership == "on")
     except PatchError as e:
         sys.exit(str(e))
     with open(exe, "wb") as f:

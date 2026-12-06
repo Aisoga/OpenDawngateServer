@@ -51,6 +51,14 @@ type Game struct {
 	// Karma (D8c) is the karma votes the player got in the post-game's karma vote (the host's playerKarma); nil =
 	// none counted. It counts only in a game with a karma vote (KarmaVote).
 	Karma *Karma
+	// The Waypoints income's inputs (M36, ECON4; waypoints.go), all decided by the server: PaidMinutes the smaller of
+	// the host's length and the server's own clock (PaidMinutes), FullRate a game with humans on both teams that counts
+	// (k = 1), LeftEarly a player who left before the end (nothing), Ref the game's key, the ledger row's ref that
+	// makes the grant happen once.
+	PaidMinutes float64
+	FullRate    bool
+	LeftEarly   bool
+	Ref         string
 }
 
 // KarmaVote reports a game whose post-game has the karma vote: the client plays the matchmade end cinematic
@@ -103,6 +111,9 @@ type Rewards struct {
 	Items          []Item // at most MaxLootItems (+0x28, count +0x68)
 	CC             uint32 // crafting currency: the sum of the duplicates' Alternate
 	FTUE           bool   // +0x74
+	// Waypoints is the paid currency the game paid (M36, ECON4; not in C1 04, which has no field for it): decided by
+	// the server (WaypointRules), 0 with the income off.
+	Waypoints uint32
 }
 
 // Score is the bag score: base roll + game outcome points (both halves) + first win + karma (D8c: the karma

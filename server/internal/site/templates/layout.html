@@ -13,7 +13,8 @@
 {{if .Admin}}{{if .Admin.Name}}<nav class="admin">
 <a href="/admin">Admin</a>
 <a href="/admin/accounts">Accounts</a>
-<a href="/admin/invites">Invite codes</a>
+{{if .Admin.Economy}}<a href="/admin/store">Store</a>
+{{end}}<a href="/admin/invites">Invite codes</a>
 <a href="/admin/signup">Sign-up</a>
 <a href="/admin/matches">Matches</a>
 <a href="/admin/notice">Message</a>

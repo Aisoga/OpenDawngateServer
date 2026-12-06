@@ -1,0 +1,6 @@
+{
+  "events": [
+    {"event": "shadow_assassin_basic_hit_effect", "def": "kindra_fxlook_basic_hit_effect", "look": "fire",
+     "effects": [{"from": "shadow_assassin_basic_hit_effect", "name": "kindra_fxlook_basic_hit_effect"}]}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "events": [
+    {"event": "shadow_assassin_basic_hit_effect", "def": "other_basic_hit_effect", "look": "donor",
+     "effects": [{"from": "shadow_assassin_basic_hit_effect", "name": "kindra_fxnames_basic_hit_effect", "donor": "enforcer_passive_weapons_embers_nonrigid_effect"}]}
+  ]
+}

@@ -66,7 +66,10 @@ type MapTrust struct {
 
 // ParseMapTrust reads --trust-maps: "none" or "" (none), "all", or comma-separated addresses and networks
 // ("127.0.0.3, 192.168.1.0/24").
-func ParseMapTrust(s string) (MapTrust, error) {
+func ParseMapTrust(s string) (MapTrust, error) { return parseTrust("--trust-maps", s) }
+
+// parseTrust reads a trust flag's value (flag: its name, for the error): --trust-maps', --trust-skins'.
+func parseTrust(flag, s string) (MapTrust, error) {
 	var m MapTrust
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "", "none":
@@ -91,7 +94,7 @@ func ParseMapTrust(s string) (MapTrust, error) {
 			}
 		}
 		if err != nil {
-			return MapTrust{}, fmt.Errorf("--trust-maps: %q is no address or network (none, all, or a list such as 127.0.0.3,192.168.1.0/24)", part)
+			return MapTrust{}, fmt.Errorf("%s: %q is no address or network (none, all, or a list such as 127.0.0.3,192.168.1.0/24)", flag, part)
 		}
 		m.Prefixes = append(m.Prefixes, p.Masked())
 	}

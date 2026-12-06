@@ -113,7 +113,7 @@ func TestFullLobbyLinesFit(t *testing.T) {
 			Team: team}, userID: acct.UserID, slot: int64(i)})
 	}
 	roster := lobbyRoster(players, nil)
-	s.lobbyContent(roster, players)
+	s.lobbyContent(nil, roster, players, true)
 	if len(roster) != 15 {
 		t.Fatalf("roster %s", describeRoster(roster))
 	}

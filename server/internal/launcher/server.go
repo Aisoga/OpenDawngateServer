@@ -98,6 +98,71 @@ custom_maps =
 ; installs it at its next start. off hands out none: players copy the packages into their maps folder by hand.
 serve_maps = on
 
+; Skin delivery: on (the default) hands the custom skins this server offers (custom_skins below, as the match hosts'
+; copy holds them) to the players' Start-Client.exe through the tunnel when they log in without them, packed: a
+; texture travels as its difference to the player's own. Each player's Start-Client checks a package with the skin
+; compiler against its own game files and installs it at its next start. off hands out none.
+serve_skins = on
+
+; Custom skins: a skin package is a folder in the skins folder beside Start-Server.exe (for example
+; skins\kindra_gold). The setup builds them into the match hosts' copy at every start (a package that can't be built
+; is left out with a line saying why), and the server offers them in shaper select to the accounts that own them.
+;   on     every package of the skins folder (the default; a shaper shows at most five skins: the ones past that
+;          are left out by name)
+;   off    none (the setup takes them out of the game copies again)
+;   names  only these packages, comma-separated, in this order (the order decides which fit the five-skin limit)
+; Every player needs the same packages beside their Start-Client.exe.
+custom_skins = on
+
+; Who owns the custom skins besides admins and the accounts an admin granted one on the website's admin page: their
+; names (comma-separated), all, or empty for nobody else.
+skins_free =
+
+; A custom skin is offered in a game only when every player's and spectator's copy has it in this server's version
+; (Start-Client.exe downloads the skins at the login and installs them at its next start). off (the default): a
+; player whose copy lacks one plays, and nobody in that game is offered that skin. on: such a player can't join a
+; game or queue until it restarts Start-Client.exe with the skins installed.
+skins_required = off
+
+; The skin economy: on (the default, also when this key is missing) makes shaper skins and ward skins something
+; players buy in the Collection with Waypoints, which they earn by playing. Every account plays every shaper, and The
+; Lantern ward and every announcer pack stay everyone's. A new account owns each shaper's own look and starts with
+; 100 Waypoints; accounts made before keep what they owned. Without a store file a shaper skin costs 750 Waypoints, a
+; ward 400, and a custom skin is held (only admins and the accounts an admin granted it own it). A store.ini beside
+; Start-Server.exe sets other prices, takes single skins off sale or makes them everyone's (the hosting guide, "The
+; skin economy"). off: every skin and ward is everyone's.
+economy = on
+
+; Waypoints from finished games (with economy = on), decided by the server alone:
+;   (waypoints_per_minute x the match's minutes, at most waypoints_minutes_cap
+;    + waypoints_win for a win + waypoints_first_win for the first win of the day, UTC)
+;   x waypoints_practice_factor for a game without players on both teams, or one that doesn't count for the
+;   Leaderboard (practice, bots filling the teams, match rules), rounded down.
+; Nothing for a game shorter than waypoints_min_minutes or for a player who left before the end, and at most
+; waypoints_daily_cap a day from games (0: no cap). Empty: 2.5, 45, 25, 60, 0.5, 10 and 0, so a 25-minute game
+; against players pays 62 Waypoints lost and 87 won. start_waypoints: a new account's Waypoints (empty: 100, or 1000
+; with economy = off).
+waypoints_per_minute =
+waypoints_minutes_cap =
+waypoints_win =
+waypoints_first_win =
+waypoints_practice_factor =
+waypoints_min_minutes =
+waypoints_daily_cap =
+start_waypoints =
+
+; Accounts made before the economy keep every skin and ward they had (the server used to give all of them to every
+; account). economy_reset = on (with economy = on) resets each of them once, at its next login: its shaper skins and
+; wards that aren't everyone's are taken away (custom skins an admin granted stay), a saved skin or ward choice falls
+; back to the default, and it gets a Waypoints gift on top of its balance: economy_reset_gift plus
+; economy_reset_gift_per_game for each finished game in its match history (practice games too), at most
+; economy_reset_gift_games_cap for the games (empty: 1500, 30 and 3000). Back up the database first. Switching it off
+; later stops further resets but doesn't undo those done. Accounts made while the economy is on are never reset.
+economy_reset = off
+economy_reset_gift =
+economy_reset_gift_per_game =
+economy_reset_gift_games_cap =
+
 ; Who can make an account. Players log in with a login name (3-32 of A-Z a-z 0-9 . _ - @) and a password
 ; (8-63 characters), which the server checks.
 ;   open    the first login with a new login name makes the account, with the password typed then (the default;
@@ -465,6 +530,15 @@ func RunServer(args []string, o IO) int {
 	if err != nil {
 		return o.fail("%s: %v", path, err)
 	}
+	// the skin economy: on unless economy = off; store.ini beside the program only when it exists (economy.go)
+	storeFile, err := StoreFile(o.ExeDir)
+	if err != nil {
+		return o.fail("%v", err)
+	}
+	economyFlags, err := EconomyFlags(cfg, storeFile)
+	if err != nil {
+		return o.fail("%s: %v", path, err)
+	}
 	address := cfg["address"]
 	if address == "" {
 		address = setup.Local
@@ -670,9 +744,14 @@ func RunServer(args []string, o IO) int {
 		fmt.Fprintf(o.Out, "Checking the setup (the first start sets everything up: about a minute and %s):\n", size)
 	}
 	l := setup.Layout{Root: root}
+	skinsDir, skinSel, err := ServerSkinSetup(cfg, o.ExeDir) // custom_skins: the skins folder's packages, both copies
+	if err != nil {
+		return o.fail("%s: %v", path, err)
+	}
 	// with a web domain the client copy's login links go to https://<domain>/<page> (sitelinks.Base)
 	s := &setup.Setup{Layout: l, Out: o.Out, Live: o.Live, Check: *check, FindZip: zipFinder(o, in, zipConf, sources), HostFiles: files,
 		Manifest: manifest, WebDomain: web.Domain, Maps: MapsDir(o.ExeDir)}
+	setupSkins(s, skinsDir, skinSel)
 	var release func()
 	if !*check {
 		if release, err = setup.Lock(root); err != nil {
@@ -720,11 +799,18 @@ func RunServer(args []string, o IO) int {
 		return o.fail("The setup is not complete:\n%s\n\n%s", lines(s.Bad()), setupAdvice(s.Bad(), root))
 	}
 	fmt.Fprintln(o.Out, "  the setup is complete")
+	skinFlags, skinLines := SkinsFlags(cfg, skinsDir, s.InstalledSkins(l.HostCopy())) // what the host copy holds
+	for _, line := range skinLines {
+		fmt.Fprintln(o.Out, "  "+line)
+	}
+	fmt.Fprintln(o.Out, "  "+EconomyLine(cfg, storeFile))
 	if *setupOnly {
 		return 0
 	}
 
-	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(OnlineCountFlags(cfg), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...)...)...)
+	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(OnlineCountFlags(cfg), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...), ServeSkinsFlags(cfg)...)...)...)
+	own = append(own, skinFlags...)
+	own = append(own, economyFlags...)
 	if clientPackage {
 		own = append(own, "--client-package")
 	}

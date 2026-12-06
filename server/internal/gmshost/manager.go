@@ -773,6 +773,8 @@ type Match struct {
 	// written under the manager's lock, read with RegionPlacement
 	Region, Wanted, FellBack string
 
+	skinLogged map[string]bool // SKINHOSTM (skins.go): "site|skin" already logged as taken out (under m.mu)
+
 	featMu   sync.Mutex
 	features []string // the host's hello's (Supports)
 }
@@ -1149,10 +1151,11 @@ func (mt *Match) run() {
 				case UpdateRoster: // B15: createGame (not sent yet: before the hello, or a warm host's) carries it then
 					mt.Game.Roster = v.Roster
 					if phase != waitHello && phase != idle {
-						send(v)
+						send(UpdateRoster{Roster: m.rosterFor(mt, v.Roster, who)}) // SKINHOSTM (skins.go)
 					}
 				case StartGame:
 					mt.Game.Roster = v.Roster
+					v.Roster = m.rosterFor(mt, v.Roster, who) // SKINHOSTM: no skin a host machine's copy lacks (skins.go)
 					// CTLLINE: a host with FeatureStartAck confirms the start (reportGMSUpdate's Started) or the game
 					// ends; an explicit answer, not the phase, so a start nobody has connected to yet isn't ended
 					if send(v) && mt.Supports(FeatureStartAck) && startTimer == nil && !ending && !killed {

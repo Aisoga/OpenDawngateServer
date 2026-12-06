@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -15,10 +16,11 @@ func TestHistoryJSONServed(t *testing.T) {
 	type call struct {
 		kind string
 		q    url.Values
+		from net.Addr
 	}
 	var calls []call
-	h := &HTTP{History: func(kind string, q url.Values) (int, []byte) {
-		calls = append(calls, call{kind, q})
+	h := &HTTP{History: func(kind string, q url.Values, from net.Addr) (int, []byte) {
+		calls = append(calls, call{kind, q, from})
 		if q.Get("id") == "404" {
 			return 404, HistoryError("notFound", "no such match")
 		}
@@ -36,6 +38,10 @@ func TestHistoryJSONServed(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0].kind != HistoryGames || calls[0].q.Get("player") != "all" || calls[0].q.Get("before") != "12" {
 		t.Errorf("calls %+v", calls)
+	}
+	// ECON9: the hook gets the request's remote address (the client's, for the earnings' viewer check)
+	if a, ok := calls[0].from.(*net.TCPAddr); !ok || !a.IP.Equal(net.ParseIP("127.0.0.1")) || a.Port == 0 {
+		t.Errorf("from %v, want the client's 127.0.0.1:<port>", calls[0].from)
 	}
 	if want := "[http] PEER GET " + games + "?player=all&before=12&n=5 -> 200 OK, 13 bytes (match history; later requests from this address within 10m0s not logged)\n"; !strings.Contains(log, want) {
 		t.Errorf("log lacks %q:\n%s", want, log)

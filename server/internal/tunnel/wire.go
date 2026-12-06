@@ -13,7 +13,7 @@ import (
 
 // The hellos at the start of every TLS connection to the gateway (all integers big-endian):
 //
-//	client -> gateway: "DGTN", version uint8 (4 for a session, 1 for the others), kind uint8, then by kind:
+//	client -> gateway: "DGTN", version uint8 (2 to 5 for a session, 1 for the others), kind uint8, then by kind:
 //	  1 session: tunnel address [4] (the loopback address the player copy is patched for), resume id uint64,
 //	             resume token [16] (zeros for a new session; a session that lost its control connection is taken
 //	             up again within Grace, with new UDP keys), then (version 2) the release length uint8 + the
@@ -28,7 +28,12 @@ import (
 //	             (awayHelloVersion, away.go) writes the maps' count 0xFF for no list (mapsNotNamed) and then a ticket
 //	             length uint16 + a ticket (0: none; a match gateway's session needs one, admit.go); its client reads the
 //	             control connection's away and home messages. A gateway of an earlier release answers it
-//	             StatusVersion, and the client steps down to 3 (or 2 without maps)
+//	             StatusVersion, and the client steps down to 3 (or 2 without maps). Version 5 (skinsVersion, skins.go,
+//	             the skin guard) adds after the ticket the player copy's custom skins: a count uint8 (at most
+//	             MaxHelloSkins; 0xFF skinsNotNamed: none named) and per skin its name's length uint8 + its name
+//	             ("kindra_kit", skinset.ValidName) + its version [32] (the SHA-256 of the copy's record,
+//	             game\DG_CustomSkins.txt); written by a client that reads away and home (as version 4), which steps
+//	             down to 4 when a gateway of an earlier release answers it StatusVersion (no skins: it holds none)
 //	  2 stream:  session id uint64, token [16], port uint16 (the server port it opens), the game socket's
 //	             address [4] and port uint16
 //	  3 info:    nothing more (no session: Start-Client's list and login ask the server's version this way; a gateway
@@ -53,8 +58,11 @@ const (
 	releaseVersion = 2
 	// mapsVersion is the session hello that adds the installed maps after the release name.
 	mapsVersion = 3
-	// sessionVersion is the session hello this build writes: 4 (awayHelloVersion) adds the ticket after the maps.
-	sessionVersion = 4
+	// sessionVersion is the newest session hello: 4 (awayHelloVersion) adds the ticket after the maps, 5
+	// (skinsVersion) the copy's custom skins after the ticket.
+	sessionVersion = skinsVersion
+	// skinsVersion is the session hello that names the player copy's custom skins (the skin guard).
+	skinsVersion = 5
 
 	kindSession byte = 1
 	kindStream  byte = 2
@@ -106,6 +114,8 @@ type sessionHello struct {
 
 	// ticket lets a session into a match gateway (version 4, admit.go; nil: none)
 	ticket []byte
+	// skins are the player copy's custom skins (version 5, skins.go; nil: none named, which holds none)
+	skins []InstalledSkin
 }
 
 // version is the hello's version as written.
@@ -153,7 +163,11 @@ func (h sessionHello) encode() []byte {
 		return b
 	}
 	if ver >= awayHelloVersion && h.maps == nil {
-		return appendTicket(append(b, mapsNotNamed), h.ticket)
+		b = appendTicket(append(b, mapsNotNamed), h.ticket)
+		if ver >= skinsVersion {
+			b = appendSkins(b, h.skins)
+		}
+		return b
 	}
 	maps := h.maps
 	if len(maps) > MaxHelloMaps {
@@ -170,6 +184,9 @@ func (h sessionHello) encode() []byte {
 	}
 	if ver >= awayHelloVersion {
 		b = appendTicket(b, h.ticket)
+	}
+	if ver >= skinsVersion {
+		b = appendSkins(b, h.skins)
 	}
 	return b
 }
@@ -300,7 +317,7 @@ var errVersion = errors.New("unsupported tunnel version")
 
 // readSessionHello reads a session hello after its head: version 1's 28 bytes, from releaseVersion on the release
 // name too (cleaned: version.Clean), from mapsVersion the maps (names cleaned: CleanArchive; at most
-// MaxHelloMaps), from awayHelloVersion the ticket.
+// MaxHelloMaps), from awayHelloVersion the ticket, from skinsVersion the skins (readSkins: strict).
 func readSessionHello(r io.Reader, ver byte) (h sessionHello, err error) {
 	var b [4 + 8 + 16 + 1]byte
 	h = sessionHello{ver: ver}
@@ -330,7 +347,10 @@ func readSessionHello(r io.Reader, ver byte) (h sessionHello, err error) {
 		return h, err
 	}
 	if ver >= awayHelloVersion && count[0] == mapsNotNamed {
-		h.ticket, err = readTicket(r)
+		if h.ticket, err = readTicket(r); err != nil || ver < skinsVersion {
+			return h, err
+		}
+		h.skins, err = readSkins(r)
 		return h, err
 	}
 	if int(count[0]) > MaxHelloMaps {
@@ -351,7 +371,12 @@ func readSessionHello(r io.Reader, ver byte) (h sessionHello, err error) {
 		h.maps = append(h.maps, m)
 	}
 	if ver >= awayHelloVersion {
-		h.ticket, err = readTicket(r)
+		if h.ticket, err = readTicket(r); err != nil {
+			return h, err
+		}
+	}
+	if ver >= skinsVersion {
+		h.skins, err = readSkins(r)
 	}
 	return h, err
 }

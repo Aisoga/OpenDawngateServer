@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "title": "Fixture Kindra",
+  "short": "Fixture",
+  "about": "A test fixture: every part of the format at once, in made-up colours.",
+  "tint": [1, 0.9, 0.8],
+  "recolor": {
+    "diffuse": {"hue": [255, 335], "to": [180, 200], "feather": 12},
+    "specular": {"hue": [262, 335], "to": [182, 198], "feather": 10, "lift": 1}
+  },
+  "paint": [{"texture": "knife.dds", "recipe": "knife.json"}]
+}

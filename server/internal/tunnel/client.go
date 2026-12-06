@@ -85,6 +85,11 @@ type Client struct {
 	// hello: the server lets the player into a game on a map of its maps folder only with its own version. An empty
 	// list names a copy without such maps; nil names no list (a version 2 hello: the server keeps its release rule).
 	Maps []InstalledMap
+	// Skins are the player copy's custom skins with their versions (ReadInstalledSkins: its setup's record, read when the
+	// game starts), named in a version 5 session hello: the server offers a custom skin in a game only when every client
+	// of it holds the server's version (the skin guard). Only a client that reads away and home (OnAway) says version 5;
+	// nil or an older hello names none, and the server then counts the client as holding none.
+	Skins []InstalledSkin
 	// helloVer is the session hello's version this client writes: firstHello's, or a lower one after a gateway of an
 	// earlier release refused it (connect)
 	helloVer atomic.Uint32
@@ -233,8 +238,8 @@ func (c *Client) Start() error {
 	if c.External {
 		where = "for the game's sockets on " + c.TunnelIP.String()
 	}
-	c.logf("session %d to %s (key %s): %s, TCP %s, UDP %s; the copy's maps named: %s", s.id, c.Gateway, c.Pin.Fingerprint(),
-		where, intList(c.tcp), intList(c.udpP), c.mapsNamed())
+	c.logf("session %d to %s (key %s): %s, TCP %s, UDP %s; the copy's maps named: %s; its skins named: %s", s.id, c.Gateway,
+		c.Pin.Fingerprint(), where, intList(c.tcp), intList(c.udpP), c.mapsNamed(), c.skinsNamed())
 	c.wg.Add(2)
 	go c.controlLoop(s)
 	go c.gatewayLoop()
@@ -300,6 +305,21 @@ func (c *Client) mapsNamed() string {
 	return MapsWords(c.Maps)
 }
 
+// skinsNamed words the skins the session hello named, for the log.
+func (c *Client) skinsNamed() string {
+	v := byte(c.helloVer.Load())
+	if v == 0 {
+		v = c.firstHello()
+	}
+	if v < skinsVersion {
+		return fmt.Sprintf("none (session hello version %d)", v)
+	}
+	if c.Skins == nil {
+		return "none"
+	}
+	return SkinsWords(c.Skins)
+}
+
 func intList(ps []int) string {
 	u := make([]uint16, len(ps))
 	for i, p := range ps {
@@ -355,14 +375,18 @@ func (c *Client) whileContext(conn net.Conn) (stop func() bool) {
 	return context.AfterFunc(c.Context, func() { conn.Close() })
 }
 
-// firstHello is the session hello's version before a gateway refused one: sessionVersion (awayHelloVersion) only for a
-// client that reads away and home (OnAway set) or carries a ticket, else mapsVersion. A version 4 hello tells the main
-// server this client follows an away message (tunnel.Addr.TakesAway); a client without OnAway (dgserver's
-// --tunnel-client) would drop the match port's datagrams after one, so the main server keeps its players' games home
-// instead (PREF4: pref2_s1bc's solo practice went to na1 and was aborted). Start-Client's path without the front sets
-// OnAway since PREF5 (launcher.startTunnel), its front always did.
+// firstHello is the session hello's version before a gateway refused one: sessionVersion (skinsVersion) for a client
+// that reads away and home (OnAway set), awayHelloVersion for one that carries a ticket (a match gateway's session
+// names no maps and no skins), else mapsVersion. A version 4 or 5 hello tells the main server this client follows an
+// away message (tunnel.Addr.TakesAway); a client without OnAway (dgserver's --tunnel-client) would drop the match port's
+// datagrams after one, so the main server keeps its players' games home instead (PREF4: pref2_s1bc's solo practice went
+// to na1 and was aborted). Start-Client's path without the front sets OnAway since PREF5 (launcher.startTunnel), its
+// front always did.
 func (c *Client) firstHello() byte {
-	if c.OnAway != nil || len(c.Ticket) > 0 {
+	switch {
+	case len(c.Ticket) > 0:
+		return awayHelloVersion
+	case c.OnAway != nil:
 		return sessionVersion
 	}
 	return mapsVersion
@@ -385,7 +409,7 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 		ver = releaseVersion
 	}
 	h := sessionHello{ver: ver, tunnelIP: ip4(c.TunnelIP), resumeID: resumeID, resumeToken: resumeToken, release: c.Release,
-		maps: c.Maps, ticket: c.Ticket}
+		maps: c.Maps, ticket: c.Ticket, skins: c.Skins}
 	if _, err := conn.Write(h.encode()); err != nil {
 		conn.Close()
 		return nil, rep, err
@@ -396,6 +420,13 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 	}
 	if rep.status == StatusVersion && ver > releaseVersion && len(c.Ticket) == 0 {
 		conn.Close()
+		if ver == skinsVersion {
+			// a gateway of a release before the skin guard: say hello again with the away messages' version (without
+			// the skins, which that server doesn't ask for)
+			c.helloVer.Store(awayHelloVersion)
+			c.logf("the gateway at %s takes no skin list (a release before it): session hello version %d", c.Gateway, awayHelloVersion)
+			return c.connect(resumeID, resumeToken)
+		}
 		if ver > mapsVersion && c.Maps != nil {
 			// a gateway of a release before the away messages: say hello again with the maps' version
 			c.helloVer.Store(mapsVersion)

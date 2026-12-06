@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"dawngate/server/internal/pkgdist"
 	"dawngate/server/internal/setup/mapc"
 )
 
@@ -96,13 +97,5 @@ func (s *Served) Entries() []Entry {
 	return es
 }
 
-// Bytes is a size for a player: "3.1 MB", "512 KB".
-func Bytes(n int64) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%d KB", (n+512)>>10)
-	}
-	return fmt.Sprintf("%d bytes", n)
-}
+// Bytes is a size for a player: "3.1 MB", "512 KB" (pkgdist.Bytes).
+func Bytes(n int64) string { return pkgdist.Bytes(n) }

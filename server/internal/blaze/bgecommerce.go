@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/economy"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 )
@@ -22,7 +23,11 @@ func registerBGEcommerce(s *Server) {
 		if r.Server.Content.Empty() {
 			return GetCatalogReply("", nil)
 		}
-		return GetCatalogReply(CatalogVersion, OffersOf(r.Server.Content))
+		// ECON2: one catalog per account, the same VERS for all: a held item's offer (without a price) only for the
+		// accounts that own it by the rule (its holders, the admins), so a held skin is hidden from everyone else (an
+		// item without any offer is hidden everywhere in the client; ECON-R2 §3). With the economy off nothing is held
+		// per account, so every account gets the b7a catalog. Before login: the catalog of an account owning nothing.
+		return GetCatalogReply(r.Server.catalogFor(r))
 	})
 	s.Register(ComponentBGEcommerce, CmdBGEGetCommerceProfile, "getCommerceProfile", func(r *Request) []byte {
 		acct, _ := r.account()
@@ -33,52 +38,61 @@ func registerBGEcommerce(s *Server) {
 		return GetBalanceReply(acct.CC, acct.EC, acct.PC)
 	})
 	s.Register(ComponentBGEcommerce, CmdBGEGetGameItems, "getGameItems", func(r *Request) []byte {
-		return GetGameItemsReply(GameItemsOf(r.Server.Content, r.Server.pageLimit()))
+		return GetGameItemsReply(clientGameItems(r.Server.Content, r.Server.clientLacks(r.Conn),
+			GameItemsOf(r.Server.Content, r.Server.pageLimit())))
 	})
 	registerPurchases(s)
 }
 
-// CatalogVersion is the store catalog's version (GetCatalogResponse VERS; purchase requests send a
-// VERS back). Ours is fixed.
-const CatalogVersion = "1"
+// CatalogVersion is the store catalog's version with the economy off (GetCatalogResponse VERS; purchase requests
+// send a VERS back): the fixed "1". With the economy on it is a hash of the offer table (economy.Version).
+const CatalogVersion = economy.VersionOff
 
-// Offer is one Blaze::BGEcommerce::PurchasableUnitTdf: one item for earned and/or paid currency.
-type Offer struct {
-	CatalogID uint32
-	EC, PC    uint32 // prices; 0 = not for this currency
-}
+// Offer is one Blaze::BGEcommerce::PurchasableUnitTdf: one item for earned and/or paid currency (prices; 0 = not
+// for this currency).
+type Offer = economy.Offer
 
-// offerPrices are our own store prices by BGEcommerce item type (made up for the emulator: the
-// original prices came from EA's commerce backend and aren't in the client's data).
-var offerPrices = map[int]struct{ EC, PC uint32 }{
-	content.ItemShaper:        {4800, 975},
-	content.ItemShaperSkin:    {0, 750},
-	content.ItemPerkShape:     {500, 0},
-	content.ItemPerkGem:       {150, 0},
-	content.ItemWardSkin:      {0, 400},
-	content.ItemAnnouncerPack: {0, 500},
-	content.ItemLoadoutPage:   {2000, 300},
-}
-
-// OffersOf is the store: one offer per item whose specialStatus is none (always-owned and hidden
-// items aren't sold) and that has a price for its type, testing-only shapers and skins left out; by
-// catalogID. The loadout page is sold although its specialStatus is hide (R11): "hide" keeps it out of
-// the collection (Collection_IsVisible 0x00878970), but buying a perk page needs an offer for it
-// (PerksUI OnSelectLoadout 0x00484440 asserts "pBestOffer" for the LoadoutPage item's catalogID).
-func OffersOf(c *content.Content) []Offer {
-	var offers []Offer
+// OffersOf is the store of this content under the economy table t (nil = the economy off: economy.Off), by
+// catalogID. Off it is the fixed table: one offer per item whose specialStatus is none (always-owned and hidden
+// items aren't sold) and that has a price for its type, testing-only shapers and skins left out, plus the loadout
+// page (R11: "hide" keeps it out of the collection, Collection_IsVisible 0x00878970, but buying a perk page needs
+// an offer for it, PerksUI OnSelectLoadout 0x00484440 asserts "pBestOffer"). On, a cosmetic's offer carries its
+// state's price, Waypoints only (economy package, ECON1).
+//
+// Every custom skin keeps an offer, without a price unless the economy sells it (EC and PC 0: AVIL 0 for both
+// currencies, and purchase refuses it as it has no price): shaper select's skin page draws a card only for the
+// default skin or a skin with an offer (ShaperSelect_RefreshSkins 0x0051E070: for a non-default skin
+// EcommerceManager_GetBestOffer 0x00AB9840, and no offer skips the card), as SKINOWN's first live run showed (an
+// admin's list held both custom skins, the page drew the default alone).
+func OffersOf(c *content.Content, t *economy.Table) []Offer {
 	if c == nil {
 		return nil
 	}
-	for _, it := range c.Items {
-		p, ok := offerPrices[it.ItemType]
-		sold := it.Status == content.StatusNone || it.ItemType == content.ItemLoadoutPage
-		if !ok || !sold || it.TestingOnly {
-			continue
-		}
-		offers = append(offers, Offer{CatalogID: it.CatalogID, EC: p.EC, PC: p.PC})
+	if t == nil {
+		t = economy.Off(c)
 	}
-	return offers
+	return t.Offers()
+}
+
+// catalogFor is the request's account's catalog: the table's version and the offers its owner gets (CatalogFor),
+// without the custom skins its client can't know (ECON8b, clientskins.go); purchase looks offers up in it.
+func (s *Server) catalogFor(r *Request) (string, []Offer) {
+	t := s.econ()
+	lack := s.clientLacks(r.Conn)
+	o := Owner{Access: s.SkinsFree}
+	o.Access.Lacking = lack
+	if acct, ok := r.account(); ok {
+		o = s.ownerOf(acct, lack)
+	}
+	return t.Version(), clientOffers(s.Content, lack, t.CatalogFor(o.Holder()))
+}
+
+// econ is the server's economy table: Economy, or the economy off for its content.
+func (s *Server) econ() *economy.Table {
+	if s.Economy != nil {
+		return s.Economy
+	}
+	return economy.Off(s.Content)
 }
 
 // GetCatalogReply is BGEcommerce::getCatalog -> Blaze::BGEcommerce::GetCatalogResponse (member table
@@ -161,7 +175,9 @@ type GameItem struct {
 }
 
 // GameItemsOf lists every item of the content that has an item type, by catalogID; testing-only
-// shapers and their skins are disabled. The loadout page's STCK is pageLimit, the most perk pages an
+// shapers and their skins are disabled. Custom skins stay in the list (SKINOWN): it describes the items, not who owns
+// them, and the client reads only the ward (TYPE 5) and loadout page (TYPE 9) entries; the Collection counts every skin
+// as owned without it (Collection_IsOwned 0x00878840). The loadout page's STCK is pageLimit, the most perk pages an
 // account can have (R11: PerksUI_OnSelectLoadout 0x00484440 offers STCK - pages more; B7c); 0 keeps
 // B7a's value, the item's maximum (1), which allows no second page.
 func GameItemsOf(c *content.Content, pageLimit uint32) []GameItem {

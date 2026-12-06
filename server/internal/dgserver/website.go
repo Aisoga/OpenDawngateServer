@@ -309,10 +309,32 @@ func websiteAdmin(bz *blaze.Server) *site.AdminConfig {
 			}
 			return out
 		},
-		EndMatch:  bz.EndHostedMatch,
-		Notice:    websiteNotice(bz),
-		NoticeMax: blaze.NoticeMaxRunes,
+		EndMatch:     bz.EndHostedMatch,
+		Notice:       websiteNotice(bz),
+		NoticeMax:    blaze.NoticeMaxRunes,
+		Skins:        websiteSkins(bz),
+		SkinsAllFree: bz.SkinsFree.All,
+		Economy:      websiteEconomy(bz),
 	}
+}
+
+// websiteEconomy is the skin economy on the admin page (ECON5): the server's table, its content, the ownership rule's
+// view of an account and the saved choices a revoke leaves unowned; nil without content (no items to show).
+func websiteEconomy(bz *blaze.Server) *site.EconomyAdmin {
+	if bz.Content.Empty() {
+		return nil
+	}
+	return &site.EconomyAdmin{Table: bz.EconomyTable(), Content: bz.Content, Holder: bz.AccountHolder,
+		Unowned: bz.UnownedChoices, Income: describeIncome(bz.Income)}
+}
+
+// websiteSkins are the server's custom skins for the admin page's Grant and Revoke (SKINOWN).
+func websiteSkins(bz *blaze.Server) []site.Skin {
+	var out []site.Skin
+	for _, it := range bz.Content.CustomSkinItems() {
+		out = append(out, site.Skin{Name: it.Name, Title: it.Title, CatalogID: it.CatalogID, Free: bz.SkinsFree.Owns(it)})
+	}
+	return out
 }
 
 // websiteStatus is the status page's live numbers: the users logged in and the matches with a game (warm hosts that

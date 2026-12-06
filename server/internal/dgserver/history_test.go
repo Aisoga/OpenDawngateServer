@@ -161,7 +161,7 @@ func ask(h *history, kind, query string) (int, string) {
 	if err != nil {
 		panic(err)
 	}
-	code, b := h.Serve(kind, q)
+	code, b := h.Serve(kind, q, nil)
 	return code, string(b)
 }
 

@@ -13,6 +13,8 @@ This guide is for whoever runs the server that other people play on. It uses the
 - [Chat rooms](#chat-rooms)
 - [The match history](#the-match-history)
 - [Recording matches](#recording-matches)
+- [The skin economy](#the-skin-economy)
+- [Custom skins](#custom-skins)
 - [Discord channel posts](#discord-channel-posts)
 - [Backups](#backups)
 - [Logs](#logs)
@@ -234,6 +236,9 @@ The server runs a small website at `https://<server address>/` (`web_port`, 443 
 **The admin page**, `https://<server address>/admin`, is for accounts with the admin role (`--make-admin`). There you can:
 
 - search accounts, and disable, ban, reset or delete them;
+- open an account's **inventory**: its skins, wards and Waypoints, grant or take back any skin or ward, refund a
+  purchase, add or take Waypoints, and read its ledger (below);
+- see the **Store**: every skin and ward with its state and price, as the server read them at its start;
 - make, list and revoke invite codes;
 - change the sign-up mode while the server runs;
 - see the running matches and end one;
@@ -241,6 +246,33 @@ The server runs a small website at `https://<server address>/` (`web_port`, 443 
 - read the audit log.
 
 The admin login is limited strictly against password guessing. Sessions end after 30 idle minutes.
+
+**An account's skins and Waypoints.** In **Accounts**, search for the player and click **Inventory**. The page shows
+the account's Waypoints and Destiny and every shaper skin, ward, announcer pack and custom skin of the server, each
+with its state (*default*: everyone's; *sold* with its price; *held*: not for sale; *withheld*: nobody's) and whether
+the account owns it and why: *owned* (it has one of its own: bought or granted), *owned (default)*, *owned (admin)*,
+*owned (free)*, or *not owned*.
+
+- **Give a skin that is not for sale** (a held one: a reward, an admin's test skin): click **Grant** in its row. This
+  is the only way a held skin reaches a player; nobody can buy it, and only its owners see it in the Collection.
+  **Grant** works for a sold skin too, as a gift. A default or withheld item can't be granted (everyone or nobody
+  owns it).
+- **Take one back:** **Revoke**. It also ends the player's saved choice of a skin or ward they no longer own, so their
+  next shaper select starts on the default. Something the account owns only because it is default, free or the
+  account is an admin can't be revoked; the page says why.
+- **Refund a purchase:** **Refund** (shown beside a bought skin) takes the skin back and returns what the player paid
+  for it at the time, not today's price. Each purchase is refunded once.
+- **Add or take Waypoints:** type an amount (`+500`, `-200`) and a reason and click **Adjust**. The balance never goes
+  below zero. A player who is logged in sees the new balance when they next return to the main menu.
+- **The ledger**, at the bottom of the page, lists every change of the account's Waypoints, Destiny and skins, newest
+  first: purchases, the start balance, games' Waypoints, and every grant, revoke, refund and adjustment with its note
+  or reason.
+
+Each of these is in the audit log with your name (`item grant`, `item revoke`, `item refund`, `waypoints adjust`).
+With the skin economy off every skin and ward of the game is everyone's: then only custom skins can be granted, and
+the page says so. **Store** (`/admin/store`) shows every skin and ward with its state, price and where that comes
+from (the server's own prices, a line of `store.ini`, `skins_free`), the notes `store.ini` produced at the start, and
+the Waypoints income's numbers: check it after editing `store.ini` to see what the server made of it.
 
 **A message to all players.** *Message* (`/admin/notice`) sends one line to every player who is logged into the game
 now, for example "Server update at 20:00 UTC, about 10 minutes". Type it, tick *sure* and click *Send*; the page says
@@ -531,6 +563,293 @@ change a package, give every player the new one. The start-up log lists each map
 version`), and each refusal names the player's and yours. Players connecting without the tunnel can't report their
 maps; they are checked as for Anshavar Pass (`--trust-maps`). The lobby's map line and the browser's Map column
 name each map whose package the player has (its `display` name); a map the player lacks has an empty Map column.
+
+## The skin economy
+
+Players earn **Waypoints** by playing and buy shaper skins and ward skins with them in the game's Collection. It is
+on by default (`economy = on` in `Start-Server.ini`, also when the key is missing). Every account plays every shaper;
+only skins and wards are bought, never with money.
+
+**What a new account owns:** every shaper with its own look, The Lantern (the default ward) and every announcer pack,
+plus 100 Waypoints (`start_waypoints`). Every other shaper skin and ward is bought; custom skins follow your
+choice (below). **Admins** own every skin and ward.
+
+**Accounts made before an update** keep what they owned: an account made while earlier releases gave every new
+account every skin still has all of them. Only accounts made from now on start with the defaults, unless you reset
+the older ones ([Resetting older accounts](#resetting-older-accounts)).
+
+### Waypoints from games
+
+Every finished game pays its players, decided by the server alone (the match host's report can't raise it):
+
+```
+(2.5 x the match's minutes, at most 45 minutes  +  25 for a win  +  60 for the first win of the day, UTC)
+x 0.5 for a game without players on both teams, or one that doesn't count for the Leaderboard
+rounded down
+```
+
+The half rate covers practice, a game whose teams are filled with bots, an unrated game, and games with match rules
+or a map's or the lobby's own win condition. A game shorter than 10 minutes pays nothing, and a player who left
+before the end gets nothing. For example, a 25-minute game against other players pays 62 Waypoints lost, 87 won and
+147 for the day's first win; the same game against bots pays 31 lost and 43 won. With the first prices, about ten
+games buy a shaper skin.
+
+The numbers are keys in `Start-Server.ini`, empty for the defaults: `waypoints_per_minute` (2.5),
+`waypoints_minutes_cap` (45), `waypoints_win` (25), `waypoints_first_win` (60), `waypoints_practice_factor` (0.5),
+`waypoints_min_minutes` (10) and `waypoints_daily_cap` (0: no cap; otherwise the most Waypoints one account gets
+from games in a UTC day). The server's start-up log has a line with the numbers in force (`Waypoints from games:
+2.5 a minute up to 45 minutes, …`), and each paid game a line per player (`account 7: game 12 Waypoints: 87 (25.0
+minutes paid, won, k 1)`). Players see their balance grow in the main menu when they come back from the game.
+
+### Prices and store.ini
+
+Without a store file a shaper skin costs 750 Waypoints and a ward 400. The wards the game hid unless owned (The
+Waystone and the other promotional ones) are **held**: not for sale, owned only by admins and the accounts they were
+granted to. To change that, put a `store.ini` beside `Start-Server.exe`; it is read at every start:
+
+```
+# the price of every shaper skin and ward without a line of its own
+price.shaper_skin = 900
+price.ward = 400
+# custom skins without a line of their own: held (the default), default or a price
+custom = held
+# single skins and wards, by name or English title: a price, held or default
+Forgefire Desecrator = 1500
+Carrot Festival Dibs = 400
+Sea Wolf Fenmore = held
+Eastern Harmony = default
+The Waystone = 600
+[custom]
+# a custom skin by its name
+kindra_example = 900
+```
+
+This sells Forgefire Desecrator for 1500 and Carrot Festival Dibs for 400, takes Sea Wolf Fenmore off sale (held),
+makes the ward Eastern Harmony everyone's (`default`), puts The Waystone on sale, and sells the custom skin
+`kindra_example` for 900. The start-up output says what it uses: `skin economy: on: shaper skins and wards are
+bought with Waypoints earned by playing; prices and states from …\store.ini`, and the log counts what is sold, held
+and free. A line the server can't read stops the start with the file's name and line, before the setup; so does a
+name above `[custom]` that is no skin or ward of the game. A line under `[custom]` for a skin your server doesn't
+offer (its package left out, for example) is only a note in the log. Every rule is in
+[reference.md](reference.md#the-store-file-storeini).
+
+**Held skins** are for admin-only test skins and for rewards you hand out yourself: nobody can buy them, an admin
+grants them, and a player who doesn't own one never sees it in the store. **Custom skins** are held until you give
+them a price (a `[custom]` line, or `custom = <price>` for all of them) or make them everyone's (`default`, or
+`skins_free`); see [Who owns a skin](#who-owns-a-skin).
+
+### What players see
+
+Players buy in the Collection: a skin or ward they don't own shows a lock, its details show the price, and *Buy* with
+Waypoints unlocks it at once. The locks and the Buy button need a game set up by this release's `Start-Client.exe`, which
+patches the player's game copy for them. In shaper select a player is offered only the skins and wards they own,
+whatever their game shows, so nothing can be used without buying it.
+
+### Resetting older accounts
+
+Accounts made before the economy keep every skin and ward until you switch the reset on, so everyone can start
+equal. With `economy_reset = on` in `Start-Server.ini` (it needs `economy = on`; otherwise the server doesn't
+start), each such account is reset **once, at its next login**:
+
+- its shaper skins and wards that aren't everyone's are taken away, also the held promotional wards; custom skins an
+  admin granted stay, and so do shapers, Spiritstones, Sparks, perk pages, avatars, announcer packs and Destiny;
+- a saved skin or ward choice falls back to the default;
+- it gets a Waypoints gift on top of the balance it has: `economy_reset_gift` (1500) plus
+  `economy_reset_gift_per_game` (30) for each game it finished in the match history, practice games included, at
+  most `economy_reset_gift_games_cap` (3000) for the games. An account with 40 finished games and 200 Waypoints ends
+  with 200 + 1500 + 1200 = 2900.
+
+Accounts made while the economy is on are never reset, and nothing runs over all accounts at once: an account that
+never logs in again keeps its skins until it comes back, and is reset then. An admin is reset like anyone and still owns every skin and ward as an admin.
+
+1. **Back up the database first** ([Backups](#backups)): the reset can't be switched back for an account.
+2. Set `economy_reset = on` (and the gift keys, if you want other numbers) and start the server. Its log says
+   `economy reset: ON: …` with the gift, and each reset account gets one line:
+   `account 7: economy reset: 31 skins and wards removed (…); saved choices dropped: …; Waypoints 200 + gift 2700 (40 finished games) = 2900`.
+3. To check one account afterwards, open it on the admin page (**Accounts**, search the login name): it owns only
+   the default skins and wards plus what it bought or was granted, and its balance includes the gift. Its record of
+   Waypoints and items has a `reset` line for each removed item and one for the gift, so you can **Grant** a single
+   item back.
+
+Switching it off again (`economy_reset = off`) stops further resets but doesn't undo those already done.
+
+### Switching it off
+
+`economy = off` in `Start-Server.ini` makes every skin and ward everyone's again (as earlier releases did), pays no
+Waypoints for games and gives new accounts 1000 Waypoints; a `store.ini` is then still checked, but not used.
+`server_flags` can override any of these keys (`--economy`, `--waypoints-…`, `--start-pc`, `--store-file`,
+`--economy-reset…`).
+
+## Custom skins
+
+A custom skin is a new look for a shaper that your server offers in shaper select beside the game's own skins:
+other colours, painted patterns, extra pieces on the model, other colours for its ability effects, and its own name,
+description and card. No custom skin comes with the release or the project's code. **Making your server's skins and
+checking their quality is your own job as its operator.** The server checks each skin for what could break a game
+(the files, their sizes, that it builds from the game's own files); it can't tell whether a skin looks good. Play
+every new skin in a match on your own PC before you offer it to players.
+
+### What a skin is
+
+A skin comes as a **skin package**: a folder named `<shaper>_<skin>`, for example `kindra_example` (lower-case
+letters, digits and `_`, beginning with the shaper's name). It holds only its maker's own work; everything else comes
+from the game's own files, which each machine's setup builds the skin from. So a package holds no picture or model
+of the game, and the same package gives the same skin on every machine. An **empty folder** is already a skin: a copy
+of the shaper's base skin under its own name (*Kindra (kindra_example)*). Each file in it changes one thing:
+
+- `skin.json`: its name in the Collection, the label on its card, its description and colour shifts;
+- `<texture>.png`: one of the shaper's textures drawn over (named as the game names it; `diffuse.png` is the body);
+- `paint\`: painted patterns; `parts\`: extra pieces (`.glb` models); `effects.json` and `effects\`: other colours
+  for the ability effects;
+- `card.png`: the card shown in shaper select and the Collection.
+
+Every file kind, rule and limit, and which shapers can take a skin, are in [the skin package
+format](development/skin-packages.md). A skin keeps its shaper's portrait, minimap icon and sounds.
+
+### Adding a skin
+
+The release has a `skins` folder beside `Start-Server.exe`; it comes empty, with only a `README.txt`.
+
+1. Copy the package folder into `skins` (for example `skins\kindra_example\`).
+2. Start `Start-Server.exe` again.
+
+At every start the setup checks each package of the folder and builds it from the game's own files into the match
+hosts' copy (`Dawngate-Data\host`). Its output has a line per copy, for example `host skins 1 custom skin(s):
+kindra_example 1a2b3c4d5e6f7a8b` (the name and the first digits of the skin's version). A package that
+breaks a rule or doesn't build is left out with a `[skipped]` line that names the rule
+([troubleshooting.md](troubleshooting.md#custom-skins)); the others are offered all the same. Then the server says
+what it offers: `custom skins: 1 offered (kindra_example); owned by admins and the accounts an admin granted them
+(the website's admin page)`.
+
+**Which packages:** `custom_skins` in `Start-Server.ini` decides.
+
+```
+custom_skins = on
+```
+
+- `on` (the default) offers every package of the `skins` folder.
+- `off` offers none: the setup takes the skins out of the game copies again.
+- A list of names, comma-separated (`custom_skins = kindra_example, fenmore_example`), offers only those packages,
+  in that order. A name without a package and a package the list doesn't name are left out with a line saying so.
+
+**Five skins a shaper.** Shaper select's skin page shows five cards and can't turn its page, so a shaper has at most
+five skins in all, its own included. Kindra has three, so two custom Kindra skins fit; Petrus has four, so one fits;
+Freia has five, so none ([the shapers' table](development/skin-packages.md#the-shapers)). The custom skins past
+that are left out whole, in the order of your `custom_skins` list (with `on`, by name), each with a line such as
+`[skipped] host skins kindra_example: left out by the five-skin limit: Kindra shows at most 5 skins and has 3 of
+its own: 2 custom skin(s) fit, this is number 3 in the set's order`. List the skins you want first in
+`custom_skins` to choose which ones stay.
+
+### Who owns a skin
+
+A player sees a custom skin's card on the skin page only for a skin their account owns. An account owns one when:
+
+- it bought it: with the [skin economy](#the-skin-economy) on, a custom skin is for sale only when `store.ini` gives
+  it a price (a `[custom]` line with its name, or `custom = <price>` for every custom skin without a line of its
+  own); otherwise it is **held**, so nobody buys it;
+- an admin granted it to the account on the admin page (below);
+- the account is an admin (`--make-admin <name>`): admins own every custom skin, which is handy for trying them;
+- it is everyone's: `skins_free` in `Start-Server.ini` lists such skins by name, comma-separated, or says `all`
+  (empty, the default: none), whatever `store.ini` says; `default` in `store.ini` does the same for one skin, and
+  `economy = off` makes the game's own skins and wards everyone's, but not the custom ones.
+
+New accounts own no custom skin unless it is everyone's. **Granting a skin:**
+
+1. Log in to the admin page, `https://<server address>/admin`, and open **Accounts**.
+2. Search for the player's login name.
+3. With custom skins on the server, the table has a column **Custom skins**: each of your skins with *granted* or
+   *not granted* and a button. Click **Grant**. **Revoke** takes it away again; a revoke also ends the player's
+   saved choice of that skin, so their next match starts on another one.
+
+A change counts from the player's next shaper select. Each grant and revoke is in the audit log (`skin grant`,
+`skin revoke`) with your name. A skin that is free for everyone shows *(free for everyone)*: a revoke doesn't take
+it away while it stays free. An account's **Inventory** page ([the admin page](#the-website-and-the-admin-page))
+grants, revokes and refunds custom skins as well as the game's own.
+
+On **This PC** (a player's own server inside `Start-Client.exe`, with `local_trust` on, the default) every custom
+skin is that player's: there is nobody else to own it, and a skin's maker can try it there without Waypoints. The
+game's own skins and wards are bought there with Waypoints as on any server with the economy on.
+
+### What players get, and when
+
+Players don't need to fetch the skins themselves: the server hands them out. When a player logs in, their
+`Start-Client.exe` asks your server for its skin list through the tunnel, downloads each skin their game lacks or has
+in another version, checks it against their own game files with the same rules and keeps it only when it builds to
+exactly your version. The game takes new files only when it starts, so a downloaded skin is installed at the
+player's next start of `Start-Client.exe`: **one restart**. Its window tells them so.
+
+- The start-up log lists what is handed out: `skin delivery: hands out kindra_example (3.4 KB, package 1a2b3c4d,
+  version 0123456789abcdef) to the players' Start-Clients (through the tunnel; packed and checked against the host
+  copy's game files)`. A skin that isn't handed out has a `WARNING: skin delivery: kindra_example isn't handed
+  out: …` line saying why.
+- A drawn-over texture travels as its difference to the player's own texture, so nothing of the game's pictures
+  leaves your server. Only the skins you offer are handed out, read from your `skins` folder.
+- At most four skin downloads run at a time (apart from the maps' four); a player beyond that gets theirs at the
+  next login. A package bigger than 64 MB isn't handed out (`--serve-skins-max-mb` in `server_flags` sets a lower
+  cap).
+- `serve_skins = off` in `Start-Server.ini` turns this off; players then copy the packages into the `skins` folder
+  beside their `Start-Client.exe` by hand, and its next start builds them in.
+
+### Every player needs the skin
+
+A game whose players' games didn't all have a skin's files could break, so the server makes sure of it: **a custom
+skin is offered in a game only when every player's game in it holds that skin in your version**: every human player,
+and in a custom game also every spectator. When one of them lacks it (they haven't restarted since the download, or
+play with `skin_download = off`), nobody in that game gets that skin's card, and a player whose saved choice it was
+starts on the shaper's default skin (they can still pick another); nothing else changes and nobody is told. Bots don't count. The log says it once
+per game, skin and player, followed by a count:
+
+```
+skin guard: game 12: kindra_example ("Kindra Example") withheld from everyone in it: player 2000000002 "alex" lacks it: its copy has no kindra_example (its Start-Client's tunnel hello names none)
+the skin guard so far: 1 game(s) with a skin withheld, 0 join(s) and 0 queue(s) refused
+```
+
+The start-up log has the guard's own line (`skin guard: a custom skin is offered in a game only when every client of
+it holds the server's version; by version: kindra_example 0123456789abcdef …`). What to tell a player who never sees
+a skin they own: close the game and start `Start-Client.exe` again, so that it installs the skins it downloaded.
+
+- **Joining a running game:** once a game has started, a player whose game lacks a custom skin offered in it can't
+  join or spectate it: their game shows *Dawngate is unable to continue … Error Code: 01310004*, and the chat a
+  *System* line such as *You can't join "Custom 1": it uses the custom skin Kindra Example, and your copy of Dawngate
+  doesn't have it in this server's version. Start-Client downloads this server's skins when you log in: close the
+  game and start it again with Start-Client.exe, which installs them.* The log has a `joinGame: … refused: … (skin
+  guard)` line. Before the start (in a custom game's lobby) they can join; the skin is then withheld from everyone.
+- **`skins_required = on`** in `Start-Server.ini` (off by default) is the stricter choice: a player whose game lacks
+  any of your skins can't join a game or queue at all until they restart, with the same error and a *System* line
+  (*You can't queue: this server requires its custom skins, …*). Creating a practice or custom game is never refused.
+- **Players connecting without the tunnel** (`tunnel = off`) can't tell the server what their game holds and count as
+  having no custom skin, so every game with one of them offers none. If you know their games have your skins, name
+  them in `server_flags`: `--trust-skins all`, or their addresses and networks (`--trust-skins 192.168.1.20,10.0.0.0/8`).
+
+**Host machines.** A host machine builds the custom skins of its own `skins` folder into its match hosts' copy
+(it never downloads them from the main server), and each time it connects to the main server it says which skins it
+holds, with their versions. A game that may run on a host machine offers a custom skin only when that machine holds it
+in the main server's version, skin by skin: a practice group, solo practice or queue game counts every host machine it
+may still land on (those of the region it is wanted in and of the main server's region), a custom game the machine its
+match runs on. Otherwise nobody in that game gets that skin's card, as above; games that run only on the main server
+are not affected. How to give a host machine your skins: [Setting up a host machine](#setting-up-a-host-machine). The
+log says it once per game and skin: `skin guard: game 12: kindra_example ("Kindra Example") withheld from everyone in
+it: it may run on the host machine na1, and its copy has no kindra_example (its registration names none)` (or
+`its copy's kindra_example is …, not this server's version …`).
+
+### Changing or removing a skin
+
+- **To change a skin**, change its package and start `Start-Server.exe` again: its version changes (the start-up log
+  shows the new one). With host machines, copy the folder to them again and restart them too. Each player's `Start-Client.exe` downloads the new version at their next login and installs it
+  at their next start. Until then their game holds the old version, which counts as lacking the skin: games with them
+  offer it to nobody (or, with `skins_required = on`, they can't join or queue).
+- **To remove a skin**, delete its folder from `skins` (or leave it out of `custom_skins`) and start `Start-Server.exe`
+  again. It is no longer offered, and grants and purchases of it stay on the accounts unused; they count again if you
+  add the skin back. Players' games drop it at their next start after
+  their next login, as long as your server still offers some skin (a server that offers none leaves the players'
+  games as they are, which does no harm there). A downloaded package stays in the player's `skins` folder; they may
+  delete it.
+- A player's game holds the skins of the last server they logged in to that offers skins, plus their own; switching
+  to a server with other skins costs them one restart, as for maps.
+
+**On Linux** the folder is `skins/` beside `start-server` (the Linux archive has it, with its `README.txt`), and the
+keys are the same.
+
 ## Custom games' starting rules
 
 A new custom game's lobby starts on the standard rules unless you or its map choose others; its creator can change
@@ -681,6 +1000,8 @@ On the **host machine** (Windows or Linux, set up like any server: [Linux server
 
 If the main server uses maps from its `maps` folder, copy the same map packages into the host machine's `maps` folder. A host machine without a map doesn't get that map's games; they play on the main server.
 
+**Custom skins on a host machine.** A host machine builds its match hosts' custom skins from its own `skins` folder beside its `Start-Server.exe`, by its own `custom_skins` setting; it never downloads them from the main server. Copy the main server's `skins` folder to the host machine (as you copy the maps folder), give both the same `custom_skins` value (the host machine's `Start-Server.ini` has that key, `on` by default), and start the host machine again: its setup builds the skins, and the host machine tells the main server which skins it holds, with their versions, each time it connects. `skins_free`, `skins_required` and `serve_skins` belong to the main server alone, which applies them to every game, also the ones on host machines; in a host machine's `Start-Server.ini` they are ignored with the note `<ini>: serve_skins, skins_free, skins_required: the main server decides these for every game, also the ones that run here (ignored on a host machine; its custom_skins is read)`. Copy the folder again whenever you add, remove or change a skin on the main server, and update both machines to the same release together. A game that may run on the host machine offers a custom skin only when the host machine holds it in the main server's version ([Every player needs the skin](#every-player-needs-the-skin)). After a start, both logs say what the host machine holds: the main server's `host machine "na1": its host copy's custom skins: holds …; lacks …; another version: …`, and the host machine's `this host copy's custom skins: …; against the main server's: holds …`. *lacks* means the host machine's `skins` folder misses that package; *another version* (both versions are named) means the same package was built from other files or by another release: copy the main server's folder again and check that both machines run the same release.
+
 ### Firewalls
 
 - **Host machine:** let in **TCP and UDP 42128** (its `gateway_port`, the players' match traffic) and SSH, nothing else. It needs no port 443. It connects out to the main server's TCP 42128.
@@ -697,7 +1018,7 @@ sudo ufw enable
 
 ### Updating with host machines
 
-The main server and its host machines must run the same release: the main server refuses a host machine of another release, and the region's games then play on the main server until both match. Update all of them together, in any order: stop, unpack the new release, start. `Start-Server.ini` and `Dawngate-Data` stay on each.
+The main server and its host machines must run the same release: the main server refuses a host machine of another release, and the region's games then play on the main server until both match. Update all of them together, in any order: stop, unpack the new release, start. `Start-Server.ini` and `Dawngate-Data` stay on each, and so do the `maps` and `skins` folders when you unpack the new release over the old one.
 
 ### Removing a host machine
 

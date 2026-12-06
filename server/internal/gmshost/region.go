@@ -45,12 +45,14 @@ type Want struct {
 
 // regionState is the Manager's region configuration and what it heard of the machines (under Manager.mu).
 type regionState struct {
-	home     string              // the home region; "" = regions off
-	machines map[string]string   // an agent's name -> its region
-	maps     map[string][]string // an agent's name -> the maps it offers (absent: not told, every map)
-	refused  map[string]string   // an agent's name -> why its last registration was refused (FellBackVersion)
-	names    map[string]string   // PREF1: a region's display name (SetRegionNames; absent: DefaultRegionName)
-	limit    time.Duration       // RegionLaunchTimeout (tests set it shorter)
+	home     string                       // the home region; "" = regions off
+	machines map[string]string            // an agent's name -> its region
+	maps     map[string][]string          // an agent's name -> the maps it offers (absent: not told, every map)
+	refused  map[string]string            // an agent's name -> why its last registration was refused (FellBackVersion)
+	server   []OfferedSkin                // SKINHOSTM: this server's skins and versions (SetServerSkins)
+	skins    map[string]map[string]string // SKINHOSTM: an agent's name -> its host copy's skins (name -> version; absent: none)
+	names    map[string]string            // PREF1: a region's display name (SetRegionNames; absent: DefaultRegionName)
+	limit    time.Duration                // RegionLaunchTimeout (tests set it shorter)
 }
 
 // NormRegion is a region alias as the server compares it: trimmed and lower case.
@@ -443,4 +445,27 @@ func (m *Manager) AddTestLinkedMachine(name, region, gateway, pin string, l Laun
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sites = append(m.sites, &site{name: name, launcher: l, pool: pool, bindHost: "127.0.0.1", agent: a})
+}
+
+// MachinesFor names the host machines (agents) a game wanted in region want could run on, as StartIn places it: the
+// home region's machines (Start; with regions off every machine), and a known other region's machines besides (StartIn
+// tries them first and falls back home). The server's own copy (LocalSite) and its warm hosts aren't named. The skin
+// guard (blaze/skinguard.go) withholds the custom skins of a game that may run on a host machine: the server knows its
+// own copy's skins, not a machine's (SKINHOSTM).
+func (m *Manager) MachinesFor(want string) []string {
+	region := NormRegion(want)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	home, known := m.reg.home, m.knownRegion(region)
+	var out []string
+	for _, s := range m.sites {
+		if s.agent == nil && s.name == LocalSite {
+			continue
+		}
+		r := m.siteRegion(s)
+		if home == "" || r == home || (known && region != home && r == region) {
+			out = append(out, s.name)
+		}
+	}
+	return out
 }

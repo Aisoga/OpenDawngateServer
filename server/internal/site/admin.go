@@ -23,7 +23,8 @@ import (
 // as the account isn't an active admin any more (checked at every request). Every form carries the site's CSRF token.
 //
 // Pages: accounts (search; disable, enable, ban; a new password, shown once; delete as the player's own deletion
-// does), invite codes (make one, shown once; list; revoke), the sign-up mode (in force at once and kept across
+// does; grant and revoke the server's custom skins: admin_skins.go; an account's inventory, ledger and Waypoints, and
+// the read-only store: admin_economy.go), invite codes (make one, shown once; list; revoke), the sign-up mode (in force at once and kept across
 // restarts: accounts.SetMode), the running matches (players, duration; end one: the host's abortGame), and the audit
 // log, which every admin action, every admin login and every one of the operator's account commands writes.
 
@@ -41,6 +42,14 @@ type AdminConfig struct {
 	// form's own limit).
 	Notice    func(text, from string) (sent int, sentText string, err error)
 	NoticeMax int
+	// Skins are the server's custom skins (SKINOWN, admin_skins.go): the accounts page grants and revokes them per
+	// account; none = no column. SkinsAllFree says every custom skin is everyone's (dgserver --skins-free all,
+	// --local-trust), which the page notes.
+	Skins        []Skin
+	SkinsAllFree bool
+	// Economy is the skin economy (admin_economy.go): an account's inventory and ledger, the grant, revoke and refund
+	// of any cosmetic, the Waypoints adjustment, the store page; nil = none of them.
+	Economy *EconomyAdmin
 	// Idle and Max end a session (zero = AdminIdle, AdminMax).
 	Idle, Max time.Duration
 }
@@ -116,6 +125,12 @@ type adminView struct {
 	Tokens       []tokenRow
 	// the message to all players (admin_notice.go)
 	Notice *noticeView
+	// the custom skins (admin_skins.go)
+	Skins        []Skin
+	SkinsAllFree bool
+	// the skin economy's inventory and store pages (admin_economy.go); Economy: the links to them
+	Econ    *econView
+	Economy bool
 }
 
 type adminCounts struct {
@@ -130,6 +145,7 @@ type accountRow struct {
 	Deleted   bool
 	Created   string
 	LastLogin string
+	Skins     []skinCell // the server's custom skins: which this account was granted (admin_skins.go)
 }
 
 type inviteRow struct {
@@ -169,6 +185,11 @@ func (s *Site) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /admin/accounts/status", s.adminAction(s.adminSetStatus))
 	m.HandleFunc("POST /admin/accounts/password", s.adminAction(s.adminResetPassword))
 	m.HandleFunc("POST /admin/accounts/delete", s.adminAction(s.adminDelete))
+	m.HandleFunc("POST /admin/accounts/skin", s.adminAction(s.adminSetSkin))
+	m.HandleFunc("GET /admin/accounts/inventory", s.adminPage(s.adminInventory))
+	m.HandleFunc("POST /admin/accounts/item", s.adminAction(s.adminItem))
+	m.HandleFunc("POST /admin/accounts/waypoints", s.adminAction(s.adminWaypoints))
+	m.HandleFunc("GET /admin/store", s.adminPage(s.adminStore))
 	m.HandleFunc("GET /admin/invites", s.adminPage(s.adminInvites))
 	m.HandleFunc("POST /admin/invites", s.adminAction(s.adminMakeInvite))
 	m.HandleFunc("POST /admin/invites/revoke", s.adminAction(s.adminRevokeInvite))
@@ -278,6 +299,7 @@ func (s *Site) adminRender(w http.ResponseWriter, r *http.Request, status int, p
 	if v.Admin == nil {
 		v.Admin = &adminView{}
 	}
+	v.Admin.Economy = s.econ() != nil
 	v.CSRF = s.csrfToken(w, r)
 	s.render(w, r, status, page, v)
 }
@@ -418,6 +440,10 @@ func (s *Site) showAccounts(w http.ResponseWriter, r *http.Request, sess *adminS
 		row := accountRow{AccountSummary: a, Displays: strings.Join(a.Personas, ", "), Self: a.UserID == sess.userID,
 			Deleted: a.Status == store.StatusDeleted, Created: day(a.Created), LastLogin: day(a.LastLogin)}
 		v.Admin.Accounts = append(v.Admin.Accounts, row)
+	}
+	if err := s.fillSkins(v, v.Admin.Accounts); err != nil && v.Error == "" {
+		v.Error = "The account store failed: " + err.Error()
+		status = http.StatusInternalServerError
 	}
 	s.adminRender(w, r, status, "admin_accounts", v)
 }

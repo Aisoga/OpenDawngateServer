@@ -23,6 +23,7 @@
      after checking that each is this build's file plus a valid, timestamped signature, all by one certificate.
   3. The folder <Out>\<Name>\: the two programs, host\dgsim.dll, host\lua\*.lua, README.txt (re\scripts\release),
      maps\README.txt (release\maps-README.txt: the maps folder, where players and operators copy map packages; none ship),
+     skins\README.txt (release\skins-README.txt: the skins folder, where operators and players copy skin packages; none ship),
      LICENSE.txt (the AGPL text: the checkout's LICENSE, else branch public's), THIRD-PARTY-NOTICES.txt (RakNet 4.081's LICENSE and PATENTS
      from tools\raknet\RakNet and a note on this project's RakNet patches (gms\cmake\raknet_patches),
      Go's LICENSE and (ADR-4) the licence files of every outside Go module the two programs link, from the
@@ -249,6 +250,13 @@ foreach ($d in @($dir) + @(if ($Linux) { $ldir })) {
     $text = if ($d -eq $dir) { $mapsReadme -replace "`r?`n", "`r`n" } else { $mapsReadme -replace "`r?`n", "`n" }
     [IO.File]::WriteAllText((Join-Path $d 'maps\README.txt'), $text, $utf8)
 }
+# the skins folder beside the programs, where an operator or a player copies skin packages (none ship)
+$skinsReadme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release\skins-README.txt')).Replace('@VERSION@', $Name)
+foreach ($d in @($dir) + @(if ($Linux) { $ldir })) {
+    $null = New-Item -ItemType Directory -Force (Join-Path $d 'skins')
+    $text = if ($d -eq $dir) { $skinsReadme -replace "`r?`n", "`r`n" } else { $skinsReadme -replace "`r?`n", "`n" }
+    [IO.File]::WriteAllText((Join-Path $d 'skins\README.txt'), $text, $utf8)
+}
 if ($Linux) {
     $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release\README-Linux.txt')).Replace('@VERSION@', $Name)
     [IO.File]::WriteAllText((Join-Path $ldir 'README.txt'), ($readme -replace "`r?`n", "`n"), $utf8)
@@ -367,14 +375,14 @@ function Get-BuildLines([string]$d, [string]$allowed, [string]$sep, [string[]]$h
     , $lines
 }
 $dirtyNote = if ($dirty) { ' (with uncommitted changes in server\ or re\scripts\release)' } else { '' }
-$build = Get-BuildLines $dir '^(Start-Server\.exe|Start-Client\.exe|README\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '\' @(
+$build = Get-BuildLines $dir '^(Start-Server\.exe|Start-Client\.exe|README\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|skins\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '\' @(
     "release  $Name", "version  $Name (Start-Server.exe and Start-Client.exe; a player's Start-Client and the server must have the same)",
     "commit   $commit$dirtyNote",
     "built    $built", "go       $goVersion", "dgsim    $dll (current: newer than its sources, its build stamp's bytes)",
     "signed   $(if ($signer) { "Start-Server.exe, Start-Client.exe, host\dgsim.dll: $signer" } else { 'no (unsigned)' })")
 [IO.File]::WriteAllText((Join-Path $dir 'BUILD.txt'), (($build -join "`r`n") + "`r`n"))
 if ($Linux) {
-    $build = Get-BuildLines $ldir '^(start-server|dawngate\.service|README\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '/' @(
+    $build = Get-BuildLines $ldir '^(start-server|dawngate\.service|README\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|skins\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '/' @(
         "release  $Name (the Linux server: start-server for linux/amd64, its match hosts under Wine)",
         "version  $Name (start-server; a player's Start-Client.exe and the server must have the same)",
         "commit   $commit$($dirtyNote.Replace('\', '/'))",

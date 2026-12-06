@@ -191,7 +191,8 @@ void OnLevelStarted(void* sim) {
   g_pending = false;
   g_retries = 0;
   const bool wanted = HostOptionInt("map_script_fixups", 1) != 0;
-  const bool wardKeepsRecall = HostOptionInt("ward_keeps_recall", 1) != 0;
+  // Off by default since WARDOFF (2026-12-03, the user's word): the game's rule, a ward ends the recall.
+  const bool wardKeepsRecall = HostOptionInt("ward_keeps_recall", 0) != 0;
   LoadChunk(sim, wanted, wardKeepsRecall);
   MmBaseRegen(sim);
 }

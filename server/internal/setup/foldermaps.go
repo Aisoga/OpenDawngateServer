@@ -240,9 +240,13 @@ func (s *Setup) MapSteps(copy string, client bool) error {
 	}
 	s.stepMapMM(where+" MM_Map_v3", copy)
 	s.stepFolderMaps(where, copy)
+	s.stepSkinsSet(where, copy) // SKINDIST2: the set, the record removed first when it changes
 	s.stepBotProfiles(where+" bots", copy)
 	if client {
 		s.stepMatchOptions("bot check box", copy)
+		s.stepPlayerSkins(where, copy) // the names, effects, portrait cache, record
+	} else {
+		s.stepSkinsRecord(where, copy)
 	}
 	return s.result()
 }

@@ -21,12 +21,13 @@
 //    modifier_base_regen and starts MM's modifier_MM_base_regen on the same object. Off by default: MM's scripts are
 //    unfinished (point 2; the haste has no duration and a speed token of 300 %), so SM's regeneration stays the
 //    default (ASSUMPTIONS MF7).
-// 4. Not a fix but a deliberate change, on every level, under its own switch ([host] ward_keeps_recall, 1): a ward
-//    placed during a recall no longer ends the recall. modifier_returntobase's OnAbilityUsed returns false for every
+// 4. Not a fix but a deliberate change, on every level, under its own switch ([host] ward_keeps_recall, 0 since
+//    WARDOFF 2026-12-03; it was 1 from RECALLWARD on): with 1 a ward placed during a recall no longer ends the
+//    recall. modifier_returntobase's OnAbilityUsed returns false for every
 //    ability (the recall ends), a ward too, although a ward in reach is placed without the shaper moving
 //    (requiresAgent false, CastOnTop). The wrapper returns true for ability_Item_Ward and ability_Outlaw_Passive_Ward
 //    and leaves every other ability to the script's own handler. A ward out of reach still ends the recall: the shaper
-//    walks first. 0 = the game's rule.
+//    walks first. 0 (the default) = the game's rule.
 #pragma once
 
 #include <cctype>

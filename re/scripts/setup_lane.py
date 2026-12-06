@@ -194,7 +194,7 @@ def expected_exe(lane, root):
     want = {"redirector": cfg["address"], "bind": cfg["address"], "appdata": "DawngateData" + cfg["suffix"],
             "documents": "Dawngate" + cfg["suffix"], "raknet_loopback": cfg["address"], "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on"}
+            "profilereload": "on", "ownership": "on"}
     if os.path.exists(ca):
         with open(ca, "rb") as f:
             want["ca_sha256"] = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -610,7 +610,7 @@ def expected_extra(name, root):
     want = {"redirector": lane["address"], "bind": cfg["bind"], "appdata": "DawngateData" + cfg["suffix"],
             "documents": "Dawngate" + cfg["suffix"], "raknet_loopback": cfg["bind"], "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on"}
+            "profilereload": "on", "ownership": "on"}
     sha = ca_sha(os.path.join(root, *lane["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -623,7 +623,7 @@ def expected_lan(address, root):
     want = {"redirector": address, "bind": address, "appdata": "DawngateData" + LAN["suffix"],
             "documents": "Dawngate" + LAN["suffix"], "raknet_loopback": address, "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on"}
+            "profilereload": "on", "ownership": "on"}
     sha = ca_sha(os.path.join(root, *LAN["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha

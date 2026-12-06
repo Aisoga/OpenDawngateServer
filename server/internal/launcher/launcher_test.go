@@ -39,7 +39,10 @@ func TestConfigFiles(t *testing.T) {
 		"discord_result_modes": "pvp,custom", "discord_result_style": "text", "online_count": "on", "online_count_every": "30s",
 		"chat_rooms": "General, Looking for group, Matchmaking:queue:open", "match_history_names": "on",
 		"match_record": "off", "rating_leaderboard": "on", "show_rating": "on", ServeMapsKey: "on", "issues": "off",
-		RegionKey: "", HostMachinesKey: "", RegionNamesKey: "", "rule_presets": "", "default_rules": ""}
+		RegionKey: "", HostMachinesKey: "", RegionNamesKey: "", "rule_presets": "", "default_rules": "", CustomSkinsKey: "on", SkinsFreeKey: "", SkinsRequiredKey: "off", ServeSkinsKey: "on",
+		EconomyKey: "on", "waypoints_per_minute": "", "waypoints_minutes_cap": "", "waypoints_win": "", "waypoints_first_win": "",
+		"waypoints_practice_factor": "", "waypoints_min_minutes": "", "waypoints_daily_cap": "", StartWaypointsKey: "",
+		ResetKey: "off", "economy_reset_gift": "", "economy_reset_gift_per_game": "", "economy_reset_gift_games_cap": ""}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("defaults %v", c)
 	}

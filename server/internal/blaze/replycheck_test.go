@@ -75,7 +75,7 @@ func TestRepliesMatchClientMemberTables(t *testing.T) {
 		{"Blaze::BattlegroundsAccounts::BGAMetagameGetBasicAccountDataResponse", b7a.basicData()},
 		{"Blaze::BattlegroundsAccounts::GetUserSettingsResponse", GetUserSettingsReply(b7a.acct.Settings)},
 		{"Blaze::BGEcommerce::GetBalanceResponse", GetBalanceReply(b7a.acct.CC, b7a.acct.EC, b7a.acct.PC)},
-		{"Blaze::BGEcommerce::GetCatalogResponse", GetCatalogReply(CatalogVersion, OffersOf(b7a.content))},
+		{"Blaze::BGEcommerce::GetCatalogResponse", GetCatalogReply(CatalogVersion, OffersOf(b7a.content, nil))},
 		{"Blaze::BGEcommerce::GetGameItemsResponse", GetGameItemsReply(GameItemsOf(b7a.content, 1))},
 		{"Blaze::Stats::StatGroupResponse", StatGroupReply("PlayerStats", StatGroups["PlayerStats"])},
 		{"Blaze::Stats::KeyScopedStatValues", b7a.statsNotification()},

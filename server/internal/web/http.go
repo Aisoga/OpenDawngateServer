@@ -95,8 +95,10 @@ type HTTP struct {
 	Home func() []byte
 	// History is the match history's JSON (MHIST2, dgserver's history.go; nil: none, 404), served at every path that
 	// ends with GamesJSONSuffix (kind HistoryGames) or GameJSONSuffix (HistoryGame) before --www and the built-ins
-	// (history.go): the HTTP status code and the JSON body (HistoryError's for an error) for the request's query.
-	History func(kind string, query url.Values) (int, []byte)
+	// (history.go): the HTTP status code and the JSON body (HistoryError's for an error) for the request's query. from
+	// is the request's remote address (a tunnel connection's *tunnel.Addr, with its session): a seat's earnings show
+	// only to a request from where that player is logged in (ECON9).
+	History func(kind string, query url.Values, from net.Addr) (int, []byte)
 
 	// ItemIcons are the match items' icons the history page shows (itemicons.go; nil: none, the paths fall through
 	// to --www and the built-ins), served at every path with ItemIconsPart before --www and the built-ins.
@@ -105,6 +107,9 @@ type HTTP struct {
 	// Maps are the map packages the server hands out (map delivery, mapdist.go; nil: none, 404 at its paths).
 	Maps    MapPackages
 	mapDist mapDist
+	// Skins are the skin packages the server hands out (skin delivery, mapdist.go's serveSkinDist; nil: none, 404).
+	Skins    Packages
+	skinDist mapDist
 
 	homeLog, historyLog homeLog
 }
@@ -285,6 +290,12 @@ func (h *HTTP) ServeConn(c net.Conn) {
 	if h.Maps != nil {
 		if f := strings.Fields(req.line); len(f) >= 2 && isMapDist(urlPath(f[1])) {
 			h.serveMapDist(c, peer, f[0], f[1])
+			return
+		}
+	}
+	if h.Skins != nil {
+		if f := strings.Fields(req.line); len(f) >= 2 && isSkinDist(urlPath(f[1])) {
+			h.serveSkinDist(c, peer, f[0], f[1])
 			return
 		}
 	}

@@ -48,7 +48,7 @@ func newB7aFixture(t testing.TB) b7aFixture {
 }
 
 func (f b7aFixture) completeData() []byte {
-	return CompleteAccountDataReply(f.server.basicDataOf(f.acct, store.FirstPersonaID), InventoryOf(f.acct, f.content), nil)
+	return CompleteAccountDataReply(f.server.basicDataOf(f.acct, store.FirstPersonaID), InventoryOf(f.acct, f.content, nil, Owner{}), nil)
 }
 
 func (f b7aFixture) basicData() []byte {
@@ -74,7 +74,7 @@ func TestB7aRepliesMatchGolden(t *testing.T) {
 		{"b7a_getcompletedata_reply", f.completeData()},
 		{"b7a_getbasicdata_reply", f.basicData()},
 		{"b7a_getbalance_reply", GetBalanceReply(f.acct.CC, f.acct.EC, f.acct.PC)},
-		{"b7a_getcatalog_reply", GetCatalogReply(CatalogVersion, OffersOf(f.content))},
+		{"b7a_getcatalog_reply", GetCatalogReply(CatalogVersion, OffersOf(f.content, nil))},
 		{"b7a_getgameitems_reply", GetGameItemsReply(GameItemsOf(f.content, 1))},
 		{"b7a_getusersettings_reply", GetUserSettingsReply(f.acct.Settings)},
 		{"b7a_getstatgroup_reply", StatGroupReply("PlayerStats", StatGroups["PlayerStats"])},
@@ -92,7 +92,7 @@ func TestB7aRepliesMatchGolden(t *testing.T) {
 // is sold although it is hidden, since buying a perk page needs an offer for it.
 func TestCatalogOfferKeys(t *testing.T) {
 	f := newB7aFixture(t)
-	body, err := tdf.Decode(GetCatalogReply(CatalogVersion, OffersOf(f.content)))
+	body, err := tdf.Decode(GetCatalogReply(CatalogVersion, OffersOf(f.content, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestPlayerContentSession(t *testing.T) {
 	}
 	log := ps.close()
 	for _, want := range []string{
-		"[blaze]    account 1000000001: granted 9 items (all), avatar 0x1000000a, EC 10000, PC 1000\n",
+		"[blaze]    account 1000000001: granted 6 items (all), avatar 0x1000000a, EC 10000, PC 1000\n",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
@@ -254,7 +254,7 @@ func TestGrantAtLaterLogin(t *testing.T) {
 	ps.login(0, "extendeddataupdate_notification")
 	ps.send(0x81F, 0x76, 2, nil)
 	ps.expect(0x81F, 0x76, fire.Reply, 2, "b7c_getcompletedata_reply")
-	if log := ps.close(); !strings.Contains(log, "granted 9 items (all)") {
+	if log := ps.close(); !strings.Contains(log, "granted 6 items (all)") {
 		t.Errorf("log:\n%s", log)
 	}
 }
@@ -268,8 +268,10 @@ func TestStarterPolicyAndFTUEGate(t *testing.T) {
 	})
 	ps.login(0, "extendeddataupdate_notification")
 	ps.send(0x81F, 0x76, 2, nil)
+	// ECON2: the grant has no cosmetic, the list adds those the rule owns; with the economy off every shipped one is
+	// default, so the skin ember_frost (0x10000004) is in it too (before ECON2 a starter account had no skin)
 	starter := []InventoryItem{{0x10000001, content.ItemShaper, 1}, {0x10000002, content.ItemShaper, 1},
-		{0x10000008, content.ItemWardSkin, 1}, {0x10000009, content.ItemAnnouncerPack, 1},
+		{0x10000004, content.ItemShaperSkin, 1}, {0x10000008, content.ItemWardSkin, 1}, {0x10000009, content.ItemAnnouncerPack, 1},
 		{0x1000000A, content.ItemPlayerAvatar, 1}, {0x1000000B, content.ItemLoadoutPage, 1}}
 	want := CompleteAccountDataReply(BasicData{BlazeID: store.FirstPersonaID, Level: 1, Avatar: 0x1000000A}, starter, []store.PerkPage{b7cPage1})
 	if f := ps.next("getCompleteData"); hex.EncodeToString(f.Payload) != hex.EncodeToString(want) {

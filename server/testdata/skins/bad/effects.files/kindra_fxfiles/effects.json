@@ -1,0 +1,10 @@
+{
+  "events": [
+    {"event": "shadow_assassin_basic_hit_effect", "def": "kindra_fxfiles_basic_hit_effect", "look": "fire",
+     "effects": [{"from": "shadow_assassin_basic_hit_effect", "name": "kindra_fxfiles_basic_hit_effect"}]}
+  ],
+  "fire": {
+    "recolor": {"hue": [75, 345], "chroma": [0.04, 0.1], "stops": [{"v": 0, "hue": 190}, {"v": 1, "hue": 200}]},
+    "textures": [{"archive": "textures.snap", "path": "textures/../effects/vfx_bubble.dds"}]
+  }
+}

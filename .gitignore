@@ -41,5 +41,9 @@ gms/build/
 # server/testdata/maps
 /maps/*
 !/maps/README.md
+
+# skins/: the skin packages are tracked (private: .gitattributes keeps them out of the public copy, SKINPKG2); the
+# captured cards of before SKINPKG2 (skins/cards/<skin>.png, now each folder's card.png) stay untracked
+/skins/cards/
 # the map editor's mock-up: its pictures are made from the game's files
 mapedit/mock/img/

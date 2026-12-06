@@ -3,7 +3,8 @@
 // experiment.cpp's MatchLevelStarted and TickMatch).
 //   - At the level start: dgsim_mapfix.lua on the server's lua_State ([host] map_script_fixups, 1): the Flocklord
 //     buffs' two missing sub-modifiers pointed at their SM_Map_v5 siblings, modifier_MM_regenSpeed's handle; on every
-//     level and under its own switch ([host] ward_keeps_recall, 1) a ward placed during a recall keeps the recall.
+//     level and under its own switch ([host] ward_keeps_recall, 0 since WARDOFF; 1 = on) a ward placed during a
+//     recall keeps the recall.
 //     Logs `mapfix: dgsim_mapfix.lua (... bytes): ok dgsim_mapfix 2: ...`; while a table is missing it runs
 //     dgsim_mapfix.Apply() again once a second (at most 60 times).
 //   - On MM_Map_v3 with [host] mm_base_regen=1: each team's base object (the zone) gets MM's own regeneration

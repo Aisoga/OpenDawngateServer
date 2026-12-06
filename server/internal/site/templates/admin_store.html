@@ -1,0 +1,22 @@
+{{define "content"}}
+{{with .Admin.Econ}}
+<p>The skin economy is <b>{{if .On}}on{{else}}off{{end}}</b> ({{.Describe}}).</p>
+{{if not .On}}<p class="note">With the economy off every shipped shaper skin, ward skin and announcer pack is
+everyone's (default) and the store file's prices don't apply; custom skins stay held unless they are free.</p>{{end}}
+<p>Waypoints income: {{if .Income}}{{.Income}}{{else}}not known{{end}}.</p>
+{{if .Notes}}<h2>Notes from the start</h2>
+<ul>{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<h2>Items</h2>
+<div class="table-wrap"><table class="admin">
+<tr><th>Item</th><th>Name</th><th>Kind</th><th>State</th><th>Price (Waypoints)</th><th>Where the state comes from</th></tr>
+{{range .Items}}
+<tr><td>{{if .Title}}{{.Title}}{{else}}{{.Name}}{{end}}</td><td>{{.Name}}</td><td>{{.Type}}{{if .Shaper}} ({{.Shaper}}){{end}}</td>
+<td>{{.State}}</td><td>{{.Price}}</td><td>{{.Source}}</td></tr>
+{{end}}
+</table></div>
+<p class="note">Read-only: the states and prices come from the server's own table, the store file (store.ini) and
+the free custom skins (skins_free), read at the start. <b>default</b>: every account owns it. <b>sold</b>: bought with
+Waypoints. <b>held</b>: not for sale; an admin grants it on an account's inventory page (admins own every cosmetic).
+<b>withheld</b>: nobody owns it. Change the file and restart the server to change them.</p>
+{{end}}
+{{end}}

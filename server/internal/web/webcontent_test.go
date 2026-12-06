@@ -328,6 +328,16 @@ func TestHistoryPage(t *testing.T) {
 		"head.lastChild.appendChild(badge)", "line.appendChild(badge)",
 		// WINBIND-B: the Binding race's score (the head's bindings)
 		`t + " the Binding race" + (b ? " " + b : "")`, `t + " on time with more Bindings " + b`, `"the Binding race"`,
+		// ECON9: the player's own earnings in the match head (only the non-zero parts, only from the own seat's
+		// earned), and the bounded re-read of a held game's while the answer says earnings and the seat has none
+		`return me && me.earned ? me.earned : null;`,
+		`if (e && e.waypoints > 0) { parts.push("+" + num(e.waypoints) + " Waypoints"); }`,
+		`if (e && e.destiny > 0) { parts.push("+" + num(e.destiny) + " Destiny"); }`, `return parts.join(SEP);`,
+		`!d.earnings || !mySeat(d.match) || earnedOf(d.match) || M.earnTries >= EARN_TRIES`,
+		`d.serverTime - d.match.ended + (now() - M.gotAt) / 1000 > EARN_WINDOW_SEC`, `setTimeout(function () {`,
+		`var EARN_WAIT_MS = 5000;`, `var EARN_TRIES = 24;`, `waitForEarned(id);`, `span.id = "matchEarned";`,
+		`title.className = "head " + o.cls;
+    renderEarned();`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("history.html lacks %q", want)

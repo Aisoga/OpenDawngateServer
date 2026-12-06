@@ -90,7 +90,10 @@ func HistoryReply(kind, target string, hook func(kind string, q url.Values) (int
 // line for the first request of a client address in homeLogEvery and for every answer that isn't 200.
 func (h *HTTP) serveHistory(c net.Conn, peer, method, target, kind string) {
 	const who = "http"
-	status, ctype, body, code := HistoryReply(kind, target, h.History)
+	from := c.RemoteAddr()
+	status, ctype, body, code := HistoryReply(kind, target, func(kind string, q url.Values) (int, []byte) {
+		return h.History(kind, q, from)
+	})
 	head := fmt.Sprintf("HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-store\r\n"+
 		"Pragma: no-cache\r\nConnection: close\r\n\r\n", status, ctype, len(body))
 	out := []byte(head)

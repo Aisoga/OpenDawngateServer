@@ -172,6 +172,9 @@ func (hg *hostedGame) matchLocked(f gmshost.FinishGame, now time.Time) (m store.
 		st := store.MatchSeat{Seat: seat, PersonaID: hp.p.ID, UserID: hp.userID, Team: int(hp.p.Team) + 1,
 			Left: hp.removed || !hp.joined}
 		fillSeat(&st, f, mergeStats(pf.Stats, ss.Stats), ss, hasStats)
+		if e, ok := hg.earned[hp.p.ID]; ok { // ECON4: what the seat earned (persist, with the income on)
+			st.Earned = &e
+		}
 		if hp.joined && hg.s != nil && hg.s.leaverLoses(f) && hg.leftByChoiceLocked(hp) {
 			st.Won = false // PROFILE3: who left before the end lost (persist counts it so; the rating keeps the team's)
 		}

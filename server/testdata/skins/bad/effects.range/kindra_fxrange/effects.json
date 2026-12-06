@@ -1,0 +1,7 @@
+{
+  "events": [
+    {"event": "shadow_assassin_mantle_smoke_effect", "def": "kindra_fxrange_mantle_smoke_effect", "look": "own",
+     "recolor": {"hue": [258, 300], "to": [180, 200], "sat_min": 0.9, "value": 0, "black": 0.02, "dark": [190, 0.9, 0.03]},
+     "effects": [{"from": "shadow_assassin_mantle_smoke_effect", "name": "kindra_fxrange_mantle_smoke_effect"}]}
+  ]
+}

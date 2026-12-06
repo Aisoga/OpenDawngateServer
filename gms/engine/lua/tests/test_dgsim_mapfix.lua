@@ -9,7 +9,8 @@
 --     dgsim_mapfix.wanted = false;
 --   - modifier_MM_regenSpeed removes the handle its Activate got (never "modifier 0"), once;
 --   - modifier_returntobase lets ward casts return true while other abilities still end the recall, waits while the
---     table is missing, and has its own switch (dgsim_mapfix.wardKeepsRecall): each switch works without the other.
+--     table is missing, and has its own switch (dgsim_mapfix.wardKeepsRecall, off unless true since WARDOFF): each
+--     switch works without the other.
 -- Prints "N checks, M failed".
 
 local scriptsDir, fixFile = arg[1], arg[2]
@@ -86,6 +87,7 @@ load('modifier_returntobase')
 check(blueUse(0) == 'spid:modifier_MM_BlueBuff_BonusHaste', 'the script as shipped requests the missing name')
 check(orangeHit(0) == 'spid:modifier_MM_OrangeBuff_DamageReduction', 'the Orange script as shipped')
 check(recallUse('ability_Item_Ward') == false, 'recall as shipped ends on a ward')
+dgsim_mapfix = { wardKeepsRecall = true }
 local s = dofile(fixFile)
 check(s:find('pending 2', 1, true) ~= nil, 'waits for both siblings: ' .. s)
 check(modifier_MM_BlueBuff.bonusHasteMod == 'spid:modifier_MM_BlueBuff_BonusHaste', 'nothing changed while waiting')
@@ -157,7 +159,7 @@ s = dofile(fixFile)
 check(s:find('kept (modifier_MM_BlueBuff_BonusHaste is defined)', 1, true) ~= nil, 'kept when defined: ' .. s)
 check(modifier_MM_BlueBuff.bonusHasteMod == 'spid:modifier_MM_BlueBuff_BonusHaste', 'the field stays')
 modifier_MM_BlueBuff_BonusHaste = nil
-dgsim_mapfix = nil
+dgsim_mapfix = { wardKeepsRecall = true }
 modifier_returntobase = nil
 s = dofile(fixFile)
 check(s:find('modifier_returntobase ward: waiting', 1, true) ~= nil and s:find('pending 1', 1, true) ~= nil,
@@ -168,8 +170,8 @@ check(s:find('modifier_returntobase ward: applied', 1, true) ~= nil and s:find('
       'applies once modifier_returntobase is loaded: ' .. s)
 
 -- ---- 6. the two switches, each on its own ----------------------------------------------------------------------------
--- MM's fix-ups off ([host] map_script_fixups=0): the ward still keeps the recall
-dgsim_mapfix = { wanted = false }
+-- MM's fix-ups off ([host] map_script_fixups=0), the ward on ([host] ward_keeps_recall=1): the ward keeps the recall
+dgsim_mapfix = { wanted = false, wardKeepsRecall = true }
 load('modifier_MM_BlueBuff')
 load('modifier_returntobase')
 s = dofile(fixFile)
@@ -186,6 +188,15 @@ check(s:find('ward keeps recall off', 1, true) ~= nil, 'the ward off: ' .. s)
 check(s:find('bonusHasteMod -> modifier_Jungle_BlueBuff_BonusHaste: applied', 1, true) ~= nil,
       'the ward off, MM on: ' .. s)
 check(recallUse('ability_Item_Ward') == false, 'the ward off: the recall ends on a ward')
+-- the default (WARDOFF): no ward switch set means off, MM's fix-ups on
+dgsim_mapfix = nil
+load('modifier_MM_BlueBuff')
+load('modifier_returntobase')
+s = dofile(fixFile)
+check(s:find('ward keeps recall off', 1, true) ~= nil, 'the default: the ward off: ' .. s)
+check(s:find('bonusHasteMod -> modifier_Jungle_BlueBuff_BonusHaste: applied', 1, true) ~= nil,
+      'the default: MM on: ' .. s)
+check(recallUse('ability_Item_Ward') == false, 'the default: the recall ends on a ward')
 -- both off
 dgsim_mapfix = { wanted = false, wardKeepsRecall = false }
 load('modifier_MM_BlueBuff')

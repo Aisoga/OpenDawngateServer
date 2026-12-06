@@ -221,8 +221,9 @@ func TestGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantAll := map[uint32]uint32{0x10000001: 1, 0x10000002: 1, 0x10000004: 1, 0x10000006: 2, 0x10000007: 3,
-		0x10000008: 1, 0x10000009: 1, 0x1000000A: 1, 0x1000000B: 1}
+	// ECON2: no cosmetic under either policy (the skin ember_frost, the ward lantern, the announcer Herald): the
+	// economy's rule owns the default ones without a row
+	wantAll := map[uint32]uint32{0x10000001: 1, 0x10000002: 1, 0x10000006: 2, 0x10000007: 3, 0x1000000A: 1, 0x1000000B: 1}
 	if !reflect.DeepEqual(all, wantAll) || avatar != 0x1000000A {
 		t.Errorf("all: %v avatar %#x", all, avatar)
 	}
@@ -230,9 +231,9 @@ func TestGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// always owned (lantern, Herald), the loadout page, the avatar, one shaper per archetype (ember for
-	// mage: the testing-only ghost doesn't count; stone for tank)
-	wantStarter := map[uint32]uint32{0x10000001: 1, 0x10000002: 1, 0x10000008: 1, 0x10000009: 1, 0x1000000A: 1, 0x1000000B: 1}
+	// the loadout page, the avatar, one shaper per archetype (ember for mage: the testing-only ghost doesn't count;
+	// stone for tank); the always-owned lantern and Herald are cosmetics, owned by rule (ECON2)
+	wantStarter := map[uint32]uint32{0x10000001: 1, 0x10000002: 1, 0x1000000A: 1, 0x1000000B: 1}
 	if !reflect.DeepEqual(starter, wantStarter) || avatar != 0x1000000A {
 		t.Errorf("starter: %v avatar %#x", starter, avatar)
 	}

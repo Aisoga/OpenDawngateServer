@@ -163,3 +163,19 @@ func TestHeader(t *testing.T) {
 		t.Error("a cut file was decoded")
 	}
 }
+
+// An "argb" texture takes any size (the effects' 256 x 1 palettes, SKIN2h) and reads back; a block format doesn't.
+func TestArgbAnySize(t *testing.T) {
+	px := pattern(256, 1)
+	raw, err := Encode(256, 1, px, "argb", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, h, back, err := Decode(raw)
+	if err != nil || w != 256 || h != 1 || !bytes.Equal(back, px) {
+		t.Errorf("%d x %d, err %v, equal %v", w, h, err, bytes.Equal(back, px))
+	}
+	if _, err := Encode(256, 1, px, "dxt1", 1); err == nil {
+		t.Error("dxt1 256 x 1 taken")
+	}
+}

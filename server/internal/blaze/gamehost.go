@@ -1,6 +1,7 @@
 package blaze
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -170,6 +171,15 @@ type hostedGame struct {
 	// fillTeams is createGame's fillTeams (B10d; 0 = the host's auto rule): the Discord result counts the bots by it
 	fillTeams int
 
+	// the skin guard (skinguard.go): the custom skins (lower-cased names) in the lists the game's start went out with,
+	// skinsFinal once they did (createGame's, a custom game's startGame); skinLogged the guard's lines logged for it
+	skinsInUse map[string]bool
+	skinsFinal bool
+	skinLogged map[string]bool
+	// want is the region the game was wanted in (PREF1; "" none), set before createGame's lists: the skin guard asks
+	// which host machines it may run on (gmshost.Manager.MachinesFor)
+	want string
+
 	// M18: the host's seatStats by seat and its matchTimeline, kept until finishGame for the match history (matchhistory.go)
 	seatStats map[int]gmshost.SeatStats
 	timeline  *gmshost.MatchTimeline
@@ -182,6 +192,11 @@ type hostedGame struct {
 	mapHost2 bool
 	// the match's System line with its rules (RULES1, lobbyrules.go announceRules): its timer runs, it went out
 	noteDue, noteSent bool
+
+	// ECON4 (income.go): what each player (by persona) earned in the game, set by persist for the match history's seats
+	// (with the income on; a held reward's is set later, SetSeatEarned), and the id the history stored the match as
+	earned    map[int64]store.SeatEarned
+	historyID int64
 }
 
 // heldRewards is one player's finished game whose rewards wait for the host's playerKarma (D8c).
@@ -271,7 +286,6 @@ func (s *Server) launchHostedGame(g Game, mode string, fillTeams int, players []
 	if custom != nil {
 		spec.Roster = lobbyRoster(players, g.Attrs) // B15: the lobby's slots (team blocks, spectators 10-14)
 	}
-	s.shaperSelectSpec(&spec, players) // D3-live step 4: with --shaper-select
 	// PREF1: the region by the players' Preferred Regions (preferred.go): a custom game's was read at its create, a
 	// practice game's is its player's, a PvP match's the vote of its humans
 	want := ""
@@ -280,6 +294,8 @@ func (s *Server) launchHostedGame(g Game, mode string, fillTeams int, players []
 	} else {
 		want = s.wantedBy(fmt.Sprintf("game %d", g.ID), hostedVoters(players))
 	}
+	hg.want = want                         // the skin guard: where the game may run (skinguard.go hostLacks)
+	s.shaperSelectSpec(hg, &spec, players) // D3-live step 4: with --shaper-select
 	s.hosted.add(hg)
 	mt, err := s.startHost(spec, hg.events(), want)
 	if err != nil {
@@ -585,7 +601,10 @@ func (hg *hostedGame) events() gmshost.Events {
 				float64(f.DurationMs)/1000, f.Reason)
 			pushes := hg.persist(mt, f)
 			m := hg.historyMatch(f)
-			id := hg.storeMatch(m)      // M18: the match history (matchhistory.go)
+			id := hg.storeMatch(m) // M18: the match history (matchhistory.go)
+			hg.mu.Lock()
+			hg.historyID = id // ECON4: a held reward's earnings go to this match's seat (recordEarned)
+			hg.mu.Unlock()
 			hg.rate(m)                  // RATING1: the skill rating of a rated game (rating.go), from the same seats
 			hg.pushExtendedData(pushes) // the new wins and rating (RATING2: DMAP[0x00070035] for the lobby's BALANCE)
 			hg.postResult(f, m, id)     // DISCORD2c: the result on Discord (results.go), store or not; HOME1's ring with the id
@@ -700,6 +719,7 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 	mapVictory, lobbyVictory := hg.mapVictoryLocked(), hg.lobbyVictoryLocked().Victory() // MAPRULES5, WINLOBBY
 	var joined []*hostedPlayer
 	var leftEarly []bool // PROFILE3: left before finishGame (left, lost its connection; not kicked) in a game that counts it
+	var gone []bool      // ECON4: not in the game at its end (left, or removed): no Waypoints
 	leaverLoses := s.leaverLoses(f)
 	var pushes []afterGamePush
 	for _, hp := range hg.players {
@@ -708,12 +728,14 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 		if hp.joined && !(hg.custom != nil && hp.p.Team == SpectatorTeam) {
 			joined = append(joined, hp)
 			leftEarly = append(leftEarly, leaverLoses && hg.leftByChoiceLocked(hp))
+			gone = append(gone, hp.removed)
 		} else if hp.joined {
 			s.Log.Logf("blaze", "   account %d: game %d not stored (a spectator)", hp.userID, hg.game.ID)
 		}
 	}
 	finishes := hg.finishes
 	game := hg.game
+	income := hg.incomeLocked(f, ranked) // ECON4: the Waypoints income's game-wide inputs (income.go)
 	hg.mu.Unlock()
 	for i, hp := range joined {
 		pf := finishes[hp.p.ID]
@@ -725,12 +747,18 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 			won = false
 			s.Log.Logf("blaze", "   account %d: game %d left before its end: counted as a loss", hp.userID, game.ID)
 		}
-		g := progress.Game{Descriptors: game.descriptors(), Won: won, Seconds: float64(f.DurationMs) / 1000}
+		g := progress.Game{Descriptors: game.descriptors(), Won: won, Seconds: float64(f.DurationMs) / 1000,
+			PaidMinutes: income.minutes, FullRate: income.full, LeftEarly: gone[i], Ref: income.ref}
 		hold := g.KarmaVote()
 		acct, res, err := s.applyGame(hp.userID, g, pf.Stats, pf.Rewards, practice, ranked, hold, !unrated)
 		res.Rules = withRules
 		res.Unrated = unrated
 		res.MapVictory, res.LobbyVictory = mapVictory, lobbyVictory
+		if errors.Is(err, store.ErrLedgerDone) { // ECON4: the game was stored and paid before (a second finishGame)
+			s.Log.Logf("blaze", "   account %d: game %d already stored and paid (%v): nothing stored again", hp.userID,
+				game.ID, err)
+			continue
+		}
 		if err != nil {
 			s.Log.Logf("blaze", "   (account %d: game %d not stored: %v)", hp.userID, game.ID, err)
 			if err == store.ErrNoAccount {
@@ -738,6 +766,9 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 			}
 		}
 		s.Log.Logf("blaze", "   account %d: game %d %s", hp.userID, game.ID, res.describe())
+		if res.Income != "" {
+			s.Log.Logf("blaze", "   account %d: game %d Waypoints: %s", hp.userID, game.ID, res.Income)
+		}
 		if err == nil {
 			s.Log.Logf("blaze", "   account %d: game %d history: %s", hp.userID, game.ID, res.describeHistory(s.Content))
 			s.Log.Logf("blaze", "   account %d: game %d leaderboard: %s", hp.userID, game.ID, res.describeRanked(hg.mode))
@@ -751,6 +782,11 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 				hg.held = map[int64]*heldRewards{}
 			}
 			hg.held[hp.p.ID] = &heldRewards{hp: hp, game: g, hostRewards: pf.Rewards}
+		} else if s.Income.Enabled && err == nil { // ECON4: the seat's earnings in the match history (matchLocked)
+			if hg.earned == nil {
+				hg.earned = map[int64]store.SeatEarned{}
+			}
+			hg.earned[hp.p.ID] = store.SeatEarned{Destiny: res.Rewards.Destiny, Waypoints: res.Rewards.Waypoints}
 		}
 		removed := hp.removed
 		hg.mu.Unlock()
@@ -821,7 +857,12 @@ func Ranked(mode string, gameFlags uint32) bool {
 // them, and sends them to the host (playerRewards with karma; mt nil = the host is gone).
 func (hg *hostedGame) grantHeld(mt *gmshost.Match, h *heldRewards, after string) {
 	s := hg.s
-	r, err := s.applyRewards(h.hp.userID, h.game, h.hostRewards)
+	r, income, err := s.applyRewards(h.hp.userID, h.game, h.hostRewards)
+	if errors.Is(err, store.ErrLedgerDone) { // ECON4: granted before
+		s.Log.Logf("blaze", "   account %d: game %d rewards already granted (%v): nothing stored again", h.hp.userID,
+			hg.game.ID, err)
+		return
+	}
 	if err != nil {
 		s.Log.Logf("blaze", "   (account %d: game %d rewards not stored: %v)", h.hp.userID, hg.game.ID, err)
 		if err == store.ErrNoAccount {
@@ -829,6 +870,12 @@ func (hg *hostedGame) grantHeld(mt *gmshost.Match, h *heldRewards, after string)
 		}
 	}
 	s.Log.Logf("blaze", "   account %d: game %d rewards after %s: %s", h.hp.userID, hg.game.ID, after, describeRewards(r))
+	if income != "" {
+		s.Log.Logf("blaze", "   account %d: game %d Waypoints: %s", h.hp.userID, hg.game.ID, income)
+	}
+	if err == nil {
+		hg.recordEarned(h.hp.userID, r) // ECON4: the match history's seat (income.go)
+	}
 	if mt != nil {
 		mt.Rewards(h.hp.p.ID, toWire(r))
 	}

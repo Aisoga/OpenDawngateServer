@@ -85,6 +85,7 @@ Usage:
 Then run `go test ./...` in server/. Regenerate only on purpose: the Go tests compare against it.
 """
 import base64
+import hashlib
 import json
 import os
 import struct
@@ -425,9 +426,9 @@ def b7a_complete_account_data():  # BGAMetagameGetCompleteAccountDataResponse 0x
     return bytes(tdf.Writer().list("LIST", STRUCT, [acct]))
 
 
-def b7a_catalog():  # Blaze::BGEcommerce::GetCatalogResponse 0x012F3444
+def b7a_catalog(table=None, version="1"):  # Blaze::BGEcommerce::GetCatalogResponse 0x012F3444
     offers = []
-    for cid, ec, pc in B7A_OFFERS:  # PurchasableUnitTdf 0x012F2F08
+    for cid, ec, pc in table or B7A_OFFERS:  # PurchasableUnitTdf 0x012F2F08
         o = tdf.Writer()
         with o.struct("ERNC"):  # PurchaseOption 0x012F2EC8
             o.int("AVIL", int(ec > 0)).int("PAIC", ec)
@@ -438,7 +439,7 @@ def b7a_catalog():  # Blaze::BGEcommerce::GetCatalogResponse 0x012F3444
         # PROI, so it must be unique per offer (R11, docs/ACCOUNT_CONTENT.md)
         o.string("PUID", str(cid)).string("PUII", str(cid))
         offers.append(o)
-    return bytes(tdf.Writer().list("CATA", STRUCT, offers).string("VERS", "1"))
+    return bytes(tdf.Writer().list("CATA", STRUCT, offers).string("VERS", version))
 
 
 def b7a_game_items():  # Blaze::BGEcommerce::GetGameItemsResponse 0x012F3554
@@ -471,6 +472,32 @@ B7A_CASES = {
     "b7a_getstatgroup_reply": b7a_stat_group,
     "b7a_getstatsasync_notification": b7a_stats_async,
     "b7a_extendeddataupdate_notification": lambda: extended_data_update(B7A_USER_INFO),
+}
+
+
+# ECON1: the catalog with the skin economy on (dgserver --economy on), for the fixture content plus two custom skins of
+# its first shaper (fixture_ember, fixture_ash: content.SkinCatalogID of their names) and the store file
+#     Frost Ember = 1200
+#     [custom]
+#     fixture_ember = 900
+# The shaper skin is sold at its line's price, the first custom skin at its own; the default ward and announcer
+# (alwaysOwned) get an offer without a price, and so does the held custom skin (everyone's catalog until ownership
+# decides per account); cosmetics have no Destiny price (ERNC.AVIL 0); the rest is the fixed table. VERS is the
+# priced offers' hash: the first 8 hex digits of SHA-256 over one line "<catalogID>:<EC>:<PC>" per offer with a price
+# (decimal, each ended by a newline), in catalog order (economy.Version).
+ECON1_OFFERS = [
+    (0x10000001, 4800, 975), (0x10000002, 4800, 975), (0x10000004, 0, 1200), (0x10000006, 500, 0),
+    (0x10000007, 150, 0), (0x10000008, 0, 0), (0x10000009, 0, 0), (0x1000000B, 2000, 300), (0x14EC9BFC, 0, 900),
+    (0x14156835, 0, 0)]
+
+
+def econ1_version(offers):
+    text = "".join(f"{cid}:{ec}:{pc}" + chr(10) for cid, ec, pc in offers if ec or pc)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()[:8]
+
+
+ECON1_CASES = {
+    "econ1_getcatalog_reply": lambda: b7a_catalog(ECON1_OFFERS, econ1_version(ECON1_OFFERS)),
 }
 
 
@@ -1985,6 +2012,7 @@ WRITER_CASES = {
     **ROOMS1_CASES,
     **ROOMS3_CASES,
     **REGION3_CASES,
+    **ECON1_CASES,
 }
 
 

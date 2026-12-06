@@ -90,6 +90,8 @@ type GameResult struct {
 	MapVictory, LobbyVictory bool
 	// NotInProfile: the game left the profile's numbers alone (PROFILE2: made Unrated by its admin)
 	NotInProfile bool
+	// Income is the log text of the game's Waypoints (ECON4, income.go); "" with the income off or the rewards held
+	Income string
 }
 
 // describeRanked is the log text of what a game of this mode added to the Leaderboard's counts.
@@ -146,12 +148,16 @@ func (r GameResult) describeHistory(c *content.Content) string {
 func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64, hostRewards *gmshost.Rewards,
 	practice, ranked, holdRewards, inProfile bool) (store.Account, GameResult, error) {
 	today := s.Now().UTC().Format("2006-01-02")
+	var earned uint32
+	if !holdRewards {
+		earned = s.incomeToday(userID, today)
+	}
 	var res GameResult
 	acct, err := s.Store.Update(userID, func(a *store.Account) {
 		if holdRewards {
 			res.RewardsHeld = true
 		} else {
-			res.Rewards = s.grantRewards(a, g, hostRewards, today)
+			res.Rewards, res.Income = s.grantRewards(a, g, hostRewards, today, earned)
 		}
 		if practice {
 			a.Flags |= store.FlagFTUEDone
@@ -177,21 +183,26 @@ func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64
 }
 
 // applyRewards decides and stores the rewards of a game whose rewards were held for its karma vote (D8c): g
-// carries the karma votes the host reported (playerKarma), or none if the host ended without a report.
-func (s *Server) applyRewards(userID int64, g progress.Game, hostRewards *gmshost.Rewards) (progress.Rewards, error) {
+// carries the karma votes the host reported (playerKarma), or none if the host ended without a report. It also returns
+// the log text of the game's Waypoints (ECON4; "" with the income off).
+func (s *Server) applyRewards(userID int64, g progress.Game, hostRewards *gmshost.Rewards) (progress.Rewards, string, error) {
 	today := s.Now().UTC().Format("2006-01-02")
+	earned := s.incomeToday(userID, today)
 	var r progress.Rewards
-	_, err := s.Store.Update(userID, func(a *store.Account) { r = s.grantRewards(a, g, hostRewards, today) })
-	return r, err
+	var income string
+	_, err := s.Store.Update(userID, func(a *store.Account) { r, income = s.grantRewards(a, g, hostRewards, today, earned) })
+	return r, income, err
 }
 
 // grantRewards decides one player's rewards for a game and adds them to the account: Destiny (EC), the crafting
 // currency of duplicates (CC), the items that aren't duplicates, the day of the first win, and FLAG bit 0 for an
 // FTUE reward. The host's own rewards (playerFinish.rewards) are kept if it sent some, with their duplicates
 // decided again from the inventory (since D8c with the karma votes added, but no new bag); otherwise the server
-// computes them (progress.Compute; the karma counts in the bag score).
+// computes them (progress.Compute; the karma counts in the bag score). ECON4: with the income on, the server's own
+// Waypoints too (grantIncome, income.go; earnedToday is what the account got from games this UTC day), returned with
+// their log text.
 func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gmshost.Rewards,
-	today string) progress.Rewards {
+	today string, earnedToday uint32) (progress.Rewards, string) {
 	g.FirstWin = g.Won && a.FirstWinDay != today
 	owned := func(id uint32) uint32 { return a.Items[id] }
 	var r progress.Rewards
@@ -215,7 +226,8 @@ func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gm
 	} else {
 		r = progress.Compute(s.Content, owned, g, s.random())
 	}
-	if r.FirstWinPoints > 0 {
+	income := s.grantIncome(a, g, &r, earnedToday) // before the first win is marked: it reads g.FirstWin
+	if r.FirstWinPoints > 0 || (r.Waypoints > 0 && g.FirstWin) {
 		a.FirstWinDay = today
 	}
 	a.EC += r.Destiny
@@ -228,7 +240,7 @@ func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gm
 	if r.FTUE {
 		a.Flags |= store.FlagFTUEDone
 	}
-	return r
+	return r, income
 }
 
 // describe is the log text of a game's result.

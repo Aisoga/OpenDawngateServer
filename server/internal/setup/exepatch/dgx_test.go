@@ -13,9 +13,9 @@ import (
 // DRAGGRAB1 with the drag grab's piece in .dgx) and the same without the section, so both patchers write the same
 // bytes; and .dgx's layout.
 const (
-	synthSHA256      = "20f7bf51f3d71cf03c4804820cff69a6e150f364588c350751f722cce3c4cb97"
-	synthDgxSHA256   = "beb8c94260cfb7d2f72a067e8644832703c35e7649004deef02d6ff43b90452f"
-	synthNoDgxSHA256 = "3d33ab4c634b99f087d6ed98d41c9d0a029bdef2ff461c8e7827394df24a4b59"
+	synthSHA256      = "2fa4169de66b844da4c4c40d38dde0e3eb4dfac19e71658b1a69cc0b6fbfef15"
+	synthDgxSHA256   = "4302a0558c71709121c1089f3c65210f8cc643e3ed5ebe7886477a8d414cd693"
+	synthNoDgxSHA256 = "da0d8895ad166a1055270bdae67b80061fbe77411ad082fd9b8a35b18959cd82"
 	synthOpt         = 0x80 + 4 + 20
 	dgxHeaderAt      = synthOpt + 0xE0 + 5*40
 )
@@ -30,11 +30,11 @@ func TestDgxSynthetic(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the section's own checks without the drag grab's piece and sites (draggrab_test.go checks those)
-	p, summary, err := Patch(orig, modB, Options{NoDragGrab: true, NoProfileReload: true})
+	p, summary, err := Patch(orig, modB, Options{NoDragGrab: true, NoProfileReload: true, NoOwnership: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodgx, noSummary, err := Patch(orig, modB, Options{NoDgx: true, NoProfileReload: true})
+	nodgx, noSummary, err := Patch(orig, modB, Options{NoDgx: true, NoProfileReload: true, NoOwnership: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +96,9 @@ func TestDgxSynthetic(t *testing.T) {
 			t.Errorf("describe dgx %q, want unknown", d["dgx"])
 		}
 	}
-	if n := len(DescriptionKeys); DescriptionKeys[n-3] != "dgx" || DescriptionKeys[n-2] != "draggrab" ||
-		DescriptionKeys[n-1] != "profilereload" {
-		t.Error("dgx, draggrab and profilereload are not the last keys")
+	if n := len(DescriptionKeys); DescriptionKeys[n-4] != "dgx" || DescriptionKeys[n-3] != "draggrab" ||
+		DescriptionKeys[n-2] != "profilereload" || DescriptionKeys[n-1] != "ownership" {
+		t.Error("dgx, draggrab, profilereload and ownership are not the last keys")
 	}
 }
 

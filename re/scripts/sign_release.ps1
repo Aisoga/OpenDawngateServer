@@ -119,6 +119,13 @@ if ($Files) {
     $runs = & $gh run list --repo $Repo --workflow build.yml --event push --branch $Tag --limit 1 --json 'databaseId,status,conclusion,headSha,url'
     if ($LASTEXITCODE -ne 0) { Fail 'gh run list failed' }
     $run = FromJson $runs
+    if (-not $run.Count) {
+        # GitHub's filtered run search can miss a new run for a while (v0.24: --branch v0.24 found nothing although
+        # the unfiltered list had the tag's push run); look in the newest runs without filters
+        $all = & $gh run list --repo $Repo --limit 50 --json 'databaseId,status,conclusion,headSha,url,headBranch,event,workflowName'
+        if ($LASTEXITCODE -ne 0) { Fail 'gh run list failed' }
+        $run = @((FromJson $all) | Where-Object { $_.event -eq 'push' -and $_.headBranch -eq $Tag -and $_.workflowName -eq 'build' })
+    }
     if (-not $run.Count) { Fail "no push run of build.yml for $Tag yet (it starts when the tag is pushed)" }
     $run = $run[0]
     $runId = $run.databaseId

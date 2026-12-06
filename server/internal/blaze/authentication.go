@@ -85,8 +85,10 @@ func handleLogin(r *Request) []byte {
 	}
 	r.Server.Log.Logf("blaze", "   %s", res.Note)
 	acct := r.Server.grant(res.Account)
-	acct = r.Server.withhold(acct)    // WIPSTONES: an older account loses the withheld items
-	acct = r.Server.ensurePages(acct) // B7c: a perk page per loadout page owned
+	acct = r.Server.withhold(acct)           // WIPSTONES: an older account loses the withheld items
+	acct = r.Server.economyReset(acct)       // ECON7: the operator's reset of an account made before the economy, once
+	acct = r.Server.dropUnownedChoices(acct) // ECON2: the economy on, a saved skin or ward the account doesn't own
+	acct = r.Server.ensurePages(acct)        // B7c: a perk page per loadout page owned
 	sess := &Session{Account: acct, Key: r.Server.NewKey(), First: res.First}
 	r.Conn.Session = sess
 	r.Server.sessionStarted(r.Conn, acct.UserID) // a status change can end it (kick.go)

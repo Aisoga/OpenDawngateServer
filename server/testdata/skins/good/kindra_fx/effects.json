@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "events": [
+    {
+      "event": "shadow_assassin_mantle_smoke_effect",
+      "def": "kindra_fx_mantle_smoke_effect",
+      "look": "own",
+      "recolor": {"hue": [258, 300], "to": [180, 200], "sat_min": 0.8, "value": 1.2, "black": 0.02, "dark": [190, 0.8, 0.05]},
+      "effects": [
+        {"from": "shadow_assassin_mantle_head_effect", "name": "kindra_fx_mantle_head_effect"},
+        {"from": "shadow_assassin_mantle_orient_head_effect", "name": "kindra_fx_mantle_orient_head_effect"},
+        {"from": "shadow_assassin_mantle_orient_back_effect", "name": "kindra_fx_mantle_orient_back_effect"},
+        {"from": "shadow_assassin_mantle_smoke_effect", "name": "kindra_fx_mantle_smoke_effect"},
+        {"from": "shadow_assassin_mantle_smoke_hands_effect", "name": "kindra_fx_mantle_smoke_hands_effect"},
+        {"from": "shadow_assassin_smoke_forearm_effect_orient", "name": "kindra_fx_smoke_forearm_effect_orient"},
+        {"from": "shadow_assassin_smoke_bicep_effect_orient", "name": "kindra_fx_smoke_bicep_effect_orient"},
+        {"from": "shadow_assassin_smoke_leg_effect_orient", "name": "kindra_fx_smoke_leg_effect_orient"}
+      ]
+    },
+    {
+      "event": "shadow_assassin_basic_hit_effect",
+      "def": "kindra_fx_basic_hit_effect",
+      "look": "fire",
+      "dark": "steam",
+      "effects": [{"from": "shadow_assassin_basic_hit_effect", "name": "kindra_fx_basic_hit_effect", "rate": 0.5}]
+    },
+    {
+      "event": "shadow_assassin_W_minion_impact_effect",
+      "def": "kindra_fx_W_minion_impact_effect",
+      "look": "fire",
+      "dark": "steam",
+      "effects": [{"from": "shadow_assassin_basic_hit_effect", "name": "kindra_fx_basic_hit_effect", "rate": 0.5}]
+    }
+  ],
+  "fire": {
+    "recolor": {
+      "hue": [75, 345], "feather": 10, "chroma": [0.04, 0.1],
+      "stops": [{"v": 0, "hue": 180}, {"v": 0.5, "hue": 190}, {"v": 1, "hue": 200}],
+      "dark": [0.3, 0.42], "dark_sat": 0.3, "min_sat": 0.7, "pale_sat": 0.15,
+      "steam": {"hue": 190, "sat": 0.08, "value": [0.1, 0.18]}
+    },
+    "model_dark": "steam"
+  }
+}

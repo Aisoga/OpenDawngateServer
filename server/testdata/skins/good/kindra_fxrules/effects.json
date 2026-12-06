@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "recolor": [
+    {"hue": [240, 330], "to": [170, 195], "feather": 4, "sat_scale": 1.1}
+  ],
+  "smoke": {"hue": 190, "sat": 0.1, "value": [0.08, 0.15]},
+  "overrides": [
+    {"ability": "q", "recolor": [{"hue": [240, 330], "to": [100, 130], "feather": 4}]},
+    {"effect": "shadow_assassin_heal_buff", "keep": true}
+  ]
+}

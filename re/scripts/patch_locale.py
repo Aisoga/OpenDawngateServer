@@ -2,7 +2,7 @@
 
 The client looks every string table up by {instance = FNV-1 of the table's name, type 0x02FAC0B6, group 0x02FABF01} in
 every *.package of game/Data/Locale/en-us/, and the package whose name sorts first wins (an added
-AA_*.package was seen winning over Locale.package live). So this script writes changed copies of eleven of the copy's own tables into an added package
+AA_*.package was seen winning over Locale.package live). So this script writes changed copies of twelve of the copy's own tables into an added package
 beside the shipped Locale.package, which stays untouched (the game's text can't ship: the package is made from the
 copy's own file at setup time):
 
@@ -54,6 +54,8 @@ copy's own file at setup time):
                             Region instead
   Options      0xF6D4A4B9   the Options menu's gameplay tab: the label of the grab-style drag scroll check box that
                             client_ui/options/DragGrabOption.as adds (0x5e70f001)
+  FE_MM        0x5D39BDBB   the main menu: the Waypoints icon's tooltip 0x0fd84001 "Waypoints can be purchased with
+                            real money." -> earned by playing, spent on skins in the Collection (the skin economy)
 
 The links (SITE_PAGES): without a website, http://<host>:<http port>/dawngate/<page>, which dgserver's HTTP port
 answers with a short page of its own (server/internal/web/sitepages.go: how sign-up works in its mode, ask the operator
@@ -65,7 +67,7 @@ package's tests pin the same SHA-256s): a table is cut at "\\n"; a line whose te
 line, before a final "\\r") starts with "0x", 8 hex digits and a blank gets the new text after that prefix, the line's
 ends kept; ids the table lacks are appended after the comment line ADDED_COMMENT, each as "0x<id, 8 lower-case hex
 digits> <text>\\r\\n" in id order (a table not ending in "\\n" gets "\\r\\n" first); a table missing from Locale.package
-(only in a synthetic test build) is made of those appended lines alone. The package holds the eleven tables in instance
+(only in a synthetic test build) is made of those appended lines alone. The package holds the twelve tables in instance
 order, stored uncompressed (dbpf.py write_package).
 
 The lobby's map line names one map; a copy set up with a maps folder that holds map packages (the repository's maps/,
@@ -109,6 +111,7 @@ HUD = 0x268AB804  # FNV-1 of hud
 LABS_ALERTS = 0xB6F72728  # FNV-1 of labsalerts
 GAME_SERVER_REGION, NEW_FEATURE_NOTIFY = 0x1ADEE60A, 0x2502B5EA  # FNV-1 of gameserverregion, newfeaturenotify
 OPTIONS = 0xF6D4A4B9  # FNV-1 of options
+FE_MM = 0x5D39BDBB  # FNV-1 of fe_mm
 LEADERBOARD_MIN_GAMES = 10  # dgserver's --leaderboard-min-games default (blaze.LeaderboardMinGames)
 HTTP_PORT = 18080
 FALLBACK_PREFIX = "dawngate/"  # dgserver's own pages on its HTTP port (web.SitePrefix)
@@ -313,6 +316,11 @@ LABS_ALERTS_LINES = {
 OPTIONS_LINES = {
     0x5E70F001: "Grab-style drag scroll (middle mouse)",
 }
+# the main menu's Waypoints icon's tooltip (ECON9; localepatch/economy.go): was "Waypoints can be purchased with real
+# money."; 0x0fd84000 and 0x0fd84002 stay
+FE_MM_LINES = {
+    0x0FD84001: "Waypoints are earned by playing. Spend them on skins in the Collection.",
+}
 # the region texts (PREF3; localepatch/regions.go): Europe without "(alpha)", the new-feature notice's EU item
 GAME_SERVER_REGION_LINES = {
     0x00000002: "Europe",
@@ -438,7 +446,7 @@ def tables(host, http_port=HTTP_PORT, web_domain=None, lobby_map=None, maps=()):
             FE_LEADERBOARD: dict(LEADERBOARD_LINES), FE_MATCH_TYPE: dict(MATCH_TYPE_LINES),
             FE_CUSTOM_GAME_LOBBY: lobby, HUD: dict(HUD_LINES), LABS_ALERTS: dict(LABS_ALERTS_LINES),
             GAME_SERVER_REGION: dict(GAME_SERVER_REGION_LINES), NEW_FEATURE_NOTIFY: dict(NEW_FEATURE_NOTIFY_LINES),
-            OPTIONS: dict(OPTIONS_LINES)}
+            OPTIONS: dict(OPTIONS_LINES), FE_MM: dict(FE_MM_LINES)}
 
 
 def without_lines_of(text, lines):

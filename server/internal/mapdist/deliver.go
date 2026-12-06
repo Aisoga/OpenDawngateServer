@@ -1,19 +1,16 @@
 package mapdist
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
+	"dawngate/server/internal/pkgdist"
 	"dawngate/server/internal/setup/mapc"
 )
 
@@ -30,11 +27,11 @@ const MarkerFile = "delivered.txt"
 
 // IncomingDir is the maps folder's sub-folder where a package is unpacked and checked before it is installed (not a
 // package: the maps folder's readers look only at its direct sub-folders with a map.json).
-const IncomingDir = ".incoming"
+const IncomingDir = pkgdist.IncomingDir
 
 // Getter asks the server for a path on its HTTP port: the body, its Content-Length (-1: not given) and the status
 // code. The caller closes the body.
-type Getter func(path string) (body io.ReadCloser, size int64, status int, err error)
+type Getter = pkgdist.Getter
 
 // Verifier runs every rule on a received package and builds its archive from the player copy's own files as the
 // setup will, returning the archive's SHA-256 (BuildVerifier).
@@ -110,65 +107,28 @@ func (d *Delivery) Run(wants []Want) []Result {
 var errNoDelivery = errors.New("the server doesn't hand out its maps (turned off there, or a release before map delivery)")
 
 func (d *Delivery) manifest() (map[string]Entry, error) {
-	body, _, status, err := d.Get(ManifestPath)
-	if err != nil {
-		return nil, fmt.Errorf("the server's map list: %v", err)
-	}
-	defer body.Close()
-	switch status {
-	case 200:
-	case 404:
+	text, err := pkgdist.GetList(d.Get, ManifestPath, "the server's map list")
+	if errors.Is(err, pkgdist.ErrNotServed) {
 		return nil, errNoDelivery
-	default:
-		return nil, fmt.Errorf("the server's map list: HTTP status %d", status)
 	}
-	b, err := io.ReadAll(io.LimitReader(body, 64<<10))
 	if err != nil {
-		return nil, fmt.Errorf("the server's map list: %v", err)
+		return nil, err
 	}
-	return ParseManifest(string(b))
+	return ParseManifest(text)
 }
 
 // roomFor checks a new package against what map delivery may keep in the maps folder (Limits). The packages it replaces
 // don't count.
 func (d *Delivery) roomFor(pkgs []mapc.Package, replace []string, e Entry) error {
-	var fromServer, all int
-	var serverBytes, allBytes int64
+	var kept []pkgdist.Kept
 	for _, p := range pkgs {
 		from, ok := DeliveredFrom(p.Dir)
-		if !ok || containsFold(replace, p.Dir) {
+		if !ok || pkgdist.ContainsFold(replace, p.Dir) {
 			continue
 		}
-		size := folderSize(p.Dir)
-		all++
-		allBytes += size
-		if strings.EqualFold(from, d.Server) {
-			fromServer++
-			serverBytes += size
-		}
+		kept = append(kept, pkgdist.Kept{Dir: p.Dir, From: from})
 	}
-	l := d.Limits
-	switch {
-	case l.ServerPackages > 0 && fromServer >= l.ServerPackages, l.ServerBytes > 0 && serverBytes+e.Size > l.ServerBytes:
-		return fmt.Errorf("the maps folder already has %d maps (%s) from %s, as many as one server may leave there", fromServer, Bytes(serverBytes), d.Server)
-	case l.FolderPackages > 0 && all >= l.FolderPackages, l.FolderBytes > 0 && allBytes+e.Size > l.FolderBytes:
-		return fmt.Errorf("the maps folder already has %d downloaded maps (%s), as many as it may keep: remove some to get more", all, Bytes(allBytes))
-	}
-	return nil
-}
-
-// folderSize is the bytes of the files under dir.
-func folderSize(dir string) int64 {
-	var n int64
-	filepath.WalkDir(dir, func(_ string, de fs.DirEntry, err error) error {
-		if err == nil && de.Type().IsRegular() {
-			if st, err := de.Info(); err == nil {
-				n += st.Size()
-			}
-		}
-		return nil
-	})
-	return n
+	return pkgdist.Room(kept, d.Server, e.Size, d.Limits, "map")
 }
 
 // one delivers one map of the manifest.
@@ -216,7 +176,7 @@ func (d *Delivery) one(e Entry, w Want) (r Result) {
 		return fail(Refused, "%v", err)
 	}
 	target := filepath.Join(d.MapsDir, e.Name)
-	if _, err := os.Stat(target); err == nil && !containsFold(replace, target) {
+	if _, err := os.Stat(target); err == nil && !pkgdist.ContainsFold(replace, target) {
 		return fail(Refused, "the folder %s is in the way (another map or no map package): move it out of the maps folder to get this map", target)
 	}
 	in := filepath.Join(d.MapsDir, IncomingDir)
@@ -224,7 +184,7 @@ func (d *Delivery) one(e Entry, w Want) (r Result) {
 		return fail(Failed, "%v", err)
 	}
 	defer os.Remove(in) // only when empty
-	tmp := filepath.Join(in, e.Name+"-"+randomHex())
+	tmp := filepath.Join(in, e.Name+"-"+pkgdist.RandomHex())
 	defer os.RemoveAll(tmp)
 	got, err := d.download(e, tmp)
 	if err != nil {
@@ -244,7 +204,7 @@ func (d *Delivery) one(e Entry, w Want) (r Result) {
 		return fail(Refused, "%w: the package is %s (~#%s), the server's list says %s (~#%s)", ErrBundle, m.Name, m.Tag,
 			e.Name, e.Tag)
 	}
-	if want := append([]string{mapc.FileName}, mapc.PackageFiles(m)...); !sameSet(want, got.Files) {
+	if want := append([]string{mapc.FileName}, mapc.PackageFiles(m)...); !pkgdist.SameSet(want, got.Files) {
 		return fail(Refused, "%w: its files (%s) aren't the ones its map.json names (%s)", ErrBundle,
 			strings.Join(got.Files, ", "), strings.Join(want, ", "))
 	}
@@ -268,21 +228,8 @@ func (d *Delivery) one(e Entry, w Want) (r Result) {
 		return fail(Failed, "%v", err)
 	}
 	// the old delivered versions aside, the new one in, the old ones removed (back if the move fails)
-	var moved [][2]string
-	for _, dir := range replace {
-		old := filepath.Join(in, filepath.Base(dir)+"-old-"+randomHex())
-		if err := os.Rename(dir, old); err != nil {
-			undo(moved)
-			return fail(Failed, "the old version in %s can't be moved: %v (is the editor using it?)", dir, err)
-		}
-		moved = append(moved, [2]string{old, dir})
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		undo(moved)
+	if err := pkgdist.Install(in, tmp, target, replace); err != nil {
 		return fail(Failed, "%v", err)
-	}
-	for _, mv := range moved {
-		os.RemoveAll(mv[0])
 	}
 	r.Status = Installed
 	return r
@@ -290,56 +237,8 @@ func (d *Delivery) one(e Entry, w Want) (r Result) {
 
 // download fetches e's bundle into dir (new), checking its size and SHA-256 against the manifest's.
 func (d *Delivery) download(e Entry, dir string) (*Unpacked, error) {
-	body, size, status, err := d.Get(PackagePrefix + e.Tag)
-	if err != nil {
-		return nil, err
-	}
-	defer body.Close()
-	switch {
-	case status == 503:
-		return nil, errors.New("the server is busy handing out maps (it is tried again at your next login)")
-	case status == 404:
-		return nil, fmt.Errorf("%w: the server no longer hands out ~#%s", ErrBundle, e.Tag)
-	case status != 200:
-		return nil, fmt.Errorf("HTTP status %d", status)
-	case size >= 0 && size != e.Size:
-		return nil, fmt.Errorf("%w: %d bytes sent, the server's list says %d", ErrBundle, size, e.Size)
-	}
-	if d.Logf != nil {
-		d.Logf("downloading %s (%s) …", e.Name, Bytes(e.Size))
-	}
-	pr := &progressReader{r: io.LimitReader(body, e.Size+1), d: d, e: e, last: time.Now()}
-	got, err := Unpack(pr, dir, d.Limits)
-	if err != nil {
-		return nil, err
-	}
-	if got.Size != e.Size || got.SHA256 != e.SHA256 {
-		return nil, fmt.Errorf("%w: it isn't the package the server announced (%d bytes, SHA-256 %s; announced %d bytes, %s)",
-			ErrBundle, got.Size, hex.EncodeToString(got.SHA256[:4]), e.Size, e.Short())
-	}
-	return got, nil
-}
-
-type progressReader struct {
-	r    io.Reader
-	d    *Delivery
-	e    Entry
-	n    int64
-	last time.Time
-}
-
-func (p *progressReader) Read(b []byte) (int, error) {
-	k, err := p.r.Read(b)
-	p.n += int64(k)
-	every := p.d.Every
-	if every == 0 {
-		every = 10 * time.Second
-	}
-	if p.d.Logf != nil && time.Since(p.last) >= every && p.e.Size > 0 {
-		p.last = time.Now()
-		p.d.Logf("downloading %s: %s of %s (%d %%)", p.e.Name, Bytes(p.n), Bytes(p.e.Size), p.n*100/p.e.Size)
-	}
-	return k, err
+	return pkgdist.Download{Format: Format, Limits: d.Limits, Get: d.Get, Path: PackagePrefix + e.Tag, Name: e.Name,
+		Label: "~#" + e.Tag, Plural: "maps", Size: e.Size, SHA256: e.SHA256, Logf: d.Logf, Every: d.Every}.Into(dir)
 }
 
 // Delivered says whether the package in dir came by map delivery (its MarkerFile).
@@ -409,48 +308,6 @@ func firstError(r *mapc.Report) string {
 	return ""
 }
 
-func undo(moved [][2]string) {
-	for _, mv := range moved {
-		os.Rename(mv[0], mv[1])
-	}
-}
-
-func sameSet(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	x, y := append([]string(nil), a...), append([]string(nil), b...)
-	sort.Strings(x)
-	sort.Strings(y)
-	for i := range x {
-		if x[i] != y[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func containsFold(list []string, s string) bool {
-	for _, v := range list {
-		if strings.EqualFold(filepath.Clean(v), filepath.Clean(s)) {
-			return true
-		}
-	}
-	return false
-}
-
-func randomHex() string {
-	var b [6]byte
-	rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
-
 // Leftovers removes what an interrupted delivery left in the maps folder's IncomingDir (a Start-Client closed during a
 // download); nothing else.
-func Leftovers(mapsDir string) error {
-	in := filepath.Join(mapsDir, IncomingDir)
-	if _, err := os.Stat(in); errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return os.RemoveAll(in)
-}
+func Leftovers(mapsDir string) error { return pkgdist.Leftovers(mapsDir) }

@@ -83,19 +83,19 @@ func (b *byteConn) Read(p []byte) (int, error) { return b.r.Read(p[:1]) }
 
 // TestSessionHelloAway pins the version 4 session hello: no map list (0xFF) and a ticket, and maps with no ticket.
 func TestSessionHelloAway(t *testing.T) {
-	h := sessionHello{tunnelIP: [4]byte{127, 0, 0, 1}, release: "v1", ticket: []byte("tk")}
+	h := sessionHello{ver: awayHelloVersion, tunnelIP: [4]byte{127, 0, 0, 1}, release: "v1", ticket: []byte("tk")}
 	want := "4447544e" + "0401" + "7f000001" + "0000000000000000" + "00000000000000000000000000000000" + "027631" + "ff" + "0002746b"
 	if got := hex.EncodeToString(h.encode()); got != want {
 		t.Errorf("encode = %s\nwant     %s", got, want)
 	}
-	for _, h := range []sessionHello{h, {release: "v1", maps: []InstalledMap{{Archive: "zz_A.snap"}}}, {release: "v1", maps: []InstalledMap{}}} {
+	for _, h := range []sessionHello{h, {ver: awayHelloVersion, release: "v1", maps: []InstalledMap{{Archive: "zz_A.snap"}}},
+		{ver: awayHelloVersion, release: "v1", maps: []InstalledMap{}}} {
 		r := bytes.NewReader(h.encode())
 		ver, kind, err := readHello(r)
-		if err != nil || ver != sessionVersion || kind != kindSession {
+		if err != nil || ver != awayHelloVersion || kind != kindSession {
 			t.Fatalf("readHello = %d, %d, %v", ver, kind, err)
 		}
 		back, err := readSessionHello(r, ver)
-		h.ver = sessionVersion
 		if err != nil || !reflect.DeepEqual(back, h) || r.Len() != 0 {
 			t.Errorf("readSessionHello = %+v, %v; want %+v", back, err, h)
 		}

@@ -64,6 +64,11 @@ picker = auto
 ; does. Not used while this folder's Start-Server.exe serves This PC: it always checks passwords.
 local_trust = on
 
+; The skin economy on This PC: on buys shaper skins and ward skins in the Collection with Waypoints earned by playing,
+; as on a server; off makes every skin and ward yours. Empty (the default): as economy in a Start-Server.ini in this
+; folder, else on. With local_trust = on the skin packages in your own skins folder are always yours on This PC.
+economy =
+
 ; Updates: on (the default) asks github.com once at each start whether a newer release is out and, if so, whether to
 ; install it (a server plays only with Start-Client of its own release). off never asks.
 update_check = on
@@ -89,6 +94,12 @@ map_download = on
 
 ; The largest map package map delivery takes, in MB. Empty: 512.
 map_download_max_mb =
+
+; Skin delivery: on (the default) downloads the custom skins a server offers that the skins folder beside this
+; program lacks, or has in another version, when you log in to it (only from a server whose key you trusted), checks
+; each with the skin compiler against your own game files and keeps it only when it is the server's version; the next
+; start installs them. A skin you made or copied yourself is never replaced. off never.
+skin_download = on
 `
 
 // oldClientComments are the tunnel and picker keys' comments that earlier releases wrote into Start-Client.ini (when
@@ -140,8 +151,11 @@ func RunClient(args []string, o IO) int {
 	showVersion := fs.Bool("version", false, "print this release's version and exit (it plays only on servers of the same version)")
 	localTrustFlag := fs.String("local-trust", "", "This PC without passwords: on (the default) lets any login name in on the server Start-Client runs for This PC, "+
 		"with any password; off checks passwords there (Start-Client.ini local_trust)")
+	economyFlag := fs.String("economy", "", "the skin economy on This PC: on buys skins and wards with Waypoints earned by playing, off makes them all yours "+
+		"(Start-Client.ini economy; default: as this folder's Start-Server.ini, else on)")
 	discordFlag := fs.String("discord", "", "your Discord status while the game runs: on (the default) or off (Start-Client.ini discord)")
 	discordJoinFlag := fs.String("discord-join", "", "Join from Discord: on (the default) or off (Start-Client.ini discord_join)")
+	skinDownloadFlag := fs.String("skin-download", "", "skin delivery: on (the default) downloads the custom skins a server offers that the skins folder lacks at the login, off never (Start-Client.ini skin_download)")
 	mapDownloadFlag := fs.String("map-download", "", "map delivery: on (the default) downloads a server's maps this copy lacks at the login, off never (Start-Client.ini map_download)")
 	var ed editorOptions
 	fs.BoolVar(&ed.on, "editor", false, "the map editor instead of the game: its page in the browser, the game started by its Test button (Map Editor.cmd)")
@@ -221,6 +235,10 @@ func RunClient(args []string, o IO) int {
 	if err != nil {
 		return o.fail("%v", err)
 	}
+	pcEconomy := strings.ToLower(strings.TrimSpace(firstNonEmpty(*economyFlag, ccfg[EconomyKey]))) // "": the folder's
+	if _, err := economySetting(pcEconomy); err != nil {
+		return o.fail("%v", err)
+	}
 	// the Discord status: never the player's from a test run (only the test hook's fake app)
 	dc, err := discordSetting(*discordFlag, ccfg, *lane != "" || *park || *nonInteractive, discordEnv)
 	if err != nil {
@@ -296,6 +314,7 @@ func RunClient(args []string, o IO) int {
 				ini = scfg
 			}
 			pc = newThisPC(o, l, patchFor, filepath.Join(o.ExeDir, "host"), ini, bookmarks, *check, localTrust)
+			pc.economy = pcEconomy
 			if ed.on {
 				if held, ok := pc.folderServer(); ok {
 					return o.fail("%v", errFolderServer(held))
@@ -402,6 +421,12 @@ func RunClient(args []string, o IO) int {
 	},
 		Manifest: manifest, WebDomain: ownServerDomain(scfg, o.ExeDir, l.Root, server), DataSuffix: *lane, Picker: picker,
 		Maps: MapsDir(o.ExeDir), SkipFailedMaps: ed.on}
+	// the custom skins: the last server's that offers skins and the player's own (skinset.ForPlayer)
+	skinsDir, skinSel, err := PlayerSkinSetup(o.ExeDir)
+	if err != nil {
+		return o.fail("%v", err)
+	}
+	setupSkins(s, skinsDir, skinSel)
 	if ed.on { // the editor saves its maps there (and This PC's server gets --maps only for a folder that exists)
 		if err := os.MkdirAll(s.Maps, 0o755); err != nil {
 			return o.fail("The maps folder %s: %v", s.Maps, err)
@@ -455,7 +480,12 @@ func RunClient(args []string, o IO) int {
 			return o.fail("%v", err)
 		}
 		fmt.Fprintf(o.Out, "  maps     %s\n", mdWhy)
-		stop, flog, front, err := startFront(o, l, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md)
+		sd, sdWhy, err := skinDownloadSetting(*skinDownloadFlag, ccfg, o.ExeDir, o.Out)
+		if err != nil {
+			return o.fail("%v", err)
+		}
+		fmt.Fprintf(o.Out, "  skins    %s\n", sdWhy)
+		stop, flog, front, err := startFront(o, l, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd)
 		if err != nil {
 			return o.fail("The server picker didn't start: %v", err)
 		}
@@ -491,6 +521,11 @@ func RunClient(args []string, o IO) int {
 			setup: func(out io.Writer) (*setup.Setup, error) {
 				again := &setup.Setup{Layout: l, Out: out, FindZip: pc.findZip, Manifest: manifest, WebDomain: s.WebDomain,
 					DataSuffix: *lane, Picker: picker, Maps: s.Maps, SkipFailedMaps: true}
+				dir, sel, err := PlayerSkinSetup(o.ExeDir)
+				if err != nil {
+					return nil, err
+				}
+				setupSkins(again, dir, sel)
 				release, err := setup.Lock(l.Root)
 				if err != nil {
 					return nil, err

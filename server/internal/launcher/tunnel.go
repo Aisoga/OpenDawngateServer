@@ -290,7 +290,8 @@ func startTunnel(o IO, l setup.Layout, gw string, pin tunnel.Pin, tunnelIP strin
 		}
 	}
 	c := &tunnel.Client{Log: log, Gateway: gw, Pin: pin, TunnelIP: net.ParseIP(tunnelIP), RedirectorTLS: tlsCfg,
-		AllowTCP: DefaultFrontPorts.TCP(), Maps: InstalledMaps(l.ClientCopy(), folderDialogMaps(o.ExeDir))}
+		AllowTCP: DefaultFrontPorts.TCP(), Maps: InstalledMaps(l.ClientCopy(), folderDialogMaps(o.ExeDir)),
+		Skins: tunnel.ReadInstalledSkins(l.ClientCopy())} // the skin guard: the copy's skins as the game starts
 	// The HTTP port stays open to every program here: this path has no front, so the login screen's links reach the server
 	// on it, in the player's browser. A hostile web page can still use that one port under picker = off.
 	guard := newGameGuard(l.ClientCopy(), func(format string, a ...any) {

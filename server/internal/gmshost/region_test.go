@@ -118,6 +118,26 @@ func TestStartInRegion(t *testing.T) {
 	}
 }
 
+// MachinesFor (the skin guard): the host machines a game wanted in a region may run on: na1 for North America (and
+// the home region's, none here), none for the home region, an unknown region or none wanted; with regions off every
+// machine.
+func TestMachinesFor(t *testing.T) {
+	f := newRegionFixture(t, 1, &FakeLauncher{Run: playUntilKilled})
+	for want, got := range map[string][]string{"na": {"na1"}, "NA": {"na1"}, "eu": nil, "": nil, "ap": nil} {
+		if m := f.m.MachinesFor(want); !reflect.DeepEqual(m, got) {
+			t.Errorf("MachinesFor(%q) = %v, want %v", want, m, got)
+		}
+	}
+	off := newFixture(t, 1, playUntilKilled)
+	if m := off.m.MachinesFor(""); m != nil {
+		t.Errorf("no machine: %v", m)
+	}
+	off.m.AddTestMachine("hostA", &FakeLauncher{Run: playUntilKilled}, NewPool(21142, 21142), "203.0.113.8")
+	if m := off.m.MachinesFor(""); !reflect.DeepEqual(m, []string{"hostA"}) {
+		t.Errorf("regions off: %v", m)
+	}
+}
+
 // Regions off, or a region this server doesn't have: Start's way, no wish recorded.
 func TestStartInRegionsOff(t *testing.T) {
 	f := newFixture(t, 1, playUntilKilled)

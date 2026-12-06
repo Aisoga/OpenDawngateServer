@@ -346,7 +346,7 @@ func TestAgentAuth(t *testing.T) {
 	m, log := newMain(t, nil, 0, func(c *Config) { c.AgentTimeout = 10 * time.Second })
 	good := dialRaw(t, m.Addr())
 	auth := good.register(testKey, "raw1", nonceA, offer)
-	if msg, err := good.recv(3 * time.Second); err != nil || msg != (AgentReady{Addr: "127.0.0.1"}) {
+	if msg, err := good.recv(3 * time.Second); err != nil || !reflect.DeepEqual(msg, AgentReady{Addr: "127.0.0.1"}) {
 		t.Fatalf("ready: %#v %v", msg, err)
 	}
 	waitSite(t, m, "raw1", true)

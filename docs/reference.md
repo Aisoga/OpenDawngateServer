@@ -29,6 +29,23 @@ Settings, commands, ports and limits of the release's two programs. For explanat
 | `map` | `SM_Map_v5` | The map of every match: `SM_Map_v5` (The Dawngate) or `MM_Map_v3` (Anshavar Pass, the cut one-lane map, unfinished: it follows The Dawngate's rules, and every player's game and the match hosts' copy need `game\Data\zz_MM_Map_v3.snap`, which the setup makes from the game's own files), or a map of the `maps` folder beside the program, by its name or tag (see [Maps from the maps folder](hosting.md#maps-from-the-maps-folder)). Another name stops the server at its start. See [The map](hosting.md#the-map). |
 | `custom_maps` | empty | The maps a custom game's creator may pick, comma-separated: in the CREATE GAME dialog's map list (it lists the maps of `map` and `custom_maps` that the player's game has the files of; Start-Client learns them at the login), which ends the game's name with the map's tag (`~#mm` for `MM_Map_v3`, `~#sm` for `SM_Map_v5`; typing the tag works too, and a typed tag beats the list's pick). A pick of a map not offered plays on `map`. `SM_Map_v5` and `map` are always allowed. The game browser and the lobby show an `MM_Map_v3` game as `[Pass] <name>`, the lobby's map line and the browser's Map column as *Anshavar Pass* (a folder map by its package's `display` name). The maps of the `maps` folder may be named too, with the tags their packages give. |
 | `serve_maps` | `on` | Map delivery: `on` hands the `maps` folder's packages of the maps of `map` and `custom_maps` to the players' `Start-Client.exe` through the tunnel when they log in without them (each player's `Start-Client.exe` checks a package against your version and installs it at its next start); `off` hands out none, and players copy the packages by hand. See [Maps from the maps folder](hosting.md#maps-from-the-maps-folder). |
+| `serve_skins` | `on` | Skin delivery: `on` hands the custom skins this server offers to the players' `Start-Client.exe` through the tunnel when they log in without them (each player's `Start-Client.exe` checks a package against its own game files and your version and installs it at its next start; a drawn-over texture travels as its difference to the player's own); `off` hands out none, and players copy the packages by hand. See [Custom skins](hosting.md#custom-skins). |
+| `custom_skins` | `on` | The custom skins this server offers, from the `skins` folder beside the program: `on` every skin package there, `off` none (the setup takes them out of the game copies), or package names, comma-separated, in order. A shaper has at most five skins, its own included: the custom ones past that are left out in this order (with `on`, by name). A package that breaks a rule or doesn't build is left out with a line saying why. |
+| `skins_free` | empty | The custom skins every account owns, by name, comma-separated, or `all`. Empty: only admins and the accounts an admin granted a skin on the admin page own it. |
+| `skins_required` | `off` | `on`: a player whose game lacks one of the offered custom skins in this server's version can't join a game or queue (*Error Code: 01310004* and a *System* line). `off`: they play, and nobody in their game is offered the skin they lack. |
+| `economy` | `on` | The skin economy, also `on` when the key is missing (a file of an earlier release): shaper skins and ward skins are bought in the Collection with Waypoints, which players earn by playing; every shaper, The Lantern and every announcer pack stay everyone's. A new account owns each shaper's own look and starts with 100 Waypoints. Prices and states come from `store.ini` beside the program when it exists ([below](#the-store-file-storeini)), else a shaper skin costs 750 Waypoints, a ward 400, and custom skins are held. `off`: every skin and ward is everyone's. See [The skin economy](hosting.md#the-skin-economy). |
+| `waypoints_per_minute` | empty (`2.5`) | Waypoints a finished game pays per minute of match time. Each `waypoints_…` key is passed to the server only when set; empty means the default in brackets. |
+| `waypoints_minutes_cap` | empty (`45`) | The most minutes of a game that pay. |
+| `waypoints_win` | empty (`25`) | What a won game adds. |
+| `waypoints_first_win` | empty (`60`) | What an account's first win of the day (UTC) adds. |
+| `waypoints_practice_factor` | empty (`0.5`) | The share (0 to 1) a game pays without players on both teams, or one that doesn't count for the Leaderboard (practice, bots filling the teams, match rules, a map's or the lobby's own win condition). |
+| `waypoints_min_minutes` | empty (`10`) | A shorter game pays nothing; a player who left before the end gets nothing either. |
+| `waypoints_daily_cap` | empty (`0`) | The most Waypoints an account gets from games in one day (UTC); `0` is no cap. A whole number. |
+| `start_waypoints` | empty (`100`) | The Waypoints a new account starts with (with `economy = off`: 1000). A whole number. |
+| `economy_reset` | `off` | `on` resets each account made before the economy once, at its next login (needs `economy = on`, else the server doesn't start): its shaper skins and wards that aren't everyone's are taken away (custom skins an admin granted stay), a saved skin or ward choice falls back to the default, and it gets the gift below on top of its Waypoints. Accounts made while the economy is on are never reset. Back up the database first; `off` later stops further resets but undoes none. See [Resetting older accounts](hosting.md#resetting-older-accounts). |
+| `economy_reset_gift` | empty (`1500`) | The reset's gift in Waypoints. A whole number. |
+| `economy_reset_gift_per_game` | empty (`30`) | The reset's gift for each game the account finished in the match history (practice games too). A whole number. |
+| `economy_reset_gift_games_cap` | empty (`3000`) | The most the per-game part of the gift pays. A whole number. |
 | `dedicated` | `no` | `yes` sets up and runs only the match hosts' copy `Dawngate-Data\host`, never a copy for playing, also with `tunnel = off`. A complete folder then starts without `Dawngate.zip`. See [A server that only hosts](hosting.md#a-server-that-only-hosts). |
 | `signup` | `open` | Who can make accounts: `open`, `invite` or `closed`. See [Accounts](hosting.md#accounts). |
 | `signups_per_address` | `3` | Under `open`: the most accounts one internet address may make per day. `0` means no limit. Home-network addresses never count. |
@@ -85,6 +102,7 @@ With `role = host-machine` the program runs match hosts for a main server and no
 | `gateway_port` | `42128` | The match gateway's port, TCP and UDP. |
 | `gms_ports` | `10042-10051` | The match hosts' UDP ports, one per running match, on `127.0.0.1`. They must lie inside the main server's. |
 | `log_days` | `30` | Delete the matches' logs and recordings older than this many days. `0` keeps them. |
+| `custom_skins` | `on` | The custom skins its match hosts' copy gets from the `skins` folder beside the program, as on a main server: give it the main server's value and a copy of its `skins` folder. The main server offers a skin in a game that may run here only when this machine holds it in the main server's version. `skins_free`, `skins_required` and `serve_skins` are the main server's alone: here they are ignored with a note. See [Setting up a host machine](hosting.md#setting-up-a-host-machine). |
 | `folder`, `zip`, `game_sources`, `server_flags`, `wine` | | As on a main server. |
 
 ## Start-Server.exe options
@@ -146,8 +164,10 @@ Start-Client.exe [<server address or tag>] [options]
 | `--setup-only` | Prepare the game copy for the server without starting the game. |
 | `--version` | Print the release's version and exit. It plays only on servers of the same version. |
 | `--local-trust on\|off` | This PC without passwords: `on` (the default) lets any login name in on the server `Start-Client.exe` runs for This PC, with any password; `off` checks passwords there. |
+| `--economy on\|off` | The skin economy on the server `Start-Client.exe` runs for This PC: `on` buys shaper skins and ward skins with Waypoints earned by playing, as on a server; `off` makes every skin and ward yours. Without it (and without `economy` in `Start-Client.ini`): the `economy` of a `Start-Server.ini` in the same folder, else `on`. |
 | `--discord on\|off` | Your Discord status while the game runs: `on` (the default) or `off`. |
 | `--discord-join on\|off` | Join from Discord: `on` (the default) or `off`. Needs the Discord status. |
+| `--skin-download on\|off` | Skin delivery: `on` (the default) downloads the custom skins a server offers that your `skins` folder lacks, or has in another version, when you log in to it; `off` never. |
 | `--map-download on\|off` | Map delivery: `on` (the default) downloads the maps a server offers that your game lacks, or has in another version, when you log in to it; `off` never. |
 | `--editor` | The map editor instead of the game ([Making maps](playing.md#making-maps)); `Map Editor.cmd` starts it so. `Start-Client.exe` sets up the game copy as always, then serves the editor's page, opens it in the browser and waits: the game starts only when the page's *Test* asks for it, on This PC with the tested map. Closing the console window (or Ctrl+C) quits the editor, the game and This PC's server. It needs the editor's page (the folder `editor` beside `Start-Client.exe`, from the editor's zip) and the server list: not with a `server`, `--picker off` or `--tunnel off`, not with `--check` or `--setup-only`, and not while `Start-Server.exe` runs in the same folder or another Dawngate client runs on the PC. |
 | `--editor-addr <address:port>` | With `--editor`: where the page is served, `127.0.0.1:17890` by default. Only an address of this PC (`127.x.x.x`) is taken, since the page writes into your `maps` folder. |
@@ -156,7 +176,7 @@ Start-Client.exe [<server address or tag>] [options]
 
 **The server list also protects you from a server you try.** With it (`picker` `auto` or `on`) the game's web pages and files come from your own `Start-Client.exe`, only the game's programs on your PC can use its ports, your network card's address stays with you, and a server can't send the game outside the tunnel. With `--picker off` or `--tunnel off` the game talks to that one server directly, so use them only for a server you trust.
 
-`Start-Client.ini` has the keys `server` (empty: the server list), `folder`, `tunnel`, `gateway_port`, `picker` (`auto`, `on`, `off`), `local_trust` (`on`, `off`), `update_check` (`on`, `off`), `discord` (`on`, `off`), `discord_join` (`on`, `off`), `discord_app_id`, `map_download` (`on`, `off`) and `map_download_max_mb` (the largest map package taken, in MB; empty: 512). An older `Start-Client.ini` keeps working: its `server` becomes the first server of a new list, and its comments are updated. The option on the command line wins over the key.
+`Start-Client.ini` has the keys `server` (empty: the server list), `folder`, `tunnel`, `gateway_port`, `picker` (`auto`, `on`, `off`), `local_trust` (`on`, `off`), `economy` (`on`, `off`, empty: as the folder's `Start-Server.ini`, else `on`), `update_check` (`on`, `off`), `discord` (`on`, `off`), `discord_join` (`on`, `off`), `discord_app_id`, `map_download` (`on`, `off`), `map_download_max_mb` (the largest map package taken, in MB; empty: 512) and `skin_download` (`on`, `off`). An older `Start-Client.ini` keeps working: its `server` becomes the first server of a new list, and its comments are updated. The option on the command line wins over the key.
 
 `gateway_pin = <64 hex digits>` in `Start-Client.ini` is the key of the ini's `server`, as its operator handed it out: it works as `--gateway-pin` does for that server (trusted without the confirmation), and the ini's server is preselected until a login has used a server of the list. A key that differs from one already trusted for that server is not taken: `Start-Client.exe` says so, and the server's key is checked against the trusted one (*KEY CHANGED* when it differs). A `gateway_pin` without `server`, or one that isn't 64 hex digits, stops `Start-Client.exe` with a message.
 
@@ -199,7 +219,8 @@ It doesn't ask with `update_check = off`, `--check`, `--setup-only` or `--non-in
 
 - It starts at the first login to This PC, not at `Start-Client.exe`'s start. Its first start sets up the match-host copy `host\` (about half a minute and 1.5 GB, from `Dawngate.zip`); the login waits up to 50 seconds for it (a longer setup goes on, and the login is refused with `00E90001` until it is done), and the list shows the progress.
 - It listens on its own loopback address, `127.0.1.11` (`127.0.N.11` for a front on `127.0.0.N`): the tunnel's port 42128, the control port 10040 and its matches' UDP ports. Nothing else listens and no website runs.
-- It uses the folder's accounts (`data\accounts.db`), the same certificate set as the folder's `Start-Server.exe` (`certs\<its address>`, else `certs\127.0.1.11`), and the game options of a `Start-Server.ini` in the same folder (`shaper_select`, `halloween`, `map`, `custom_maps`, `signup`, `signups_per_address`, `log_days`, `server_flags`); without one, shaper select is on and sign-up is open.
+- It uses the folder's accounts (`data\accounts.db`), the same certificate set as the folder's `Start-Server.exe` (`certs\<its address>`, else `certs\127.0.1.11`), and the game options of a `Start-Server.ini` in the same folder (`shaper_select`, `halloween`, `map`, `custom_maps`, `skins_free`, `skins_required`, `economy` and the `waypoints_…` keys, `start_waypoints`, the `economy_reset…` keys (left out with a note when This PC's economy is off), `signup`, `signups_per_address`, `log_days`, `server_flags`); its custom skins are the player's own set (the skins of the last server they logged in to that offers skins, and their own packages); without one, shaper select is on and sign-up is open.
+- It runs the skin economy as a server does: on, unless `economy` in `Start-Client.ini` (or `--economy`) or in the folder's `Start-Server.ini` says `off`; `Start-Client.ini`'s wins. Skins and wards are bought with Waypoints earned in its games (practice and games with bots pay half), and `store.ini` beside the program sets the prices when it exists (one it can't read stops This PC's server with the file's line). With `local_trust = on` every custom skin there is yours (your own packages and the ones a server handed you), whatever the store file says, so making and trying a skin needs no Waypoints; the game's own skins and wards are bought there as anywhere.
 - It has no passwords while `local_trust` is `on` (the default): any login name logs in with any password, whatever the sign-up mode; a new name makes its account without a password, and none is checked or stored. The folder's `Start-Server.exe` checks passwords: an account made without one gets the password of its first login there from this PC (one of this PC's own addresses), and a login to it from anywhere else is refused.
 - Its log goes to `Dawngate-Data\logs`, as `Start-Server.exe`'s; the console shows its setup and one line when it runs.
 - A folder has one server at a time: `Start-Server.exe` refuses to start (or set up) while `Start-Client.exe` runs the folder's server.
@@ -276,6 +297,13 @@ These go into `server_flags` in `Start-Server.ini`, separated by spaces, for exa
 | `--gms-hello-check on\|off` | `on` | Whether a match host seats a connection only after the server confirmed it may claim that player. Turn it off only when a NAT sits between your server and a machine that runs match hosts: with it off, whoever reaches a host's port can take a seat in that match. |
 | `--owned all\|starter` | `all` | What new accounts own: everything, or only the starter items (the always-owned items, a few shapers, a perk page, and the Spiritstones and Sparks of the filled starter page). |
 | `--ftue-required` | off | Bring back the original's first-time screen, where new accounts can only play practice. |
+| `--waypoints-per-minute N` | `2.5` | With the skin economy on (`--economy on`), a finished game pays Waypoints, decided by the server alone: this many per minute of match time, for the shorter of the match host's reported length and the time the server saw the game running. New accounts then start with 100 Waypoints (a `--start-pc` given in `server_flags` wins). With the defaults a 25-minute game with players on both teams pays 62 Waypoints lost and 87 won. |
+| `--waypoints-minutes-cap N` | `45` | The most minutes of a game that pay. |
+| `--waypoints-win N` | `25` | What a won game adds. |
+| `--waypoints-first-win N` | `60` | What an account's first win of the day (UTC) adds. |
+| `--waypoints-practice-factor N` | `0.5` | The share (0 to 1) a game pays without players on both teams, or as a practice game, a game with bots filling the teams, an unrated game, a game with match rules or one played to a map's or the lobby's own win condition. A game with players on both teams that counts for the Leaderboard pays in full. |
+| `--waypoints-min-minutes N` | `10` | A shorter game pays no Waypoints. A player who left before the end gets none either. |
+| `--waypoints-daily-cap N` | `0` (none) | The most Waypoints an account gets from games in one day (UTC). |
 | `--free-rotation <names>` | none | Shapers everyone can pick in shaper select, comma-separated (for example `Fenmore`). |
 | `--shaper-timers <ms>,<ms>,<ms>,<ms>` | the game's | The lengths of shaper select's four phases. |
 | `--mm-team-size N` | `5` | Players per team in the queue (1 = 1v1 … 5 = 5v5). |
@@ -313,6 +341,18 @@ These go into `server_flags` in `Start-Server.ini`, separated by spaces, for exa
 | `--serve-maps-max-mb <MB>` | `512` | The largest map package handed out; a bigger one isn't (a warning in the log). |
 | `--maps <folder>` | none | A folder of map packages (a sub-folder with `map.json` each) whose maps `--map` and `--custom-maps` may name. `Start-Server.exe` passes its `maps` folder when there is one; the release's comes empty (no map package comes with the release or the code), and a checkout's `maps` folder keeps only its README in git. A package that doesn't read is left out with a warning in the log. |
 | `--trust-maps none\|all\|<addresses>` | `none` | Which players connecting without the tunnel count as having the files of the maps beside `SM_Map_v5`: `all`, or comma-separated addresses and networks (`192.168.1.20,10.0.0.0/8`). The others can't join or queue for a game on `MM_Map_v3`, and their own games play on `SM_Map_v5`. Through the tunnel a player counts when their `Start-Client.exe` is the server's release. |
+| `--skins <folder>` | none | A folder of skin packages (a sub-folder `<shaper>_<skin>` each) whose skins are offered in shaper select to the accounts that own them. With the match hosts' copy's record of its skins (made by the setup), exactly those skins, in its order. `Start-Server.exe` passes its `skins` folder when the match hosts' copy holds a custom skin. |
+| `--skins-free <names>\|all` | none | The custom skins every account owns, as the key `skins_free`. An unknown name stops the server at its start. |
+| `--economy on\|off` | `off` | The skin economy; `Start-Server.exe` and This PC pass `on` unless `economy = off` (a server started without them has it off). `on`: shaper skins and ward skins are bought with Waypoints only (a shaper skin 750, a ward 400, unless a store file says otherwise), the wards the game hides unless owned are not for sale, The Lantern and every announcer pack stay everyone's, and a custom skin is held (usable by the accounts an admin granted it to and by admins, never sold) unless the store file prices it or `--skins-free` names it. Shapers stay free either way. Finished games pay Waypoints (the `--waypoints-…` options), and new accounts start with 100 Waypoints unless `--start-pc` is given. `off`: every skin, ward and announcer is everyone's and the store keeps its fixed prices. |
+| `--store-file <file>` | none | The store file (`store.ini`): prices and states of single skins and wards, the prices of each type, and the custom skins' default (see below). `Start-Server.exe` and This PC pass `store.ini` beside the program when it exists. A missing file, a line it can't read or a name it can't set stops the server at its start; a line about a custom skin this server hasn't loaded is only a note in the log. With `--economy off` the file is checked but doesn't apply. |
+| `--economy-reset` | off | The one-time reset of the accounts made before the economy (only with `--economy on`; otherwise the server doesn't start): at its next login each such account loses its shipped shaper skins and ward skins that aren't everyone's and its saved choices of them, and gets the gift in Waypoints, once (the start-up log names the switch and the gift). Custom skins, shapers, perks, gems, pages, avatars, announcer packs and Destiny stay. An account made with the economy on is never reset. |
+| `--economy-reset-gift N` | `1500` | The reset's gift in Waypoints. |
+| `--economy-reset-gift-per-game N` | `30` | The reset's gift for each game the account finished in the match history, practice games too. |
+| `--economy-reset-gift-games-cap N` | `3000` | The most the per-game part of the reset's gift pays. |
+| `--serve-skins on\|off` | `on` | Skin delivery, as the key `serve_skins`: `/dawngate/skinpkgs.txt` and `/dawngate/skinpkg/<name>` on the HTTP port, asked through the tunnel only. At most four downloads at a time (apart from the maps'). |
+| `--serve-skins-max-mb <MB>` | `64` | The largest skin package handed out, 1 to 64; a bigger one isn't (a warning in the log). |
+| `--skins-required on\|off` | `off` | As the key `skins_required`. |
+| `--trust-skins none\|all\|<addresses>` | `none` | Which players connecting without the tunnel count as holding the match hosts' copy's custom skins: `all`, or comma-separated addresses and networks. The others hold none, so a game with one of them offers no custom skin. Through the tunnel each `Start-Client.exe` names the skins its game holds, with their versions. |
 | `--online-count on\|off`, `--online-count-every <time>` | `on`, `30s` | The players-online count in the status line, as the keys `online_count` and `online_count_every`. |
 | `--gms-ports <from>-<to>` | `10042-10051` | The match hosts' UDP ports, one per running match. A port that something else holds, or that a match host can't bind, is left out for a while (5 minutes, longer if it keeps failing; the server log says when it's back), and the game starts on the next free port. With the tunnel these and the QoS port must be 1024 or higher and at most 64 in all, or the server doesn't start (Start-Client would refuse it). |
 | `--gms-warm N` | `0` | Keep N idle match hosts ready, so a match starts instantly. Each holds a port and about 90 MB of memory. |
@@ -322,6 +362,30 @@ These go into `server_flags` in `Start-Server.ini`, separated by spaces, for exa
 | `--discord-webhook <address>` and the other `--discord-…` options | off | The `discord_…` keys above, as options: `--discord-webhook-server`, `--discord-queue-ping`, `--discord-names off` and so on (a key's `_` becomes `-`). An address that isn't a Discord webhook stops the server at its start, and the logs name a webhook only by the last digits of its id. |
 | `--allow-any-client` | off | Let in a `Start-Client.exe` of any release, also one from before the release check (for tests with mixed builds). Without it only the server's own release logs in. |
 | `--client-package-name <name>` | `web_domain`, else `address` | With `client_package = on`: the `<name>` in the package's file name `OpenDawngate-<name>.zip` (letters, digits, `.`, `_` and `-`; anything else becomes `-`). |
+
+### The store file (store.ini)
+
+With the skin economy on, `store.ini` beside `Start-Server.exe` (or a file `--store-file` names) sets prices and states. `Start-Server.exe` reads it at every start; a line it can't read stops the start with the file's name and line, before the setup. Every line is a comment (starting with `#` or `;`, on its own line), the section `[custom]`, or `name = value`. Prices are whole Waypoints from 1 to 1000000.
+
+```
+# every sold shaper skin and ward without a line of its own
+price.shaper_skin = 750
+price.ward = 400
+# every custom skin without a line of its own: held, default or a price
+custom = held
+# a shipped shaper skin or ward by its name or English title (any case): default, held or a price
+Forgefire Desecrator = 1500
+The Waystone = 600
+Eastern Harmony = default
+[custom]
+# a custom skin by its name or title
+myshaper_myskin = 900
+```
+
+- `default`: every account owns it. `held`: not for sale; the accounts an admin granted it to and the admins own it. A price: sold for that many Waypoints.
+- Lines above `[custom]` name shipped shaper skins and wards. Shapers, perks, announcer packs, The Lantern and the skins of test shapers can't be set. Custom skins go under `[custom]`.
+- `--skins-free` makes a custom skin everyone's, whatever the file says.
+- Any mistake above `[custom]` (an unknown name, a name twice, a bad price) stops the server at its start with the file's line. A line under `[custom]` for a skin this server hasn't loaded is a note in the log and waits for the skin, so a skin package that fails to build never stops the server.
 
 ## The Dawngate-Data folder
 
@@ -404,6 +468,9 @@ These apply always, on every server:
 | What works before login | logging in, and a few requests the game makes around a logout, which give nothing away. Everything else is refused |
 | A client that stops reading | loses its connection after 15 seconds or 4 MB waiting; nobody else waits for it |
 | A custom game's lobby | ends after an hour without a start |
+| A skin package | 64 files and 64 MB, a JSON file 1 MB, a picture 4096 a side ([the format's limits](development/skin-packages.md#the-limits)); five skins a shaper, its own included |
+| Skins a server hands out | 32, each at most 64 MB (`--serve-skins-max-mb`) |
+| Downloaded skins a player keeps | from one server 32 packages and 1 GB; 96 packages and 3 GB in all (their own packages don't count) |
 | An account's settings | 512 keys, 4 KB a value, 48 KB in all |
 | Parties and practice groups | take the players their members invited, or who hold a join code |
 | A private custom game | takes the players its owner's client gave its token, who enter the password as usual. A player the admin removed stays out |

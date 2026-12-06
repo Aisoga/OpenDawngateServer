@@ -43,6 +43,7 @@ import (
 	"dawngate/server/internal/setup/certs"
 	"dawngate/server/internal/setup/exepatch"
 	"dawngate/server/internal/setup/hostcopy"
+	"dawngate/server/internal/setup/skinset"
 )
 
 // Local is the default server address: everything on this machine.
@@ -144,6 +145,16 @@ type Setup struct {
 	// SkipFailedMaps (Start-Client's map editor) reports a maps-folder package whose build fails as SKIPPED instead of
 	// FAILED, so one broken package doesn't stop the copy; the editor's Test then reads its own map's line (MapLine).
 	SkipFailedMaps bool
+	// Skins is a folder of skin packages (a sub-folder skins\<name> each, setup/skinc; Start-Server's and
+	// Start-Client's skins folder beside the programs, mapsetup --skins <dir>): the set's packages are checked and built
+	// against the copy's own files and added to it: the assets, art and rewritten skinned events into the bot profiles'
+	// archive, a player copy's string tables and effects as added packages, and the copy's record of its skins
+	// (skinset.RecordRel). "" (no skins, custom_skins = off): the steps remove them again and record none. A package
+	// that fails a rule or its build is left out with a SKIPPED line (customSkins).
+	Skins string
+	// SkinSet is the set of Skins' packages to build, in the five-skin cap's order (skinset.ForServer for Start-Server
+	// and its host machines, skinset.ForPlayer for Start-Client and This PC); nil: every package of Skins by name.
+	SkinSet *skinset.Selection
 
 	maps    folderMaps
 	lines   []Line
@@ -152,6 +163,8 @@ type Setup struct {
 	zipErr  error
 	zipDone bool
 	prog    progress
+
+	skinBuilds map[string]*skinBuild // the custom skins' build per copy (customskins.go)
 }
 
 func (s *Setup) out() io.Writer {
@@ -312,17 +325,21 @@ func (s *Setup) Server(o ServerOptions) error {
 		}
 		s.stepConfig("client config", s.ClientCopy(), o.Address)
 		s.stepLocale("client texts", s.ClientCopy(), o.Address)
+		s.stepSkinsSet("client", s.ClientCopy())
 		s.stepBotProfiles("client bots", s.ClientCopy())
 		s.stepHalloween("halloween", s.ClientCopy())
 		s.stepBuffIcons("buff icons", s.ClientCopy())
 		s.stepRoleVim("role vim tooltip", s.ClientCopy(), true)
 		s.stepMapMM("client MM_Map_v3", s.ClientCopy())
 		s.stepFolderMaps("client", s.ClientCopy())
+		s.stepPlayerSkins("client", s.ClientCopy())
 	}
 	host := s.ensureCopy("host copy", s.HostCopy(), hostExempt) || (s.Check && isDir(s.HostCopy()))
 	patched := false
 	if host {
+		s.stepSkinsSet("host", s.HostCopy())
 		s.stepBotProfiles("host bots", s.HostCopy())
+		s.stepSkinsRecord("host", s.HostCopy())
 		s.stepRoleVim("host role vim tooltip", s.HostCopy(), false)
 		s.stepMapMM("host MM_Map_v3", s.HostCopy())
 		s.stepFolderMaps("host", s.HostCopy())
@@ -377,12 +394,14 @@ func (s *Setup) Client(server string, ca []byte) error {
 		s.stepExe("client exe", s.ClientCopy(), ca, opts, nil)
 		s.stepConfig("client config", s.ClientCopy(), server)
 		s.stepLocale("client texts", s.ClientCopy(), server)
+		s.stepSkinsSet("client", s.ClientCopy())
 		s.stepBotProfiles("client bots", s.ClientCopy())
 		s.stepHalloween("halloween", s.ClientCopy())
 		s.stepBuffIcons("buff icons", s.ClientCopy())
 		s.stepRoleVim("role vim tooltip", s.ClientCopy(), true)
 		s.stepMapMM("client MM_Map_v3", s.ClientCopy())
 		s.stepFolderMaps("client", s.ClientCopy())
+		s.stepPlayerSkins("client", s.ClientCopy())
 		s.stepMatchOptions("bot check box", s.ClientCopy())
 		s.stepChatRooms("chat rooms", s.ClientCopy())
 		s.stepAfterAction("after action review", s.ClientCopy(), server)

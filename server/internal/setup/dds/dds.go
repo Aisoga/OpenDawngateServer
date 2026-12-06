@@ -278,9 +278,10 @@ func FullMips(w, h int) int {
 }
 
 // Encode writes a .dds of the RGBA pixels (rows top to bottom) in format "dxt1", "dxt5" or "argb" with mips
-// levels (0: DefaultMips). The sides must be multiples of 4.
+// levels (0: DefaultMips). The sides must be multiples of 4 for the block formats; "argb" takes any (the effects'
+// 256 x 1 palettes, SKIN2h).
 func Encode(w, h int, rgba []byte, format string, mips int) ([]byte, error) {
-	if w <= 0 || h <= 0 || w%4 != 0 || h%4 != 0 {
+	if w <= 0 || h <= 0 || (format != "argb" && (w%4 != 0 || h%4 != 0)) {
 		return nil, fmt.Errorf("dds: width and height must be positive multiples of 4, got %d x %d", w, h)
 	}
 	if mips <= 0 {

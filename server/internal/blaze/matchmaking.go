@@ -193,6 +193,9 @@ func registerMatchmaking(s *Server) {
 		if err == nil && r.Server.mapQueueRefused(r, t) { // MAPGUARD (mapguard.go)
 			return nil
 		}
+		if err == nil && r.Server.skinQueueRefused(r, t) { // the skin guard's skins_required (skinguard.go)
+			return nil
+		}
 		if err == nil {
 			err = r.Server.MM.Add(t)
 		}

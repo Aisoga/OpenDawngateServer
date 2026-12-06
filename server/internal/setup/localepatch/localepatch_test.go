@@ -36,14 +36,14 @@ func MadeUp() []byte {
 // The SHA-256s re/scripts/patch_locale.py gives for the same inputs (test_ph2b.py pins the same values).
 const (
 	madeUpSHA        = "97766712cea3cf54c20204922cc472d86ac9d592c40e955f7c1a635e0567f25e"
-	madeUpLaneB      = "98e37f9112b556c468902ba2906ed405235dfadc423c6524565c245ef4879dae" // --host 127.0.0.2
-	madeUpWebDomain  = "225eafe63dd276a45cec5409ba84d8f9c2dae7da3f8b749282423a134cbbf17d" // 192.168.1.20, Play.Example.org:8443
-	madeUpLobbyAny   = "b96303fcaf5f0b885a231ba4c160c7a9552d442d6d5b515b8d71955d17fece26" // 127.0.0.2, LobbyMapAny, testMaps
+	madeUpLaneB      = "c4fb907b7ac7ca826c5e159b69e7e56f8f183eed7e6a9a16341b5d2a3d7906b5" // --host 127.0.0.2
+	madeUpWebDomain  = "12ace543995d9012350cbb292487c8567557af76afc6496708e74bf316a594a5" // 192.168.1.20, Play.Example.org:8443
+	madeUpLobbyAny   = "9993409fc1a98967cc9ca2651dc43a026b8e1fb5ee934607acfd96fcef7d844d" // 127.0.0.2, LobbyMapAny, testMaps
 	synthLocaleSHA   = "528ce9623b3b1542fa600b1036136a3c39e8e68bb586019fb3a6d3c2f6374832" // synthgame.Locale()
-	synthLocal       = "527599725457536246acdf970c8c251439fcf3e51b2730e8db928d718bcafa78" // the synthetic game, 127.0.0.1
-	game854Local     = "ea649a14ba613de5ee4459703a61b8c0d88072798a73801a7546fb885307fede" // build 854, --host 127.0.0.1
-	game854LaneB     = "3434b1cd8ab0424c92f3dfc336fe5de8360818bb4022a3754b22288b697706d6" // --host 127.0.0.2
-	game854WebDomain = "220c9c1f993559ff145d2617eed2a402adc658f36bd7481eccf3440cb4c552be" // 203.0.113.7, dawngate.example.org
+	synthLocal       = "dafc6a0c1683716e2c4504b77c68233a672ae33dcf158188d0e83f8ae6d0b89a" // the synthetic game, 127.0.0.1
+	game854Local     = "b5a8c45d8fc8e585da30ad63b9b944577695ceec185d28afabe1faf1e90dfcb1" // build 854, --host 127.0.0.1
+	game854LaneB     = "232e9b35845c4704c99c0203946061092004367401f19385210e4a4849e041d5" // --host 127.0.0.2
+	game854WebDomain = "c551ae59c79dfd3dad1917c8f7391bdc213195fc7d0eee0f422cf7730a7a12cb" // 203.0.113.7, dawngate.example.org
 )
 
 // testMaps are a maps folder's packages (test_ph2b.py's MAPS): CM_Ring, and one named like MM_Map_v3 (its line is the
@@ -133,9 +133,19 @@ func TestBuildGame(t *testing.T) {
 					t.Errorf("FE_CustomGameLobby: %q (%v), want the shipped table and the map line", text, err)
 				}
 			}
+			// ECON9: the Waypoints tooltip replaced in place; the table's other lines (Get more, Destiny) as shipped
+			if e.Instance == FEMainMenu {
+				s := string(text)
+				if strings.Contains(s, "purchased with real money") || strings.Contains(s, Comment) ||
+					!strings.Contains(s, "0x0fd84001 Waypoints are earned by playing. Spend them on skins in the Collection.\r\n") ||
+					!strings.Contains(s, "0x0fd84000 Get more Waypoints!\r\n") ||
+					!strings.Contains(s, "0x0fd84002 Destiny is earned at the end of every match-made game.\r\n") {
+					t.Errorf("FE_MM: the Waypoints tooltip isn't replaced in place: %q", s)
+				}
+			}
 		}
-		if len(p.Entries) != 11 { // PREF3: GameServerRegion, newFeatureNotify; DRAGGRAB2a: Options
-			t.Errorf("%d tables, want 11", len(p.Entries))
+		if len(p.Entries) != 12 { // PREF3: GameServerRegion, newFeatureNotify; DRAGGRAB2a: Options; ECON9: FE_MM
+			t.Errorf("%d tables, want 12", len(p.Entries))
 		}
 	}
 }

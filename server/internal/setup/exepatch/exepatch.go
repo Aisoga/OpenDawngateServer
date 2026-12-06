@@ -56,6 +56,10 @@
 //     for another player (ProfileUI_SetShownPlayer 0x004EE200 skips the same id), so its own search native for the
 //     shown name reloads nothing; the jnz past the id becomes a jmp. The Profile's mode tabs (the server answers its
 //     stat requests for the chosen game type) reload the screen that way. On unless NoProfileReload.
+//   - ownership: shaper skins and wards are owned by the inventory again, as in build 754 (854 called everything but
+//     perks and gems owned), so the Collection shows their locks, prices and buy button, and shaper select's skin page
+//     and ward carousel lock what the account doesn't own; shapers stay always owned. In place: 11 type guards and two
+//     dead tests (ownership.go). On unless NoOwnership.
 //
 // Profiles: "local" (the default; the server on a loopback address, every wildcard bind narrowed to it) and "lan" (a
 // server elsewhere on our own network: ServerHost required, the binds as shipped unless ClientBind names this
@@ -355,6 +359,8 @@ type Options struct {
 	NoDragGrab bool
 	// NoProfileReload leaves out the Profile's reload of the same player (patch_client.py --profile-reload off)
 	NoProfileReload bool
+	// NoOwnership leaves out skins' and wards' ownership by the inventory (patch_client.py --ownership off)
+	NoOwnership bool
 }
 
 // Error is a refusal: the exe isn't the expected build, or the options don't fit the profile (patch_client.py's
@@ -860,16 +866,29 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		write(profileReloadSite, profileReloadNew)
 		summary += "; the Profile loads its player again when asked (its mode tabs)"
 	}
+	// --- skins and wards owned by the inventory (the Collection's locks, shaper select), shapers always
+	owns := ownershipSites()
+	for _, s := range owns {
+		if err := expect(s.va, s.orig, s.what); err != nil {
+			return nil, "", err
+		}
+	}
+	if !o.NoOwnership {
+		for _, s := range owns {
+			write(s.va, s.new)
+		}
+		summary += "; skins and wards owned by the inventory (the Collection's locks, shaper select), shapers always"
+	}
 	return data, summary, nil
 }
 
 // Description is what an exe carries (patch_client.py's describe, --show), by key: redirector, bind, appdata,
 // documents, raknet_loopback, ca_sha256, ca_flag, laa, preload, maptable, rating, heaplocks, numfmt, averages, fade,
-// dgx, draggrab, profilereload (DescriptionKeys, in --show's order).
+// dgx, draggrab, profilereload, ownership (DescriptionKeys, in --show's order).
 type Description map[string]string
 
 // DescriptionKeys are Description's keys in patch_client.py --show's order.
-var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "profilereload"}
+var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "profilereload", "ownership"}
 
 // HostKeys are what a match host's copy must carry (setup_all.py's HOST_KEYS): its sockets are the harness's.
 var HostKeys = []string{"redirector", "appdata", "documents"}
@@ -1019,6 +1038,20 @@ func Describe(data []byte) (Description, error) {
 		out["profilereload"] = "on"
 	case bytes.Equal(site, profileReloadOrig):
 		out["profilereload"] = "as-shipped"
+	}
+	ownOn, ownShipped := true, true
+	for _, s := range ownershipSites() {
+		got := at(s.va, len(s.orig))
+		ownOn = ownOn && bytes.Equal(got, s.new)
+		ownShipped = ownShipped && bytes.Equal(got, s.orig)
+	}
+	switch {
+	case ownOn:
+		out["ownership"] = "on"
+	case ownShipped:
+		out["ownership"] = "as-shipped"
+	default:
+		out["ownership"] = "unknown"
 	}
 	return out, nil
 }

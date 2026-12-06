@@ -184,7 +184,9 @@
   127.0.N.21, ports 10042-10045, logs and key in the session's hostmachine\ folder. A custom game created with North
   America picked runs there, its players' GMS traffic through a second tunnel session to that gateway (the front's away
   session: use -TunnelClientArgs '--tunnel-front ...'). -HostMachineSeconds <s> stops it s seconds after its start
-  (just before the game's): the next North American game falls back to Europe with the notice. The summary gets a
+  (just before the game's): the next North American game falls back to Europe with the notice. -HostMachineArgs
+  '<dgserver flags>' adds flags to the host machine's dgserver, split at blanks (SKINHOSTM: --test-agent-skins, its
+  test aid that reports fewer skins or another version than the shared host copy holds). The summary gets a
   'hostmach' line; check the capture (-KeepCapture) with tunnel_capture.py --server 127.0.N.20 too. -RegionNames '<alias>=<name>;
   ...' (PREF3; default with -HostMachine 'eu=Europe; na=NA (Virginia)', Start-Server.ini's region_names) gives the
   server one --region-name per entry (names may hold blanks, which -ServerArgs splits at); '-' names none.
@@ -200,7 +202,7 @@
         [-HostKillAt <s>] [-ServerArgs '<dgserver flags>'] [-FreshData] [-KeepAlive <s>] [-Play [-NoCapture]] [-KeepCapture]
         [-Lane a|b|c|d|g] [-Lan <IPv4>|auto] [-SecondClient [-SecondAfter <s>] [-Login2 'email|password' [-LoginAt2 <s>]]
         [-Actions2 '...'] [-ShotTimes2 '...'] [-SecondRestartAt <s> [-Actions3 '...'] [-ShotTimes3 '...']]]
-        [-Tunnel [-TunnelClientArgs '...'] [-HostMachine [-HostMachineSeconds <s>]]]
+        [-Tunnel [-TunnelClientArgs '...'] [-HostMachine [-HostMachineSeconds <s>] [-HostMachineArgs '...']]]
   With -Lane b the default -GameDir is client\run_854_b\Dawngate and the host copy is client\run_854_server_b (lanes c
   and d likewise: client\run_854_c, client\run_854_server_c, ...).
   -Seconds is launch_monitor's watch time; the whole session takes about 1.15 * Seconds + 60 s.
@@ -268,6 +270,7 @@ param(
     [string]$TunnelClientArgs = '',
     [switch]$HostMachine,
     [int]$HostMachineSeconds = 0,
+    [string]$HostMachineArgs = '',
     [string]$RegionNames = '',
     [string]$StopFile,
     [string]$MapsDir
@@ -431,10 +434,20 @@ function Remove-SessionLock {
     }
 }
 
+function Add-LogLine([string]$path, [string]$line) {
+    # Append with FileShare.Read (File.AppendAllText), not Add-Content: Windows PowerShell 5.1's Add-Content fails
+    # while any other process has the file open, even a reader that shares ReadWrite (a script that tails this log
+    # made a session fail at its start that way). UTF-8 with a BOM when the file is new, as Add-Content wrote it; a few
+    # short retries for other holders (a virus scanner).
+    for ($i = 0; ; $i++) {
+        try { [IO.File]::AppendAllText($path, $line + "`r`n", (New-Object Text.UTF8Encoding($true))); return }
+        catch [IO.IOException] { if ($i -ge 4) { throw }; Start-Sleep -Milliseconds (50 * ($i + 1)) }
+    }
+}
 function Say([string]$m, [string]$color = 'Gray') {
     $line = '{0:HH:mm:ss} {1}' -f (Get-Date), $m
     Write-Host $line -ForegroundColor $color
-    Add-Content -Path $SessionLog -Value $line -Encoding utf8
+    Add-LogLine $SessionLog $line
 }
 function Short([string]$s, [int]$n = 120) { if ($s.Length -gt $n) { $s.Substring(0, $n) + '...' } else { $s } }
 function In-Session([string]$file) { Join-Path $SessionDir $file }
@@ -466,6 +479,17 @@ function Get-CopyMaps([string]$copyDir, [string[]]$archives) {
         $p = Join-Path $copyDir "game\Data\$a"
         if (Test-Path -LiteralPath $p -PathType Leaf) { "${a}:$((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLower())" }
     }
+}
+function Get-CopySkins([string]$copyDir) {
+    # SKINGUARD: <skin>:<version> of each skin line of the copy's setup record game\DG_CustomSkins.txt (the tunnel
+    # hello's skins); $null when the copy has no record (set up before it existed)
+    $p = Join-Path $copyDir 'game\DG_CustomSkins.txt'
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return $null }
+    $out = @()
+    foreach ($line in (Get-Content -LiteralPath $p)) {
+        if ($line -match '^skin ([a-z0-9_]+) ([0-9a-f]{64})$') { $out += "$($Matches[1]):$($Matches[2])" }
+    }
+    return ,$out
 }
 function Get-ServerPorts {
     # with -GmsHost --print-ports also lists the control port (10040)
@@ -1274,6 +1298,21 @@ try {
         $stubArgs += $clientMapsFlag
         Say "map check by version: $clientMapsFlag (the session's copies' archives of the maps folder)"
     }
+    # SKINGUARD: the skin guard. Each session copy's custom skins (its setup record's skin lines) go to dgserver as
+    # --client-skins (what Start-Client names in its tunnel hello), so a copy without a skin of the host copy's, or with
+    # another version of it, keeps that skin out of the session's games. A copy without a record isn't named (then
+    # --trust-skins decides: none by default, so no custom skin is offered). -ServerArgs '--client-skins=' overrides it
+    # (--trust-skins all then takes every direct client as holding the host copy's skins).
+    $clientSkinParts = @()
+    foreach ($mc in $mapCopies) {
+        $copySkins = Get-CopySkins $mc.Dir
+        if ($null -ne $copySkins) { $clientSkinParts += "$($mc.Addr)=$($copySkins -join '+')" }
+    }
+    if ($clientSkinParts.Count) {
+        $clientSkinsFlag = "--client-skins=$($clientSkinParts -join ',')"
+        $stubArgs += $clientSkinsFlag
+        Say "skin guard: $clientSkinsFlag (the session's copies' skin records)"
+    }
     # MAPED2b: the checkout's maps folder (setup_lane.py compiles its packages into the lane's copies), so --map and
     # --custom-maps (-ServerArgs) may name its maps (CM_Ring, ~#ring); -MapsDir names another folder. (Not a local
     # $mapsDir: PowerShell's names ignore case, so it would overwrite the -MapsDir parameter.)
@@ -1354,6 +1393,7 @@ try {
             '--gms-data', "`"$(Join-Path $hmDir 'host')`"", '--gms-ports', '10042-10045', '--certs', "`"$(Join-Path $hmDir 'certs')`"",
             '--log', "`"$hmDir`"", '--seconds', $hmSeconds)
         if ($mapsFlags.Count) { $hmArgs += @('--maps', "`"$($mapsFlags[1])`"") }
+        if ($HostMachineArgs) { $hmArgs += @($HostMachineArgs -split '\s+' | Where-Object { $_ }) } # SKINHOSTM: e.g. --test-agent-skins
         $hm = Start-Logged $ServerExe $hmArgs 'hostmachine'
         $deadline = (Get-Date).AddSeconds(20)
         while ($true) {

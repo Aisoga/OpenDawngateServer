@@ -347,6 +347,32 @@ ALTER TABLE match_seats ADD COLUMN purchases TEXT NOT NULL DEFAULT '';
 	{13, "an API token's scope (APISCOPE)", `
 ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'issues,accounts';
 `},
+	// the skin economy (M36, ECON3; ledger.go): the ledger, one row per change of an account's Waypoints, Destiny or a
+	// cosmetic it holds (kind start, reward, purchase, admin, reset, refund; balance = after the row), written in the
+	// same transaction as the change (Account.NewLedger). ref is the key of a change that must happen once (a game's
+	// grant: the match; a reset: its epoch), NULL for the others; ledger_once refuses a second row with the same key
+	// (ErrLedgerDone). The rows go with the account (the foreign key, and DeleteAccount). accounts.econ_epoch is the
+	// economy reset an account has had (0 none; ECON7). A seat's earnings in its game (ECON9's "+N Waypoints"): NULL =
+	// not recorded (a bot, an older server, a game before the economy).
+	{14, "the skin economy's ledger, reset marker and a seat's earnings (ECON3)", `
+CREATE TABLE ledger (
+	id         INTEGER PRIMARY KEY,
+	time       TEXT    NOT NULL,
+	user_id    INTEGER NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+	kind       TEXT    NOT NULL,
+	currency   TEXT    NOT NULL,
+	delta      INTEGER NOT NULL,
+	balance    INTEGER NOT NULL,
+	catalog_id INTEGER NOT NULL DEFAULT 0,
+	ref        TEXT,
+	note       TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX ledger_user ON ledger (user_id, id DESC);
+CREATE UNIQUE INDEX ledger_once ON ledger (user_id, kind, ref) WHERE ref IS NOT NULL;
+ALTER TABLE accounts ADD COLUMN econ_epoch INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE match_seats ADD COLUMN earned_destiny INTEGER;
+ALTER TABLE match_seats ADD COLUMN earned_waypoints INTEGER;
+`},
 }
 
 // SchemaVersion is the schema version this build writes (the last migration's).

@@ -185,10 +185,16 @@ type Front struct {
 	// MapDownload is map delivery (front_mapdist.go; nil: off): at a login, the server's maps the copy lacks.
 	MapDownload *MapDownload
 	mapDL       frontMapDL
+	// SkinDownload is skin delivery (front_skindist.go; nil: off): at a login, the server's skins the skins folder lacks.
+	SkinDownload *SkinDownload
+	skinDL       frontSkinDL
 
-	listMu     sync.Mutex
-	listCopy   string // the player copy the server list is written into (WriteServerList)
-	atLogin    bool   // the login screen shows: from the start and each redirector request to a login that went through
+	listMu   sync.Mutex
+	listCopy string // the player copy the server list is written into (WriteServerList)
+	// listSkins are listCopy's custom skins (its setup's record), read by WriteServerList before the game starts: the
+	// login's session hello names them (the skin guard); a skin delivered meanwhile is installed only at the next start
+	listSkins  []tunnel.InstalledSkin
+	atLogin    bool // the login screen shows: from the start and each redirector request to a login that went through
 	writeMu    sync.Mutex
 	lastList   []byte        // the list text written last
 	lastStates string        // its servers' states, for the log
@@ -825,7 +831,7 @@ func (f *Front) connect(b Bookmark) (*frontSession, error) {
 	}
 	s := &frontSession{b: b, facts: r.facts}
 	s.c = &tunnel.Client{Log: f.Log, Gateway: gw, Pin: served, TunnelIP: f.TunnelIP, External: true, DialTimeout: f.ConnectTimeout,
-		Release: f.releaseFor(b, r.version), Maps: f.installedMaps()}
+		Release: f.releaseFor(b, r.version), Maps: f.installedMaps(), Skins: f.installedSkins()}
 	s.c.Deliver = f.deliverFor(s)
 	f.hookAway(s) // away and home: front_away.go
 	if err := s.c.Start(); err != nil {

@@ -44,6 +44,17 @@ const (
 	ItemLoadoutPage   = 9
 )
 
+// Cosmetic reports whether the item is a cosmetic of the skin economy (M36): a shaper skin (shipped or custom), a
+// ward skin or an announcer pack. A new account's grant holds none (Grant); who owns one is the economy's rule
+// (economy.Table.Ownership).
+func (it Item) Cosmetic() bool {
+	switch it.ItemType {
+	case ItemShaperSkin, ItemWardSkin, ItemAnnouncerPack:
+		return true
+	}
+	return false
+}
+
 // itemTypes maps AssetData CollectionItem.type (the CollectionType enum: shaper 0, shaper skin 1,
 // perk 2, gem 3, loadout 4, ward 5, announcer pack 6, avatar 7, demo loot 8, living lore vote 9) to
 // the BGEcommerce item type. Demo loot and living lore votes are not inventory items (type 0).
@@ -127,6 +138,10 @@ type Item struct {
 	Shaper string `json:"shaper,omitempty"`
 	// TestingOnly marks a shaper whose PlayerClass is testingOnly, and its skins.
 	TestingOnly bool `json:"testingOnly,omitempty"`
+	// Custom marks a custom skin of our own (AddCustomSkins, dgserver --skins): never granted to a new account
+	// or sold; shaper select offers it to the accounts granted it, the admins and, when free, everyone (SKINOWN,
+	// blaze/skinaccess.go). Never in a content file.
+	Custom bool `json:"-"`
 }
 
 // Shaper is one PlayerClass.
@@ -517,16 +532,33 @@ func (c *Content) Write(path string) error {
 	return os.WriteFile(path, raw, 0o644)
 }
 
+// CustomSkinItems are the content's custom skins (Item.Custom), in content order.
+func (c *Content) CustomSkinItems() []Item {
+	if c == nil {
+		return nil
+	}
+	var out []Item
+	for _, it := range c.Items {
+		if it.Custom {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 // Grant policies for a new account's inventory (dgserver --owned).
 const (
-	OwnAll     = "all"     // every inventory item except testing-only shapers and their skins
+	OwnAll     = "all"     // every inventory item except the cosmetics and testing-only shapers
 	OwnStarter = "starter" // always-owned items, loadout pages, the default avatar, one shaper per archetype, the starter page's parts
 )
 
 // Grant returns the inventory (catalogID -> count) a new account gets under the policy, and its
 // avatar (DefaultAvatar).
 //
-//   - OwnAll: every item with an item type that isn't testing-only, MaxOwnable of each.
+//   - Under neither policy a cosmetic (Item.Cosmetic: a shaper skin, ward skin or announcer pack, shipped or custom;
+//     M36, ECON2): the economy's rule owns the default ones without a row (every shipped one with the economy off),
+//     a purchase or an admin's grant writes the row of a sold or held one (economy.Table.Ownership).
+//   - OwnAll: every other item with an item type that isn't testing-only, MaxOwnable of each.
 //   - OwnStarter: the items whose specialStatus is alwaysOwned, the loadout pages, the default avatar,
 //     for each shaper archetype the non-testing shaper with the lowest catalogID, and the shapes and gems of
 //     the starter perk page (StarterComponents) as many as the page uses.
@@ -539,13 +571,13 @@ func (c *Content) Grant(policy string) (map[uint32]uint32, uint32, error) {
 	switch policy {
 	case OwnAll:
 		for _, it := range c.Items {
-			if it.ItemType != ItemInvalid && !it.TestingOnly {
+			if it.ItemType != ItemInvalid && !it.TestingOnly && !it.Cosmetic() {
 				items[it.CatalogID] = max(it.MaxOwnable, 1)
 			}
 		}
 	case OwnStarter:
 		for _, it := range c.Items {
-			if it.ItemType == ItemInvalid || it.TestingOnly {
+			if it.ItemType == ItemInvalid || it.TestingOnly || it.Cosmetic() {
 				continue
 			}
 			if it.Status == StatusAlwaysOwned || it.ItemType == ItemLoadoutPage {

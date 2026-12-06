@@ -87,6 +87,10 @@
   In game, the client takes its move and aim points from the real cursor (GetCursorPos), not from posted mouse
   messages: right-clicks and aimed casts posted here go wherever the user's pointer is. Use them only for UI
   clicks; send moves and aimed casts from the test side (the match host's [host] commands_file).
+  A placed shot on request (SKINLIVE): a file shot.request in -OutDir that holds a picture's name (1-40 of A-Z a-z 0-9
+  _ -) is answered within one 200-ms tick of the watch loop with a pshot <name>.png (the file is removed first; the
+  log line 'shot request: <name> taken'). A test script can ask for a picture at a moment of its own (on a host's event), independent
+  of fixed action times; nothing else changes while no such file exists.
   -Seconds 0 (P1, play mode) watches the game until it exits, with no time limit and no closing at the end; the
   capture then gets an 8-hour safety autostop instead of 1.15 * Seconds + 40 s, and the caller (run_session.ps1
   -Play) stops it once the server is down. -ShotTimes none takes no timed screenshots. -SnapLen <bytes> keeps only
@@ -144,7 +148,17 @@ if (-not $CaptureIfaces) {
     $CaptureIfaces = "\Device\NPF_$($nic.InterfaceGuid),\Device\NPF_Loopback"
 }
 $log = Join-Path $OutDir 'monitor.log'
-function Log($m) { $line = "{0:HH:mm:ss.fff} {1}" -f (Get-Date), $m; Add-Content -Path $log -Value $line -Encoding utf8 }
+function Add-LogLine([string]$path, [string]$line) {
+    # Append with FileShare.Read (File.AppendAllText), not Add-Content: Windows PowerShell 5.1's Add-Content fails
+    # while any other process has the file open, even a reader that shares ReadWrite (a script that tails this log
+    # made a session fail at its start that way). UTF-8 with a BOM when the file is new, as Add-Content wrote it; a few
+    # short retries for other holders (a virus scanner).
+    for ($i = 0; ; $i++) {
+        try { [IO.File]::AppendAllText($path, $line + "`r`n", (New-Object Text.UTF8Encoding($true))); return }
+        catch [IO.IOException] { if ($i -ge 4) { throw }; Start-Sleep -Milliseconds (50 * ($i + 1)) }
+    }
+}
+function Log($m) { $line = "{0:HH:mm:ss.fff} {1}" -f (Get-Date), $m; Add-LogLine $log $line }
 
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
@@ -577,6 +591,16 @@ function GuardForeground($p) {
     if ($first -and $script:FgBacks -le 10) { Log "background: the game took the foreground (#$($script:FgBacks)); given back to the window that had it: $ok ($how)" }
     elseif (-not $first -and $script:FgRetries -le 5) { Log "background: the game still has the foreground (#$($script:FgBacks), try $($script:FgRetries + 1)): given back $ok ($how)" }
 }
+$ShotRequestFile = Join-Path $OutDir 'shot.request'
+function ShotOnRequest($p) {
+    # SKINLIVE: a pshot whose name another script wrote into <OutDir>\shot.request (an event, not a fixed time)
+    if (-not (Test-Path -LiteralPath $ShotRequestFile)) { return }
+    $n = "$(Get-Content -LiteralPath $ShotRequestFile -Raw -ErrorAction SilentlyContinue)".Trim()
+    Remove-Item -LiteralPath $ShotRequestFile -Force -ErrorAction SilentlyContinue
+    if ($n -notmatch '^[A-Za-z0-9_-]{1,40}$') { Log "shot request refused: '$n'"; return }
+    PlacedShot $p $n
+    Log "shot request: $n taken"
+}
 function PlacedShot($p, $name) {
     # SP4: the action pshot: on-screen without activation (WindowShot.Place), PrintWindow, parked again
     $p.Refresh()
@@ -723,6 +747,7 @@ for ($t = 0; $Seconds -le 0 -or $t -le $Seconds; $t += 2) {
     while ((Get-Date) -lt $stepEnd -and -not $p.HasExited) {
         # SP4: within lockfg=<s> the guard every 40 ms and no endpoint poll (a poll takes long enough that the game
         # kept a foreground it took at a match load for 2 s)
+        ShotOnRequest $p
         if ((Get-Date) -lt $script:LockUntil) { KeepInBackground $p; GuardForeground $p; Start-Sleep -Milliseconds 40; continue }
         PollEndpoints $t; KeepInBackground $p; GuardForeground $p; Start-Sleep -Milliseconds 200
     }

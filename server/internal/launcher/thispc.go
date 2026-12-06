@@ -17,6 +17,7 @@ import (
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/archive"
 	"dawngate/server/internal/setup/hostcopy"
+	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/tunnel"
 )
 
@@ -85,13 +86,19 @@ type thisPC struct {
 	// localTrust runs Start-Client's own server without passwords (dgserver --local-trust; Start-Client.ini
 	// local_trust): any name logs in with any password. Not for this folder's Start-Server, which checks them.
 	localTrust bool
-	run        func([]string, dgserver.Hooks) int // dgserver.Run
-	logf       func(format string, a ...any)      // the front's log (may be nil)
-	changed    func()                             // the list should be written again (the front's wantList)
-	check      bool                               // write nothing (Start-Client --check)
+	// economy is Start-Client.ini's economy (--economy): "on" or "off" wins over the folder's Start-Server.ini; ""
+	// takes that file's economy, on without one (the skin economy, as Start-Server runs it)
+	economy string
+	run     func([]string, dgserver.Hooks) int // dgserver.Run
+	logf    func(format string, a ...any)      // the front's log (may be nil)
+	changed func()                             // the list should be written again (the front's wantList)
+	check   bool                               // write nothing (Start-Client --check)
 	// skipFailedMaps (the map editor) leaves a maps-folder package whose build fails out of the host copy instead of
 	// failing This PC (setup.Setup.SkipFailedMaps)
 	skipFailedMaps bool
+	// skinsDir and skins: the skins folder and the set the last setup built into the host copy (dgserver --skins)
+	skinsDir string
+	skins    skinset.Set
 
 	mu        sync.Mutex
 	testMap   string // the map editor's Test: the map every game of the next start hosts (SetMap)
@@ -383,8 +390,22 @@ func (p *thisPC) start(done chan struct{}) {
 	s := &setup.Setup{Layout: p.l, Out: p.out, Live: p.live, FindZip: p.findZip, Manifest: manifest, Progress: p.progress,
 		HostFiles: hostcopy.Files{FS: os.DirFS(p.hostDir), DLL: "dgsim.dll", Lua: "lua"}, Maps: p.mapsDir(),
 		SkipFailedMaps: p.skipFailedMaps}
+	skinsDir := ""
+	if p.hostDir != "" { // the player's set (the player copy's): with local trust its player owns every skin of it
+		dir, sel, err := PlayerSkinSetup(filepath.Dir(p.hostDir))
+		if err != nil {
+			release()
+			fail(err.Error())
+			return
+		}
+		setupSkins(s, dir, sel)
+		skinsDir = dir
+	}
 	err = s.Server(setup.ServerOptions{Address: p.certsAddr, NoClient: true})
 	release()
+	p.mu.Lock()
+	p.skinsDir, p.skins = skinsDir, s.InstalledSkins(p.l.HostCopy())
+	p.mu.Unlock()
 	if err != nil {
 		fail(fmt.Sprintf("the setup is not complete:\n%s\n%s", lines(s.Bad()), setupAdvice(s.Bad(), p.l.Root)))
 		return
@@ -481,6 +502,11 @@ func (p *thisPC) flags() []string {
 	if dir := p.mapsDir(); dir != "" {
 		own = append(own, MapsFlags(filepath.Dir(dir))...) // the maps folder beside the programs
 	}
+	p.mu.Lock()
+	skinFlags, _ := SkinsFlags(ini, p.skinsDir, p.skins) // the skins its host copy holds (SKINDIST2)
+	p.mu.Unlock()
+	own = append(own, skinFlags...)
+	own = append(own, p.economyFlags(ini)...)
 	f := ServerFlags(p.l, p.certsAddr, shaperSelect, append(own, SplitFlags(ini["server_flags"])...))
 	if p.localTrust { // no passwords: the server binds only ThisPCAddress, a loopback address (dgserver checks it)
 		f = append(f, "--local-trust")
@@ -500,6 +526,37 @@ func (p *thisPC) flags() []string {
 		f = append(f, "--map="+m, "--custom-maps="+custom)
 	}
 	return append(f, noDiscordFlags()...) // This PC never posts to Discord, whatever server_flags say
+}
+
+// economyFlags are This PC's skin economy flags (EconomyFlags): on unless Start-Client.ini's economy or the folder's
+// Start-Server.ini says off, the income keys of that Start-Server.ini, and the store file beside the programs when it
+// exists (a broken one stops This PC's server with the file's line, as it stops Start-Server). A bad key is left out
+// with a line. The player's own skin packages stay theirs through --local-trust, whatever the store file says.
+func (p *thisPC) economyFlags(ini Config) []string {
+	cfg := Config{}
+	for k, v := range ini {
+		cfg[k] = v
+	}
+	if p.economy != "" {
+		cfg[EconomyKey] = p.economy
+	}
+	store := ""
+	if p.hostDir != "" {
+		if path := filepath.Join(filepath.Dir(p.hostDir), StoreFileName); fileExists(path) {
+			store = path
+		}
+	}
+	flags, err := EconomyFlags(cfg, store)
+	if err != nil {
+		p.say("note: %s: %v (left out)", ServerConfigName, err)
+	}
+	return flags
+}
+
+// fileExists says whether path names something (a file, or a folder dgserver then refuses).
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // SetMap names the map every game of This PC's own server hosts from its next start on (the map editor's Test,

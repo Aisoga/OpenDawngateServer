@@ -14,6 +14,7 @@ import (
 	"dawngate/server/internal/logging"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/moviepatch"
+	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/setup/snap"
 	"dawngate/server/internal/tdf"
 )
@@ -136,6 +137,24 @@ func TestFrontMapList(t *testing.T) {
 	}
 	waitLog(t, logDir, "the create dialog's maps for a: The Dawngate (the server offers mm; the copy has none)", 0)
 	waitLog(t, logDir, "the copy's maps named: none", 0)
+	// the skin guard: the hello names the copy's skins as its record was when the game started (WriteServerList):
+	// a record written later (a setup can't run under a game; here by hand) counts only from the next start
+	waitLog(t, logDir, "its skins named: none", 0)
+	ver := sha256.Sum256([]byte("kit"))
+	if err := skinset.WriteCopy(copyDir, skinset.Set{Skins: []skinset.Skin{{Name: "kindra_kit", Version: hex.EncodeToString(ver[:])}}}); err != nil {
+		t.Fatal(err)
+	}
+	f.EndSession("a")
+	logIn("a")
+	if strings.Contains(readLogs(t, logDir), "its skins named: kindra_kit") {
+		t.Errorf("a record written under the running game was named:\n%s", readLogs(t, logDir))
+	}
+	if err := f.WriteServerList(copyDir); err != nil {
+		t.Fatal(err)
+	}
+	f.EndSession("a")
+	logIn("a")
+	waitLog(t, logDir, "its skins named: kindra_kit "+hex.EncodeToString(ver[:8]), 0)
 }
 
 // InstalledMaps: MM_Map_v3's and the maps folder's archives the copy has, hashed; nil without a copy.

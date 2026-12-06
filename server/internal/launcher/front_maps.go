@@ -54,3 +54,11 @@ func (f *Front) installedMaps() []tunnel.InstalledMap {
 	f.listMu.Unlock()
 	return InstalledMaps(copy, f.folderMaps())
 }
+
+// installedSkins are the player copy's custom skins for a login's session hello (the copy's setup record as
+// WriteServerList read it when the game started; nil without a copy: none named, which holds none).
+func (f *Front) installedSkins() []tunnel.InstalledSkin {
+	f.listMu.Lock()
+	defer f.listMu.Unlock()
+	return f.listSkins
+}

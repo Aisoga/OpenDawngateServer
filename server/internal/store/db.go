@@ -434,6 +434,7 @@ func copyAccount(a *Account) Account {
 	c.PerkPages = ClonePages(a.PerkPages)
 	c.History = a.History.Clone()
 	c.Lists = a.Lists.Clone()
+	c.NewLedger = slices.Clone(a.NewLedger)
 	if a.Stats != nil {
 		c.Stats = make(map[string]map[string]string, len(a.Stats))
 		for g, m := range a.Stats {
@@ -538,12 +539,12 @@ func load(q querier, userID int64) (*Account, error) {
 	var flags, userInfo int64
 	err := q.QueryRow(`SELECT email, created, last_login, granted, level, xp, flags, avatar, ec, pc, cc, user_info,
 		first_win_day, spent_ec, spent_pc, count_ec, count_pc, ranked_games, ranked_wins, rating, rating_rd, rating_vol,
-		rated_games, rated_wins FROM accounts WHERE user_id = ?`,
+		rated_games, rated_wins, econ_epoch FROM accounts WHERE user_id = ?`,
 		userID).Scan(
 		&a.Email, &created, &lastLogin, &granted, &level, &xp, &flags, &avatar, &ec, &pc, &cc, &userInfo,
 		&a.FirstWinDay, &spentEC, &spentPC, &countEC, &countPC, &a.History.Ranked.Games, &a.History.Ranked.Wins,
 		&a.History.Rating.Value, &a.History.Rating.RD, &a.History.Rating.Vol, &a.History.Rating.Games,
-		&a.History.Rating.Wins)
+		&a.History.Rating.Wins, &a.EconEpoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoAccount
 	}
@@ -756,11 +757,14 @@ func save(q querier, before, a *Account) error {
 	if _, err := q.Exec(`UPDATE accounts SET email = ?, email_key = ?, created = ?, last_login = ?, granted = ?, level = ?,
 		xp = ?, flags = ?, avatar = ?, ec = ?, pc = ?, cc = ?, user_info = ?, first_win_day = ?, spent_ec = ?, spent_pc = ?,
 		count_ec = ?, count_pc = ?, ranked_games = ?, ranked_wins = ?, rating = ?, rating_rd = ?, rating_vol = ?,
-		rated_games = ?, rated_wins = ? WHERE user_id = ?`,
+		rated_games = ?, rated_wins = ?, econ_epoch = ? WHERE user_id = ?`,
 		a.Email, emailKey(a.Email), a.Created.Format(timeFormat), a.LastLogin.Format(timeFormat), a.Granted, a.Level,
 		a.XP, int64(a.Flags), a.Avatar, a.EC, a.PC, a.CC, int64(a.UserInfo), a.FirstWinDay, a.Commerce.SpentEC,
 		a.Commerce.SpentPC, a.Commerce.CountEC, a.Commerce.CountPC, a.History.Ranked.Games, a.History.Ranked.Wins,
-		rt.Value, rt.RD, rt.Vol, rt.Games, rt.Wins, a.UserID); err != nil {
+		rt.Value, rt.RD, rt.Vol, rt.Games, rt.Wins, a.EconEpoch, a.UserID); err != nil {
+		return err
+	}
+	if err := writeLedger(q, a); err != nil { // ECON3: the rows of this change, in its transaction
 		return err
 	}
 	if before == nil {

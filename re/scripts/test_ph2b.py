@@ -27,17 +27,17 @@ import dbpf  # noqa: E402
 import patch_locale as pl  # noqa: E402
 
 MADE_UP_SHA = "97766712cea3cf54c20204922cc472d86ac9d592c40e955f7c1a635e0567f25e"
-MADE_UP_LANE_B = "98e37f9112b556c468902ba2906ed405235dfadc423c6524565c245ef4879dae"  # --host 127.0.0.2
-MADE_UP_WEB = "225eafe63dd276a45cec5409ba84d8f9c2dae7da3f8b749282423a134cbbf17d"  # 192.168.1.20, Play.Example.org:8443
-MADE_UP_LOBBY_ANY = "b96303fcaf5f0b885a231ba4c160c7a9552d442d6d5b515b8d71955d17fece26"  # 127.0.0.2, LOBBY_MAP_ANY, MAPS
+MADE_UP_LANE_B = "c4fb907b7ac7ca826c5e159b69e7e56f8f183eed7e6a9a16341b5d2a3d7906b5"  # --host 127.0.0.2
+MADE_UP_WEB = "12ace543995d9012350cbb292487c8567557af76afc6496708e74bf316a594a5"  # 192.168.1.20, Play.Example.org:8443
+MADE_UP_LOBBY_ANY = "9993409fc1a98967cc9ca2651dc43a026b8e1fb5ee934607acfd96fcef7d844d"  # 127.0.0.2, LOBBY_MAP_ANY, MAPS
 # a maps folder's packages (localepatch_test.go's maps): CM_Ring, and one named like MM_Map_v3 (its line is the first's)
 MAPS = [("CM_Ring", "Test Ring"), ("mm_map_V3", "Not this")]
 SYNTH_LOCALE_SHA = "528ce9623b3b1542fa600b1036136a3c39e8e68bb586019fb3a6d3c2f6374832"
-SYNTH_LOCAL = "527599725457536246acdf970c8c251439fcf3e51b2730e8db928d718bcafa78"  # the synthetic game, 127.0.0.1
+SYNTH_LOCAL = "dafc6a0c1683716e2c4504b77c68233a672ae33dcf158188d0e83f8ae6d0b89a"  # the synthetic game, 127.0.0.1
 GAME_854 = {  # build 854's Locale.package
-    ("127.0.0.1", None): "ea649a14ba613de5ee4459703a61b8c0d88072798a73801a7546fb885307fede",
-    ("127.0.0.2", None): "3434b1cd8ab0424c92f3dfc336fe5de8360818bb4022a3754b22288b697706d6",
-    ("203.0.113.7", "dawngate.example.org"): "220c9c1f993559ff145d2617eed2a402adc658f36bd7481eccf3440cb4c552be",
+    ("127.0.0.1", None): "b5a8c45d8fc8e585da30ad63b9b944577695ceec185d28afabe1faf1e90dfcb1",
+    ("127.0.0.2", None): "232e9b35845c4704c99c0203946061092004367401f19385210e4a4849e041d5",
+    ("203.0.113.7", "dawngate.example.org"): "c551ae59c79dfd3dad1917c8f7391bdc213195fc7d0eee0f422cf7730a7a12cb",
 }
 # synthgame.Locale() (server/internal/setup/testgame/synthgame): one RefPack-compressed table, no login table
 SYNTH_LOCALE = bytes.fromhex(
@@ -166,7 +166,16 @@ class SameAsGo(Temp):
                                       b"\r\n0x5e70e001 You can shop only after dying.\r\n"
                                       b"0x5e70e002 That item is not allowed in this match.\r\n"
                                       b"0x5e70e003 Only Time, Energy, Chaos, Potency, Resonance.\r\n" + map_lines])
-            self.assertEqual(len(pkg.entries), 11)  # PREF3: GameServerRegion, newFeatureNotify; DRAGGRAB2a: Options
+            self.assertEqual(len(pkg.entries), 12)  # PREF3: GameServerRegion, newFeatureNotify; DRAGGRAB2a: Options; FE_MM
+            # ECON9: the Waypoints tooltip replaced in place; the table's other lines (Get more, Destiny) as shipped
+            fe_mm = [pkg.read(e) for e in pkg.entries if e.instance == pl.FE_MM]
+            self.assertEqual(len(fe_mm), 1)
+            self.assertNotIn(b"purchased with real money", fe_mm[0])
+            self.assertNotIn(pl.ADDED_COMMENT.encode(), fe_mm[0])
+            self.assertIn(b"0x0fd84001 Waypoints are earned by playing. Spend them on skins in the Collection.\r\n",
+                          fe_mm[0])
+            self.assertIn(b"0x0fd84000 Get more Waypoints!\r\n", fe_mm[0])
+            self.assertIn(b"0x0fd84002 Destiny is earned at the end of every match-made game.\r\n", fe_mm[0])
 
 
 class Rule(unittest.TestCase):

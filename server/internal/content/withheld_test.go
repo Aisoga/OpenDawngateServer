@@ -189,8 +189,10 @@ func TestWithheldRealContent(t *testing.T) {
 	for _, it := range c.Items {
 		if stay[strings.ToLower(it.Name)] {
 			delete(stay, strings.ToLower(it.Name))
-			if all[it.CatalogID] == 0 {
-				t.Errorf("%s not granted", it.Name)
+			// kept: the Spiritstones granted, the skins and wards in Items (owned by the economy's rule since ECON2,
+			// which keeps cosmetics out of every grant)
+			if granted := all[it.CatalogID] != 0; granted == it.Cosmetic() {
+				t.Errorf("%s (cosmetic %v): granted %v", it.Name, it.Cosmetic(), granted)
 			}
 		}
 	}

@@ -30,6 +30,9 @@ type AgentLink struct {
 	Gateway, GatewayPin string
 	// Maps are this machine's host copy's map archives (lower-case archive name -> SHA-256 hex).
 	Maps map[string]string
+	// Skins, when set, gives this machine's host copy's custom skins with their versions (SKINHOSTM, skins.go:
+	// OfferSkins of the copy's setup record), asked at each registration; nil or an empty list: it holds none.
+	Skins func() []OfferedSkin
 	// SharedIPs replaces net_limit_shared_ips in the main server's host options: the address this machine's hosts
 	// see every player at ("" = the main server's value stays).
 	SharedIPs string
@@ -235,6 +238,13 @@ func (a *Agent) serveLink(ctx context.Context) error {
 	r.SetMax(linkMaxLine) // the server's lines for the hosts may be long (a ten-player startGame)
 	offer := AgentAuth{Bind: a.BindHost, Public: public, Ports: a.Ports, Gateway: a.Link.Gateway, Pin: a.Link.GatewayPin, Maps: a.Link.Maps}
 	offer.Proof = agentLinkProof(a.Key, ch.Nonce, nonce, a.Name, offer, exporter)
+	if a.Link.Skins != nil { // SKINHOSTM: not in the proof (skins.go)
+		offer.Skins = a.Link.Skins()
+		if err := checkOfferedSkins(offer.Skins); err != nil {
+			a.Log.Logf(agentWho, "this host copy's custom skins not named (%v): the main server counts none here", err)
+			offer.Skins = nil
+		}
+	}
 	if err := l.send(offer); err != nil {
 		return err
 	}
@@ -269,6 +279,9 @@ func (a *Agent) serveLink(ctx context.Context) error {
 	relayAddr := a.relayAddr()
 	a.Log.Logf(agentWho, "registered with %s over the TLS link as %q (seen from %s; main server started %s): GMS host %s, bind %s, ports %s, relay %s",
 		a.Server, a.Name, ready.Addr, ready.Started, public, a.BindHost, a.Ports, relayAddr)
+	if len(offer.Skins) > 0 || len(ready.Skins) > 0 {
+		a.Log.Logf(agentWho, "%s", DescribeOwnSkins(offer.Skins, ready.Skins))
+	}
 	a.attachRelay(l)
 	defer a.detachRelay()
 	go l.writer()

@@ -217,7 +217,7 @@ func TestStarterPageGrantsAndOffers(t *testing.T) {
 		t.Errorf("components %v", got)
 	}
 	sold := map[uint32]bool{}
-	for _, o := range OffersOf(c) {
+	for _, o := range OffersOf(c, nil) {
 		sold[o.CatalogID] = true
 	}
 	for id := range parts {

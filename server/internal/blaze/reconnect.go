@@ -312,6 +312,9 @@ func registerReconnect(s *Server) {
 		if r.Server.mapJoinRefused(r, gid, gname, level) {
 			return nil
 		}
+		if r.Server.skinJoinRefused(r, hg, gid, gname) { // the skin guard: the skins in use there (skinguard.go)
+			return nil
+		}
 		g, players, hp, ok := hg.rejoin(r.Conn, me)
 		if !ok {
 			r.Server.Log.Logf("blaze", "   joinGame: player %d is not on game %d's roster (or it ended)", me, gid)

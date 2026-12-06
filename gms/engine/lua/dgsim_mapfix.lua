@@ -2,8 +2,8 @@
 -- game's data stays as it is (gms/core/matchflow/mapfix.h). gms/engine/mapfix.cpp runs this
 -- chunk on the server's lua_State at the level start (and again once a second until everything is in), after its
 -- switches: dgsim_mapfix.wanted (false: [host] map_script_fixups=0) for points 1 and 2, and
--- dgsim_mapfix.wardKeepsRecall (false: [host] ward_keeps_recall=0) for point 3, a change on every level. Returns a
--- one-line state.
+-- dgsim_mapfix.wardKeepsRecall (true only with [host] ward_keeps_recall=1; off by default since WARDOFF) for point 3,
+-- a change on every level. Returns a one-line state.
 --   1. modifier_MM_BlueBuff.bonusHasteMod and modifier_MM_OrangeBuff.damageReductionMod name modifiers no script
 --      defines (modifier_MM_BlueBuff_BonusHaste, modifier_MM_OrangeBuff_DamageReduction): each request asserted
 --      LabsAbilities.cpp 2346 and gave nothing. They are pointed at the SM siblings' GUIDs
@@ -13,8 +13,8 @@
 --      the project's own functions (written from the script's evident intent, not taken from the game) keep the
 --      handle its Activate returned and remove that, once. OnTookDamage removes it too [assumed: the twin of
 --      OnDealtDamage; the original passes kObjIDNone, which removes nothing].
---   3. On every level, under its own switch dgsim_mapfix.wardKeepsRecall (false: [host] ward_keeps_recall=0), not a
---      fix but a deliberate change: modifier_returntobase.OnAbilityUsed ends the recall on any ability cast, including
+--   3. On every level, under its own switch dgsim_mapfix.wardKeepsRecall (true: [host] ward_keeps_recall=1; off unless
+--      set to true, WARDOFF 2026-12-03), not a fix but a deliberate change: modifier_returntobase.OnAbilityUsed ends the recall on any ability cast, including
 --      a ward placed inside its cast range (requiresAgent = false, so the cast itself doesn't interrupt the recall).
 --      ability_Item_Ward and ability_Outlaw_Passive_Ward return true, so a ward in range keeps the recall; every other
 --      ability still goes to the script's own handler (false). A ward out of range still ends the recall: the command
@@ -139,9 +139,10 @@ local function applyRecallWard(parts)
   return M.done.recallWard and 0 or 1
 end
 
--- Applies what isn't applied yet; returns the state line. Each switch is on unless set to false.
+-- Applies what isn't applied yet; returns the state line. MM's fix-ups are on unless set to false; the ward that keeps
+-- a recall is off unless set to true (WARDOFF).
 function M.Apply()
-  local mm, ward = M.wanted ~= false, M.wardKeepsRecall ~= false
+  local mm, ward = M.wanted ~= false, M.wardKeepsRecall == true
   if not mm and not ward then return 'dgsim_mapfix ' .. M.version .. ': fix-ups off' end
   local parts, pending = {}, 0
   if mm then pending = pending + applyMm(parts) else parts[#parts + 1] = 'MM_Map_v3 fix-ups off' end

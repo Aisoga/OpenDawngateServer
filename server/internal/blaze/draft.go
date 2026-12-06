@@ -1138,7 +1138,7 @@ func (hg *hostedGame) draftDoneLocked(d *draftRun) func() {
 		s.Log.Logf("blaze", "   game %d: %s", gid, done)
 		var sg gmshost.StartGame
 		if mt != nil {
-			s.lobbyContent(roster, players)
+			s.lobbyContent(hg, roster, players, true)
 			sg = gmshost.StartGame{Roster: roster, Rules: rl, FillTeams: fill}
 			s.applyPickRules(gid, &sg, drafted)
 			if f, why, ok := startTooLarge(mt, sg); !ok { // CTLLINE: the draft is cancelled, the lobby stays

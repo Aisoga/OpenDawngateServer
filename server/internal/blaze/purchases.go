@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/economy"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 )
@@ -68,6 +69,17 @@ func PurchaseWithPCReply(p Purchase) []byte {
 		Int("PCBL", int64(p.Balance)).List("QNTS", tdf.TypeInt, p.Quantity).Bytes()
 }
 
+// alreadyOwned is the log text of a purchase refused because the ownership rule gives the account the cosmetic.
+func alreadyOwned(it content.Item, why economy.Why) string {
+	switch why {
+	case economy.ByAdmin:
+		return it.Name + ": an admin owns every cosmetic"
+	case economy.ByDefault:
+		return it.Name + ": already owned (default: everyone's)"
+	}
+	return fmt.Sprintf("%s: already %s", it.Name, why)
+}
+
 // purchase runs purchaseWithEC (paid false) or purchaseWithPC (paid true). Our rules [assumed: the
 // original commerce backend isn't in the client]: the offer is found by PROI (our PUII = the catalogID in
 // decimal) and priced by the server's own catalog in the command's currency (PPRI, the paid price, is
@@ -76,6 +88,11 @@ func PurchaseWithPCReply(p Purchase) []byte {
 // the purchase. On success the balance drops, the items are granted, the commerce profile adds the
 // amount and one purchase, and every loadout page bought becomes a new empty perk page (which the
 // client then fetches with getPerkPageData).
+//
+// ECON2 (R4.D5): the offer comes from the account's own catalog (a held item's only for its owners), a cosmetic the
+// ownership rule already gives the account (a row, default, the admin role, a free custom skin) is refused 0x1A, and
+// every purchase writes the ledger row purchase (Waypoints or Destiny, the negative total, the catalogID, the offer)
+// in the same store transaction as the debit and the item.
 func (s *Server) purchase(r *Request, paid bool) []byte {
 	what, cur := "purchaseWithEC", "EC"
 	if paid {
@@ -99,12 +116,18 @@ func (s *Server) purchase(r *Request, paid bool) []byte {
 	if !ok {
 		cnt = 1 // CNT's default
 	}
-	if vers != CatalogVersion {
-		return fail(ErrBGEBadVersion, "VERS %q, catalog %q", vers, CatalogVersion)
+	econ := s.econ()
+	if vers != econ.Version() {
+		return fail(ErrBGEBadVersion, "VERS %q, catalog %q", vers, econ.Version())
 	}
+	// the account's own catalog (ECON2): a held item's offer only for its owners, so anyone else finds none
+	// (ECON8b: without the custom skins this client can't know); "already owned" below asks the rule without the client
+	before, _ := r.account()
+	owner := s.ownerOf(before, nil)
+	_, catalog := s.catalogFor(r)
 	var offer Offer
 	found := false
-	for _, o := range OffersOf(s.Content) {
+	for _, o := range catalog {
 		if strconv.FormatUint(uint64(o.CatalogID), 10) == proi {
 			offer, found = o, true
 			break
@@ -118,15 +141,18 @@ func (s *Server) purchase(r *Request, paid bool) []byte {
 		price = offer.PC
 	}
 	if price == 0 {
-		return fail(ErrBGEPaymentMethodUnavailable, "offer %q has no %s price", proi, cur)
+		return fail(ErrBGEPaymentMethodUnavailable, "offer %q has no %s price (%s)", proi, cur, econ.State(offer.CatalogID))
 	}
 	if cnt < 1 || cnt > 255 {
 		return fail(ErrBGEInvalidItem, "CNT %d", cnt)
 	}
+	item, _ := s.Content.Item(offer.CatalogID)
+	if econ.On() && economy.Cosmetic(item) && cnt != 1 { // ECON1 (R4.D5): one of a cosmetic at a time
+		return fail(ErrBGEInvalidItem, "%s: CNT %d, a cosmetic is bought once", item.Name, cnt)
+	}
 	if int64(offer.PC) != ppri {
 		s.Log.Logf("blaze", "   (%s: PPRI %d, our paid price %d; ours counts)", what, ppri, offer.PC)
 	}
-	item, _ := s.Content.Item(offer.CatalogID)
 	n := uint32(cnt)
 	total := price * n
 	limit := max(item.MaxOwnable, 1)
@@ -137,6 +163,12 @@ func (s *Server) purchase(r *Request, paid bool) []byte {
 	var why string
 	var pages []uint32
 	var drained uint32
+	ledgerCur := store.CurrencyDestiny
+	if paid {
+		ledgerCur = store.CurrencyWaypoints
+	}
+	// the check, the debit, the item, the commerce profile and the ledger row in one store transaction (the store's
+	// lock), so of two purchases of one cosmetic at once one wins and the other finds it owned (R4.D5)
 	acct, err := s.Store.Update(r.Conn.Session.Account.UserID, func(a *store.Account) {
 		bal := &a.EC
 		if paid {
@@ -145,7 +177,11 @@ func (s *Server) purchase(r *Request, paid bool) []byte {
 		if s.Policy.SpentElsewhere { // test aid: the balance went elsewhere since the client fetched it
 			drained, *bal = *bal, 0
 		}
+		owner.Account = *a
+		owns := econ.Ownership(owner.Holder(), item)
 		switch {
+		case item.Cosmetic() && owns != economy.NotOwned: // ECON2: already owned by the rule (a row, default, admin, free)
+			code, why = ErrBGEInvalidItem, alreadyOwned(item, owns)
 		case a.Items[offer.CatalogID]+n > limit:
 			code, why = ErrBGEInvalidItem, fmt.Sprintf("%s: %d owned, %d more would pass the limit %d",
 				item.Name, a.Items[offer.CatalogID], n, limit)
@@ -161,6 +197,9 @@ func (s *Server) purchase(r *Request, paid bool) []byte {
 				a.Commerce.SpentEC += total
 				a.Commerce.CountEC++
 			}
+			// ECON2 (R4.D5, ECON3's ledger): the purchase's row, written with the debit (the store adds the balance)
+			a.NewLedger = append(a.NewLedger, store.LedgerEntry{Kind: store.LedgerPurchase, Currency: ledgerCur,
+				Delta: -int64(total), CatalogID: offer.CatalogID, Note: "offer " + proi})
 			if item.ItemType == content.ItemLoadoutPage {
 				for range n {
 					pages = append(pages, a.AddPage().ID)
@@ -168,11 +207,11 @@ func (s *Server) purchase(r *Request, paid bool) []byte {
 			}
 		}
 	})
-	if err != nil && err != store.ErrNoAccount {
-		s.Log.Logf("blaze", "   (%s: %v)", what, err)
-	}
 	if err == store.ErrNoAccount {
 		return fail(ErrBGENotAuthorized, "no account")
+	}
+	if err != nil { // nothing of the purchase was stored (one transaction): no debit, no item, no ledger row
+		return fail(ErrSystem, "%v", err)
 	}
 	if s.Policy.SpentElsewhere {
 		s.Log.Logf("blaze", "   (test --test-spent-elsewhere: %d %s spent elsewhere before the check)", drained, cur)

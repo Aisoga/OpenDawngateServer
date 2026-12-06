@@ -82,7 +82,7 @@ There's no packet capture or egress check here. Logs go to `re\logs\manual_<date
 | `move_takeover=0` | Bring back the original's rule that a move waits for an attack-move's first hit |
 | `role_passives=0` | Switch the roles' passives and their minion gold bonuses off |
 | `role_vim_tip=0` | The role icon's tooltip shows the game's description alone, without the vim your role has earned |
-| `ward_keeps_recall=0` | Placing a ward during a recall ends the recall, the original game's rule |
+| `ward_keeps_recall=1` | Placing a ward within reach during a recall doesn't end the recall (by default it does, the original game's rule) |
 | `damage_structure_addons=1` | Faris's Reconfigure bonus hits structures again (by default a basic attack's magical add-on does nothing to a structure) |
 | `match_record_world=0` | With `match_record` on: the recording leaves out the map as a bot sees it once a second (the older, smaller format) |
 | `match_record_units=1` | With `match_record` on: each once-a-second sample also lists every living lane minion, jungle creature and well worker (their position, health, lane or camp, and which teams see them); about twice the size |

@@ -87,6 +87,15 @@ type Account struct {
 
 	// B13b: the account's association lists (AssociationLists getLists, addUsersToList, removeUsersFromList).
 	Lists Lists `json:"lists,omitzero"`
+
+	// EconEpoch is the economy reset the account has had (M36, ECON3; schema 14): 0 = none. ECON7's login-time reset
+	// runs for an account whose epoch is below the operator's economy_reset and then sets it.
+	EconEpoch int64 `json:"econEpoch,omitempty"`
+	// NewLedger are the ledger rows this change adds (ECON3, ledger.go): a fn of Update (UpdateGroup, UpdatePair,
+	// UpdateMany) appends them next to the balance or inventory change they record, and they are written in the same
+	// transaction (or nothing is). Never loaded (Ledger reads the stored rows); the copy an update returns carries them
+	// with their ID, Time and Balance filled in.
+	NewLedger []LedgerEntry `json:"-"`
 }
 
 // ListMember is one member of an association list (B13b): a persona by its id (the Blaze user id, ListMemberId

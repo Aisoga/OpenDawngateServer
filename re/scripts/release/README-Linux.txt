@@ -72,6 +72,9 @@ Account commands work while the server runs, as the server's user, e.g.
 To update: stop the service, unpack the new archive over the folder as in step 2 (then chown again), start it.
 Start-Server.ini and Dawngate-Data stay. Back up Dawngate-Data/data (the accounts) and Dawngate-Data/certs
 (the server's keys) with the server stopped.
+The skin economy is on (economy = on in Start-Server.ini, also when the key is missing): players earn Waypoints
+in games and buy skins and wards with them; accounts made before keep what they own until economy_reset = on
+(back up first). Prices go into store.ini beside start-server; custom skin packages into skins/.
 
 The whole guide: docs/hosting.md, "Linux server", in the project's source.
 

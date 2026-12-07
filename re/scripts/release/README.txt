@@ -133,7 +133,14 @@ Accounts and the website
   the players online and the matches. The game's "Sign up now!" and "Forgot Password?" links lead there.
 - The admin page (https://<server address>/admin) for accounts with the admin role
   (Start-Server.exe --make-admin <login name>): accounts (search, disable, ban, a new password, delete),
-  invite codes (make, list, revoke), the sign-up mode, the running matches (end one) and the audit log.
+  invite codes (make, list, revoke), the sign-up mode, the running matches (end one), an account's skins,
+  wards and Waypoints (grant, take back, refund), the store's prices and the audit log.
+- The skin economy is on (economy = on in Start-Server.ini, also when the key is missing): players earn Waypoints
+  in finished games and buy shaper skins and wards with them in the game's Collection. A new account starts with
+  the default looks and 100 Waypoints; accounts made before keep what they own until you switch economy_reset on
+  (back up first: at its next login each such account then loses its shaper skins and wards once and gets a
+  Waypoints gift). Prices: store.ini beside Start-Server.exe. economy = off gives everyone every skin and ward
+  again. The guide: docs/hosting.md, "The skin economy", in the project's source.
 - The server sends no mail: a player who forgot the password asks you; Start-Server.exe --reset-password
   <login name> (or the admin page) prints a new one.
 - Backups: the accounts are Dawngate-Data\data\accounts.db (with accounts.db-wal and accounts.db-shm). Stop the
@@ -231,6 +238,8 @@ host\dgsim.dll            the match host, loaded by the game's copy in Dawngate-
 host\lua\                 the match host's Lua scripts
 maps\                     map packages you add (a folder with map.json each; maps\README.txt says how); the
                           setup builds their files into the game copies at each start
+skins\                    custom skin packages you add (none ship; skins\README.txt says how)
+store.ini                 (you make it, optional) the skin economy's prices and which skins are held or free
 LICENSE.txt               GNU Affero General Public License v3: this project's code
 THIRD-PARTY-NOTICES.txt   RakNet 4.081 (BSD and its patent grant; with this project's patches), Go (BSD), the
                           Go modules the programs link (SQLite in Go, golang.org/x/crypto, ...: BSD and MIT)

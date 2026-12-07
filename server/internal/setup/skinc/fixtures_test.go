@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 
@@ -155,7 +156,25 @@ func fixtureGLBs(t *testing.T) map[string][]byte {
 	return map[string][]byte{"good/kindra_geo/parts/box.glb": b}
 }
 
-// The fixtures' .glb files are the generated ones (-update writes them).
+// readFixtureGLB reads a .glb with its images decoded: the file's own bytes depend on the Go version that wrote it
+// (image/png's compressed stream differs between Go 1.24 and 1.27, and with it the buffer's length in the JSON), so
+// two files are compared by what they hold, the way TestFixturePictures compares pictures by pixel.
+func readFixtureGLB(b []byte) (*glb.File, error) {
+	f, err := glb.Read(b, glb.Limits{})
+	if err != nil {
+		return nil, err
+	}
+	for i := range f.Images {
+		w, h, px, err := skins.DecodePNG(f.Images[i].PNG)
+		if err != nil {
+			return nil, err
+		}
+		f.Images[i].W, f.Images[i].H, f.Images[i].PNG = w, h, px
+	}
+	return f, nil
+}
+
+// The fixtures' .glb files hold what the generated ones hold (-update writes them).
 func TestFixtureGLBs(t *testing.T) {
 	root := fixtureDir(t)
 	for rel, want := range fixtureGLBs(t) {
@@ -170,8 +189,17 @@ func TestFixtureGLBs(t *testing.T) {
 			continue
 		}
 		raw, err := os.ReadFile(name)
-		if err != nil || !bytes.Equal(raw, want) {
-			t.Errorf("%s isn't the generated file (%v; go test -run TestFixtureGLBs -update writes it)", rel, err)
+		if err != nil {
+			t.Errorf("%s: %v (go test -run TestFixtureGLBs -update writes it)", rel, err)
+			continue
+		}
+		wantFile, err := readFixtureGLB(want)
+		if err != nil {
+			t.Fatalf("%s: the generated file: %v", rel, err)
+		}
+		gotFile, err := readFixtureGLB(raw)
+		if err != nil || !reflect.DeepEqual(gotFile, wantFile) {
+			t.Errorf("%s doesn't hold what the generated file holds (%v; go test -run TestFixtureGLBs -update writes it)", rel, err)
 		}
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"dawngate/server/internal/economy"
+	"dawngate/server/internal/store"
 	"dawngate/server/internal/tunnel"
 )
 
@@ -41,28 +43,50 @@ func TestContentNoticeText(t *testing.T) {
 		skins, maps []string
 		served      bool
 		want        string
+		counted     int // LOGINNOTE2: skins counted, not named
 	}{
+		// LOGINNOTE2: skins the account may neither use nor buy are counted
+		{"two counted skins, handed out", nil, nil, true, "Your game lacks 2 of this server's custom skins. Close the game " +
+			"and restart Start-Client.exe to install them.", 2},
+		{"one counted skin, handed out", nil, nil, true, "Your game lacks one of this server's custom skins. Close the game " +
+			"and restart Start-Client.exe to install it.", 1},
+		{"two counted skins, not handed out", nil, nil, false, "Your game lacks 2 of this server's custom skins. Copy them " +
+			"into the skins folder beside Start-Client.exe and restart it.", 2},
+		{"a named skin and two counted, handed out", []string{"Kindra Example"}, nil, true, "Your game lacks the custom skin " +
+			"Kindra Example and 2 other custom skins. Close the game and restart Start-Client.exe to install them.", 2},
+		{"a named skin and one counted, handed out", []string{"Ash"}, nil, true, "Your game lacks the custom skin Ash and " +
+			"one other custom skin. Close the game and restart Start-Client.exe to install them.", 1},
+		{"a named skin and one counted, not handed out: counts", []string{"Ash"}, nil, false, "Your game lacks 2 custom " +
+			"skins. Copy them into the skins folder beside Start-Client.exe and restart it.", 1},
+		{"two counted skins and a map, handed out", nil, []string{"Test Ring"}, true, "Your game lacks 2 of this server's " +
+			"custom skins and the map Test Ring. Close the game and restart Start-Client.exe to install them.", 2},
+		{"two counted skins and a map, not handed out: counts", nil, []string{"Test Ring"}, false, "Your game lacks 2 custom " +
+			"skins and 1 map. Copy them into the skins and maps folders beside Start-Client.exe and restart it.", 2},
+		// every skin named (LOGINNOTE, unchanged)
 		{"one skin, handed out", []string{"Kindra Example"}, nil, true, "Your game lacks the custom skin Kindra Example. " +
-			"Close the game and restart Start-Client.exe to install it."},
+			"Close the game and restart Start-Client.exe to install it.", 0},
 		{"a skin and a map, handed out", []string{"Ember"}, []string{"Test Ring"}, true, "Your game lacks the custom skin " +
-			"Ember and the map Test Ring. Close the game and restart Start-Client.exe to install them."},
+			"Ember and the map Test Ring. Close the game and restart Start-Client.exe to install them.", 0},
 		{"two maps, handed out", nil, []string{"Ring", "Vale"}, true, "Your game lacks the maps Ring and Vale. Close the " +
-			"game and restart Start-Client.exe to install them."},
+			"game and restart Start-Client.exe to install them.", 0},
 		{"two titles of 12 and 20 characters, handed out: five lines, so counts", []string{"Kindra Alpha",
 			"Kindra Bravo Example"}, nil, true, "Your game lacks 2 custom skins. Close the game and restart " +
-			"Start-Client.exe to install them."},
+			"Start-Client.exe to install them.", 0},
 		{"one skin, not handed out", []string{"Ash"}, nil, false, "Your game lacks the custom skin Ash. Copy it into the " +
-			"skins folder beside Start-Client.exe and restart it."},
+			"skins folder beside Start-Client.exe and restart it.", 0},
 		{"one map, not handed out", nil, []string{"Test Ring"}, false, "Your game lacks the map Test Ring. Copy it into " +
-			"the maps folder beside Start-Client.exe and restart it."},
+			"the maps folder beside Start-Client.exe and restart it.", 0},
 		{"two skins and a map, not handed out: counts", []string{"Ash", "Ember"}, []string{"Ring"}, false, "Your game " +
-			"lacks 2 custom skins and 1 map. Copy them into the skins and maps folders beside Start-Client.exe and restart it."},
+			"lacks 2 custom skins and 1 map. Copy them into the skins and maps folders beside Start-Client.exe and restart it.", 0},
 		{"a title the chat reads as markup: counts", []string{"Salt & Ash"}, nil, true, "Your game lacks 1 custom skin. " +
-			"Close the game and restart Start-Client.exe to install it."},
+			"Close the game and restart Start-Client.exe to install it.", 0},
 	} {
-		got := contentNoticeText(c.skins, c.maps, c.served)
+		got := contentNoticeText(c.skins, c.counted, c.maps, c.served)
 		if got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.what, got, c.want)
+		}
+		if !fitsNoticeBox(got) {
+			t.Errorf("%s: doesn't fit the box:\n%s", c.what, strings.Join(noticeBoxWrap(got, noticeBoxWidth), "\n"))
 		}
 	}
 	// whatever the names and counts: a valid notice that fits the box (the bare kinds at worst)
@@ -71,16 +95,18 @@ func TestContentNoticeText(t *testing.T) {
 		many[i] = strings.Repeat("x", i%40+1)
 	}
 	for _, skins := range [][]string{nil, many[:1], many[:3], many[:150], many} {
-		for _, maps := range [][]string{nil, many[:1], many[:2], many[:1100]} {
-			if len(skins)+len(maps) == 0 {
-				continue
-			}
-			for _, served := range []bool{true, false} {
-				got := contentNoticeText(skins, maps, served)
-				if checked, err := NoticeText(got); err != nil || checked != got || utf8.RuneCountInString(got) > NoticeMaxRunes ||
-					!fitsNoticeBox(got) {
-					t.Errorf("%d skins, %d maps, served %v: %q: %v\n%s", len(skins), len(maps), served, got, err,
-						strings.Join(noticeBoxWrap(got, noticeBoxWidth), "\n"))
+		for _, counted := range []int{0, 1, 3, 1200} {
+			for _, maps := range [][]string{nil, many[:1], many[:2], many[:1100]} {
+				if len(skins)+counted+len(maps) == 0 {
+					continue
+				}
+				for _, served := range []bool{true, false} {
+					got := contentNoticeText(skins, counted, maps, served)
+					if checked, err := NoticeText(got); err != nil || checked != got ||
+						utf8.RuneCountInString(got) > NoticeMaxRunes || !fitsNoticeBox(got) {
+						t.Errorf("%d skins (%d counted), %d maps, served %v: %q: %v\n%s", len(skins), counted, len(maps),
+							served, got, err, strings.Join(noticeBoxWrap(got, noticeBoxWidth), "\n"))
+					}
 				}
 			}
 		}
@@ -217,5 +243,92 @@ func TestLoginContentNotice(t *testing.T) {
 	}
 	if log := own.log.String(); !strings.Contains(log, "(handed out: no); told") {
 		t.Errorf("not handed out, the log:\n%s", log)
+	}
+}
+
+// loginNoteEconServer is loginNoteServer without --skins-free: with the economy on (store econ1Store: fixture_ember
+// sold for 900, fixture_ash held) or off (nil).
+func loginNoteEconServer(t *testing.T, on bool) *tcpServer {
+	t.Helper()
+	return loginNoteServer(t, true, func(s *Server) {
+		s.SkinsFree = SkinAccess{}
+		if !on {
+			return
+		}
+		sf, err := economy.ParseStoreFile(strings.NewReader(econ1Store), "store.ini")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Economy, err = economy.Build(s.Content, economy.Settings{On: true, File: sf}); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// customSkinID is the catalogID of the server's custom skin name.
+func customSkinID(t *testing.T, s *Server, name string) uint32 {
+	t.Helper()
+	for _, it := range s.Content.CustomSkinItems() {
+		if strings.EqualFold(it.Name, name) {
+			return it.CatalogID
+		}
+	}
+	t.Fatalf("no custom skin %s", name)
+	return 0
+}
+
+// LOGINNOTE2 (the user's rule): the notice names a missing custom skin only when the account owns it or may buy it;
+// a held skin it doesn't own is counted and its title never sent. An admin and a granted account get it named, a
+// priced skin is named; with the economy off only an owned skin is named. The log keeps the package names.
+func TestLoginContentNoticeOwnership(t *testing.T) {
+	withLevels(t, ringLevel)
+	ts := loginNoteEconServer(t, true)
+	// a player lacking the held ash (and with another ring): ash counted, its title absent
+	p := ts.clientFrom("papa@example.com", untrustedIP)
+	if text := p.loginNote(); strings.Contains(text, "Ash") || !strings.HasPrefix(text, "Your game lacks 1 custom skin and 1 map.") {
+		t.Errorf("a held skin the player doesn't own: %q", text)
+	}
+	// lacking the sold ember: named
+	if text := ts.clientFrom("charlie@example.com", thirdIP).loginNote(); text != "Your game lacks the custom skin Ember "+
+		"Fixture. Close the game and restart Start-Client.exe to install it." {
+		t.Errorf("a priced skin: %q", text)
+	}
+	if log := ts.log.String(); !strings.Contains(log, "counted, not named (the account neither owns nor can buy it): "+
+		"fixture_ash (handed out: yes); told \"Your game lacks 1 custom skin and 1 map.") {
+		t.Errorf("the log:\n%s", log)
+	}
+	// the same account as an admin, and a granted one: ash named
+	acct, _, err := ts.s.Store.Login("papa@example.com", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.s.Store.SetRole(acct.UserID, store.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if text := ts.clientFrom("papa@example.com", untrustedIP).loginNote(); !strings.HasPrefix(text,
+		"Your game lacks the custom skin Ash Fixture and the map Test Ring.") {
+		t.Errorf("an admin: %q", text)
+	}
+	if text := ts.clientFrom("golf@example.com", untrustedIP).loginNote(); strings.Contains(text, "Ash") {
+		t.Errorf("golf before the grant: %q", text)
+	}
+	acct, _, err = ts.s.Store.Login("golf@example.com", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ash := customSkinID(t, ts.s, "fixture_ash")
+	if _, err := ts.s.Store.Update(acct.UserID, func(a *store.Account) { a.Items[ash] = 1 }); err != nil {
+		t.Fatal(err)
+	}
+	if text := ts.clientFrom("golf@example.com", untrustedIP).loginNote(); !strings.HasPrefix(text,
+		"Your game lacks the custom skin Ash Fixture and the map Test Ring.") {
+		t.Errorf("a granted account: %q", text)
+	}
+
+	// the economy off: no skin is for sale, so an unowned one is counted
+	off := loginNoteEconServer(t, false)
+	if text := off.clientFrom("charlie@example.com", thirdIP).loginNote(); text != "Your game lacks one of this server's "+
+		"custom skins. Close the game and restart Start-Client.exe to install it." {
+		t.Errorf("the economy off: %q", text)
 	}
 }

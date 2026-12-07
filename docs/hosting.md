@@ -803,7 +803,9 @@ at two moments:
   does the game: right after the login a *System* line in the chat and a notification in the main menu say which
   skins and maps their game lacks and to restart `Start-Client.exe`, which installs what it downloaded (or, when you
   don't hand them out, to copy them into the `skins` and `maps` folders). Names that don't fit the notification's
-  small box become counts (*Your game lacks 2 custom skins.*). It comes only to a player who plays through
+  small box become counts (*Your game lacks 2 custom skins.*). A custom skin the player neither owns nor can buy
+  (a held skin, for example) is only counted, never named: *Your game lacks 2 of this server's custom skins. Close
+  the game and restart Start-Client.exe to install them.* It comes only to a player who plays through
   `Start-Client.exe` (not on This PC), and the log has a line for it:
 
 ```

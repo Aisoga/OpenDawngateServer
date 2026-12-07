@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"dawngate/server/internal/content"
 	"dawngate/server/internal/store"
 )
 
@@ -23,6 +24,9 @@ type contentLack struct {
 	shown  string // the skin's title or the map's display name, for the player
 	why    string // the check's reason, for the log
 	served bool   // the server hands its package out (SkinServed, MapServed)
+	// counted: a skin the notice counts instead of naming (skinNamed false)
+	counted bool
+	item    content.Item // a skin's item (whether the notice may name it: skinNamed)
 }
 
 // loginLacks are what c's copy lacks of this server's custom skins and offered maps that a restart fixes (tell: a skin
@@ -37,7 +41,7 @@ func (s *Server) loginLacks(c *Conn) (skins, maps []contentLack, untold []string
 		case skinHeld:
 		case skinAbsent, skinOtherVersion:
 			skins = append(skins, contentLack{name: name, shown: skinTitle(it), why: chk.why,
-				served: s.SkinServed != nil && s.SkinServed(name)})
+				served: s.SkinServed != nil && s.SkinServed(name), item: it})
 		default:
 			untold = append(untold, name+": "+chk.why)
 		}
@@ -55,10 +59,11 @@ func (s *Server) loginLacks(c *Conn) (skins, maps []contentLack, untold []string
 	return skins, maps, untold
 }
 
-// contentNotice tells c's player (persona p) at the login what its copy lacks (loginLacks) and how a restart gets it,
-// and logs one line for a login that lacks something: what, whether it is handed out, and the text told or why
-// nothing was told. This PC (Accounts.LocalTrust) is never told.
-func (s *Server) contentNotice(c *Conn, p store.Persona) {
+// contentNotice tells c's player (account a, persona p) at the login what its copy lacks (loginLacks) and how a
+// restart gets it, and logs one line for a login that lacks something: what, whether it is handed out, and the text
+// told or why nothing was told. This PC (Accounts.LocalTrust) is never told. A custom skin the account may neither use
+// nor buy (skinNamed) is counted in the text, never named (LOGINNOTE2); the log keeps every name.
+func (s *Server) contentNotice(c *Conn, a store.Account, p store.Persona) {
 	if c == nil {
 		return
 	}
@@ -74,6 +79,20 @@ func (s *Server) contentNotice(c *Conn, p store.Persona) {
 			whys = append(whys, l.name+": "+l.why)
 			served = served && l.served
 		}
+		if len(skins) > 0 && !s.Accounts.LocalTrust {
+			owner := s.ownerOf(a, nil)
+			var counted []string
+			for i := range skins {
+				if !s.skinNamed(owner, skins[i].item) {
+					skins[i].counted = true
+					counted = append(counted, skins[i].name)
+				}
+			}
+			if len(counted) > 0 {
+				whys = append(whys, "counted, not named (the account neither owns nor can buy it): "+
+					strings.Join(counted, ", "))
+			}
+		}
 		parts = append(parts, fmt.Sprintf("lacks %s (handed out: %s)", strings.Join(whys, "; "), yesNo(served)))
 	}
 	if len(untold) > 0 {
@@ -88,7 +107,16 @@ func (s *Server) contentNotice(c *Conn, p store.Persona) {
 		s.Log.Logf("blaze", "%s; not told: nothing a restart is known to fix", head)
 		return
 	}
-	text := contentNoticeText(lackNames(skins), lackNames(maps), served)
+	var named []string
+	counted := 0
+	for _, l := range skins {
+		if l.counted {
+			counted++
+		} else {
+			named = append(named, l.shown)
+		}
+	}
+	text := contentNoticeText(named, counted, lackNames(maps), served)
 	s.Log.Logf("blaze", "%s; told %q", head, text)
 	s.sys.mu.Lock()
 	s.pushSystemLocked(c, []ClientMessage{MapNoteMessage(text)})
@@ -174,17 +202,20 @@ func fitsNoticeBox(text string) bool {
 	return len(noticeBoxWrap(text, noticeBoxWidth)) <= noticeBoxLines
 }
 
-// contentNoticeText is the login notice's text for the custom skins and maps (as players see their names) a copy lacks
-// (or has in another version: "lacks" the server's); served when the server hands out every one of them (Start-Client
-// fetched them at this login; the restart installs them), else the player copies the packages. It always passes
-// NoticeText and fits the notification's box (fitsNoticeBox): names that don't fit (or hold a character the chat
-// reads as markup) become counts ("2 custom skins and 1 map"), counts that don't the bare kinds. [Our wording: the
-// approved "This server has <names> that your game doesn't have yet. ..." didn't fit the box; LOGINNOTE live.]
-func contentNoticeText(skins, maps []string, served bool) string {
+// contentNoticeText is the login notice's text for the custom skins and maps a copy lacks (or has in another version:
+// "lacks" the server's): skins it names by their titles, counted more it only counts (LOGINNOTE2: skins the account
+// may neither use nor buy; their titles never reach the player), maps by their names. served when the server hands
+// out every one of them (Start-Client fetched them at this login; the restart installs them), else the player copies
+// the packages. It always passes NoticeText and fits the notification's box (fitsNoticeBox): names that don't fit (or
+// hold a character the chat reads as markup) become counts ("2 custom skins and 1 map"), counts that don't the bare
+// kinds. [Our wording: the approved "This server has <names> that your game doesn't have yet. ..." didn't fit the
+// box; LOGINNOTE live. LOGINNOTE2's counted wording is the user's (2026-12-07), not seen live.]
+func contentNoticeText(skins []string, counted int, maps []string, served bool) string {
+	nSkins := len(skins) + counted
 	var text string
-	for _, what := range []string{contentNames(skins, maps), contentCounts(len(skins), len(maps)),
-		contentKinds(len(skins), len(maps))} {
-		text = noticeWith(what, len(skins), len(maps), served)
+	for _, what := range []string{contentNames(skins, counted, maps), contentCounts(nSkins, len(maps)),
+		contentKinds(nSkins, len(maps))} {
+		text = noticeWith(what, nSkins, len(maps), served)
 		if t, err := NoticeText(text); err == nil && fitsNoticeBox(t) {
 			return t
 		}
@@ -212,8 +243,10 @@ func noticeWith(what string, skins, maps int, served bool) string {
 		folder)
 }
 
-// contentNames are "the custom skin Ember", "the custom skins Ember and Ash, and the map Test Ring".
-func contentNames(skins, maps []string) string {
+// contentNames are "the custom skin Ember", "the custom skins Ember and Ash, and the map Test Ring", with counted
+// skins "2 of this server's custom skins", "one of this server's custom skins and the map Test Ring", "the custom
+// skin Ember and 2 other custom skins".
+func contentNames(skins []string, counted int, maps []string) string {
 	var s, m string
 	switch len(skins) {
 	case 0:
@@ -221,6 +254,25 @@ func contentNames(skins, maps []string) string {
 		s = "the custom skin " + skins[0]
 	default:
 		s = "the custom skins " + joinTitles(skins)
+	}
+	listed := len(skins) > 1 // s holds an "and" already
+	switch {
+	case counted == 0:
+	case len(skins) == 0 && counted == 1:
+		s = "one of this server's custom skins"
+	case len(skins) == 0:
+		s = fmt.Sprintf("%d of this server's custom skins", counted)
+	default:
+		other := fmt.Sprintf("%d other custom skins", counted)
+		if counted == 1 {
+			other = "one other custom skin"
+		}
+		if listed {
+			s += ", and " + other
+		} else {
+			s += " and " + other
+		}
+		listed = true
 	}
 	switch len(maps) {
 	case 0:
@@ -234,10 +286,22 @@ func contentNames(skins, maps []string) string {
 		return s
 	case s == "":
 		return m
-	case len(skins) > 1:
+	case listed:
 		return s + ", and " + m
 	}
 	return s + " and " + m
+}
+
+// skinNamed reports whether the login notice may name the custom skin it to this owner (LOGINNOTE2, the user's rule):
+// when the ownership rule gives it the skin (bought, granted, an admin's, free, default), or, with the economy on,
+// when the skin is for sale. A held skin it doesn't own is only counted.
+func (s *Server) skinNamed(o Owner, it content.Item) bool {
+	t := s.econ()
+	if t.Owns(o.Holder(), it) {
+		return true
+	}
+	_, sold := t.Price(it.CatalogID)
+	return t.On() && sold
 }
 
 // contentCounts are "1 custom skin", "2 custom skins and 1 map".

@@ -601,6 +601,18 @@ from games in a UTC day). The server's start-up log has a line with the numbers 
 2.5 a minute up to 45 minutes, …`), and each paid game a line per player (`account 7: game 12 Waypoints: 87 (25.0
 minutes paid, won, k 1)`). Players see their balance grow in the main menu when they come back from the game.
 
+### Ward skins in the loot bag
+
+A game that pays a player Waypoints also has a small chance to put a **ward skin** into that player's loot bag: one
+the store sells that the player doesn't own yet, picked at random. The chance is `skin_drop_chance` in
+`Start-Server.ini` (empty: 0.02, one game in 50 against players), times `waypoints_practice_factor` in the games that
+pay at the half rate (one in 100 in practice); `0` switches it off. At most one per game and player; never a ward
+that is everyone's, held or already owned, so a player who owns every sold ward gets none. The ward comes as an
+extra item of the bag, is the player's at once, and shows in the Collection when they are back in the menus.
+**Shaper skins don't drop** (shipped or custom): the game's loot screen has no way to show one. Each drop has a line
+in the server's log (`account 7: game 12 skin drop: wardskin_east "Eastern Harmony" (0x110229ba), one of 21 (chance
+0.02 x k 1 = 0.02)`) and a row in the account's ledger on the admin page.
+
 ### Prices and store.ini
 
 Without a store file a shaper skin costs 750 Waypoints and a ward 400. The wards the game hid unless owned (The

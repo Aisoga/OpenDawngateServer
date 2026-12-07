@@ -49,6 +49,32 @@ func TestApplyIncomeFlags(t *testing.T) {
 	if code := Run([]string{"--economy", "on", "--waypoints-daily-cap", "300", "--print-ports"}, Hooks{}); code != 0 {
 		t.Errorf("--economy on with a daily cap: exit %d, want 0", code)
 	}
+	for _, p := range []float64{-0.01, 1.01, math.NaN(), math.Inf(1)} { // the skin drop's chance
+		c := base(true)
+		c.skinDropChance = p
+		if err := applyIncomeFlags(&c, map[string]bool{}); err == nil {
+			t.Errorf("--skin-drop-chance %g accepted", p)
+		}
+	}
+	for _, p := range []float64{0, 0.02, 1} {
+		c := base(true)
+		c.skinDropChance = p
+		if err := applyIncomeFlags(&c, map[string]bool{}); err != nil {
+			t.Errorf("--skin-drop-chance %g: %v", p, err)
+		}
+	}
+	if code := Run([]string{"--economy", "on", "--skin-drop-chance", "1.5", "--print-ports"}, Hooks{}); code != 2 {
+		t.Errorf("--skin-drop-chance 1.5: exit %d, want 2", code)
+	}
+	if code := Run([]string{"--economy", "on", "--skin-drop-chance", "1", "--print-ports"}, Hooks{}); code != 0 {
+		t.Errorf("--skin-drop-chance 1: exit %d, want 0", code)
+	}
+	if got := describeSkinDrops(0, 0.5); got != "skin drops: off (--skin-drop-chance 0)" {
+		t.Errorf("drops off: %q", got)
+	}
+	if got := describeSkinDrops(blaze.DefaultSkinDropChance, 0.5); !strings.Contains(got, "chance 0.02 (x0.5 in practice") {
+		t.Errorf("drops: %q", got)
+	}
 	if got := describeIncome(blaze.DefaultIncome()); got != "Waypoints from games: off" {
 		t.Errorf("off: %q", got)
 	}

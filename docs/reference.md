@@ -42,6 +42,7 @@ Settings, commands, ports and limits of the release's two programs. For explanat
 | `waypoints_min_minutes` | empty (`10`) | A shorter game pays nothing; a player who left before the end gets nothing either. |
 | `waypoints_daily_cap` | empty (`0`) | The most Waypoints an account gets from games in one day (UTC); `0` is no cap. A whole number. |
 | `start_waypoints` | empty (`100`) | The Waypoints a new account starts with (with `economy = off`: 1000). A whole number. |
+| `skin_drop_chance` | empty (`0.02`) | The chance (0 to 1) that a game which pays a player Waypoints also puts a ward skin into that player's loot bag: one the store sells that the player doesn't own, at most one per game; times `waypoints_practice_factor` in the games that pay at that share. `0` switches it off. Shaper skins don't drop. See [Ward skins in the loot bag](hosting.md#ward-skins-in-the-loot-bag). |
 | `economy_reset` | `off` | `on` resets each account made before the economy once, at its next login (needs `economy = on`, else the server doesn't start): its shaper skins and wards that aren't everyone's are taken away (custom skins an admin granted stay), a saved skin or ward choice falls back to the default, and it gets the gift below on top of its Waypoints. Accounts made while the economy is on are never reset. Back up the database first; `off` later stops further resets but undoes none. See [Resetting older accounts](hosting.md#resetting-older-accounts). |
 | `economy_reset_gift` | empty (`1500`) | The reset's gift in Waypoints. A whole number. |
 | `economy_reset_gift_per_game` | empty (`30`) | The reset's gift for each game the account finished in the match history (practice games too). A whole number. |
@@ -304,6 +305,7 @@ These go into `server_flags` in `Start-Server.ini`, separated by spaces, for exa
 | `--waypoints-practice-factor N` | `0.5` | The share (0 to 1) a game pays without players on both teams, or as a practice game, a game with bots filling the teams, an unrated game, a game with match rules or one played to a map's or the lobby's own win condition. A game with players on both teams that counts for the Leaderboard pays in full. |
 | `--waypoints-min-minutes N` | `10` | A shorter game pays no Waypoints. A player who left before the end gets none either. |
 | `--waypoints-daily-cap N` | `0` (none) | The most Waypoints an account gets from games in one day (UTC). |
+| `--skin-drop-chance N` | `0.02` | With the skin economy on, the chance (0 to 1) that a game which pays a player Waypoints also gives that player a ward skin the store sells and they don't own, as an extra item of the loot bag (at most one per game); times `--waypoints-practice-factor` in the games that pay that share. `0` switches it off. Shaper skins don't drop: the game's loot screen can't show one. |
 | `--free-rotation <names>` | none | Shapers everyone can pick in shaper select, comma-separated (for example `Fenmore`). |
 | `--shaper-timers <ms>,<ms>,<ms>,<ms>` | the game's | The lengths of shaper select's four phases. |
 | `--mm-team-size N` | `5` | Players per team in the queue (1 = 1v1 … 5 = 5v5). |

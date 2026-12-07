@@ -303,7 +303,7 @@ func TestUnratedGameNotInProfile(t *testing.T) {
 	g := progress.Game{Won: true, Seconds: 600}
 	stats := map[string]int64{progress.StatNoun: int64(content.AssetID("stone.Noun")), progress.StatRole: 1,
 		progress.StatKills: 4}
-	acct, res, err := ps.srv.applyGame(store.FirstUserID, g, stats, nil, false, false, false, false)
+	acct, res, err := ps.srv.applyGame(store.FirstUserID, g, stats, nil, false, false, false, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestUnratedGameNotInProfile(t *testing.T) {
 	if got := res.describeHistory(ps.srv.Content); !strings.HasPrefix(got, "not in the profile (made Unrated by its admin; shaper stone") {
 		t.Errorf("describeHistory %q", got)
 	}
-	acct, _, err = ps.srv.applyGame(store.FirstUserID, g, stats, nil, false, false, false, true)
+	acct, _, err = ps.srv.applyGame(store.FirstUserID, g, stats, nil, false, false, false, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

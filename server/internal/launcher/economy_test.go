@@ -32,6 +32,10 @@ func TestEconomyFlags(t *testing.T) {
 				"--waypoints-first-win=0", "--waypoints-practice-factor=1", "--waypoints-min-minutes=5",
 				"--waypoints-daily-cap=300", "--start-pc=0"}},
 		{"off with a start balance", Config{EconomyKey: "off", "start_waypoints": "250"}, []string{"--economy", "off", "--start-pc=250"}},
+		{"the skin drop's chance", Config{SkinDropChanceKey: "0.05"}, []string{"--economy", "on", "--skin-drop-chance=0.05"}},
+		{"the skin drop off", Config{SkinDropChanceKey: "0", "waypoints_win": "20"},
+			[]string{"--economy", "on", "--waypoints-win=20", "--skin-drop-chance=0"}},
+		{"the skin drop forced", Config{SkinDropChanceKey: "1"}, []string{"--economy", "on", "--skin-drop-chance=1"}},
 	} {
 		got, err := EconomyFlags(c.cfg, "")
 		if err != nil || !reflect.DeepEqual(got, c.want) {
@@ -60,6 +64,9 @@ func TestEconomyFlags(t *testing.T) {
 		{Config{"waypoints_daily_cap": "2.5"}, "waypoints_daily_cap = 2.5: a whole number", []string{"--economy", "on"}},
 		{Config{"start_waypoints": "-5"}, "start_waypoints = -5: a whole number", []string{"--economy", "on"}},
 		{Config{"start_waypoints": "5000000000"}, "start_waypoints = 5000000000", []string{"--economy", "on"}},
+		{Config{SkinDropChanceKey: "2"}, "skin_drop_chance = 2: a number from 0 to 1", []string{"--economy", "on"}},
+		{Config{SkinDropChanceKey: "-0.1"}, "skin_drop_chance = -0.1: a number of 0 or more", []string{"--economy", "on"}},
+		{Config{SkinDropChanceKey: "often"}, "skin_drop_chance = often", []string{"--economy", "on"}},
 	} {
 		got, err := EconomyFlags(c.cfg, "")
 		if err == nil || !strings.Contains(err.Error(), c.why) || !reflect.DeepEqual(got, c.want) {
@@ -248,6 +255,13 @@ func TestThisPCEconomyFlags(t *testing.T) {
 	ini := Config{"waypoints_win": "40", "start_waypoints": "500", "waypoints_daily_cap": "x", "server_flags": "--waypoints-win 10"}
 	if f := flagsOf(ini, ""); !has(f, "--economy on --waypoints-win=40 --start-pc=500", "--start-pc=500 --waypoints-win 10 --local-trust") || strings.Contains(f, "daily-cap") {
 		t.Errorf("the folder's income keys (server_flags after them, a bad key left out): %s", f)
+	}
+	ini = Config{SkinDropChanceKey: "1", "waypoints_win": "40"}
+	if f := flagsOf(ini, ""); !has(f, "--economy on --waypoints-win=40 --skin-drop-chance=1") {
+		t.Errorf("the folder's skin drop chance: %s", f)
+	}
+	if f := flagsOf(Config{SkinDropChanceKey: "3"}, ""); strings.Contains(f, "skin-drop-chance") {
+		t.Errorf("a bad skin drop chance passed: %s", f)
 	}
 	os.WriteFile(filepath.Join(rel, StoreFileName), []byte("price.ward = 300\n"), 0o644)
 	if f := flagsOf(nil, ""); !has(f, "--economy on --store-file="+filepath.Join(rel, StoreFileName)) {

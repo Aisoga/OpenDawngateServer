@@ -750,7 +750,11 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 		g := progress.Game{Descriptors: game.descriptors(), Won: won, Seconds: float64(f.DurationMs) / 1000,
 			PaidMinutes: income.minutes, FullRate: income.full, LeftEarly: gone[i], Ref: income.ref}
 		hold := g.KarmaVote()
-		acct, res, err := s.applyGame(hp.userID, g, pf.Stats, pf.Rewards, practice, ranked, hold, !unrated)
+		var drop *skinDrop
+		if !hold { // a held reward's player is read at its grant (grantHeld)
+			drop = s.skinDropFor(hp.userID, hp.conn)
+		}
+		acct, res, err := s.applyGame(hp.userID, g, pf.Stats, pf.Rewards, practice, ranked, hold, !unrated, drop)
 		res.Rules = withRules
 		res.Unrated = unrated
 		res.MapVictory, res.LobbyVictory = mapVictory, lobbyVictory
@@ -768,6 +772,9 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 		s.Log.Logf("blaze", "   account %d: game %d %s", hp.userID, game.ID, res.describe())
 		if res.Income != "" {
 			s.Log.Logf("blaze", "   account %d: game %d Waypoints: %s", hp.userID, game.ID, res.Income)
+		}
+		if res.SkinDrop != "" && err == nil {
+			s.Log.Logf("blaze", "   account %d: game %d skin drop: %s", hp.userID, game.ID, res.SkinDrop)
 		}
 		if err == nil {
 			s.Log.Logf("blaze", "   account %d: game %d history: %s", hp.userID, game.ID, res.describeHistory(s.Content))
@@ -857,7 +864,7 @@ func Ranked(mode string, gameFlags uint32) bool {
 // them, and sends them to the host (playerRewards with karma; mt nil = the host is gone).
 func (hg *hostedGame) grantHeld(mt *gmshost.Match, h *heldRewards, after string) {
 	s := hg.s
-	r, income, err := s.applyRewards(h.hp.userID, h.game, h.hostRewards)
+	r, income, skin, err := s.applyRewards(h.hp.userID, h.game, h.hostRewards, s.skinDropFor(h.hp.userID, h.hp.conn))
 	if errors.Is(err, store.ErrLedgerDone) { // ECON4: granted before
 		s.Log.Logf("blaze", "   account %d: game %d rewards already granted (%v): nothing stored again", h.hp.userID,
 			hg.game.ID, err)
@@ -872,6 +879,9 @@ func (hg *hostedGame) grantHeld(mt *gmshost.Match, h *heldRewards, after string)
 	s.Log.Logf("blaze", "   account %d: game %d rewards after %s: %s", h.hp.userID, hg.game.ID, after, describeRewards(r))
 	if income != "" {
 		s.Log.Logf("blaze", "   account %d: game %d Waypoints: %s", h.hp.userID, hg.game.ID, income)
+	}
+	if skin != "" && err == nil {
+		s.Log.Logf("blaze", "   account %d: game %d skin drop: %s", h.hp.userID, hg.game.ID, skin)
 	}
 	if err == nil {
 		hg.recordEarned(h.hp.userID, r) // ECON4: the match history's seat (income.go)

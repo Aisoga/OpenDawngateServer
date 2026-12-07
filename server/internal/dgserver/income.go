@@ -25,10 +25,23 @@ func applyIncomeFlags(cfg *config, set map[string]bool) error {
 	if in.PracticeFactor > 1 {
 		return fmt.Errorf("--waypoints-practice-factor must be 0 to 1")
 	}
+	if p := cfg.skinDropChance; math.IsNaN(p) || p < 0 || p > 1 {
+		return fmt.Errorf("--skin-drop-chance must be 0 to 1")
+	}
 	if in.Enabled && !set["start-pc"] {
 		cfg.policy.StartPC = blaze.IncomeStartPC
 	}
 	return nil
+}
+
+// describeSkinDrops is the start-up line's text of the skin drop (with the income on).
+func describeSkinDrops(chance, practiceFactor float64) string {
+	if chance <= 0 {
+		return "skin drops: off (--skin-drop-chance 0)"
+	}
+	return fmt.Sprintf("skin drops: a ward skin the player doesn't own in a game that pays Waypoints, chance %g "+
+		"(x%g in practice and bot games); shaper skins don't drop (the reward reveal can't show them)", chance,
+		practiceFactor)
 }
 
 // describeIncome is the start-up line's text of the Waypoints income.

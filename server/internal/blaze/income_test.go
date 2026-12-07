@@ -46,7 +46,7 @@ func TestIncomeOff(t *testing.T) {
 	ps := incomeSession(t, false, &now, nil)
 	defer ps.close()
 	g := progress.Game{Won: true, Seconds: 1500, PaidMinutes: 25, FullRate: true, Ref: "game r/1"}
-	acct, res, err := ps.srv.applyGame(store.FirstUserID, g, nil, nil, false, true, false, true)
+	acct, res, err := ps.srv.applyGame(store.FirstUserID, g, nil, nil, false, true, false, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestIncomeGames(t *testing.T) {
 	}
 	play := func(g progress.Game) (store.Account, GameResult, error) {
 		t.Helper()
-		return s.applyGame(store.FirstUserID, g, nil, nil, false, true, false, true)
+		return s.applyGame(store.FirstUserID, g, nil, nil, false, true, false, true, nil)
 	}
 	first := progress.Game{Won: true, Seconds: 1500, PaidMinutes: 25, FullRate: true, Ref: s.gameRef(1)}
 	acct, res, err := play(first)
@@ -138,7 +138,7 @@ func TestIncomeDailyCap(t *testing.T) {
 		t.Helper()
 		n++
 		_, res, err := s.applyGame(store.FirstUserID, progress.Game{Won: won, PaidMinutes: 25, FullRate: true,
-			Ref: s.gameRef(n)}, nil, nil, false, true, false, true)
+			Ref: s.gameRef(n)}, nil, nil, false, true, false, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

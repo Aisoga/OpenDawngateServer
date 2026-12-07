@@ -17,6 +17,8 @@ import (
 //     dgserver's own default stays off) or off;
 //   - the Waypoints income's numbers, each passed to dgserver only when set (empty: dgserver's defaults);
 //   - start_waypoints: a new account's Waypoints (dgserver --start-pc; empty: 100 with the economy on);
+//   - skin_drop_chance: a game's chance of a ward skin in the post-game's loot (dgserver --skin-drop-chance; empty:
+//     0.02, 0 = off);
 //   - economy_reset: on passes --economy-reset, the one-time reset of the accounts made before the economy with its
 //     Waypoints gift (off when missing or empty; on needs the economy on, else Start-Server stops), and the gift's
 //     numbers economy_reset_gift, economy_reset_gift_per_game, economy_reset_gift_games_cap, each only when set.
@@ -48,7 +50,12 @@ var incomeKeys = []incomeKey{
 	{key: "waypoints_min_minutes", flag: "waypoints-min-minutes"},
 	{key: "waypoints_daily_cap", flag: "waypoints-daily-cap", whole: true},
 	{key: StartWaypointsKey, flag: "start-pc", whole: true},
+	{key: SkinDropChanceKey, flag: "skin-drop-chance", max: 1},
 }
+
+// SkinDropChanceKey is a finished game's chance of a ward skin in the post-game's loot (dgserver --skin-drop-chance,
+// 0 to 1; empty: dgserver's 0.02), passed like the income keys.
+const SkinDropChanceKey = "skin_drop_chance"
 
 // resetKeys are the economy reset's gift keys in the template's order (after economy_reset).
 var resetKeys = []incomeKey{

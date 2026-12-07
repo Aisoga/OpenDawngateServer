@@ -80,6 +80,7 @@ type config struct {
 	policy               blaze.Policy
 	income               blaze.Income       // ECON4: the Waypoints income from games (--waypoints-*; on with the economy)
 	reset                blaze.EconomyReset // ECON7: the reset of the accounts made before the economy (--economy-reset*)
+	skinDropChance       float64            // LOOTSKIN: a game's chance of a skin in the post-game's loot (--skin-drop-chance)
 	mm                   matchmaker.Config  // B10a: the PvP matchmaker's rules
 	mmRefuse             bool               // B10b test aid: refuse every startMatchmaking
 	testLoginErrors      []uint16           // test aid: the n-th login's error reply (--test-login-errors)
@@ -764,6 +765,7 @@ func start(cfg config) (*instance, error) {
 	bz.Hosts = in.hosts                 // nil without --gms-dir: B8's announced GMS port
 	wireRegions(cfg, in.hosts, bz, log) // REGION5: regions.go
 	bz.MM = matchmaker.New(cfg.mm)
+	bz.SkinDropChance = cfg.skinDropChance
 	in.matches = func() int { return len(bz.HostedMatches()) }
 	bz.MMRefuse = cfg.mmRefuse
 	bz.TestLoginErrors = cfg.testLoginErrors
@@ -994,6 +996,7 @@ func start(cfg config) (*instance, error) {
 		p.Owned, p.StartEC, p.StartPC, p.FTUEDone, p.PerkPages, testNote)
 	if cfg.income.Enabled { // ECON4 (income.go)
 		log.Logf("stub", "%s", describeIncome(cfg.income))
+		log.Logf("stub", "%s", describeSkinDrops(cfg.skinDropChance, cfg.income.PracticeFactor))
 	}
 	if cfg.economy { // ECON7 (reset.go): the switch's state and the gift
 		log.Logf("stub", "economy reset: %s", cfg.reset.Describe())
@@ -1395,6 +1398,7 @@ func Run(args []string, h Hooks) int {
 	fs.Float64Var(&cfg.income.PracticeFactor, "waypoints-practice-factor", cfg.income.PracticeFactor, "the factor of a game's Waypoints without players on both teams, or in a practice, bots, unrated or rules game (0 to 1)")
 	fs.Float64Var(&cfg.income.MinMinutes, "waypoints-min-minutes", cfg.income.MinMinutes, "a game shorter than this many minutes pays no Waypoints")
 	dailyCap := fs.Uint("waypoints-daily-cap", 0, "the most Waypoints an account gets from games per UTC day (0 = no cap)")
+	fs.Float64Var(&cfg.skinDropChance, "skin-drop-chance", blaze.DefaultSkinDropChance, "a finished game's chance (0 to 1, 0 = off) of a ward skin the player doesn't own in the post-game's loot, with the economy on; times the practice factor in a practice, bots, unrated or rules game")
 	cfg.reset = blaze.DefaultEconomyReset()
 	fs.BoolVar(&cfg.reset.Enabled, "economy-reset", false, "the one-time reset of the accounts made before the economy (only with --economy on): at its next login each loses its shipped shaper skins and ward skins that aren't everyone's and its saved choices of them, and gets the gift in Waypoints, once; back up the database first")
 	resetGift := fs.Uint("economy-reset-gift", blaze.DefaultResetGift, "the reset's gift in Waypoints (with --economy-reset)")

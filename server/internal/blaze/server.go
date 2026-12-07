@@ -63,6 +63,12 @@ type Server struct {
 	// Income is the Waypoints income from games (M36, ECON4, income.go; dgserver --waypoints-*): off (Enabled false)
 	// unless the economy is on.
 	Income Income
+	// SkinDropChance is a game's chance of a skin in the post-game's loot at k = 1 (skindrop.go; dgserver
+	// --skin-drop-chance, default progress.DefaultSkinDropChance): 0 = off. Only with the economy and its income on.
+	SkinDropChance float64
+	// dropShaperSkins lets shaper skins (shipped and custom) drop too: off, since build 854's reward reveal can't
+	// show one (skindrop.go); the tests switch it on for the custom-skin rule.
+	dropShaperSkins bool
 	// Reset is the operator's one-time economy reset of the accounts made before the economy, with its Waypoints gift
 	// (M36, ECON7, reset.go; dgserver --economy-reset*): off unless switched on, and only with the economy on.
 	Reset EconomyReset

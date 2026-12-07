@@ -92,6 +92,8 @@ type GameResult struct {
 	NotInProfile bool
 	// Income is the log text of the game's Waypoints (ECON4, income.go); "" with the income off or the rewards held
 	Income string
+	// SkinDrop is the log text of the game's skin drop (skindrop.go); "" when none was rolled or the rewards are held
+	SkinDrop string
 }
 
 // describeRanked is the log text of what a game of this mode added to the Leaderboard's counts.
@@ -146,7 +148,7 @@ func (r GameResult) describeHistory(c *content.Content) string {
 // inProfile false (PROFILE2: a custom game its admin made Unrated) leaves the profile's numbers alone: PlayerStats
 // (also the main menu's wins) and the shaper and role history; the rewards, XP and level still come.
 func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64, hostRewards *gmshost.Rewards,
-	practice, ranked, holdRewards, inProfile bool) (store.Account, GameResult, error) {
+	practice, ranked, holdRewards, inProfile bool, drop *skinDrop) (store.Account, GameResult, error) {
 	today := s.Now().UTC().Format("2006-01-02")
 	var earned uint32
 	if !holdRewards {
@@ -157,7 +159,7 @@ func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64
 		if holdRewards {
 			res.RewardsHeld = true
 		} else {
-			res.Rewards, res.Income = s.grantRewards(a, g, hostRewards, today, earned)
+			res.Rewards, res.Income, res.SkinDrop = s.grantRewards(a, g, hostRewards, today, earned, drop)
 		}
 		if practice {
 			a.Flags |= store.FlagFTUEDone
@@ -184,14 +186,18 @@ func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64
 
 // applyRewards decides and stores the rewards of a game whose rewards were held for its karma vote (D8c): g
 // carries the karma votes the host reported (playerKarma), or none if the host ended without a report. It also returns
-// the log text of the game's Waypoints (ECON4; "" with the income off).
-func (s *Server) applyRewards(userID int64, g progress.Game, hostRewards *gmshost.Rewards) (progress.Rewards, string, error) {
+// the log texts of the game's Waypoints (ECON4; "" with the income off) and of its skin drop (skindrop.go; drop is the
+// player as skinDropFor read it, nil = no drop).
+func (s *Server) applyRewards(userID int64, g progress.Game, hostRewards *gmshost.Rewards,
+	drop *skinDrop) (progress.Rewards, string, string, error) {
 	today := s.Now().UTC().Format("2006-01-02")
 	earned := s.incomeToday(userID, today)
 	var r progress.Rewards
-	var income string
-	_, err := s.Store.Update(userID, func(a *store.Account) { r, income = s.grantRewards(a, g, hostRewards, today, earned) })
-	return r, income, err
+	var income, skin string
+	_, err := s.Store.Update(userID, func(a *store.Account) {
+		r, income, skin = s.grantRewards(a, g, hostRewards, today, earned, drop)
+	})
+	return r, income, skin, err
 }
 
 // grantRewards decides one player's rewards for a game and adds them to the account: Destiny (EC), the crafting
@@ -200,9 +206,9 @@ func (s *Server) applyRewards(userID int64, g progress.Game, hostRewards *gmshos
 // decided again from the inventory (since D8c with the karma votes added, but no new bag); otherwise the server
 // computes them (progress.Compute; the karma counts in the bag score). ECON4: with the income on, the server's own
 // Waypoints too (grantIncome, income.go; earnedToday is what the account got from games this UTC day), returned with
-// their log text.
+// their log text. The skin drop (skindrop.go; drop nil = none) puts a skin first among the items, with its log text.
 func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gmshost.Rewards,
-	today string, earnedToday uint32) (progress.Rewards, string) {
+	today string, earnedToday uint32, drop *skinDrop) (progress.Rewards, string, string) {
 	g.FirstWin = g.Won && a.FirstWinDay != today
 	owned := func(id uint32) uint32 { return a.Items[id] }
 	var r progress.Rewards
@@ -219,7 +225,9 @@ func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gm
 		}
 		var ids []uint32
 		for _, it := range hostRewards.Items {
-			ids = append(ids, it.CatalogID)
+			if s.hostLootItem(it.CatalogID) { // with the economy on, no cosmetic from a host: drops are the server's
+				ids = append(ids, it.CatalogID)
+			}
 		}
 		r.Items, r.CC = progress.Resolve(s.Content, owned, ids)
 		r.AddKarma(g)
@@ -227,6 +235,7 @@ func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gm
 		r = progress.Compute(s.Content, owned, g, s.random())
 	}
 	income := s.grantIncome(a, g, &r, earnedToday) // before the first win is marked: it reads g.FirstWin
+	skin := s.dropSkin(a, g, &r, drop)             // before the items are counted: the skin is one of them
 	if r.FirstWinPoints > 0 || (r.Waypoints > 0 && g.FirstWin) {
 		a.FirstWinDay = today
 	}
@@ -240,7 +249,7 @@ func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gm
 	if r.FTUE {
 		a.Flags |= store.FlagFTUEDone
 	}
-	return r, income
+	return r, income, skin
 }
 
 // describe is the log text of a game's result.

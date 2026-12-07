@@ -151,6 +151,12 @@ waypoints_min_minutes =
 waypoints_daily_cap =
 start_waypoints =
 
+; A small chance of a ward skin in the loot bag after a game (with economy = on): in a game that pays Waypoints, each
+; player gets with this chance one ward skin the store sells that they don't own yet (x waypoints_practice_factor in
+; a game without players on both teams or one that doesn't count). A number from 0 to 1; 0 switches it off. Empty:
+; 0.02 (one game in 50 against players, one in 100 in practice).
+skin_drop_chance =
+
 ; Accounts made before the economy keep every skin and ward they had (the server used to give all of them to every
 ; account). economy_reset = on (with economy = on) resets each of them once, at its next login: its shaper skins and
 ; wards that aren't everyone's are taken away (custom skins an admin granted stay), a saved skin or ward choice falls

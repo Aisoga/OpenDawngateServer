@@ -114,6 +114,8 @@ type Rewards struct {
 	// Waypoints is the paid currency the game paid (M36, ECON4; not in C1 04, which has no field for it): decided by
 	// the server (WaypointRules), 0 with the income off.
 	Waypoints uint32
+	// Skin is the cosmetic the game dropped (skindrop.go; also the first of Items), 0 = none: decided by the server.
+	Skin uint32
 }
 
 // Score is the bag score: base roll + game outcome points (both halves) + first win + karma (D8c: the karma

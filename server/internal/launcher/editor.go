@@ -344,9 +344,12 @@ func (e *editorGame) run(req mapedit.TestRequest, st *mapedit.TestStatus) {
 		if e.g == g {
 			e.g, e.gdone = nil, nil
 		}
+		e.mu.Unlock()
+		// the line before the phase: a status that reads done already holds it
+		e.say(st, "the game exited (code %d)", int32(code))
+		e.mu.Lock()
 		st.Phase, st.Running = testPhaseDone, false
 		e.mu.Unlock()
-		e.say(st, "the game exited (code %d)", int32(code))
 		close(done)
 	}()
 	if stopNow {

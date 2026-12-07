@@ -119,12 +119,25 @@ func TestMapCheckTunnel(t *testing.T) {
 	}
 }
 
-// mapNote waits for the map check's message (skipping the login's other system messages) and returns its text.
+// mapNote waits for the map check's message (skipping the login's other system messages, its content notice too) and
+// returns its text.
 func (tc *tcpClient) mapNote() string {
+	tc.t.Helper()
+	return tc.note101(false)
+}
+
+// loginNote waits for the login's content notice (LOGINNOTE: MapNoteID's record, text loginNotePrefix...).
+func (tc *tcpClient) loginNote() string {
+	tc.t.Helper()
+	return tc.note101(true)
+}
+
+func (tc *tcpClient) note101(login bool) string {
 	tc.t.Helper()
 	for {
 		tag, attrs := tc.systemNote()
-		if tag == SystemTagBroadcast && attrs[BroadcastAttrID] == "101" {
+		if tag == SystemTagBroadcast && attrs[BroadcastAttrID] == "101" &&
+			strings.HasPrefix(attrs[BroadcastAttrText], loginNotePrefix) == login {
 			if attrs[BroadcastAttrFlags] != "3" || attrs[BroadcastAttrSeconds] != "600" {
 				tc.t.Errorf("%s: the map note %v", tc.name, attrs)
 			}

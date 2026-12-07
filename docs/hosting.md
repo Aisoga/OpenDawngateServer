@@ -539,7 +539,9 @@ their game, and the CREATE GAME dialog lists the map. The browser and the lobby'
 player logs in and their game lacks a map your server offers (by `map` or `custom_maps`), or has another version of
 it, their `Start-Client.exe` downloads the package from your server through the tunnel, checks it and puts it into
 the `maps` folder beside it; their next start of `Start-Client.exe` builds it into their game, as for a package
-copied by hand. Only these maps are handed out, read from your `maps` folder; nothing else of the server is reachable
+copied by hand. A returning player's `Start-Client.exe` also asks the server they played on last when it starts,
+before the game, and builds what it downloaded into their game right away (as for skins, *What players get, and
+when* under *Custom skins*): after you add or change a map, they need no extra restart. Only these maps are handed out, read from your `maps` folder; nothing else of the server is reachable
 this way. Each player's `Start-Client.exe` builds the package against their own game and keeps it only when the
 result is exactly your version (the fingerprint in your start-up log), so a package that doesn't build, or builds to
 something else, never reaches their game. The start-up log lists what is handed out (`map delivery: hands out …`)
@@ -548,7 +550,7 @@ their next login. A package bigger than 512 MB isn't handed out (`--serve-maps-m
 that). `serve_maps = off` in `Start-Server.ini` turns this off; players then copy the packages by hand. A package
 holds the map's `map.json` and the pictures it names, nothing of the game: each player's game makes the map's files
 from its own. When you change a package, restart `Start-Server.exe`: players then get the new version at their next
-login.
+start of `Start-Client.exe` (or their next login, when your server isn't the one they played on last).
 
 **Who may play a map from the maps folder.** When a player logs in, `Start-Client.exe` tells the server which maps
 the player's game has, with a fingerprint of each map's built file (its SHA-256). The server compares it with the
@@ -784,11 +786,29 @@ game's own skins and wards are bought there with Waypoints as on any server with
 
 ### What players get, and when
 
-Players don't need to fetch the skins themselves: the server hands them out. When a player logs in, their
-`Start-Client.exe` asks your server for its skin list through the tunnel, downloads each skin their game lacks or has
-in another version, checks it against their own game files with the same rules and keeps it only when it builds to
-exactly your version. The game takes new files only when it starts, so a downloaded skin is installed at the
-player's next start of `Start-Client.exe`: **one restart**. Its window tells them so.
+Players don't need to fetch the skins themselves: the server hands them out. Their `Start-Client.exe` asks your
+server for its skin list through the tunnel, downloads each skin their game lacks or has in another version, checks
+it against their own game files with the same rules and keeps it only when it builds to exactly your version. It asks
+at two moments:
+
+- **When it starts**, before the game: a returning player's `Start-Client.exe` asks the server they played on last
+  (the one the login screen preselects), installs what it downloaded and then starts the game. After you add or
+  change a skin and restart your server, a returning player has it in their next game with **no extra restart**, and
+  the game says nothing about it.
+  It asks only a server whose key the player has already confirmed, of the same version, and waits at most 90
+  seconds; when your server doesn't answer, the game simply starts.
+- **When a player logs in.** This covers a player's first visit, a server other than the last one, and a start whose
+  early fetch was skipped or failed. The game takes new files only when it starts, so a skin downloaded at the login
+  is installed at the player's next start of `Start-Client.exe`: **one restart**. Its window tells them so, and so
+  does the game: right after the login a *System* line in the chat and a notification in the main menu say which
+  skins and maps their game lacks and to restart `Start-Client.exe`, which installs what it downloaded (or, when you
+  don't hand them out, to copy them into the `skins` and `maps` folders). Names that don't fit the notification's
+  small box become counts (*Your game lacks 2 custom skins.*). It comes only to a player who plays through
+  `Start-Client.exe` (not on This PC), and the log has a line for it:
+
+```
+login notice for 2000000002 "alex": lacks kindra_example: its copy has no kindra_example (its Start-Client's tunnel hello names none) (handed out: yes); told "Your game lacks the custom skin Kindra Example. Close the game and restart Start-Client.exe to install it."
+```
 
 - The start-up log lists what is handed out: `skin delivery: hands out kindra_example (3.4 KB, package 1a2b3c4d,
   version 0123456789abcdef) to the players' Start-Clients (through the tunnel; packed and checked against the host
@@ -808,7 +828,9 @@ A game whose players' games didn't all have a skin's files could break, so the s
 skin is offered in a game only when every player's game in it holds that skin in your version**: every human player,
 and in a custom game also every spectator. When one of them lacks it (they haven't restarted since the download, or
 play with `skin_download = off`), nobody in that game gets that skin's card, and a player whose saved choice it was
-starts on the shaper's default skin (they can still pick another); nothing else changes and nobody is told. Bots don't count. The log says it once
+starts on the shaper's default skin (they can still pick another); nothing else changes, and nobody is told in that
+game. The player who lacks it was told at their login (*What players get, and when* above). Bots don't count. The log
+says it once
 per game, skin and player, followed by a count:
 
 ```

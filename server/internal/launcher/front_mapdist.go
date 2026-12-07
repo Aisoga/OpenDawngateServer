@@ -28,6 +28,9 @@ type MapDownload struct {
 	Verify func(copy string) mapdist.Verifier
 	// Every is the progress lines' interval (0: 10 s).
 	Every time.Duration
+	// BeforeStart says the delivery runs at Start-Client's start, before the game (prefetch): a kept package is
+	// installed at once, so the lines say so instead of asking for a restart.
+	BeforeStart bool
 }
 
 // frontMapDL is the front's delivery state: one delivery at a time, the packages refused for their content in this
@@ -36,6 +39,7 @@ type frontMapDL struct {
 	mu      sync.Mutex
 	running bool
 	refused map[[32]byte]bool
+	changed bool // a delivery put a package into the folder whose archive the copy lacks (runDelivery)
 	wg      sync.WaitGroup
 }
 
@@ -73,7 +77,11 @@ func (f *Front) deliverMaps(s *frontSession) {
 			f.mapDL.mu.Unlock()
 			f.mapDL.wg.Done()
 		}()
-		f.runDelivery(s, copy, wants)
+		if f.runDelivery(s, copy, wants) {
+			f.mapDL.mu.Lock()
+			f.mapDL.changed = true
+			f.mapDL.mu.Unlock()
+		}
 	}()
 }
 
@@ -104,7 +112,9 @@ func (f *Front) mapWants(copy string, facts map[string]string) []mapdist.Want {
 	return wants
 }
 
-func (f *Front) runDelivery(s *frontSession, copy string, wants []mapdist.Want) {
+// runDelivery runs one map delivery; changed says whether a wanted map's package is now in the maps folder (downloaded,
+// or there already): the copy lacks its archive in the server's version, so the setup has it to compile.
+func (f *Front) runDelivery(s *frontSession, copy string, wants []mapdist.Want) (changed bool) {
 	md := f.MapDownload
 	say := func(format string, a ...any) {
 		line := fmt.Sprintf(format, a...)
@@ -138,11 +148,13 @@ func (f *Front) runDelivery(s *frontSession, copy string, wants []mapdist.Want) 
 		}
 		switch r.Status {
 		case mapdist.Installed:
-			say("%s from %s: downloaded and checked into %s; close the game and start Start-Client.exe again to "+
-				"install it", name, s.b.Tag, filepath.Join(md.Dir, r.Name))
+			changed = true
+			say("%s from %s: downloaded and checked into %s; %s", name, s.b.Tag, filepath.Join(md.Dir, r.Name),
+				installTail(md.BeforeStart))
 		case mapdist.Present:
-			say("%s from %s: this server's version is in the maps folder already; close the game and start "+
-				"Start-Client.exe again to install it", name, s.b.Tag)
+			changed = true
+			say("%s from %s: this server's version is in the maps folder already; %s", name, s.b.Tag,
+				installTail(md.BeforeStart))
 		case mapdist.NotServed:
 			say("%s from %s: not downloaded: %v. Ask the server's operator for the map package, copy it into %s and "+
 				"start Start-Client.exe again", name, s.b.Tag, r.Err, md.Dir)
@@ -160,6 +172,7 @@ func (f *Front) runDelivery(s *frontSession, copy string, wants []mapdist.Want) 
 			say("%s from %s: not downloaded: %v (tried again at your next login to it)", name, s.b.Tag, r.Err)
 		}
 	}
+	return changed
 }
 
 // tunnelGetter asks the server's HTTP port through the session's tunnel: a stream like the game's own to that port,

@@ -11,12 +11,14 @@ release comes without any skin. The format: docs/development/skin-packages.md in
   admin page, the players who bought it with Waypoints (only when store.ini gives it a price; otherwise it is
   held: nobody can buy it), or everyone (skins_free in Start-Server.ini). custom_skins in Start-Server.ini picks
   which packages are offered, and in which order (a shaper shows at most five skins, its own included). The server
-  hands its skins to the players' Start-Client at their login (serve_skins), and offers a skin in a game only when
-  every player's game holds it in the server's version.
-- Players: when you log in to a server that offers skins, Start-Client downloads them here and checks them
-  (skin_download in Start-Client.ini); its next start builds the skins of the server you last logged in to that
-  offers skins, and your own packages here, into your game. A package with a delivered.txt came from a server; delete
-  that file to keep it as your own. On This PC every skin here is yours.
+  hands its skins to the players' Start-Client (serve_skins), and offers a skin in a game only when every player's
+  game holds it in the server's version.
+- Players: Start-Client downloads a server's skins here and checks them (skin_download in Start-Client.ini). Each
+  start first asks the server you played on last and builds what it downloads into your game before the game
+  starts, so a returning player needs no restart. On a first visit to a server (or another server than last time)
+  it downloads them at the login, the game says so ("Your game lacks ..."), and the next start builds them in.
+  Your own packages here are built in too. A package with a delivered.txt came from a server; delete that file to
+  keep it as your own. On This PC every skin here is yours.
 
 A package that can't be built is left out with a line in the setup's output saying why. Removing a package
 removes the skin from the game at the next start.

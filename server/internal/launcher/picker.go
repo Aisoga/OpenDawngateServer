@@ -344,19 +344,31 @@ func pinOwnServer(o IO, l setup.Layout, bm *Bookmarks, addrs []string, pin tunne
 	return nil
 }
 
-// startFront runs the front for the game (its log in Dawngate-Data\logs\front-<time>.log) and writes the login
-// screen's server list into the player copy.
-func startFront(o IO, l setup.Layout, bm *Bookmarks, tunnelIP string, tlsCfg *tls.Config, preselect string, pc *thisPC,
-	tracker *presenceTracker, dc discordConfig, md *MapDownload, sd *SkinDownload) (func(), *logging.Log, *Front, error) {
-	var log *logging.Log
-	var f *os.File
-	path := ""
+// frontLog is the front's log file, Dawngate-Data\logs\front-<time>.log (log nil: it couldn't be made). Start-Client
+// opens it before the start's fetch (prefetch), whose lines go into it too; startFront then owns it.
+type frontLog struct {
+	log  *logging.Log
+	f    *os.File
+	path string
+}
+
+// openFrontLog makes the front's log file.
+func openFrontLog(l setup.Layout) frontLog {
+	var fl frontLog
 	if err := os.MkdirAll(l.Logs(), 0o755); err == nil {
-		path = filepath.Join(l.Logs(), "front-"+time.Now().Format("20060102-150405")+".log")
-		if f, err = os.Create(path); err == nil {
-			log = logging.New(f)
+		fl.path = filepath.Join(l.Logs(), "front-"+time.Now().Format("20060102-150405")+".log")
+		if fl.f, err = os.Create(fl.path); err == nil {
+			fl.log = logging.New(fl.f)
 		}
 	}
+	return fl
+}
+
+// startFront runs the front for the game (its log fl, openFrontLog's; closed with the front) and writes the login
+// screen's server list into the player copy.
+func startFront(o IO, l setup.Layout, fl frontLog, bm *Bookmarks, tunnelIP string, tlsCfg *tls.Config, preselect string,
+	pc *thisPC, tracker *presenceTracker, dc discordConfig, md *MapDownload, sd *SkinDownload) (func(), *logging.Log, *Front, error) {
+	log, f, path := fl.log, fl.f, fl.path
 	front := &Front{Log: log, Layout: l, Bookmarks: bm, TunnelIP: net.ParseIP(tunnelIP), RedirectorTLS: tlsCfg, Default: preselect,
 		ThisPC: pc, Presence: tracker, DiscordJoin: dc.join && tracker != nil, JoinLoopback: dc.hook != "",
 		Maps: folderDialogMaps(o.ExeDir), MapDownload: md, SkinDownload: sd}

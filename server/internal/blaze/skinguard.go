@@ -94,19 +94,34 @@ func ParseClientSkins(s string) (map[netip.Addr][]tunnel.InstalledSkin, error) {
 }
 
 // skinCheck is the guard's answer for one client and one skin: ok when it holds the server's version, why for the
-// log, tell for the player (what its copy has).
+// log, tell for the player (what its copy has), kind the case that decided it (LOGINNOTE: the login's notice tells
+// only skinAbsent and skinOtherVersion, so nothing matches on the texts).
 type skinCheck struct {
 	ok        bool
 	why, tell string
+	kind      skinKind
 }
+
+// skinKind is the case of a skinCheck.
+type skinKind int
+
+const (
+	skinNoConn       skinKind = iota // no connection to ask (the services' tests), and not --trust-skins all
+	skinHeld                         // ok: the server's version, or trusted by --trust-skins
+	skinAbsent                       // the copy's list (the tunnel hello, --client-skins) doesn't name the skin
+	skinOtherVersion                 // the copy has another version of it
+	skinOldHello                     // a Start-Client from before the guard: its hello names no skins
+	skinNoTunnel                     // a client without the tunnel that neither --client-skins nor --trust-skins names
+	skinNoVersion                    // the server knows no version of the skin
+)
 
 // holdsSkin reports whether c's client holds the custom skin name (lower case) in the server's version.
 func (s *Server) holdsSkin(c *Conn, name, title string) skinCheck {
 	if c == nil { // no connection (the services' tests): only --trust-skins all vouches
 		if s.SkinTrust.All {
-			return skinCheck{ok: true, why: "trusted by --trust-skins all"}
+			return skinCheck{ok: true, why: "trusted by --trust-skins all", kind: skinHeld}
 		}
-		return skinCheck{why: "no connection to ask", tell: "can't be checked"}
+		return skinCheck{why: "no connection to ask", tell: "can't be checked", kind: skinNoConn}
 	}
 	var skins []tunnel.InstalledSkin
 	var how string
@@ -116,7 +131,7 @@ func (s *Server) holdsSkin(c *Conn, name, title string) skinCheck {
 		how = "its Start-Client's tunnel hello"
 		if !named {
 			return skinCheck{why: "its Start-Client names no skins (a release before the skin guard), so it holds none",
-				tell: "may not have it: your Start-Client is older than this server's release"}
+				tell: "may not have it: your Start-Client is older than this server's release", kind: skinOldHello}
 		}
 	} else {
 		a := c.Addr()
@@ -127,16 +142,16 @@ func (s *Server) holdsSkin(c *Conn, name, title string) skinCheck {
 		if !named {
 			if s.SkinTrust.trusts(a) {
 				return skinCheck{ok: true, why: fmt.Sprintf("a client without the tunnel from %s, trusted by --trust-skins "+
-					"to hold the host copy's skins", a)}
+					"to hold the host copy's skins", a), kind: skinHeld}
 			}
 			return skinCheck{why: fmt.Sprintf("a client without the tunnel from %s, which --trust-skins (%s) doesn't name, so it "+
-				"holds none", a, s.SkinTrust), tell: "can't be checked: you are connected without the tunnel"}
+				"holds none", a, s.SkinTrust), tell: "can't be checked: you are connected without the tunnel", kind: skinNoTunnel}
 		}
 	}
 	want, known := s.SkinVersions[name]
 	if !known {
 		return skinCheck{why: fmt.Sprintf("the server knows no version of %s (the host copy has no record of its skins), so only "+
-			"--trust-skins vouches", name), tell: "can't be checked"}
+			"--trust-skins vouches", name), tell: "can't be checked", kind: skinNoVersion}
 	}
 	server := tunnel.InstalledSkin{Name: name, Version: want}
 	for _, k := range skins {
@@ -144,13 +159,14 @@ func (s *Server) holdsSkin(c *Conn, name, title string) skinCheck {
 			continue
 		}
 		if k.Version == want {
-			return skinCheck{ok: true, why: fmt.Sprintf("its copy's %s is the server's version %s (%s)", name, server.Short(), how)}
+			return skinCheck{ok: true, why: fmt.Sprintf("its copy's %s is the server's version %s (%s)", name, server.Short(), how),
+				kind: skinHeld}
 		}
 		return skinCheck{why: fmt.Sprintf("its copy's %s is %s, not the server's version %s (%s)", name, k.Short(),
-			server.Short(), how), tell: "has another version of " + title}
+			server.Short(), how), tell: "has another version of " + title, kind: skinOtherVersion}
 	}
 	return skinCheck{why: fmt.Sprintf("its copy has no %s (%s names %s)", name, how, tunnel.SkinsWords(skins)),
-		tell: "doesn't have " + title}
+		tell: "doesn't have " + title, kind: skinAbsent}
 }
 
 // customSkins are the server's custom skins by name (sorted), with their titles.

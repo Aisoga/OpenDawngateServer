@@ -89,7 +89,9 @@ discord_app_id =
 
 ; Map delivery: on (the default) downloads the maps a server offers that this game copy lacks, or has in another
 ; version, when you log in to it (only from a server whose key you trusted), checks them and puts them into the maps
-; folder beside this program; the next start installs them. off never: copy map packages into the maps folder by hand.
+; folder beside this program; the next start installs them. Each start also asks the server you played on last
+; before the game starts and installs what it brings at once. off never: copy map packages into the maps folder by
+; hand.
 map_download = on
 
 ; The largest map package map delivery takes, in MB. Empty: 512.
@@ -98,7 +100,8 @@ map_download_max_mb =
 ; Skin delivery: on (the default) downloads the custom skins a server offers that the skins folder beside this
 ; program lacks, or has in another version, when you log in to it (only from a server whose key you trusted), checks
 ; each with the skin compiler against your own game files and keeps it only when it is the server's version; the next
-; start installs them. A skin you made or copied yourself is never replaced. off never.
+; start installs them. Each start also asks the server you played on last before the game starts and installs what it
+; brings at once. A skin you made or copied yourself is never replaced. off never.
 skin_download = on
 `
 
@@ -155,8 +158,8 @@ func RunClient(args []string, o IO) int {
 		"(Start-Client.ini economy; default: as this folder's Start-Server.ini, else on)")
 	discordFlag := fs.String("discord", "", "your Discord status while the game runs: on (the default) or off (Start-Client.ini discord)")
 	discordJoinFlag := fs.String("discord-join", "", "Join from Discord: on (the default) or off (Start-Client.ini discord_join)")
-	skinDownloadFlag := fs.String("skin-download", "", "skin delivery: on (the default) downloads the custom skins a server offers that the skins folder lacks at the login, off never (Start-Client.ini skin_download)")
-	mapDownloadFlag := fs.String("map-download", "", "map delivery: on (the default) downloads a server's maps this copy lacks at the login, off never (Start-Client.ini map_download)")
+	skinDownloadFlag := fs.String("skin-download", "", "skin delivery: on (the default) downloads the custom skins a server offers that the skins folder lacks, at the start from the server played on last and at the login, off never (Start-Client.ini skin_download)")
+	mapDownloadFlag := fs.String("map-download", "", "map delivery: on (the default) downloads a server's maps this copy lacks, at the start from the server played on last and at the login, off never (Start-Client.ini map_download)")
 	var ed editorOptions
 	fs.BoolVar(&ed.on, "editor", false, "the map editor instead of the game: its page in the browser, the game started by its Test button (Map Editor.cmd)")
 	fs.StringVar(&ed.addr, "editor-addr", DefaultEditorAddr, "--editor: the address the map editor's page is served on (this PC only)")
@@ -412,21 +415,31 @@ func RunClient(args []string, o IO) int {
 			return p, nil
 		}
 	}
-	s := &setup.Setup{Layout: l, Out: o.Out, Live: o.Live, Check: *check, FindZip: func() (string, error) {
+	webDomain := ownServerDomain(scfg, o.ExeDir, l.Root, server)
+	// newSetup is the player copy's setup, made anew for each pass (the first, the second after the start's fetch, the
+	// map editor's Test): the custom skins are the last server's that offers skins and the player's own
+	// (skinset.ForPlayer), read from the skins folder each time
+	newSetup := func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error) {
+		s := &setup.Setup{Layout: l, Out: out, FindZip: findZip, Manifest: manifest, WebDomain: webDomain,
+			DataSuffix: *lane, Picker: picker, Maps: MapsDir(o.ExeDir), SkipFailedMaps: skipFailedMaps}
+		dir, sel, err := PlayerSkinSetup(o.ExeDir)
+		if err != nil {
+			return nil, err
+		}
+		setupSkins(s, dir, sel)
+		return s, nil
+	}
+	s, err := newSetup(o.Out, func() (string, error) {
 		p, err := findZip()
 		if err == nil {
 			zipUsed = p
 		}
 		return p, err
-	},
-		Manifest: manifest, WebDomain: ownServerDomain(scfg, o.ExeDir, l.Root, server), DataSuffix: *lane, Picker: picker,
-		Maps: MapsDir(o.ExeDir), SkipFailedMaps: ed.on}
-	// the custom skins: the last server's that offers skins and the player's own (skinset.ForPlayer)
-	skinsDir, skinSel, err := PlayerSkinSetup(o.ExeDir)
+	}, ed.on)
 	if err != nil {
 		return o.fail("%v", err)
 	}
-	setupSkins(s, skinsDir, skinSel)
+	s.Live, s.Check = o.Live, *check
 	if ed.on { // the editor saves its maps there (and This PC's server gets --maps only for a folder that exists)
 		if err := os.MkdirAll(s.Maps, 0o755); err != nil {
 			return o.fail("The maps folder %s: %v", s.Maps, err)
@@ -460,7 +473,47 @@ func RunClient(args []string, o IO) int {
 	if err != nil {
 		return o.fail("The game copy is not ready:\n%s\n\n%s", lines(s.Bad()), setupAdvice(s.Bad(), l.Root))
 	}
+	var md *MapDownload
+	var sd *SkinDownload
+	var mdWhy, sdWhy string
+	var flog frontLog
+	if picker {
+		if md, mdWhy, err = mapDownloadSetting(*mapDownloadFlag, ccfg, o.ExeDir, o.Out); err != nil {
+			return o.fail("%v", err)
+		}
+		if sd, sdWhy, err = skinDownloadSetting(*skinDownloadFlag, ccfg, o.ExeDir, o.Out); err != nil {
+			return o.fail("%v", err)
+		}
+		if !ed.on && (md != nil || sd != nil) {
+			// the start's fetch: the last server's skins and maps before the game starts, so a returning player needs
+			// no extra restart (prefetch.go); its lines go into the front's log too
+			if _, ok := prefetchServer(bookmarks, preselect); ok {
+				flog = openFrontLog(l)
+			}
+			if prefetch(prefetchConfig{Layout: l, Bookmarks: bookmarks, Preselect: preselect, TunnelIP: net.ParseIP(patchFor),
+				Maps: folderDialogMaps(o.ExeDir), Map: md, Skin: sd, Out: o.Out, Log: flog.log}) {
+				fmt.Fprintln(o.Out, "\nInstalling them into the game copy:")
+				again, err := newSetup(o.Out, s.FindZip, false)
+				if err != nil {
+					return o.fail("%v", err)
+				}
+				again.Live = o.Live
+				release, err := setup.Lock(l.Root)
+				if err != nil {
+					return o.fail("%v", err)
+				}
+				err = again.Client(patchFor, ca)
+				release()
+				if err != nil {
+					return o.fail("The game copy is not ready:\n%s\n\n%s", lines(again.Bad()), setupAdvice(again.Bad(), l.Root))
+				}
+			}
+		}
+	}
 	if *setupOnly {
+		if flog.f != nil {
+			flog.f.Close()
+		}
 		return 0
 	}
 	if !picker {
@@ -475,24 +528,19 @@ func RunClient(args []string, o IO) int {
 		if dc.on {
 			tracker = newPresenceTracker(nil)
 		}
-		md, mdWhy, err := mapDownloadSetting(*mapDownloadFlag, ccfg, o.ExeDir, o.Out)
-		if err != nil {
-			return o.fail("%v", err)
-		}
 		fmt.Fprintf(o.Out, "  maps     %s\n", mdWhy)
-		sd, sdWhy, err := skinDownloadSetting(*skinDownloadFlag, ccfg, o.ExeDir, o.Out)
-		if err != nil {
-			return o.fail("%v", err)
-		}
 		fmt.Fprintf(o.Out, "  skins    %s\n", sdWhy)
-		stop, flog, front, err := startFront(o, l, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd)
+		if flog.f == nil {
+			flog = openFrontLog(l)
+		}
+		stop, frontLogger, front, err := startFront(o, l, flog, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd)
 		if err != nil {
 			return o.fail("The server picker didn't start: %v", err)
 		}
 		defer stop()
 		joinFront = front
-		if flog != nil {
-			presenceLog = func(format string, a ...any) { flog.Logf(frontWho, format, a...) }
+		if frontLogger != nil {
+			presenceLog = func(format string, a ...any) { frontLogger.Logf(frontWho, format, a...) }
 		}
 	} else if tunnelled {
 		_, stop, err := startTunnel(o, l, gw, pin, patchFor, tunnelTLS)
@@ -519,13 +567,10 @@ func RunClient(args []string, o IO) int {
 				return g, nil
 			},
 			setup: func(out io.Writer) (*setup.Setup, error) {
-				again := &setup.Setup{Layout: l, Out: out, FindZip: pc.findZip, Manifest: manifest, WebDomain: s.WebDomain,
-					DataSuffix: *lane, Picker: picker, Maps: s.Maps, SkipFailedMaps: true}
-				dir, sel, err := PlayerSkinSetup(o.ExeDir)
+				again, err := newSetup(out, pc.findZip, true)
 				if err != nil {
 					return nil, err
 				}
-				setupSkins(again, dir, sel)
 				release, err := setup.Lock(l.Root)
 				if err != nil {
 					return nil, err

@@ -110,28 +110,30 @@ func TestHoldsSkin(t *testing.T) {
 		what string
 		conn *Conn
 		ok   bool
+		kind skinKind
 		why  string
 	}{
-		{"the server's version", guardConn(gAsh, gEmber), true, "its copy's fixture_ember is the server's version " + gEmber.Short() +
-			" (its Start-Client's tunnel hello)"},
-		{"another version", guardConn(gEmberOther), false, "its copy's fixture_ember is " + gEmberOther.Short() +
+		{"the server's version", guardConn(gAsh, gEmber), true, skinHeld, "its copy's fixture_ember is the server's version " +
+			gEmber.Short() + " (its Start-Client's tunnel hello)"},
+		{"another version", guardConn(gEmberOther), false, skinOtherVersion, "its copy's fixture_ember is " + gEmberOther.Short() +
 			", not the server's version " + gEmber.Short() + " (its Start-Client's tunnel hello)"},
-		{"missing", guardConn(gAsh), false, "its copy has no fixture_ember (its Start-Client's tunnel hello names fixture_ash " +
-			gAsh.Short() + ")"},
-		{"an empty list", guardConn([]tunnel.InstalledSkin{}...), false, "its copy has no fixture_ember (its Start-Client's tunnel " +
-			"hello names none)"},
-		{"none named (an older Start-Client)", guardConn(), false, "its Start-Client names no skins (a release before the skin " +
-			"guard), so it holds none"},
-		{"direct, --client-skins", directConn(thirdIP), false, "its copy's fixture_ember is " + gEmberOther.Short() +
-			", not the server's version " + gEmber.Short() + " (--client-skins for 127.0.0.3)"},
-		{"direct, trusted", directConn(trustedIP), true, "a client without the tunnel from 127.0.0.1, trusted by --trust-skins to " +
-			"hold the host copy's skins"},
-		{"direct, not trusted", directConn(untrustedIP), false, "a client without the tunnel from 127.0.0.2, which --trust-skins " +
-			"(127.0.0.1) doesn't name, so it holds none"},
+		{"missing", guardConn(gAsh), false, skinAbsent, "its copy has no fixture_ember (its Start-Client's tunnel hello names " +
+			"fixture_ash " + gAsh.Short() + ")"},
+		{"an empty list", guardConn([]tunnel.InstalledSkin{}...), false, skinAbsent, "its copy has no fixture_ember (its " +
+			"Start-Client's tunnel hello names none)"},
+		{"none named (an older Start-Client)", guardConn(), false, skinOldHello, "its Start-Client names no skins (a release " +
+			"before the skin guard), so it holds none"},
+		{"direct, --client-skins", directConn(thirdIP), false, skinOtherVersion, "its copy's fixture_ember is " +
+			gEmberOther.Short() + ", not the server's version " + gEmber.Short() + " (--client-skins for 127.0.0.3)"},
+		{"direct, trusted", directConn(trustedIP), true, skinHeld, "a client without the tunnel from 127.0.0.1, trusted by " +
+			"--trust-skins to hold the host copy's skins"},
+		{"direct, not trusted", directConn(untrustedIP), false, skinNoTunnel, "a client without the tunnel from 127.0.0.2, which " +
+			"--trust-skins (127.0.0.1) doesn't name, so it holds none"},
+		{"no connection", nil, false, skinNoConn, "no connection to ask"},
 	} {
 		chk := s.holdsSkin(c.conn, "fixture_ember", "Ember Fixture")
-		if chk.ok != c.ok || chk.why != c.why {
-			t.Errorf("%s: %+v\nwant ok %v why %q", c.what, chk, c.ok, c.why)
+		if chk.ok != c.ok || chk.why != c.why || chk.kind != c.kind {
+			t.Errorf("%s: %+v\nwant ok %v kind %d why %q", c.what, chk, c.ok, c.kind, c.why)
 		}
 	}
 	// --client-skins wins over --trust-skins all
@@ -139,12 +141,16 @@ func TestHoldsSkin(t *testing.T) {
 	if chk := s.holdsSkin(directConn(thirdIP), "fixture_ember", "Ember Fixture"); chk.ok {
 		t.Errorf("--client-skins under --trust-skins all: %+v", chk)
 	}
+	if chk := s.holdsSkin(nil, "fixture_ember", "Ember Fixture"); !chk.ok || chk.kind != skinHeld {
+		t.Errorf("no connection under --trust-skins all: %+v", chk)
+	}
 	// a skin without a server version: only a trusted direct client holds it
 	delete(s.SkinVersions, "fixture_ember")
-	if chk := s.holdsSkin(guardConn(gEmber), "fixture_ember", "Ember Fixture"); chk.ok || !strings.Contains(chk.why, "knows no version") {
+	if chk := s.holdsSkin(guardConn(gEmber), "fixture_ember", "Ember Fixture"); chk.ok || chk.kind != skinNoVersion ||
+		!strings.Contains(chk.why, "knows no version") {
 		t.Errorf("no version, the tunnel: %+v", chk)
 	}
-	if chk := s.holdsSkin(directConn(untrustedIP), "fixture_ember", "Ember Fixture"); !chk.ok {
+	if chk := s.holdsSkin(directConn(untrustedIP), "fixture_ember", "Ember Fixture"); !chk.ok || chk.kind != skinHeld {
 		t.Errorf("no version, trusted: %+v", chk)
 	}
 }

@@ -415,9 +415,8 @@ func ownEffdir(d []byte, owns []OwnEffect) ([]byte, error) {
 // copy of every spawner, ribbon and nested effect a copy names, with what a spawner spawns followed (fireCopier's
 // walk), their colours recoloured by the effect's EffectRecolor like the particles'. ownEffdir alone left them shared
 // with the shipped effect, so the ribbon Kindra's mantle smoke spawns (spawner 1140 -> effect 3581 -> ribbon 244,
-// dark magenta and magenta) trailed purple behind a recoloured skin as she walked (the user, 2026-12-05, of Goth
-// Mistress Kindra). Lights, sounds and models stay shared. Nothing shipped moves; an effect with only particles
-// leaves the directory as it is.
+// dark magenta and magenta) trailed purple behind a recoloured skin as she walked. Lights, sounds and models stay
+// shared. Nothing shipped moves; an effect with only particles leaves the directory as it is.
 func ownTrees(d []byte, owns []OwnEffect) ([]byte, error) {
 	var order []content.EffectRecolor
 	groups := map[content.EffectRecolor][]OwnEffect{}

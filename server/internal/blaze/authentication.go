@@ -162,7 +162,10 @@ func handleLoginPersona(r *Request) []byte {
 		ExtendedDataUpdateNotification(p.ID, acct.UserInfo, progress.Wins(acct.Stats[progress.PlayerStats]), RatingValue(acct),
 			r.Server.ShownValue(acct)))
 	conn := r.Conn
-	r.After(func() { r.Server.sendSystemMessages(conn, p) }) // B14: kill switches and broadcasts, after those
+	r.After(func() {
+		r.Server.sendSystemMessages(conn, p) // B14: kill switches and broadcasts, after those
+		r.Server.contentNotice(conn, p)      // LOGINNOTE: the skins and maps a restart gets, last
+	})
 	return SessionInfoReply(acct, p, sess.Key, sess.First, now)
 }
 

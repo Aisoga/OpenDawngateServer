@@ -29,6 +29,7 @@ import (
 	"dawngate/server/internal/matchmaker"
 	"dawngate/server/internal/progress"
 	"dawngate/server/internal/rules"
+	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 	"dawngate/server/internal/tunnel"
@@ -129,19 +130,23 @@ type Server struct {
 	// dgserver's --serve-maps; nil: none): a version refusal's message then says that Start-Client downloads it.
 	MapServed func(level string) bool
 
-	// The skin guard (skinguard.go): a custom skin is offered in a game only when every human client of it holds the
-	// server's version. SkinVersions are the server's versions (the host copy's record, by lower-cased name; dgserver
-	// fills them from --gms-dir); a skin without one is held only by clients SkinTrust trusts. SkinTrust names the
-	// clients without the tunnel that hold the host copy's skins (dgserver --trust-skins; the zero value none),
-	// ClientSkins a direct client's skins as a tunnel hello names them (dgserver --client-skins, a test aid; it wins
-	// over SkinTrust). SkinsRequired refuses join and queue to a client without every offered skin (dgserver
-	// --skins-required). SkinServed says whether skin delivery hands a skin out (nil: none), for the refusal's text.
-	SkinVersions  map[string][32]byte
-	SkinTrust     MapTrust
-	ClientSkins   map[netip.Addr][]tunnel.InstalledSkin
-	SkinsRequired bool
-	SkinServed    func(name string) bool
-	skinStats     skinStats
+	// The skin guard (skinguard.go): no client is sent a custom skin whose files it lacks in the server's version.
+	// SkinVersions are the server's versions (the host copy's record, by lower-cased name; dgserver fills them from
+	// --gms-dir); a skin without one is held only by clients SkinTrust trusts. SkinTrust names the clients without the
+	// tunnel that hold the host copy's skins (dgserver --trust-skins; the zero value none), ClientSkins a direct
+	// client's skins as a tunnel hello names them (dgserver --client-skins, a test aid; it wins over SkinTrust).
+	// SkinServed says whether skin delivery hands a skin out (nil: none), for the refusal's text.
+	SkinVersions map[string][32]byte
+	SkinTrust    MapTrust
+	ClientSkins  map[netip.Addr][]tunnel.InstalledSkin
+	SkinServed   func(name string) bool
+	skinStats    skinStats
+
+	// SkinFallback (SKINFALL) is the host copy's fallback table for the skins it offers (dgserver fills it from the
+	// copy's game\DG_CustomSkinsFallback.txt, in the record's versions only): by lower-cased skin name, every asset of
+	// the skin a match can name with its shipped twin, names and 32-bit asset ids, for the match host to swap per
+	// connection. A skin without an entry (nil map: none) has no table: a host copy set up before the table existed.
+	SkinFallback map[string][]skinset.FallbackPair
 
 	// Release is the server's release name, which the map check's message to a player names ("" = not named).
 	Release string

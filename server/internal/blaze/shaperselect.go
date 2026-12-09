@@ -267,11 +267,13 @@ func perkComplete(c *content.Content, shape content.Perk, gems []store.PerkGem) 
 }
 
 // shaperSelectSpec puts dgserver's shaper select into a hosted game's createGame: the flag, the timers and every
-// human's content from its account. The skin guard (skinguard.go) withholds a custom skin that not every human client
-// of the game (players: createGame's humans) holds; the custom skins left in the lists are the game's in use (hg, nil
-// in tests). Where the match host will run isn't known yet, so a skin must also be held in the server's version by every
-// host machine the game may be placed on (hostLacks, SKINHOSTM). spec.Skins tells the host manager the server's skins
-// (gameSkins), so a roster it sends a host machine's host never names one that machine lacks.
+// human's content from its account. The skin guard (skinguard.go) gives each player the custom skins its own client
+// holds when the host can show the others the default (SKINFALL: the skin's pairs in spec.SkinFallback), else only
+// those every human client of the game (players: createGame's humans) holds; the custom skins left in the lists are
+// the game's in use (hg, nil in tests). Where the match host will run isn't known yet, so a skin must also be held in
+// the server's version by every host machine the game may be placed on (hostLacks, SKINHOSTM). spec.Skins tells the
+// host manager the server's skins (gameSkins) and each entry's SkinsLacked what its client lacks, so a roster it sends
+// never names a skin a host machine lacks, nor, to a host without the feature, one a client of the game lacks.
 func (s *Server) shaperSelectSpec(hg *hostedGame, spec *gmshost.CreateGame, players []*hostedPlayer) {
 	if !s.ShaperSelect.On {
 		hg.setSkinsInUse(nil)
@@ -286,14 +288,21 @@ func (s *Server) shaperSelectSpec(hg *hostedGame, spec *gmshost.CreateGame, play
 			spec.Timers[k] = v
 		}
 	}
-	lacking := s.gameSkinGuard(hg, players, nil)
 	spec.Skins = s.gameSkins()
+	spec.SkinFallback = s.fallbackTable() // SKINFALL: sent only to a host that names the feature (gmshost gameFor)
+	hg.setSkinTable(spec.SkinFallback)
+	rule := s.gameSkinGuard(hg, players, nil)
 	for i := range spec.Roster {
-		if spec.Roster[i].Bot || i >= len(players) || s.Store == nil {
+		if spec.Roster[i].Bot || i >= len(players) {
+			continue
+		}
+		id := players[i].p.ID
+		spec.Roster[i].SkinsLacked = rule.lacks[id] // the host manager's safety net (gmshost rosterFor)
+		if s.Store == nil {
 			continue
 		}
 		if a, ok := s.Store.Account(players[i].userID); ok {
-			ShaperContent(s.Content, s.econ(), s.ownerOf(a, lacking), s.ShaperSelect.FreeRotation, &spec.Roster[i])
+			ShaperContent(s.Content, s.econ(), s.ownerOf(a, rule.lackingFor(id)), s.ShaperSelect.FreeRotation, &spec.Roster[i])
 		}
 	}
 	hg.setSkinsInUse(s.customSkinsIn(spec.Roster))

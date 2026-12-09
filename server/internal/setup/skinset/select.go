@@ -108,7 +108,19 @@ func ForServer(dir string, names []string) (Selection, error) {
 // name. A delivered package that server doesn't offer is left out (it belongs to another server's set: it comes back
 // when that server is the last one again); without last_server.txt every delivered package is. A server that offers
 // none never writes the record, so the copy keeps the last set.
-func ForPlayer(dir string) (Selection, error) {
+func ForPlayer(dir string) (Selection, error) { return forPlayer(dir, true) }
+
+// ForPlayerOwn is ForPlayer for a player who turned skin downloads off (Start-Client's skin_download = off): the
+// player's own packages only, by name (or in last_server.txt's order where it names them); every delivered package is
+// left out and stays in the folder untouched, so the copy holds none of a server's delivered skins (the server then
+// shows them as the shaper's default skin) until downloads are on again.
+func ForPlayerOwn(dir string) (Selection, error) { return forPlayer(dir, false) }
+
+// downloadsOffWhy is the reason a delivered package is left out by ForPlayerOwn.
+const downloadsOffWhy = "a server's skin (delivered by %s): skin downloads are off (skin_download = off), so the game " +
+	"holds none of a server's skins; the package stays in the skins folder"
+
+func forPlayer(dir string, delivered bool) (Selection, error) {
 	sel := Selection{Dir: dir}
 	all, err := packages(dir)
 	if err != nil {
@@ -124,10 +136,15 @@ func ForPlayer(dir string) (Selection, error) {
 	}
 	used := map[string]bool{}
 	if haveLast {
-		sel.Server = last.Server
+		if delivered {
+			sel.Server = last.Server
+		}
 		sel.Want = map[string]string{}
 		for _, k := range last.Skins {
 			p, ok := byName[k.Name]
+			if !delivered && (!ok || p.delivered) {
+				continue // downloads off: no server's skin (a delivered package is left out below)
+			}
 			if !ok {
 				sel.Left = append(sel.Left, Left{k.Name, fmt.Sprintf("offered by %s, not in %s yet (the skin delivery "+
 					"brings it; then Start-Client's next start builds it)", last.Server, dir)})
@@ -153,7 +170,9 @@ func ForPlayer(dir string) (Selection, error) {
 			from = "a server"
 		}
 		why := fmt.Sprintf("delivered by %s, which is not the last server you logged in to that offers skins", from)
-		if !haveLast {
+		if !delivered {
+			why = fmt.Sprintf(downloadsOffWhy, from)
+		} else if !haveLast {
 			why = fmt.Sprintf("delivered by %s; no server's set is recorded (%s)", from, ServerFile)
 		} else if last.Server != "" {
 			why = fmt.Sprintf("delivered by %s; the game holds the skins of %s, the last server you logged in to that "+

@@ -356,6 +356,16 @@ void GmsSession::OnHelloVerdict(const std::string& addr, uint64_t user, bool ok)
        static_cast<unsigned long long>(user), addr.c_str());
 }
 
+bool GmsSession::VerifyingConn(const std::string& addr, uint64_t user, ConnId* conn) const {
+  for (const auto& kv : conns_) {
+    const Conn& c = *kv.second;
+    if (!c.verifying || c.verifyAddr != addr || c.heldHello.userId != user) continue;
+    *conn = c.id;
+    return true;
+  }
+  return false;
+}
+
 void GmsSession::CloseConn(ConnId conn) {
   net_.Close(conn);
   guard_.Forget(conn);

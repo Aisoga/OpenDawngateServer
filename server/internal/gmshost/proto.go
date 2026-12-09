@@ -156,6 +156,12 @@ type RosterEntry struct {
 	// the player can still change it. "" = none (the client's own default); omitted then. A host that doesn't know
 	// the field ignores it (no preset).
 	Role string `json:"role,omitempty"`
+
+	// SkinsLacked (SKINFALL; never sent) are the custom skins (lower-case names) this entry's client lacks in the
+	// server's version, set where the server built the lists (a spectator's too). The manager takes each of them out
+	// of every entry's lists for a host that can't show such a client the default (rosterFor): one whose hello lacks
+	// FeatureSkinFall, or a skin without pairs in the table that host got.
+	SkinsLacked []string `json:"-"`
 }
 
 // Roles are the four roles by their record value in shaper select (C8 03 byte 9, mRole): 0 gladiator, 1 tactician,
@@ -245,10 +251,33 @@ type CreateGame struct {
 	// MapRules (MAPRULES4) are the map's own victory rules and start level (maprules.go); nil = none (omitted).
 	MapRules *MapRules `json:"mapRules,omitempty"`
 
+	// SkinFallback (SKINFALL) is, per custom skin the server offers in this game, the pairs the host's filter
+	// substitutes for a client that lacks the skin (only to a host that names FeatureSkinFall; omitted when empty: the
+	// host then passes every message unchanged).
+	SkinFallback []SkinFallback `json:"skinFallback,omitempty"`
+
 	// Skins (SKINHOSTM; never sent) are the server's custom skins with its versions and the Noun names its roster
 	// lists carry: the manager takes out of every roster it sends a host machine's host (createGame, updateRoster,
 	// startGame) each skin that machine's copy doesn't hold in that version (skins.go).
 	Skins []GameSkin `json:"-"`
+}
+
+// FeatureSkinFall is the host feature for the default skin shown to a client that lacks a custom one: createGame's
+// SkinFallback and helloVerdict's Skins. The host (gms/core/replication/skin_fallback.h) rewrites every field that can
+// name a skin's asset, per connection, to the asset's twin for a connection whose client lacks the skin; a connection
+// it has no verdict skins for holds none.
+const FeatureSkinFall = "skinfall"
+
+// SkinFallback is one offered custom skin as the host's filter needs it: its name (as HelloVerdict.Skins names it) and
+// its asset ids, each paired with its twin, the shipped asset a client that lacks the skin is shown instead (the skin's
+// Noun -> the shaper's default Noun, a per-skin noun -> its variant, the ghost -> the default's ghost, each of its
+// ServerEventDefs -> the default skin's def of the same event). Ids are asset ids (FNV-1 of the lower-cased
+// "<name>.<class>"), each 1-0xFFFFFFFF; a pair is written [asset, twin]. The host refuses a createGame with a pair of
+// another shape, and takes a skin whose pairs don't check (an id 0, a twin that is itself a skin's asset, an asset or
+// twin missing from its copy) out of every list.
+type SkinFallback struct {
+	Name  string      `json:"name"`
+	Pairs [][2]uint32 `json:"pairs"`
 }
 
 // LevelFlagHalloween is CreateGame.LevelFlags' bit for the Halloween decoration (setup/halloween.LevelFlag: the
@@ -599,6 +628,11 @@ type HelloVerdict struct {
 	Addr string `json:"addr"`
 	User int64  `json:"user"`
 	OK   bool   `json:"ok"`
+
+	// Skins (SKINFALL, only to a host that names FeatureSkinFall) are the custom skins of the game (CreateGame's
+	// SkinFallback names) the connection's client holds in the server's version; omitted when none. The host shows a
+	// client the default for every skin of the game it doesn't name here.
+	Skins []string `json:"skins,omitempty"`
 }
 
 // AgentHello is an agent's first line (H2). Name identifies the host machine in the logs and in

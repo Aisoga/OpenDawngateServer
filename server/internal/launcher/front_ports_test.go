@@ -68,7 +68,7 @@ func TestFrontIgnoresServerTCPPorts(t *testing.T) {
 func TestStartTunnelRefusesOtherTCPPorts(t *testing.T) {
 	g := portsGateway(t, func(g *tunnel.Gateway) { g.Listener(20041) })
 	var out bytes.Buffer
-	_, _, err := startTunnel(IO{Out: &out, ExeDir: t.TempDir()}, setup.Layout{Root: t.TempDir()}, g.Addr(), g.Identity.Pin, frontLocal, nil)
+	_, _, err := startTunnel(IO{Out: &out, ExeDir: t.TempDir()}, setup.Layout{Root: t.TempDir()}, g.Addr(), g.Identity.Pin, frontLocal, nil, false)
 	if !errors.Is(err, tunnel.ErrTCPPort) {
 		t.Fatalf("a server with TCP port 20041: %v", err)
 	}

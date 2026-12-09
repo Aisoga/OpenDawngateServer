@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -58,10 +59,15 @@ inline constexpr const char* kFeatureLongLines = "longlines";
 // out at once (HostControl::Poll); dgserver ends a game whose start such a host doesn't confirm within 30 s. Go:
 // gmshost.FeatureStartAck.
 inline constexpr const char* kFeatureStartAck = "startack";
+// SKINFALL2: the host shows a client that lacks a custom skin the shaper's default skin (createGame's skinFallback,
+// helloVerdict's skins; gms/core/replication/skin_fallback.h). Go: gmshost.FeatureSkinFall; dgserver sends both
+// fields only to a host that names it.
+inline constexpr const char* kFeatureSkinFall = "skinfall";
 
 // The features this build's dgsim.dll names in its hello (host/control.cpp).
 inline std::vector<std::string> HostFeatures() {
-  return {kFeatureRules, kFeatureRules2, kFeatureMapRules, kFeatureMapRules2, kFeatureLongLines, kFeatureStartAck};
+  return {kFeatureRules,     kFeatureRules2,   kFeatureMapRules, kFeatureMapRules2,
+          kFeatureLongLines, kFeatureStartAck, kFeatureSkinFall};
 }
 
 // MAPRULES8's test aid ([host] features_off=<name>[,<name>...]): the features without the listed ones, so this build
@@ -162,6 +168,16 @@ struct CreateGame {
     bool Empty() const { return kills == 0 && minutes == 0 && startLevel == 0 && bindings == 0; }
   };
   MapRules mapRules;
+  // SKINFALL2 (only to a host that names kFeatureSkinFall): per custom skin the server offers in this game, its name
+  // (as helloVerdict's skins name it) and its asset ids, each with its twin, the shipped asset a client that lacks the
+  // skin is shown instead (the skin's Noun -> the shaper's default Noun, a per-skin noun -> its variant, the ghost ->
+  // the default's, each ServerEventDef -> the default skin's def of the same event). Each id 1-0xFFFFFFFF, written as
+  // [asset, twin]; written last, only when not empty. None = the host passes every message unchanged.
+  struct SkinFallback {
+    std::string name;
+    std::vector<std::pair<uint32_t, uint32_t>> pairs;
+  };
+  std::vector<SkinFallback> skinFallback;
 };
 
 // host -> server: level loaded, GMS port bound.
@@ -306,6 +322,10 @@ struct HelloVerdict {
   std::string addr;
   int64_t user = 0;
   bool ok = false;
+  // SKINFALL2 (only to a host that names kFeatureSkinFall): the custom skins of the game (createGame's skinFallback
+  // names) this connection's client holds in the server's version; written last, only when not empty. Absent = none:
+  // the host shows that client the default for every skin of the table.
+  std::vector<std::string> skins;
 };
 
 // server -> host (B15): a custom game's lobby roster after a change (createGame's mode "custom"): every human who may

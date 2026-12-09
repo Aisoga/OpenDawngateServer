@@ -36,6 +36,7 @@ import (
 	"dawngate/server/internal/setup/assetdata"
 	"dawngate/server/internal/setup/botprofiles"
 	"dawngate/server/internal/setup/dbpf"
+	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/setup/snap"
 )
 
@@ -102,48 +103,74 @@ func (g *game) parse(class, asset string) (*assetdata.Type, *assetdata.Object, [
 // A skin with Art (SKIN2) also carries its model copy, textures and icons (art.go), made from the shipped archive
 // that archive(name) reads from the same copy (e.g. "ShadowAssassin.snap"; nil when no skin has Art).
 func CatalogSource(assetData []byte, skins []content.CustomSkin, archive func(name string) ([]byte, error)) (botprofiles.CatalogSource, error) {
+	src, _, err := Build(assetData, skins, archive)
+	return src, err
+}
+
+// Build is CatalogSource with the set's fallback table (SKINFALL, fallback.go): per skin (in the set's order) every
+// asset its build adds that a match can name by id and the shipped twin a client that lacks the skin is shown, checked
+// complete against the files the build writes (checkFallback). The versions in it are left empty (the setup's).
+func Build(assetData []byte, skins []content.CustomSkin, archive func(name string) ([]byte, error)) (botprofiles.CatalogSource, []skinset.FallbackSkin, error) {
 	g, err := openGame(assetData)
 	if err != nil {
-		return botprofiles.CatalogSource{}, err
+		return botprofiles.CatalogSource{}, nil, err
 	}
+	src, table, err := g.build(skins, archive)
+	if err != nil {
+		return botprofiles.CatalogSource{}, nil, err
+	}
+	if err := g.checkFallback(src, table); err != nil {
+		return botprofiles.CatalogSource{}, nil, err
+	}
+	return src, table, nil
+}
+
+func (g *game) build(skins []content.CustomSkin, archive func(name string) ([]byte, error)) (botprofiles.CatalogSource, []skinset.FallbackSkin, error) {
 	src := botprofiles.CatalogSource{Name: Source}
 	var defs []defEdit
+	var table []skinset.FallbackSkin
 	for _, s := range skins {
 		files, entries, err := g.skinAssets(s, archive)
 		if err != nil {
-			return botprofiles.CatalogSource{}, err
+			return botprofiles.CatalogSource{}, nil, err
 		}
 		src.Files = append(src.Files, files...)
 		src.Entries = append(src.Entries, entries...)
+		fb, err := g.fallbackNouns(s)
+		if err != nil {
+			return botprofiles.CatalogSource{}, nil, err
+		}
 		ed := defEdit{from: s.BaseSkin, to: s.Name, own: map[string]string{}}
 		for _, ev := range s.Events { // SKIN2b: the skin's own defs, their effects renamed (aliased in EffectsPackage)
 			file, entry, err := g.skinEventDef(s, ev)
 			if err != nil {
-				return botprofiles.CatalogSource{}, err
+				return botprofiles.CatalogSource{}, nil, err
 			}
 			src.Files = append(src.Files, file)
 			src.Entries = append(src.Entries, entry)
 			ed.own[strings.ToLower(ev.Event+".ServerEventDef")] = ev.Def + ".ServerEventDef"
+			fb.Pairs = append(fb.Pairs, skinset.NewFallbackPair(s.Name, entry.Name, entry.Base)) // the default skin's def
 		}
 		defs = append(defs, ed)
+		table = append(table, fb)
 	}
 	evs, err := g.skinnedEvents(defs)
 	if err != nil {
-		return botprofiles.CatalogSource{}, err
+		return botprofiles.CatalogSource{}, nil, err
 	}
 	src.Files = append(src.Files, evs...)
 	lists, err := g.shaperSkinLists(skins) // COLLSKIN: the Collection details' row of skins (collection.go)
 	if err != nil {
-		return botprofiles.CatalogSource{}, err
+		return botprofiles.CatalogSource{}, nil, err
 	}
 	src.Files = append(src.Files, lists...)
 	nouns, err := g.nounFiles(skins) // SKINPKG3: the per-skin nouns (nouns.go)
 	if err != nil {
-		return botprofiles.CatalogSource{}, err
+		return botprofiles.CatalogSource{}, nil, err
 	}
 	src.Files = append(src.Files, nouns.Files...)
 	src.Entries = append(src.Entries, nouns.Entries...)
-	return src, nil
+	return src, table, nil
 }
 
 // openGame reads a copy's AssetData.snap (the whole file).

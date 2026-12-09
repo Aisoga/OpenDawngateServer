@@ -122,7 +122,11 @@ var ErrNoSite = errors.New("gmshost: no host machine (no local hosts and no agen
 type Events struct {
 	// VerifyHello answers the host's verifyHello: may the GMS connection at v.Addr claim v.User? Without it the
 	// answer is no.
-	VerifyHello  func(mt *Match, v VerifyHello) bool
+	VerifyHello func(mt *Match, v VerifyHello) bool
+	// HelloSkins (SKINFALL) are the custom skins (lower-case names) the client behind a verifyHello that VerifyHello
+	// let through holds in the server's version; asked only for a host whose hello names FeatureSkinFall, and the
+	// verdict names only those of the table that host got (verdictSkins). Without it the connection holds none.
+	HelloSkins   func(mt *Match, v VerifyHello) []string
 	Ready        func(mt *Match, port int) // gameReady: announce the GMS address (NotifyGameSetup)
 	PlayerAdded  func(mt *Match, p AddPlayer)
 	PlayerGone   func(mt *Match, p DisconnectPlayer)
@@ -991,7 +995,11 @@ func (mt *Match) run() {
 			}
 		case VerifyHello:
 			ok := mt.ev.VerifyHello != nil && mt.ev.VerifyHello(mt, v)
-			send(HelloVerdict{Addr: v.Addr, User: v.User, OK: ok})
+			verdict := HelloVerdict{Addr: v.Addr, User: v.User, OK: ok}
+			if ok && mt.ev.HelloSkins != nil && mt.Supports(FeatureSkinFall) { // SKINFALL (skins.go)
+				verdict.Skins = m.verdictSkins(mt, mt.ev.HelloSkins(mt, v))
+			}
+			send(verdict)
 		case AddPlayer:
 			if mt.ev.PlayerAdded != nil {
 				mt.ev.PlayerAdded(mt, v)

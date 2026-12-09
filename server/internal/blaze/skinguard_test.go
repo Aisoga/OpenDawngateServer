@@ -13,7 +13,6 @@ import (
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/gmshost"
 	"dawngate/server/internal/golden"
-	"dawngate/server/internal/matchmaker"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tunnel"
 )
@@ -28,6 +27,9 @@ var (
 	gAsh        = tunnel.InstalledSkin{Name: "fixture_ash", Version: vAsh}
 	gEmberOther = tunnel.InstalledSkin{Name: "fixture_ember", Version: vEmberOther}
 )
+
+// noTable ends the everyone rule's line for a skin without pairs in the game's fallback table.
+const noTable = "; and the host copy's fallback table has no pairs for it, so no client can be shown the default instead"
 
 func guardVersions() map[string][32]byte {
 	return map[string][32]byte{"fixture_ember": vEmber, "fixture_ash": vAsh}
@@ -197,23 +199,24 @@ func TestSkinGuardRoster(t *testing.T) {
 		return hg
 	}
 	check("both hold both", 1, guardConn(both...), []string{"ember", "ash"}, "ash")
-	if strings.Contains(f.logged(), "skin guard") {
+	if strings.Contains(f.logged(), "skin guard") || strings.Contains(f.logged(), "skin fallback") {
 		t.Errorf("a line without a withheld skin:\n%s", f.logged())
 	}
 	hg := check("bravo lacks ash", 2, guardConn(gEmber), []string{"ember"}, "")
 	if acct, _ := f.s.Store.Account(a.UserID); acct.Settings[fmt.Sprintf("SKIN_0x%X", f.shaper.CatalogID)] != fmt.Sprint(f.ash.CatalogID) {
 		t.Errorf("alpha's saved choice was erased: %v", acct.Settings)
 	}
-	line := `skin guard: game 2: fixture_ash ("Ash Fixture") withheld from everyone in it: player 2000000002 "bravo" lacks it: ` +
-		"its copy has no fixture_ash (its Start-Client's tunnel hello names fixture_ember " + gEmber.Short() + ")"
-	if !strings.Contains(f.logged(), line) || !strings.Contains(f.logged(), "the skin guard so far: 1 game(s) with a skin withheld") {
+	line := `skin fallback: game 2: fixture_ash ("Ash Fixture") withheld from everyone in it: player 2000000002 "bravo" lacks it: ` +
+		"its copy has no fixture_ash (its Start-Client's tunnel hello names fixture_ember " + gEmber.Short() + ")" + noTable
+	if !strings.Contains(f.logged(), line) || !strings.Contains(f.logged(), "the skin fallback so far: 0 game(s) with a client "+
+		"shown a default, 1 game(s) with a skin withheld from everyone (0 for a host machine), 0 join(s) refused") {
 		t.Errorf("the log lacks %q:\n%s", line, f.logged())
 	}
 	// the same game's lists again (a lobby's): no second line
 	players := []*hostedPlayer{{p: Player{ID: 2000000001}, userID: a.UserID, conn: guardConn(both...)},
 		{p: Player{ID: 2000000002, Name: "bravo"}, userID: b.UserID, conn: guardConn(gEmber)}}
 	f.s.shaperSelectSpec(hg, &gmshost.CreateGame{Roster: []gmshost.RosterEntry{{}, {}}}, players)
-	if n := strings.Count(f.logged(), "skin guard: game 2: fixture_ash"); n != 1 {
+	if n := strings.Count(f.logged(), "skin fallback: game 2: fixture_ash"); n != 1 {
 		t.Errorf("%d lines for game 2's ash", n)
 	}
 	check("bravo has another ember", 3, guardConn(gEmberOther, gAsh), []string{"ash"}, "ash")
@@ -251,7 +254,7 @@ func TestSkinGuardLobby(t *testing.T) {
 	if !hg.skinsFinal || !hg.skinsInUse["fixture_ash"] || hg.skinsInUse["fixture_ember"] {
 		t.Errorf("in use %v, final %v", hg.skinsInUse, hg.skinsFinal)
 	}
-	if !strings.Contains(f.logged(), `skin guard: game 9: fixture_ember ("Ember Fixture") withheld from everyone in it: spectator 2000000003 "charlie" lacks it`) {
+	if !strings.Contains(f.logged(), `skin fallback: game 9: fixture_ember ("Ember Fixture") withheld from everyone in it: spectator 2000000003 "charlie" lacks it`) {
 		t.Errorf("the log:\n%s", f.logged())
 	}
 	// the spectator left: the lobby's next lists offer ember again, and they aren't the start's
@@ -328,8 +331,8 @@ func TestSkinGuardLateJoin(t *testing.T) {
 	wantReply(t, "D spectates", d.gm(CmdGameManagerJoinGame, golden.Bytes(t, decodeCase(t, g, "joingame_spectate_request"))))
 	log := ts.log.String()
 	for _, want := range []string{
-		`skin guard: game 1: fixture_ash ("Ash Fixture") withheld from everyone in it: player 2000000002 "bravo" lacks it: its copy ` +
-			"has no fixture_ash (--client-skins for 127.0.0.2 names fixture_ember " + gEmber.Short() + ")",
+		`skin fallback: game 1: fixture_ash ("Ash Fixture") withheld from everyone in it: player 2000000002 "bravo" lacks it: its ` +
+			"copy has no fixture_ash (--client-skins for 127.0.0.2 names fixture_ember " + gEmber.Short() + ")" + noTable,
 		"joinGame: game 1: player 2000000003 refused: a custom skin is in use there, and fixture_ember: its copy has no " +
 			"fixture_ember (--client-skins for 127.0.0.3 names fixture_ash " + gAsh.Short() + ") (skin guard); error reply 0x0131",
 		"joinGame: game 1: player 2000000004 may join (skin guard: it holds the custom skins in use there: fixture_ember)",
@@ -356,59 +359,12 @@ func TestSkinGuardNothingInUse(t *testing.T) {
 	hostNext[gmshost.StartGame](t, host)
 	c := ts.clientFrom("charlie@example.com", "127.0.9.62") // no --client-skins, not trusted: holds none
 	wantReply(t, "C spectates", c.gm(CmdGameManagerJoinGame, golden.Bytes(t, decodeCase(t, g, "joingame_spectate_request"))))
-	if strings.Contains(ts.log.String(), "skin guard") {
+	if strings.Contains(ts.log.String(), "skin guard") || strings.Contains(ts.log.String(), "skin fallback") {
 		t.Errorf("a guard line without a custom skin in use:\n%s", ts.log.String())
 	}
 }
 
-// skins_required: a client without every offered skin is refused at the lobby's join (before any start) and at the
-// queue, with the map guard's error and its System line; one with both joins and queues.
-func TestSkinsRequired(t *testing.T) {
-	ts, host, _ := guardServer(t, func(s *Server) {
-		s.SkinsRequired = true
-		s.MM = matchmaker.New(matchmaker.Config{TeamSize: 5, MinPlayers: 10, FillAfter: time.Hour})
-	})
-	g := golden.Load(t)
-	a := ts.clientFrom("alpha@example.com", trustedIP)
-	wantReply(t, "create", a.gm(CmdGameManagerResetDedicatedServer, golden.Bytes(t, decodeCase(t, g, "resetdedicatedserver_custom_request"))))
-	<-host.created
-	a.note(ComponentGameManager, NotifyGameSetupID)
-	b := ts.clientFrom("bravo@example.com", untrustedIP)
-	wantError(t, "B joins", b.gm(CmdGameManagerJoinGame, golden.Bytes(t, decodeCase(t, g, "joingame_browser_request"))), ErrMapFilesMissing)
-	if text, want := b.mapNote(), `You can't join "Custom 1": this server requires its custom skins, and your copy of Dawngate doesn't `+
-		"have Ash Fixture in this server's version. Play through Start-Client.exe, which tells the server which skins your copy has."; text != want {
-		t.Errorf("B's message\n got %s\nwant %s", text, want)
-	}
-	d := ts.clientFrom("delta@example.com", guardIP)
-	wantReply(t, "D joins", d.gm(CmdGameManagerJoinGame, golden.Bytes(t, decodeCase(t, g, "joingame_browser_request"))))
-	// the queue
-	c := ts.clientFrom("charlie@example.com", thirdIP)
-	f := c.reply(ComponentGameManager, CmdGameManagerStartMatchmaking,
-		c.send(ComponentGameManager, CmdGameManagerStartMatchmaking, startMatchmakingRequest(60000)))
-	wantError(t, "C queues", f, ErrMapFilesMissing)
-	if text := c.mapNote(); !strings.HasPrefix(text, "You can't queue: this server requires its custom skins, and your copy of "+
-		"Dawngate doesn't have Ember Fixture in this server's version.") {
-		t.Errorf("C's queue message %q", text)
-	}
-	e := ts.clientFrom("echo@example.com", guardIP)
-	e.queue(60000)
-	log := ts.log.String()
-	for _, want := range []string{
-		"joinGame: game 1: player 2000000002 refused: this server requires its custom skins (--skins-required), and fixture_ash: " +
-			"its copy has no fixture_ash",
-		"matchmaking for 2000000004 refused: this server requires its custom skins (--skins-required), and charlie lack(s) them",
-		"the skin guard so far: 0 game(s) with a skin withheld, 1 join(s) and 1 queue(s) refused",
-	} {
-		if !strings.Contains(log, want) {
-			t.Errorf("the log lacks %q:\n%s", want, log)
-		}
-	}
-	if strings.Contains(log, "player 2000000003 refused") || strings.Contains(log, "matchmaking for 2000000005 refused") {
-		t.Errorf("a client with both refused:\n%s", log)
-	}
-}
-
-// skins_required with delivery: the fix names Start-Client's download for a client through the tunnel.
+// The refusal's fix with delivery: it names Start-Client's download for a client through the tunnel.
 func TestSkinFix(t *testing.T) {
 	s := &Server{}
 	tun := guardConn(gEmber)
@@ -432,9 +388,9 @@ func TestSkinGuardHostMachine(t *testing.T) {
 	as := newAgentSession(t, nil)
 	as.s.Content, as.s.SkinVersions, as.s.SkinTrust = f.s.Content, guardVersions(), MapTrust{All: true}
 	hg := &hostedGame{game: Game{ID: 4}}
-	lacking := as.s.gameSkinGuard(hg, []*hostedPlayer{{p: Player{ID: 1}, conn: guardConn(gEmber, gAsh)}}, nil)
-	if !lacking["fixture_ember"] || !lacking["fixture_ash"] {
-		t.Errorf("with a host machine registered: lacking %v", lacking)
+	rule := as.s.gameSkinGuard(hg, []*hostedPlayer{{p: Player{ID: 1}, conn: guardConn(gEmber, gAsh)}}, nil)
+	if !rule.all["fixture_ember"] || !rule.all["fixture_ash"] {
+		t.Errorf("with a host machine registered: withheld %v", rule.all)
 	}
 	for _, skin := range []string{"fixture_ember", "fixture_ash"} {
 		if !strings.Contains(as.log.String(), "withheld from everyone in it: it may run on the host machine hostA, and its copy has "+
@@ -444,15 +400,17 @@ func TestSkinGuardHostMachine(t *testing.T) {
 	}
 }
 
-// The start-up line names the versions, the direct clients' rule, the test aid and skins_required.
+// The start-up line names the rule, the versions, the direct clients' rule and the test aid.
 func TestDescribeSkinGuard(t *testing.T) {
 	f := newSkinOwnFixture(t)
 	s := &Server{Content: f.s.Content, SkinVersions: map[string][32]byte{"fixture_ember": vEmber}, SkinTrust: MapTrust{All: true},
-		ClientSkins: map[netip.Addr][]tunnel.InstalledSkin{netip.MustParseAddr("127.0.4.2"): {}}, SkinsRequired: true}
-	want := "skin guard: a custom skin is offered in a game only when every client of it holds the server's version; by version: " +
+		ClientSkins: map[netip.Addr][]tunnel.InstalledSkin{netip.MustParseAddr("127.0.4.2"): {}}}
+	want := "skin guard: a custom skin enters a player's lists when its own client holds the server's version; a client that " +
+		"lacks it is shown the shaper's default skin (a skin without a fallback table, or a match host without the feature: " +
+		"offered only when every client of the game holds it); by version: " +
 		"fixture_ember " + gEmber.Short() + " (the host copy's record); no version known of fixture_ash (no record in the host copy): " +
 		"held only by clients --trust-skins trusts; clients without the tunnel: --trust-skins all; TEST: --client-skins (a test aid) " +
-		"127.0.4.2: none; skins required: join and queue refused to a client without every one (--skins-required)"
+		"127.0.4.2: none"
 	if got := s.DescribeSkinGuard(); got != want {
 		t.Errorf("DescribeSkinGuard\n got %s\nwant %s", got, want)
 	}

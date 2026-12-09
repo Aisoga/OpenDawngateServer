@@ -150,6 +150,9 @@ func TestCustomSkinsGame(t *testing.T) {
 		t.Error("built twice for one copy")
 	}
 	fxVersion, kitVersion := b.set.Skins[0].Version, b.set.Skins[1].Version
+	if len(b.built.Fallback) != 2 || b.built.Fallback[0].Name != "kindra_fx" || b.built.Fallback[1].Name != "kindra_kit" {
+		t.Errorf("the fallback table: %+v", b.built.Fallback) // SKINFALL1: one per built skin, in the set's order
+	}
 
 	// the cap in the selection's order (Start-Server.ini custom_skins = kindra_swap, kindra_kit, kindra_fx)
 	dir := func(n string) string { return filepath.Join(good, n) }

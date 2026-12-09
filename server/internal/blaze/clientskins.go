@@ -1,10 +1,13 @@
 package blaze
 
 import (
+	"fmt"
 	"maps"
+	"sort"
 	"strings"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/store"
 )
 
 // What a client is told about custom skins (ECON8b). Build 854 asserts when the server names a catalogID its copy
@@ -66,6 +69,41 @@ func clientSettings(c *content.Content, lack map[string]bool, stored map[string]
 		delete(out, k)
 	}
 	return out
+}
+
+// keepLackedChoices (SKINFALL) takes out of settings, a saveUserSettings request of c's client, every key whose stored
+// value is a saved choice of a custom skin that client lacks: getUserSettings never told it that choice
+// (clientSettings), and a match showed it the default, so its game saves the default (SKIN_0x… at EnterGame) or what
+// it picked instead without knowing the account's choice; the choice stays for the account's next game on a copy that
+// holds the skin. Each kept key is logged.
+func (s *Server) keepLackedChoices(c *Conn, acct store.Account, settings map[string]string) {
+	if len(settings) == 0 || s.Content.Empty() {
+		return
+	}
+	lack := s.clientLacks(c)
+	if len(lack) == 0 {
+		return
+	}
+	var kept []string
+	for k := range settings {
+		old, ok := acct.Settings[k]
+		if !ok {
+			continue
+		}
+		id, ok := savedChoice(k, old)
+		if !ok {
+			continue
+		}
+		if it, ok := s.Content.Item(id); ok && it.Custom && lack[strings.ToLower(it.Name)] {
+			kept = append(kept, fmt.Sprintf("%s (%s, which this client lacks; it sent %q)", k, strings.ToLower(it.Name), settings[k]))
+			delete(settings, k)
+		}
+	}
+	if len(kept) > 0 {
+		sort.Strings(kept)
+		s.Log.Logf("blaze", "   saveUserSettings of account %d: kept the saved choice %s (skin fallback)", acct.UserID,
+			strings.Join(kept, ", "))
+	}
 }
 
 // clientOffers are the offers without those of a custom skin the client can't know (a sold one too: the client

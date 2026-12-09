@@ -37,12 +37,12 @@ func TestServerSkinSetup(t *testing.T) {
 	if dir, sel, err := ServerSkinSetup(Config{CustomSkinsKey: "off"}, exe); dir != "" || sel != nil || err != nil {
 		t.Errorf("off: %q %+v %v", dir, sel, err)
 	}
-	for _, cfg := range []Config{{CustomSkinsKey: "kindra_a,,"}, {CustomSkinsKey: "kindra-a"}, {SkinsFreeKey: "Kindra A"}, {SkinsRequiredKey: "yes"}} {
+	for _, cfg := range []Config{{CustomSkinsKey: "kindra_a,,"}, {CustomSkinsKey: "kindra-a"}, {SkinsFreeKey: "Kindra A"}} {
 		if _, _, err := ServerSkinSetup(cfg, exe); err == nil {
 			t.Errorf("%v taken", cfg)
 		}
 	}
-	dir, sel, err := PlayerSkinSetup(exe)
+	dir, sel, err := PlayerSkinSetup(exe, true)
 	if err != nil || dir != SkinsDir(exe) || base(sel.Dirs) != "kindra_a,kindra_b" {
 		t.Errorf("the player's set: %q %+v %v", dir, sel, err)
 	}
@@ -69,10 +69,8 @@ func TestSkinsFlags(t *testing.T) {
 		{name: "all", dir: "skins", free: "all", rec: rec, flags: "--skins=skins --skins-free=all", line: "free for everyone"},
 		{name: "names", dir: "skins", free: "kindra_a, kindra_x", rec: rec, flags: "--skins=skins --skins-free=kindra_a",
 			line: "free for everyone: kindra_a|note: skins_free names kindra_x"},
-		// the skin guard's skins_required
-		{name: "required", dir: "skins", required: "on", rec: rec, flags: "--skins=skins --skins-required=on",
-			line: "; required: a player whose copy lacks one can't join or queue (skins_required = on)"},
-		{name: "required off", dir: "skins", required: "off", rec: rec, flags: "--skins=skins", line: "owned by admins"},
+		// skins_required is gone: its value changes nothing
+		{name: "required", dir: "skins", required: "on", rec: rec, flags: "--skins=skins", line: "owned by admins"},
 		{name: "required without skins", dir: "skins", required: "on", flags: "", line: "none"},
 	} {
 		f, lines := SkinsFlags(Config{SkinsFreeKey: tc.free, SkinsRequiredKey: tc.required}, tc.dir, tc.rec)

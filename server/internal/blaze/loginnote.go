@@ -32,14 +32,21 @@ type contentLack struct {
 // loginLacks are what c's copy lacks of this server's custom skins and offered maps that a restart fixes (tell: a skin
 // whose holdsSkin kind is skinAbsent or skinOtherVersion, a map whose canLoad fails by its version), and why the
 // others the check couldn't settle stay untold (untold: a client without the tunnel, an older Start-Client's hello, a
-// skin the server knows no version of, a map refused by the release check).
-func (s *Server) loginLacks(c *Conn) (skins, maps []contentLack, untold []string) {
+// skin the server knows no version of, a map refused by the release check). A client whose Start-Client said in its
+// hello that skin downloads are off (skinDownloadsOff) gets no word about skins (SKINFALL5): the skins it lacks are
+// only listed in off, for the log, and no skin is untold.
+func (s *Server) loginLacks(c *Conn) (skins, maps []contentLack, untold, off []string) {
+	downloadsOff := skinDownloadsOff(c)
 	for _, it := range s.customSkins() {
 		name := strings.ToLower(it.Name)
 		chk := s.holdsSkin(c, name, skinTitle(it))
-		switch chk.kind {
-		case skinHeld:
-		case skinAbsent, skinOtherVersion:
+		switch {
+		case chk.kind == skinHeld:
+		case downloadsOff:
+			if chk.kind == skinAbsent || chk.kind == skinOtherVersion {
+				off = append(off, name)
+			}
+		case chk.kind == skinAbsent || chk.kind == skinOtherVersion:
 			skins = append(skins, contentLack{name: name, shown: skinTitle(it), why: chk.why,
 				served: s.SkinServed != nil && s.SkinServed(name), item: it})
 		default:
@@ -56,22 +63,39 @@ func (s *Server) loginLacks(c *Conn) (skins, maps []contentLack, untold []string
 			untold = append(untold, l.Name+": "+mc.why)
 		}
 	}
-	return skins, maps, untold
+	return skins, maps, untold, off
 }
+
+// skinDownloadsOff says whether c's Start-Client said in its session hello that its player turned skin downloads off
+// (tunnel.Addr.SkinDownloadsOff; false for a direct client and an earlier hello).
+func skinDownloadsOff(c *Conn) bool { return c.TunnelAddr().SkinDownloadsOff() }
 
 // contentNotice tells c's player (account a, persona p) at the login what its copy lacks (loginLacks) and how a
 // restart gets it, and logs one line for a login that lacks something: what, whether it is handed out, and the text
 // told or why nothing was told. This PC (Accounts.LocalTrust) is never told. A custom skin the account may neither use
-// nor buy (skinNamed) is counted in the text, never named (LOGINNOTE2); the log keeps every name.
+// nor buy (skinNamed) is counted in the text, never named (LOGINNOTE2); the log keeps every name. A player who turned
+// skin downloads off is told nothing about skins (SKINFALL5: maps as before); the log names the skins it lacks.
 func (s *Server) contentNotice(c *Conn, a store.Account, p store.Persona) {
-	if c == nil {
-		return
+	if text := s.contentNoticeFor(c, a, p); text != "" {
+		s.sys.mu.Lock()
+		s.pushSystemLocked(c, []ClientMessage{MapNoteMessage(text)})
+		s.sys.mu.Unlock()
 	}
-	skins, maps, untold := s.loginLacks(c)
-	if len(skins)+len(maps)+len(untold) == 0 {
-		return
+}
+
+// contentNoticeFor is contentNotice's text for c ("": nothing to tell) after its log line.
+func (s *Server) contentNoticeFor(c *Conn, a store.Account, p store.Persona) string {
+	if c == nil {
+		return ""
+	}
+	skins, maps, untold, off := s.loginLacks(c)
+	if len(skins)+len(maps)+len(untold)+len(off) == 0 {
+		return ""
 	}
 	var parts []string
+	if len(off) > 0 {
+		parts = append(parts, "skins not told (its Start-Client says skin downloads are off): lacks "+strings.Join(off, ", "))
+	}
 	served := len(skins)+len(maps) > 0
 	if len(skins)+len(maps) > 0 {
 		var whys []string
@@ -102,10 +126,10 @@ func (s *Server) contentNotice(c *Conn, a store.Account, p store.Persona) {
 	switch {
 	case s.Accounts.LocalTrust:
 		s.Log.Logf("blaze", "%s; not told: This PC (--local-trust)", head)
-		return
+		return ""
 	case len(skins)+len(maps) == 0:
 		s.Log.Logf("blaze", "%s; not told: nothing a restart is known to fix", head)
-		return
+		return ""
 	}
 	var named []string
 	counted := 0
@@ -118,9 +142,7 @@ func (s *Server) contentNotice(c *Conn, a store.Account, p store.Persona) {
 	}
 	text := contentNoticeText(named, counted, lackNames(maps), served)
 	s.Log.Logf("blaze", "%s; told %q", head, text)
-	s.sys.mu.Lock()
-	s.pushSystemLocked(c, []ClientMessage{MapNoteMessage(text)})
-	s.sys.mu.Unlock()
+	return text
 }
 
 func lackNames(l []contentLack) []string {

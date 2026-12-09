@@ -3,7 +3,7 @@ package blaze
 // The skin guard. A custom skin is built into a player copy by Start-Client's setup (the server's delivered set and the
 // player's own packages; a skin delivered at a login is installed only at Start-Client's next start), so a client in a
 // game may lack a skin another player of that game could pick, and a client that draws a skin whose files it lacks may
-// crash. So a custom skin is used in a game only when every human client of it holds the server's version:
+// crash. So no client is ever sent a reference to a custom skin whose files it lacks:
 //
 //   - What a client holds: its tunnel session hello names its copy's skins with their versions (the copy's setup record,
 //     read when the game started: tunnel.Addr.Skins); a Start-Client from before the guard, or one that names none,
@@ -11,25 +11,33 @@ package blaze
 //     host copy's every skin when --trust-skins trusts its address, else none.
 //   - The version: per skin, the hello's against the server's (SkinVersions: the host copy's record). A skin the
 //     server knows no version of is held only by a trusted direct client.
-//   - The lists (gameSkinGuard): when a game's shaper select lists are built (createGame's for a practice or matchmade
-//     game, each lobby change's and the start's for a custom game), a custom skin that one human client of the game
-//     (a player or a spectator) lacks is withheld from everyone in it: it enters nobody's list and a saved choice of it
-//     falls back to the default (the account keeps the choice). Logged once per game and skin with the accounts that
-//     lack it. A skin is withheld too when the game's match host runs (or may run) on a host machine whose
-//     registration doesn't name it in the server's version (SKINHOSTM: hostLacks), logged with the machine.
+//   - The default skin (SKINFALL): a match host whose hello names gmshost.FeatureSkinFall rewrites, per connection,
+//     every id of a skin the connection's client lacks to its twin, the shaper's default (createGame's SkinFallback,
+//     from SkinFallback: the host copy's table; helloVerdict's Skins: what the connection's client holds, helloSkins).
+//     So a custom skin enters a player's list (gameSkinGuard, at each build of a game's shaper select lists) when the
+//     player's own client holds it and the host can show it as the default to the others: its pairs are in the game's
+//     table (hostedGame.skinTable) and the host names the feature (known once it said hello; before it, gmshost's
+//     rosterFor applies the rule below to every roster it sends a host without the feature). Logged once per game,
+//     skin and client that lacks it.
+//   - The everyone rule (SKINGUARD's, for a skin without pairs in the game's table, or a host without the feature): a
+//     custom skin that one human client of the game (a player or a spectator) lacks is withheld from everyone in it:
+//     it enters nobody's list and a saved choice of it falls back to the default (the account keeps the choice).
+//   - The host machine (SKINHOSTM: hostLacks): a skin is withheld from everyone when the game's match host runs (or
+//     may run) on a host machine whose registration doesn't name it in the server's version, logged with the machine.
 //   - A later joiner (skinJoinRefused): once a game started (a matchmade or practice game from its creation, a custom
-//     game from its start), a client that lacks a custom skin in its lists (skinsInUse: the host doesn't tell which
-//     was picked, so every one offered counts) is refused, as the map guard refuses one without the map (the error
-//     0x0131 and the System message). In a custom game's lobby a joiner is let in and the lists are built again.
-//   - SkinsRequired (skins_required = on): join and queue are refused to a client that lacks any skin the server
-//     offers, for operators who prefer "restart once" over "no skins this game".
+//     game from its start), a client that lacks a custom skin in its lists the host can't show it as the default
+//     (skinsInUse: the host doesn't tell which was picked, so every one offered counts) is refused, as the map guard
+//     refuses one without the map (the error 0x0131 and the System message). A joiner the host can show the default
+//     is let in; in a custom game's lobby every joiner is, and the lists are built again.
 //
-// What a player sees of a withheld skin: nothing but the missing card on the skin page (no message: the guard has no
-// notice that fits a skin someone else lacks); a refused join or queue: the map guard's error and System line.
+// What a player sees: an owner whose client holds the skin plays it; a client without the files sees the default on
+// every unit that wears it; a skin withheld from everyone: nothing but the missing card on the skin page (no message:
+// no notice fits a skin someone else lacks); a refused join: the map guard's error and System line.
 
 import (
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/netip"
 	"sort"
 	"strings"
@@ -37,25 +45,26 @@ import (
 
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/gmshost"
-	"dawngate/server/internal/matchmaker"
 	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/tunnel"
 )
 
-// skinStats are the guard's counters for its log lines: games with a skin withheld, joins and queues refused.
+// skinStats are the guard's counters for its log lines: games with a client shown a default (SKINFALL), games with a
+// skin withheld from everyone (of them for a host machine), joins refused.
 type skinStats struct {
-	mu                   sync.Mutex
-	games, joins, queues int
+	mu                       sync.Mutex
+	fall, all, machine, join int
 }
 
-func (st *skinStats) add(games, joins, queues int) string {
+func (st *skinStats) add(fall, all, machine, join int) string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.games += games
-	st.joins += joins
-	st.queues += queues
-	return fmt.Sprintf("the skin guard so far: %d game(s) with a skin withheld, %d join(s) and %d queue(s) refused",
-		st.games, st.joins, st.queues)
+	st.fall += fall
+	st.all += all
+	st.machine += machine
+	st.join += join
+	return fmt.Sprintf("the skin fallback so far: %d game(s) with a client shown a default, %d game(s) with a skin withheld "+
+		"from everyone (%d for a host machine), %d join(s) refused", st.fall, st.all, st.machine, st.join)
 }
 
 // ParseSkinTrust reads --trust-skins: "none" or "" (none), "all", or comma-separated addresses and networks, as
@@ -264,14 +273,102 @@ func guardPlayers(hg *hostedGame, players []*hostedPlayer) []guardPlayer {
 	return out
 }
 
-// gameSkinGuard is the guard at a game's list building: the custom skins (lower-cased names) not every human client of
-// the game (players: its players and spectators) holds in the server's version, or every one when the server can't
-// vouch for the match host's copy (mt: the game's match, nil before it is placed). Each withheld skin is logged once
-// per game with the accounts that lack it (hg nil: the services' tests, logged each time).
-func (s *Server) gameSkinGuard(hg *hostedGame, players []*hostedPlayer, mt *gmshost.Match) map[string]bool {
+// skinRule is what the guard decided at one build of a game's lists (gameSkinGuard).
+type skinRule struct {
+	all   map[string]bool           // withheld from everyone: a host machine lacks it, or the everyone rule
+	own   map[int64]map[string]bool // SKINFALL, by persona: the skins its own client lacks, withheld from it alone
+	lacks map[int64][]string        // by persona: every custom skin its client lacks (sorted): RosterEntry.SkinsLacked
+}
+
+// lackingFor are the custom skins (lower-cased names) withheld from persona id's lists: everyone's and its own.
+func (r skinRule) lackingFor(id int64) map[string]bool {
+	if len(r.own[id]) == 0 {
+		return r.all
+	}
+	out := maps.Clone(r.all)
+	if out == nil {
+		out = map[string]bool{}
+	}
+	for n := range r.own[id] {
+		out[n] = true
+	}
+	return out
+}
+
+// fallbackTable is createGame's SkinFallback (SKINFALL): per custom skin the server offers (by name), its pairs from
+// the host copy's table (SkinFallback), as asset ids. A skin without pairs, or with a pair the host would refuse (an
+// id 0, an asset equal to its twin), is left out: it has no table, so the everyone rule applies to it. Nil when none.
+func (s *Server) fallbackTable() []gmshost.SkinFallback {
+	var out []gmshost.SkinFallback
+	for _, it := range s.customSkins() {
+		name := strings.ToLower(it.Name)
+		pairs := s.SkinFallback[name]
+		if len(pairs) == 0 {
+			continue
+		}
+		f := gmshost.SkinFallback{Name: name}
+		for _, p := range pairs {
+			if p.AssetID == 0 || p.TwinID == 0 || p.AssetID == p.TwinID {
+				f.Pairs = nil
+				break
+			}
+			f.Pairs = append(f.Pairs, [2]uint32{p.AssetID, p.TwinID})
+		}
+		if len(f.Pairs) > 0 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// setSkinTable records which skins createGame's table carries.
+func (hg *hostedGame) setSkinTable(table []gmshost.SkinFallback) {
+	if hg == nil {
+		return
+	}
+	hg.mu.Lock()
+	defer hg.mu.Unlock()
+	hg.skinTable = nil
+	for _, f := range table {
+		if hg.skinTable == nil {
+			hg.skinTable = map[string]bool{}
+		}
+		hg.skinTable[f.Name] = true
+	}
+}
+
+// showsDefault says whether the game's match host can show custom skin name (lower case) as the shaper's default to a
+// client that lacks it (SKINFALL): the skin's pairs are in createGame's table and the host names the feature (mt nil:
+// not placed yet, so not known: gmshost's rosterFor decides for every roster it sends; a host that hasn't said hello
+// yet doesn't name it). Else why not, for the log.
+func (s *Server) showsDefault(hg *hostedGame, mt *gmshost.Match, name string) (bool, string) {
+	inTable := false
+	if hg != nil {
+		hg.mu.Lock()
+		inTable = hg.skinTable[name]
+		hg.mu.Unlock()
+	}
+	switch {
+	case !inTable:
+		return false, "the host copy's fallback table has no pairs for it, so no client can be shown the default instead"
+	case mt != nil && !mt.Supports(gmshost.FeatureSkinFall):
+		return false, fmt.Sprintf("its match host doesn't name the %s feature (an older match host), so it can't show the "+
+			"default instead", gmshost.FeatureSkinFall)
+	}
+	return true, ""
+}
+
+// gameSkinGuard is the guard at a game's list building (players: its human players and spectators; mt: the game's
+// match, nil before it is placed). Per custom skin: withheld from everyone when the server can't vouch for the match
+// host's copy (hostLacks); else, when the host can show it as the default (showsDefault), withheld only from each
+// player whose own client lacks it (the others are shown the default); else withheld from everyone when one human
+// client lacks it (SKINGUARD's everyone rule). Logged once per game, skin and client (hg nil: the services' tests,
+// logged each time), with the counter once per game and kind.
+func (s *Server) gameSkinGuard(hg *hostedGame, players []*hostedPlayer, mt *gmshost.Match) skinRule {
+	rule := skinRule{all: map[string]bool{}, own: map[int64]map[string]bool{}, lacks: map[int64][]string{}}
 	customs := s.customSkins()
 	if len(customs) == 0 {
-		return nil
+		return rule
 	}
 	gid, want := int64(0), ""
 	if hg != nil {
@@ -279,43 +376,115 @@ func (s *Server) gameSkinGuard(hg *hostedGame, players []*hostedPlayer, mt *gmsh
 		gid, want = hg.game.ID, hg.want
 		hg.mu.Unlock()
 	}
-	lacking := map[string]bool{}
 	var lines []string
+	var fell, withheld, machine bool
 	hostLack := s.hostLacks(mt, want, customs)
 	humans := guardPlayers(hg, players)
 	for _, it := range customs {
 		name := strings.ToLower(it.Name)
+		var lackers []guardPlayer
+		var whys []string
+		for _, p := range humans {
+			if chk := s.holdsSkin(p.conn, name, skinTitle(it)); !chk.ok {
+				lackers = append(lackers, p)
+				whys = append(whys, chk.why)
+				rule.lacks[p.id] = append(rule.lacks[p.id], name)
+			}
+		}
 		if why, ok := hostLack[name]; ok {
-			lacking[name] = true
+			rule.all[name], machine = true, true
 			if hg.logOnce("host|" + name) {
 				lines = append(lines, fmt.Sprintf("skin guard: game %d: %s (%q) withheld from everyone in it: %s",
 					gid, name, skinTitle(it), why))
 			}
 			continue
 		}
-		for _, p := range humans {
-			chk := s.holdsSkin(p.conn, name, skinTitle(it))
-			if chk.ok {
-				continue
-			}
-			lacking[name] = true
-			if hg.logOnce(fmt.Sprintf("%s|%d", name, p.id)) {
-				who := "player"
-				if p.viewer {
-					who = "spectator"
+		if len(lackers) == 0 {
+			continue
+		}
+		ok, whyNot := s.showsDefault(hg, mt, name)
+		if !ok {
+			rule.all[name], withheld = true, true
+			for i, p := range lackers {
+				if hg.logOnce(fmt.Sprintf("%s|%d", name, p.id)) {
+					lines = append(lines, fmt.Sprintf("skin fallback: game %d: %s (%q) withheld from everyone in it: %s lacks it: "+
+						"%s; and %s", gid, name, skinTitle(it), p.words(), whys[i], whyNot))
 				}
-				lines = append(lines, fmt.Sprintf("skin guard: game %d: %s (%q) withheld from everyone in it: %s %d %q lacks it: %s",
-					gid, name, skinTitle(it), who, p.id, p.name, chk.why))
+			}
+			continue
+		}
+		fell = true
+		newLacker := false
+		for _, p := range lackers {
+			if !p.viewer {
+				if rule.own[p.id] == nil {
+					rule.own[p.id] = map[string]bool{}
+				}
+				rule.own[p.id][name] = true
+			}
+			if hg.logOnce(fmt.Sprintf("fall|%s|%d", name, p.id)) {
+				newLacker = true
 			}
 		}
+		if newLacker {
+			lines = append(lines, s.fallbackLine(gid, it, humans, lackers, whys))
+		}
 	}
-	if len(lacking) > 0 && hg.logOnce("game") {
-		lines = append(lines, s.skinStats.add(1, 0, 0))
+	fall, all, mach := 0, 0, 0
+	if fell && hg.logOnce("count|fall") {
+		fall = 1
+	}
+	if (withheld || machine) && hg.logOnce("count|all") {
+		all = 1
+	}
+	if machine && hg.logOnce("count|machine") {
+		mach = 1
+	}
+	if fall+all+mach > 0 {
+		lines = append(lines, s.skinStats.add(fall, all, mach, 0))
 	}
 	for _, l := range lines {
 		s.Log.Logf("blaze", "   %s", l)
 	}
-	return lacking
+	for id := range rule.lacks {
+		sort.Strings(rule.lacks[id])
+	}
+	return rule
+}
+
+// fallbackLine is the operator's line for a skin the host shows as the default to the clients that lack it: who may
+// get it in their list (the players whose client holds it) and who is shown the default.
+func (s *Server) fallbackLine(gid int64, it content.Item, humans, lackers []guardPlayer, whys []string) string {
+	lacks := map[int64]bool{}
+	for _, p := range lackers {
+		lacks[p.id] = true
+	}
+	var offered []string
+	for _, p := range humans {
+		if !p.viewer && !lacks[p.id] {
+			offered = append(offered, fmt.Sprintf("%d %q", p.id, p.name))
+		}
+	}
+	if len(offered) == 0 {
+		offered = []string{"nobody"}
+	}
+	var shown, reasons []string
+	for i, p := range lackers {
+		shown = append(shown, p.words())
+		reasons = append(reasons, fmt.Sprintf("%q: %s", p.name, whys[i]))
+	}
+	return fmt.Sprintf("skin fallback: game %d: %s (%q) offered to %s; shown as the default to %s (lack it: %s)", gid,
+		strings.ToLower(it.Name), skinTitle(it), strings.Join(offered, ", "), strings.Join(shown, ", "),
+		strings.Join(reasons, "; "))
+}
+
+// words names the client for a log line: `player 2000000002 "bravo"` (or spectator).
+func (p guardPlayer) words() string {
+	who := "player"
+	if p.viewer {
+		who = "spectator"
+	}
+	return fmt.Sprintf("%s %d %q", who, p.id, p.name)
 }
 
 // logOnce reports whether key wasn't logged for the game yet (and marks it); a nil game always logs.
@@ -418,9 +587,11 @@ func lowerNames(items []content.Item) []string {
 	return out
 }
 
-// skinJoinRefused is the guard at a join into game gid (its name): with SkinsRequired every offered skin, else once the
-// game started the custom skins in use there; false when the client holds them all (or none is in use), else true
-// after the error reply was set (ErrMapFilesMissing, the map guard's), logged and told to the player.
+// skinJoinRefused is the guard at a join into game gid (its name): once the game started, the custom skins in use there
+// that its match host can't show the joiner as the default (showsDefault: a host without the feature, a skin without
+// pairs in the game's table); false when the client holds them all (or none is in use), else true after the error
+// reply was set (ErrMapFilesMissing, the map guard's), logged and told to the player. A joiner that lacks a skin the
+// host shows as the default is let in (its verdict names what it holds: helloSkins).
 func (s *Server) skinJoinRefused(r *Request, hg *hostedGame, gid int64, gname string) bool {
 	customs := s.customSkins()
 	if len(customs) == 0 {
@@ -431,35 +602,29 @@ func (s *Server) skinJoinRefused(r *Request, hg *hostedGame, gid int64, gname st
 		what = fmt.Sprintf("%q", gname)
 	}
 	me := personaOf(r.Conn)
-	refuse := func(need []content.Item, titles, whys []string, rule, text string) bool {
-		s.Log.Logf("blaze", "   joinGame: game %d: player %d refused: %s, and %s (skin guard); error reply %#04x; %s", gid, me, rule,
-			strings.Join(whys, "; "), ErrMapFilesMissing, s.skinStats.add(0, 1, 0))
-		text += " " + s.skinFix(r.Conn, lowerNames(need))
-		conn := r.Conn
-		r.After(func() { s.tellMap(conn, text) })
-		r.Fail(ErrMapFilesMissing)
-		return true
-	}
-	if s.SkinsRequired {
-		if titles, whys, _ := s.missingSkins(r.Conn, customs); len(titles) > 0 {
-			return refuse(customs, titles, whys, "this server requires its custom skins (--skins-required)",
-				fmt.Sprintf("You can't join %s: this server requires its custom skins, and your copy of Dawngate doesn't have "+
-					"%s in this server's version.", what, joinTitles(titles)))
-		}
-	}
 	hg.mu.Lock()
 	started := hg.custom == nil || hg.custom.started
-	inUse, final, hasMatch := hg.skinsInUse, hg.skinsFinal, hg.match != nil
+	inUse, final, mt := hg.skinsInUse, hg.skinsFinal, hg.match
 	hg.mu.Unlock()
 	if !started {
 		return false // a lobby: its lists are built again with the joiner
 	}
-	var need []content.Item
+	var need, shown []content.Item
 	for _, it := range customs {
+		name := strings.ToLower(it.Name)
 		// the start's lists not recorded yet (being built): every custom skin counts, until they are
-		if inUse[strings.ToLower(it.Name)] || (!final && hasMatch) {
-			need = append(need, it)
+		if !inUse[name] && (final || mt == nil) {
+			continue
 		}
+		if ok, _ := s.showsDefault(hg, mt, name); ok && mt != nil {
+			shown = append(shown, it)
+			continue
+		}
+		need = append(need, it)
+	}
+	if _, whys, _ := s.missingSkins(r.Conn, shown); len(whys) > 0 {
+		s.Log.Logf("blaze", "   joinGame: game %d: player %d may join: its match host shows it the default for %s (skin fallback)",
+			gid, me, strings.Join(whys, "; "))
 	}
 	titles, whys, _ := s.missingSkins(r.Conn, need)
 	if len(titles) == 0 {
@@ -469,9 +634,14 @@ func (s *Server) skinJoinRefused(r *Request, hg *hostedGame, gid int64, gname st
 		}
 		return false
 	}
-	return refuse(need, titles, whys, "a custom skin is in use there",
-		fmt.Sprintf("You can't join %s: it uses the custom skin %s, and your copy of Dawngate doesn't have it in this "+
-			"server's version.", what, joinTitles(titles)))
+	s.Log.Logf("blaze", "   joinGame: game %d: player %d refused: a custom skin is in use there, and %s (skin guard); error reply "+
+		"%#04x; %s", gid, me, strings.Join(whys, "; "), ErrMapFilesMissing, s.skinStats.add(0, 0, 0, 1))
+	text := fmt.Sprintf("You can't join %s: it uses the custom skin %s, and your copy of Dawngate doesn't have it in this "+
+		"server's version. %s", what, joinTitles(titles), s.skinFix(r.Conn, lowerNames(need)))
+	conn := r.Conn
+	r.After(func() { s.tellMap(conn, text) })
+	r.Fail(ErrMapFilesMissing)
+	return true
 }
 
 func joinTitles(t []string) string {
@@ -484,53 +654,95 @@ func joinTitles(t []string) string {
 	return strings.Join(t[:len(t)-1], ", ") + " and " + t[len(t)-1]
 }
 
-// skinQueueRefused is SkinsRequired at a PvP queue request (ticket t: its owner and a party's members): each member
-// must hold every offered skin. Otherwise the request gets ErrMapFilesMissing (the client's pop-up), each member who
-// lacks one is told, and the owner too when the one who lacks it is another member.
-func (s *Server) skinQueueRefused(r *Request, t *matchmaker.Ticket) bool {
-	if !s.SkinsRequired {
-		return false
+// helloSkins answers gmshost's Events.HelloSkins (SKINFALL): the custom skins with a fallback table (SkinFallback)
+// that the client behind a verifyHello holds in the server's version, for the host's helloVerdict (gmshost names only
+// those of the game's table, and only to a host with the feature). The client is the claimed persona's Blaze
+// connection behind the GMS address: the tunnel session's login (TunnelFlow), a direct login from the same IP (every
+// loopback address counting as one), or for a host machine's match gateway (REGION5's away session, whose session
+// hello names no skins) the persona's every login at home. Several connections (two clients of one account): only
+// what each of them holds. None found: none (the host shows that connection the default for every skin).
+func (s *Server) helloSkins(mt *gmshost.Match, v gmshost.VerifyHello) []string {
+	if len(s.SkinFallback) == 0 {
+		return nil
 	}
-	customs := s.customSkins()
-	if len(customs) == 0 {
-		return false
+	conns, how := s.helloConns(mt, v)
+	titles := map[string]string{}
+	for _, it := range s.customSkins() {
+		titles[strings.ToLower(it.Name)] = skinTitle(it)
 	}
-	ms := t.Data.(*mmSession)
-	var out, others, whys []string
-	for i, m := range ms.members {
-		titles, why, _ := s.missingSkins(m.conn, customs)
-		if len(titles) == 0 {
-			continue
+	var held, lacks []string
+	for name := range s.SkinFallback {
+		ok := len(conns) > 0
+		why := "no login of it found behind " + v.Addr
+		for _, c := range conns {
+			if chk := s.holdsSkin(c, name, titles[name]); !chk.ok {
+				ok, why = false, chk.why
+				break
+			}
 		}
-		out = append(out, t.Players[i].Name)
-		whys = append(whys, fmt.Sprintf("player %d: %s", t.Players[i].ID, strings.Join(why, "; ")))
-		text := fmt.Sprintf("You can't queue: this server requires its custom skins, and your copy of Dawngate doesn't have %s "+
-			"in this server's version. %s", joinTitles(titles), s.skinFix(m.conn, lowerNames(customs)))
-		if i > 0 {
-			others = append(others, t.Players[i].Name)
-			text = fmt.Sprintf("%s's party can't queue with you: this server requires its custom skins, and your copy of Dawngate "+
-				"doesn't have %s in this server's version. %s", t.Players[0].Name, joinTitles(titles), s.skinFix(m.conn, lowerNames(customs)))
+		if ok {
+			held = append(held, name)
+		} else {
+			lacks = append(lacks, name+": "+why)
 		}
-		conn := m.conn
-		r.After(func() { s.tellMap(conn, text) })
 	}
-	if len(out) == 0 {
-		return false
+	sort.Strings(held)
+	sort.Strings(lacks)
+	line := fmt.Sprintf("   match %d: verifyHello: %s (player %d, %s): holds %s", mt.ID, v.Addr, v.User, how, describeList(held))
+	if len(lacks) > 0 {
+		line += "; lacks " + strings.Join(lacks, "; ")
 	}
-	if len(others) > 0 {
-		text := fmt.Sprintf("This server requires its custom skins, which the copies of %s don't have in this server's version; "+
-			"they close the game and start it again with Start-Client.exe, which installs them.", strings.Join(others, ", "))
-		owner := ms.members[0].conn
-		r.After(func() { s.tellMap(owner, text) })
-	}
-	s.Log.Logf("blaze", "   matchmaking for %d refused: this server requires its custom skins (--skins-required), and %s "+
-		"lack(s) them (%s) (skin guard); error reply %#04x; %s", t.Players[0].ID, strings.Join(out, ", "), strings.Join(whys, "; "),
-		ErrMapFilesMissing, s.skinStats.add(0, 0, 1))
-	r.Fail(ErrMapFilesMissing)
-	return true
+	s.Log.Logf("blaze", "%s (skin fallback)", line)
+	return held
 }
 
-// DescribeSkinGuard is the guard's start-up line: the versions it checks, the direct clients, skins_required.
+// helloConns are the Blaze connections of persona v.User behind GMS address v.Addr (helloSkins), and how they were
+// found.
+func (s *Server) helloConns(mt *gmshost.Match, v gmshost.VerifyHello) ([]*Conn, string) {
+	return s.helloConnsAt(v, s.gatedMatch(mt))
+}
+
+// helloConnsAt is helloConns for a match that runs on a host machine with a match gateway (away) or not.
+func (s *Server) helloConnsAt(v gmshost.VerifyHello, away bool) ([]*Conn, string) {
+	all := s.connsOf(v.User)
+	if away { // REGION5: the away session's skins are its home session's
+		return all, "its logins at home (a host machine's match gateway)"
+	}
+	ap, err := netip.ParseAddrPort(v.Addr)
+	if err != nil {
+		return nil, "a bad address"
+	}
+	var out []*Conn
+	if s.TunnelFlow != nil {
+		if id, flow := s.TunnelFlow(ap); flow {
+			for _, c := range all {
+				if t := c.TunnelAddr(); t != nil && t.Session == id {
+					out = append(out, c)
+				}
+			}
+			return out, "its tunnel session's login"
+		}
+	}
+	from := ap.Addr().Unmap()
+	for _, c := range all {
+		if c.TunnelAddr() != nil {
+			continue
+		}
+		if a := c.Addr(); a == from || a.IsLoopback() && from.IsLoopback() {
+			out = append(out, c)
+		}
+	}
+	return out, "its direct login"
+}
+
+func describeList(l []string) string {
+	if len(l) == 0 {
+		return "none"
+	}
+	return strings.Join(l, ", ")
+}
+
+// DescribeSkinGuard is the guard's start-up line: the rule, the versions it checks, the direct clients.
 func (s *Server) DescribeSkinGuard() string {
 	customs := s.customSkins()
 	if len(customs) == 0 {
@@ -545,7 +757,9 @@ func (s *Server) DescribeSkinGuard() string {
 			unknown = append(unknown, n)
 		}
 	}
-	line := "skin guard: a custom skin is offered in a game only when every client of it holds the server's version"
+	line := "skin guard: a custom skin enters a player's lists when its own client holds the server's version; a client that " +
+		"lacks it is shown the shaper's default skin (a skin without a fallback table, or a match host without the feature: " +
+		"offered only when every client of the game holds it)"
 	if len(known) > 0 {
 		line += "; by version: " + strings.Join(known, ", ") + " (the host copy's record)"
 	}
@@ -561,9 +775,6 @@ func (s *Server) DescribeSkinGuard() string {
 		}
 		sort.Strings(parts)
 		line += "; TEST: --client-skins (a test aid) " + strings.Join(parts, "; ")
-	}
-	if s.SkinsRequired {
-		line += "; skins required: join and queue refused to a client without every one (--skins-required)"
 	}
 	return line
 }

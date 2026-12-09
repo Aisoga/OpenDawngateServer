@@ -57,9 +57,9 @@ var hostMachineKeys = []string{RoleKey, "main_server", "main_pin", "machine_name
 	"gateway_port", "gms_ports", "log_days", "wine", "folder", "zip", GameSourcesKey, "server_flags", CustomSkinsKey}
 
 // hostMachineMainSkinKeys are the main server's skin keys that mean nothing on a host machine: the main server decides
-// who owns a skin (skins_free), whether a player must hold every skin (skins_required) and hands the skins out
-// (serve_skins) for every game, wherever it runs. A host machine says so and doesn't read them (HostMachineSkinSetup).
-var hostMachineMainSkinKeys = []string{SkinsFreeKey, SkinsRequiredKey, ServeSkinsKey}
+// who owns a skin (skins_free) and hands the skins out (serve_skins) for every game, wherever it runs. A host machine
+// says so and doesn't read them (HostMachineSkinSetup).
+var hostMachineMainSkinKeys = []string{SkinsFreeKey, ServeSkinsKey}
 
 // hostMachineControlPort is the host machine's relay port for its hosts' control connections (on 127.0.0.1); the
 // tests take 0 (any free port) so that they keep off a server on this PC.
@@ -382,7 +382,9 @@ type hostMachineRun struct {
 func hostMachineKeyNotes(cfg Config, path string) []string {
 	var notes, mainKeys, skinKeys []string
 	for _, k := range cfg.Unknown(hostMachineKeys...) {
-		if slices.Contains(hostMachineMainSkinKeys, k) {
+		if note := goneKeyNote(path, k); note != "" { // a removed key (skins.go)
+			notes = append(notes, note)
+		} else if slices.Contains(hostMachineMainSkinKeys, k) {
 			skinKeys = append(skinKeys, k)
 		} else if slices.Contains(serverKeys, k) {
 			mainKeys = append(mainKeys, k)

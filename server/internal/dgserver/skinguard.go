@@ -12,10 +12,10 @@ import (
 
 // skinGuard gives Blaze the skin guard's setup (blaze/skinguard.go): the server's version of each custom skin it offers
 // (the host copy's record, which the setup wrote and from which the offer comes: serverSkins), --trust-skins,
-// --client-skins, --skins-required, and skin delivery's skins for the refusals' text. Without a record (no --gms-dir,
+// --client-skins, and skin delivery's skins for the refusals' text. Without a record (no --gms-dir,
 // a copy set up before the record existed) no version is known: only --trust-skins' direct clients hold a skin then.
 func (cfg config) skinGuard(bz *blaze.Server, c *content.Content) error {
-	bz.SkinTrust, bz.ClientSkins, bz.SkinsRequired = cfg.skinTrust, cfg.clientSkins, cfg.skinsRequired
+	bz.SkinTrust, bz.ClientSkins = cfg.skinTrust, cfg.clientSkins
 	served := cfg.skinServe.served
 	bz.SkinServed = func(name string) bool {
 		if served == nil {

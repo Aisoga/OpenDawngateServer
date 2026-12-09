@@ -89,6 +89,10 @@ type thisPC struct {
 	// economy is Start-Client.ini's economy (--economy): "on" or "off" wins over the folder's Start-Server.ini; ""
 	// takes that file's economy, on without one (the skin economy, as Start-Server runs it)
 	economy string
+	// skinDownloadsOff (Start-Client.ini's skin_download = off): the host copy holds only the player's own skin
+	// packages, as the player copy does (PlayerSkinSetup), so This PC offers no skin the player copy lacks
+	skinDownloadsOff bool
+
 	run     func([]string, dgserver.Hooks) int // dgserver.Run
 	logf    func(format string, a ...any)      // the front's log (may be nil)
 	changed func()                             // the list should be written again (the front's wantList)
@@ -392,7 +396,7 @@ func (p *thisPC) start(done chan struct{}) {
 		SkipFailedMaps: p.skipFailedMaps}
 	skinsDir := ""
 	if p.hostDir != "" { // the player's set (the player copy's): with local trust its player owns every skin of it
-		dir, sel, err := PlayerSkinSetup(filepath.Dir(p.hostDir))
+		dir, sel, err := PlayerSkinSetup(filepath.Dir(p.hostDir), !p.skinDownloadsOff)
 		if err != nil {
 			release()
 			fail(err.Error())

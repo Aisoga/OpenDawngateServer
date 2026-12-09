@@ -1329,7 +1329,8 @@ static void TestHostControlMapRules2(const std::string& examplesPath) {
       finishLines.push_back(l);
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !startLine.empty() && finishLines.size() == 2);
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "longlines,startack");  // WINBIND-B's host
+  const std::vector<std::string> feats =
+      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall");  // WINBIND-B's host
   CHECK(feats.size() == 4 && feats[0] == kFeatureRules && feats[1] == kFeatureRules2 && feats[2] == kFeatureMapRules &&
         feats[3] == kFeatureMapRules2);
   CHECK_STR(std::string(kFeatureMapRules2), "maprules2");
@@ -1411,14 +1412,16 @@ static void TestHostControlMapRules2(const std::string& examplesPath) {
 static void TestHostControlLongLines(const std::string& examplesPath) {
   std::string helloLine, updateLine, createLine;
   for (const std::string& l : ReadExamples(examplesPath)) {
-    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"startack\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"startack\"") != std::string::npos &&
+        l.find("\"skinfall\"") == std::string::npos)
+      helloLine = l;
     if (l.find("\"t\":\"reportGMSUpdate\"") != std::string::npos && l.find("\"started\"") != std::string::npos)
       updateLine = l;
     if (l.find("\"mode\":\"custom\"") != std::string::npos && l.find("\"mapRules\"") == std::string::npos)
       createLine = l;
   }
   CHECK(!helloLine.empty() && !updateLine.empty() && !createLine.empty());
-  const std::vector<std::string> feats = HostFeatures();
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall");  // CTLLINE's host
   CHECK(feats.size() == 6 && feats[4] == kFeatureLongLines && feats[5] == kFeatureStartAck);
   CHECK_STR(std::string(kFeatureLongLines), "longlines");
   CHECK_STR(std::string(kFeatureStartAck), "startack");
@@ -1522,7 +1525,7 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
 // before MAPRULES4 (the shared example with rules and rules2 only), byte for byte; blanks, unknown and repeated names.
 static void TestFeaturesWithout(const std::string& examplesPath) {
   const std::vector<std::string> all = HostFeatures();
-  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack");
+  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall");
   CHECK(older.size() == 2 && older[0] == kFeatureRules && older[1] == kFeatureRules2);
   std::string helloLine;
   for (const std::string& l : ReadExamples(examplesPath))
@@ -1535,19 +1538,89 @@ static void TestFeaturesWithout(const std::string& examplesPath) {
   CHECK(FeaturesWithout(all, "") == all);
   CHECK(FeaturesWithout(all, "nothing,") == all);
   const std::vector<std::string> one =
-      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack");
+      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall ");
   CHECK(one.size() == 1 && one[0] == kFeatureRules);
-  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack").empty());
-  // WINBIND-B: features_off=maprules2,longlines,startack is a host from before WINBIND-B (MAPRULES4's hello)
-  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack");
+  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall").empty());
+  // WINBIND-B: features_off=maprules2,longlines,startack,skinfall is a host from before WINBIND-B (MAPRULES4's hello)
+  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall");
   CHECK(mr4.size() == 3 && mr4[2] == kFeatureMapRules);
-  // CTLLINE: features_off=longlines,startack is a host from before CTLLINE (WINBIND-B's hello)
-  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack");
+  // CTLLINE: features_off=longlines,startack,skinfall is a host from before CTLLINE (WINBIND-B's hello)
+  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall");
   CHECK(wb.size() == 4 && wb[3] == kFeatureMapRules2);
+  // SKINFALL2: features_off=skinfall is a host from before SKINFALL2 (CTLLINE's hello)
+  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall");
+  CHECK(ctl.size() == 6 && ctl[5] == kFeatureStartAck);
   // no features at all: the hello leaves the field out, as a host from before RULES1
   Hello none{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1",
-             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack")};
+             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall")};
   CHECK(Encode(none).find("features") == std::string::npos);
+}
+
+// SKINFALL2: this build's host names "skinfall" last; createGame's skinFallback and helloVerdict's skins round-trip
+// with the shared examples (each written last, omitted when empty); absent or null read as none; anything else in
+// skinFallback refuses the line.
+static void TestHostControlSkinFall(const std::string& examplesPath) {
+  std::string helloLine, createLine, verdictLine;
+  for (const std::string& l : ReadExamples(examplesPath)) {
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"skinfall\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"skinFallback\"") != std::string::npos)
+      createLine = l;
+    if (l.find("\"t\":\"helloVerdict\"") != std::string::npos && l.find("\"skins\"") != std::string::npos)
+      verdictLine = l;
+  }
+  CHECK(!helloLine.empty() && !createLine.empty() && !verdictLine.empty());
+  const std::vector<std::string> feats = HostFeatures();
+  CHECK(feats.size() == 7 && feats[6] == kFeatureSkinFall);
+  CHECK_STR(std::string(kFeatureSkinFall), "skinfall");
+  Message m;
+  std::string err;
+  CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
+  CHECK(Decode(createLine, m, &err));
+  const CreateGame& g = std::get<CreateGame>(m);
+  CHECK(g.skinFallback.size() == 1 && g.skinFallback[0].name == "custom" && g.skinFallback[0].pairs.size() == 2);
+  if (g.skinFallback.size() == 1 && g.skinFallback[0].pairs.size() == 2) {
+    CHECK(g.skinFallback[0].pairs[0].first == 0x275567B6u && g.skinFallback[0].pairs[0].second == 0x3BB11B9Bu);
+    CHECK(g.skinFallback[0].pairs[1].first == 0x1B04C79Eu && g.skinFallback[0].pairs[1].second == 0x4079AF29u);
+  }
+  CHECK_STR(Encode(g), createLine + "\n");
+  CHECK(Decode(verdictLine, m, &err));
+  const HelloVerdict& v = std::get<HelloVerdict>(m);
+  CHECK(v.ok && v.skins.size() == 1 && v.skins[0] == "custom");
+  CHECK_STR(Encode(v), verdictLine + "\n");
+  // none: not written; absent or null read as none
+  CreateGame none;
+  CHECK(Encode(none).find("skinFallback") == std::string::npos);
+  CHECK(Encode(HelloVerdict{"a:1", 5, true, {}}).find("skins") == std::string::npos);
+  CHECK(Decode("{\"t\":\"createGame\",\"skinFallback\":null}", m, &err) && std::get<CreateGame>(m).skinFallback.empty());
+  CHECK(Decode("{\"t\":\"helloVerdict\",\"ok\":true}", m, &err) && std::get<HelloVerdict>(m).skins.empty());
+  // the largest id and an empty pair list are taken (the host fails such a skin itself)
+  CHECK(Decode("{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[4294967295,1]]},{\"name\":\"y\","
+               "\"pairs\":[]}]}",
+               m, &err));
+  CHECK(std::get<CreateGame>(m).skinFallback.size() == 2 && std::get<CreateGame>(m).skinFallback[0].pairs[0].first ==
+                                                                0xFFFFFFFFu);
+  // hostile or broken: refused, with the field's name
+  for (const char* bad : {
+           "{\"t\":\"createGame\",\"skinFallback\":{}}",
+           "{\"t\":\"createGame\",\"skinFallback\":[5]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"pairs\":[[1,2]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"\",\"pairs\":[[1,2]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\"}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[1]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[1,2,3]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[0,2]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[1,-2]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[4294967296,2]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[\"1\",2]]}]}",
+           "{\"t\":\"createGame\",\"skinFallback\":[{\"name\":\"x\",\"pairs\":[[1.5,2]]}]}",
+       }) {
+    err.clear();
+    CHECK(!Decode(bad, m, &err));
+    CHECK(err.find("skinFallback") != std::string::npos);
+  }
+  err.clear();
+  CHECK(!Decode("{\"t\":\"helloVerdict\",\"skins\":[1]}", m, &err));
+  CHECK(err.find("skins") != std::string::npos);
 }
 
 int main(int argc, char** argv) {
@@ -1571,6 +1644,7 @@ int main(int argc, char** argv) {
   TestFeaturesWithout(examples);         // MAPRULES8
   TestHostControlMapRules2(examples);    // WINBIND-B
   TestHostControlLongLines(examples);    // CTLLINE
+  TestHostControlSkinFall(examples);     // SKINFALL2
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

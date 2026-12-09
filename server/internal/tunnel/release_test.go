@@ -61,8 +61,8 @@ func TestSessionHelloWire(t *testing.T) {
 	if back, _ := readSessionHello(r, ver); back.release != "a-b-c" {
 		t.Errorf("an odd name read as %q", back.release)
 	}
-	if _, _, err := readHello(bytes.NewReader([]byte("DGTN\x06\x01"))); err != errVersion {
-		t.Errorf("version 6: %v", err)
+	if _, _, err := readHello(bytes.NewReader([]byte("DGTN\x07\x01"))); err != errVersion {
+		t.Errorf("version 7: %v", err)
 	}
 }
 

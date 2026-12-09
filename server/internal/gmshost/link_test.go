@@ -396,7 +396,7 @@ func TestLinkRelay(t *testing.T) {
 	}
 	select {
 	case m := <-verdicts:
-		if m != (HelloVerdict{Addr: "127.0.0.1:5001", User: 8, OK: true}) {
+		if !reflect.DeepEqual(m, HelloVerdict{Addr: "127.0.0.1:5001", User: 8, OK: true}) {
 			t.Errorf("verdict %#v", m)
 		}
 	case <-time.After(5 * time.Second):

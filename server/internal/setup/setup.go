@@ -339,6 +339,7 @@ func (s *Setup) Server(o ServerOptions) error {
 	if host {
 		s.stepSkinsSet("host", s.HostCopy())
 		s.stepBotProfiles("host bots", s.HostCopy())
+		s.stepSkinsFallback("host", s.HostCopy()) // SKINFALL1: the fallback table, before the record
 		s.stepSkinsRecord("host", s.HostCopy())
 		s.stepRoleVim("host role vim tooltip", s.HostCopy(), false)
 		s.stepMapMM("host MM_Map_v3", s.HostCopy())

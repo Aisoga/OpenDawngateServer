@@ -69,6 +69,33 @@ func (a *Addr) Skins() (skins []InstalledSkin, named bool) {
 	return a.sess.skins, a.sess.skins != nil
 }
 
+// SkinDownloadsOff says whether the session's Start-Client said in its hello (flagsVersion) that its player turned
+// skin downloads off (skin_download = off: its copy holds none of a server's delivered skins, only the player's own
+// packages); false for an earlier hello (a Start-Client before the switch was sent, or one with downloads on) and an
+// address without a session. Blaze's login notice then leaves skins out.
+func (a *Addr) SkinDownloadsOff() bool {
+	if a == nil || a.sess == nil {
+		return false
+	}
+	a.sess.mu.Lock()
+	defer a.sess.mu.Unlock()
+	return a.sess.flags&flagSkinDownloadsOff != 0
+}
+
+// FakeSessionContentAddr is FakeSessionAddr whose Start-Client named maps and skins (nil: none named) and said
+// whether skin downloads are off (a version 6 hello's flag).
+func FakeSessionContentAddr(ip net.IP, port int, release string, same bool, maps []InstalledMap, skins []InstalledSkin,
+	skinDownloadsOff bool) *Addr {
+	a := FakeSessionSkinsAddr(ip, port, release, same, skins)
+	if maps != nil {
+		a.sess.maps = append([]InstalledMap{}, maps...)
+	}
+	if skinDownloadsOff {
+		a.sess.flags |= flagSkinDownloadsOff
+	}
+	return a
+}
+
 // FakeSessionSkinsAddr is FakeSessionAddr whose Start-Client also named skins (nil: none named, an older hello).
 func FakeSessionSkinsAddr(ip net.IP, port int, release string, same bool, skins []InstalledSkin) *Addr {
 	a := FakeSessionAddr(ip, port, release, same)

@@ -181,9 +181,12 @@ func ParseSet(b []byte) (Set, error) {
 }
 
 // lines parses the common format: comments, "format 1" first, then key lines handed to each.
-func lines(b []byte, each func(key, val string) error) error {
-	if len(b) > maxFile {
-		return fmt.Errorf("larger than %d KB", maxFile>>10)
+func lines(b []byte, each func(key, val string) error) error { return linesMax(b, maxFile, each) }
+
+// linesMax is lines for a file of at most max bytes.
+func linesMax(b []byte, max int, each func(key, val string) error) error {
+	if len(b) > max {
+		return fmt.Errorf("larger than %d KB", max>>10)
 	}
 	if !utf8Printable(b) {
 		return errors.New("not printable UTF-8 text")
@@ -285,11 +288,15 @@ func WriteCopy(copy string, s Set) error {
 	return writeFile(RecordPath(copy), s.Text(RecordComment...))
 }
 
-// RemoveCopy removes a copy's record (the setup's first step of a changed set); none there is fine.
+// RemoveCopy removes a copy's record (the setup's first step of a changed set) and its fallback table with it
+// (SKINFALL: the table is bound to the record's versions); none there is fine.
 func RemoveCopy(copy string) error {
 	err := os.Remove(RecordPath(copy))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		err = nil
+	}
+	if ferr := RemoveFallback(copy); err == nil {
+		err = ferr
 	}
 	return err
 }

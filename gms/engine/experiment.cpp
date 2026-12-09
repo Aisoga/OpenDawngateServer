@@ -62,6 +62,7 @@
 #include "matchstats_sources.h"
 #include "passives.h"
 #include "matchrec.h"
+#include "skinfall.h"  // SKINFALL2: the "stats skin fallback:" line
 #include "perf.h"
 #include "regen.h"
 #include "shop.h"
@@ -834,6 +835,8 @@ void Stats(unsigned now, bool histo) {
     Log("stats gms: %s", gs);
     char cs[1400];  // D7c: the takeover counters made the line longer than 700; REFUND1 the undo counters
     if (GmsHostFormatCommandStats(cs, sizeof cs)) Log("stats commands: %s", cs);
+    char sk[700];  // SKINFALL2: in every window in which the filter scanned a message
+    if (skinfallhost::FormatStats(sk, sizeof sk)) Log("stats skin fallback: %s", sk);
     if (histo && banter::Enabled()) {  // D11b
       char bt[600];
       banter::FormatStats(bt, sizeof bt);

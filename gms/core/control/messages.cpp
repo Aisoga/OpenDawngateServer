@@ -131,6 +131,21 @@ struct Encoder {
       if (m.mapRules.bindings != 0) r.Set("bindings", Json::Int(m.mapRules.bindings));  // WINBIND-B
       o.Set("mapRules", std::move(r));
     }
+    if (!m.skinFallback.empty()) {  // SKINFALL2 (Go: omitempty): [{"name","pairs":[[asset, twin], ...]}]
+      Json list = Json::Array();
+      for (const CreateGame::SkinFallback& s : m.skinFallback) {
+        Json pairs = Json::Array();
+        for (const auto& p : s.pairs) {
+          Json pair = Json::Array();
+          pair.Push(Json::Int(p.first)).Push(Json::Int(p.second));
+          pairs.Push(std::move(pair));
+        }
+        Json e = Json::Object();
+        e.Set("name", Json::Str(s.name)).Set("pairs", std::move(pairs));
+        list.Push(std::move(e));
+      }
+      o.Set("skinFallback", std::move(list));
+    }
   }
   void operator()(const GameReady& m) { o.Set("port", Json::Int(m.port)); }
   void operator()(const AddPlayer& m) { o.Set("user", Json::Int(m.user)).Set("index", Json::Int(m.index)); }
@@ -172,6 +187,7 @@ struct Encoder {
   void operator()(const VerifyHello& m) { o.Set("addr", Json::Str(m.addr)).Set("user", Json::Int(m.user)); }  // SEATAUTH
   void operator()(const HelloVerdict& m) {
     o.Set("addr", Json::Str(m.addr)).Set("user", Json::Int(m.user)).Set("ok", Json::Bool(m.ok));
+    if (!m.skins.empty()) o.Set("skins", StrList(m.skins));  // SKINFALL2 (Go: omitempty)
   }
   void operator()(const UpdateRoster& m) { o.Set("roster", RosterJson(m.roster)); }  // B15
   void operator()(const StartGame& m) {  // B15
@@ -444,6 +460,33 @@ bool DecodeRewards(Fields& f, std::string_view key, Rewards& out, bool* present)
   return true;
 }
 
+// SKINFALL2: createGame's skinFallback; absent or null = none. Every entry an object with a string "name" and "pairs",
+// an array of [asset, twin] with both ids 1-0xFFFFFFFF; anything else refuses the line (the host would rather start no
+// game than one whose filter it can't trust).
+bool DecodeSkinFallback(Fields& f, std::vector<CreateGame::SkinFallback>& out) {
+  const Json* v = f.o.Find("skinFallback");
+  if (!v || v->IsNull()) return true;
+  if (!v->IsArray()) return f.Bad("skinFallback", "an array");
+  for (const Json& item : v->Items()) {
+    if (!item.IsObject()) return f.Bad("skinFallback", "an array of objects");
+    CreateGame::SkinFallback s;
+    const Json* name = item.Find("name");
+    if (!name || !name->IsString() || name->AsString().empty()) return f.Bad("skinFallback", "a name in every entry");
+    s.name = name->AsString();
+    const Json* pairs = item.Find("pairs");
+    if (!pairs || !pairs->IsArray()) return f.Bad("skinFallback", "pairs in every entry");
+    for (const Json& p : pairs->Items()) {
+      if (!p.IsArray() || p.Items().size() != 2 || !p.Items()[0].IsInt() || !p.Items()[1].IsInt())
+        return f.Bad("skinFallback", "pairs of two integers");
+      const int64_t a = p.Items()[0].AsInt(), t = p.Items()[1].AsInt();
+      if (a <= 0 || a > 0xFFFFFFFFll || t <= 0 || t > 0xFFFFFFFFll) return f.Bad("skinFallback", "ids 1-0xFFFFFFFF");
+      s.pairs.emplace_back(static_cast<uint32_t>(a), static_cast<uint32_t>(t));
+    }
+    out.push_back(std::move(s));
+  }
+  return true;
+}
+
 bool DecodeRoster(Fields& f, std::vector<RosterEntry>& out) {
   const Json* v = f.o.Find("roster");
   if (!v || v->IsNull()) return true;
@@ -669,6 +712,7 @@ bool Decode(std::string_view line, Message& out, std::string* err) {
         if (!rf.err.empty()) f.err = "mapRules: " + rf.err;
       }
     }
+    if (f.err.empty()) DecodeSkinFallback(f, m.skinFallback);  // SKINFALL2
     out = std::move(m);
   } else if (type == "gameReady") {
     GameReady m;
@@ -720,6 +764,7 @@ bool Decode(std::string_view line, Message& out, std::string* err) {
   } else if (type == "helloVerdict") {
     HelloVerdict m;
     f.Str("addr", m.addr); f.Int("user", m.user); f.Bool("ok", m.ok);
+    if (f.err.empty()) f.StrList("skins", m.skins);  // SKINFALL2
     out = std::move(m);
   } else if (type == "playerRewards") {
     PlayerRewards m;

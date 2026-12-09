@@ -21,7 +21,9 @@ import (
 // for every shaper skinc accepts, each built alone from build 854's files, and their structure: every member the
 // base's but the skin's own ids and names; every skinned event list and per-skin noun list of the shaper carries the
 // skin (and nothing else changed); the catalog takes the build; every path the built Nouns and model name resolves in
-// the build or the hero archive. SKINPKG3_TABLE=<file> writes a line per shaper.
+// the build or the hero archive. SKINFALL1: each build's fallback table is complete (fallbackComplete: every Noun and
+// ServerEventDef it adds has exactly one pair, whose twin is a shipped asset) and holds what the shaper says
+// (wantPairs: the Noun, the ghost, the per-skin nouns, no def). SKINPKG3_TABLE=<file> writes a line per shaper.
 func TestEveryShaperGame(t *testing.T) {
 	g := game(t)
 	sh := newShipped(t, g)
@@ -106,6 +108,9 @@ func TestEveryShaperGame(t *testing.T) {
 			if len(files) != want {
 				t.Errorf("empty: %d files, want %d", len(files), want)
 			}
+			// SKINFALL1: the fallback table is complete (its Noun, ghost and per-skin nouns, no def)
+			emptyTable := fallbackComplete(t, sh, b)[empty.Name]
+			wantPairs(t, sh, empty, emptyTable, nouns)
 			nv := sh.parse("Noun", files["AssetData/Binary/"+empty.Name+".Noun.bin"])
 			old := sh.parse("Noun", sh.bin(s.Base+".Noun"))
 			for _, m := range sh.ts.Type("Noun").Members {
@@ -149,6 +154,7 @@ func TestEveryShaperGame(t *testing.T) {
 				t.Fatal(err)
 			}
 			files = checkBuilt(t, sh, s, swap.Name, b, evs, nouns, catalog, inHero)
+			wantPairs(t, sh, swap, fallbackComplete(t, sh, b)[swap.Name], nouns) // SKINFALL1: art adds no asset to swap
 			hd := strings.Join(strings.Split(skins.SlashPath(s.ModelPath), "/")[:2], "/")
 			skinDir := hd + "/" + swap.Art.Folder + "/"
 			art, changed := 0, 0
@@ -206,8 +212,9 @@ func TestEveryShaperGame(t *testing.T) {
 			for _, n := range nouns {
 				ln = append(ln, strings.TrimSuffix(n.List, ".Noun")+"/"+strings.TrimSuffix(n.Variant, ".Noun"))
 			}
-			table = append(table, fmt.Sprintf("%s\t%s\tok: %d events, nouns [%s], body mesh %d material %d %s, room %d",
-				s.Key, s.Title, len(evs), strings.Join(ln, " "), body.Mesh, body.Material, body.Diffuse, s.Room()))
+			table = append(table, fmt.Sprintf("%s\t%s\tok: %d events, nouns [%s], body mesh %d material %d %s, room %d, fallback %s",
+				s.Key, s.Title, len(evs), strings.Join(ln, " "), body.Mesh, body.Material, body.Diffuse, s.Room(),
+				emptyTable.Describe()))
 		})
 	}
 	if accepted < 30 {
@@ -517,6 +524,15 @@ func TestSetOfShapersGame(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("Nissa's pet copy written %d times", n)
+	}
+	// SKINFALL1: the set's table, each skin's pairs its own (Nissa's pet copy one pair)
+	table := fallbackComplete(t, sh, b)
+	for _, cs := range set {
+		nouns, err := skins.SkinNounsOf(g.AssetData, cs.Name, cs.Base, cs.BaseSkin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantPairs(t, sh, cs, table[cs.Name], nouns)
 	}
 }
 

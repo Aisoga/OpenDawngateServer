@@ -22,6 +22,8 @@ type skinOwnFixture struct {
 	shaper     content.Item // the custom skins' shaper item (its default skin is its asset)
 	ember, ash content.CustomSkin
 	log        *strings.Builder
+
+	alpha, bravo int64 // SKINFALL's tests (newFallFixture): the two accounts' user ids
 }
 
 func newSkinOwnFixture(t *testing.T) *skinOwnFixture {

@@ -80,7 +80,7 @@ func TestSkinHostMachineLists(t *testing.T) {
 		s, buf := hostMachineServer(t, map[string]string{"na1": "na"}, "na1")
 		s.Hosts.SetMachineSkins("na1", c.held)
 		hg := &hostedGame{game: Game{ID: int64(10 + i)}, want: c.want}
-		lacking := s.gameSkinGuard(hg, bothSkins(), nil)
+		lacking := s.gameSkinGuard(hg, bothSkins(), nil).all
 		if len(lacking) != len(c.lacking) {
 			t.Errorf("%s: lacking %v, want %v", c.name, lacking, c.lacking)
 		}
@@ -106,18 +106,18 @@ func TestSkinHostMachineLists(t *testing.T) {
 	// a new registration with another set counts from the next game
 	s, _ := hostMachineServer(t, map[string]string{"na1": "na"}, "na1")
 	s.Hosts.SetMachineSkins("na1", held(ember))
-	if l := s.gameSkinGuard(&hostedGame{game: Game{ID: 20}, want: "na"}, bothSkins(), nil); !l["fixture_ash"] {
+	if l := s.gameSkinGuard(&hostedGame{game: Game{ID: 20}, want: "na"}, bothSkins(), nil).all; !l["fixture_ash"] {
 		t.Errorf("first set: %v", l)
 	}
 	s.Hosts.SetMachineSkins("na1", held(ember, ash))
-	if l := s.gameSkinGuard(&hostedGame{game: Game{ID: 21}, want: "na"}, bothSkins(), nil); len(l) != 0 {
+	if l := s.gameSkinGuard(&hostedGame{game: Game{ID: 21}, want: "na"}, bothSkins(), nil).all; len(l) != 0 {
 		t.Errorf("second set: %v", l)
 	}
 
 	// the clients' rule still holds beside the machine's: na1 holds both, the client lacks ash
 	s.Hosts.SetMachineSkins("na1", held(ember, ash))
 	l := s.gameSkinGuard(&hostedGame{game: Game{ID: 22}, want: "na"},
-		[]*hostedPlayer{{p: Player{ID: 2000000002, Name: "bravo"}, conn: guardConn(gEmber)}}, nil)
+		[]*hostedPlayer{{p: Player{ID: 2000000002, Name: "bravo"}, conn: guardConn(gEmber)}}, nil).all
 	if len(l) != 1 || !l["fixture_ash"] {
 		t.Errorf("a client without ash: %v", l)
 	}
@@ -130,7 +130,7 @@ func TestSkinHostMachineEveryCandidate(t *testing.T) {
 	s, buf := hostMachineServer(t, nil, "hostA", "hostB")
 	s.Hosts.SetMachineSkins("hostA", held([2]string{"fixture_ember", hexOf(vEmber)}, [2]string{"fixture_ash", hexOf(vAsh)}))
 	s.Hosts.SetMachineSkins("hostB", held([2]string{"fixture_ember", hexOf(vEmber)}))
-	l := s.gameSkinGuard(&hostedGame{game: Game{ID: 30}}, bothSkins(), nil)
+	l := s.gameSkinGuard(&hostedGame{game: Game{ID: 30}}, bothSkins(), nil).all
 	if len(l) != 1 || !l["fixture_ash"] {
 		t.Errorf("lacking %v", l)
 	}
@@ -142,7 +142,7 @@ func TestSkinHostMachineEveryCandidate(t *testing.T) {
 	s2, buf2 := hostMachineServer(t, map[string]string{"na1": "na", "hostA": "eu"}, "na1", "hostA")
 	s2.Hosts.SetMachineSkins("na1", held([2]string{"fixture_ember", hexOf(vEmber)}, [2]string{"fixture_ash", hexOf(vAsh)}))
 	s2.Hosts.SetMachineSkins("hostA", held([2]string{"fixture_ash", hexOf(vAsh)}))
-	l = s2.gameSkinGuard(&hostedGame{game: Game{ID: 31}, want: "na"}, bothSkins(), nil)
+	l = s2.gameSkinGuard(&hostedGame{game: Game{ID: 31}, want: "na"}, bothSkins(), nil).all
 	if len(l) != 1 || !l["fixture_ember"] || !strings.Contains(buf2.String(), "the host machine hostA, and its copy has no fixture_ember") {
 		t.Errorf("na with a home machine: %v\n%s", l, buf2.String())
 	}
@@ -160,7 +160,7 @@ func TestSkinHostMachinePlaced(t *testing.T) {
 	if site, _, _, _ := mt.Placement(); site != "na1" {
 		t.Fatalf("placed on %s", site)
 	}
-	l := s.gameSkinGuard(&hostedGame{game: Game{ID: 40}, want: "na"}, bothSkins(), mt)
+	l := s.gameSkinGuard(&hostedGame{game: Game{ID: 40}, want: "na"}, bothSkins(), mt).all
 	if len(l) != 1 || !l["fixture_ash"] || !strings.Contains(buf.String(),
 		"withheld from everyone in it: its match host runs on the host machine na1, and its copy has no fixture_ash") {
 		t.Errorf("lacking %v\n%s", l, buf.String())

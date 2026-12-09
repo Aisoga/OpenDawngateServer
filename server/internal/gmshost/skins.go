@@ -21,6 +21,7 @@ package gmshost
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -166,24 +167,47 @@ func heldWords(held map[string]string) string {
 // server's version, those skins taken out of every entry's lists and saved choices (the player starts on the default
 // skin), logged once per match, machine and skin. The entries are copied: roster stays as it was (mt.Game keeps the
 // server's lists, so a restart on another machine is judged by that machine).
+//
+// SKINFALL: besides, each custom skin an entry's client lacks (RosterEntry.SkinsLacked, any entry's) leaves every
+// list when the host can't show that client the default: its hello lacks FeatureSkinFall, or the table it gets
+// (fallbackFor) has no pairs for the skin. That is SKINGUARD's everyone rule, applied here so that a host without the
+// feature (an older dgsim.dll) is safe whatever lists the server built before it knew the host.
 func (m *Manager) rosterFor(mt *Match, roster []RosterEntry, who string) []RosterEntry {
 	m.mu.Lock()
-	skins, st := mt.Game.Skins, mt.site
-	if len(skins) == 0 || st == nil || (st.agent == nil && st.name == LocalSite) {
-		m.mu.Unlock()
+	skins := mt.Game.Skins
+	m.mu.Unlock()
+	if len(skins) == 0 {
 		return roster
 	}
-	held := map[string]string{}
-	for k, v := range m.reg.skins[st.name] {
-		held[k] = v
+	machine, held := m.machineHeld(mt)
+	table := map[string]bool{}
+	for _, f := range m.fallbackFor(mt) {
+		table[f.Name] = true
 	}
-	m.mu.Unlock()
+	lacked := map[string]bool{}
+	for _, e := range roster {
+		for _, n := range e.SkinsLacked {
+			lacked[strings.ToLower(n)] = true
+		}
+	}
 	drop := map[string]GameSkin{} // the Noun's name, lower case -> the skin
-	whys := map[string]string{}
+	whys := map[string]string{}   // the host machine's
+	falls := map[string]string{}  // SKINFALL's
 	for _, k := range skins {
-		if why := MachineLacks(held, k.Name, k.Version); why != "" {
+		if machine != "" {
+			if why := MachineLacks(held, k.Name, k.Version); why != "" {
+				drop[strings.ToLower(k.Asset)] = k
+				whys[k.Name] = why
+			}
+		}
+		if lacked[k.Name] && !table[k.Name] {
 			drop[strings.ToLower(k.Asset)] = k
-			whys[k.Name] = why
+			if !mt.Supports(FeatureSkinFall) {
+				falls[k.Name] = fmt.Sprintf("the host's hello lacks %q (an older match host, which can't show such a client the "+
+					"default skin)", FeatureSkinFall)
+			} else {
+				falls[k.Name] = "the game's fallback table has no pairs for it"
+			}
 		}
 	}
 	if len(drop) == 0 {
@@ -222,22 +246,98 @@ func (m *Manager) rosterFor(mt *Match, roster []RosterEntry, who string) []Roste
 	}
 	var lines []string
 	m.mu.Lock()
-	for _, k := range skins {
-		key := st.name + "|" + k.Name
-		if !named[k.Name] || mt.skinLogged[key] {
-			continue
+	once := func(key string) bool {
+		if mt.skinLogged[key] {
+			return false
 		}
 		if mt.skinLogged == nil {
 			mt.skinLogged = map[string]bool{}
 		}
 		mt.skinLogged[key] = true
-		lines = append(lines, fmt.Sprintf("match %d (game %d): the custom skin %s taken out of the lists its host on the host "+
-			"machine %s gets: %s", mt.ID, mt.Game.GameID, k.Name, st.name, whys[k.Name]))
+		return true
+	}
+	for _, k := range skins {
+		if !named[k.Name] {
+			continue
+		}
+		if why, ok := whys[k.Name]; ok && once(machine+"|"+k.Name) {
+			lines = append(lines, fmt.Sprintf("match %d (game %d): the custom skin %s taken out of the lists its host on the host "+
+				"machine %s gets: %s", mt.ID, mt.Game.GameID, k.Name, machine, why))
+		}
+		if why, ok := falls[k.Name]; ok && once("fall|"+k.Name) {
+			lines = append(lines, fmt.Sprintf("match %d (game %d): the custom skin %s taken out of every list: a client of the "+
+				"game lacks it, and %s", mt.ID, mt.Game.GameID, k.Name, why))
+		}
 	}
 	m.mu.Unlock()
 	for _, l := range lines {
 		m.log.Logf(who, "%s", l)
 	}
+	return out
+}
+
+// machineHeld is the host machine mt's host runs on and the skins its copy holds (name -> version); "" and nil on
+// this machine (its copy is the one the server's versions come from) or before the placement.
+func (m *Manager) machineHeld(mt *Match) (string, map[string]string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := mt.site
+	if st == nil || (st.agent == nil && st.name == LocalSite) {
+		return "", nil
+	}
+	held := map[string]string{}
+	for k, v := range m.reg.skins[st.name] {
+		held[k] = v
+	}
+	return st.name, held
+}
+
+// fallbackFor is the fallback table (SKINFALL) mt's host gets in createGame: none for a host whose hello lacks
+// FeatureSkinFall (it would refuse nothing, but couldn't use it either), else the game's (CreateGame.SkinFallback)
+// without the skins a host machine's copy doesn't hold in the server's version (they leave every list there anyway,
+// and the host's start check would fail them).
+func (m *Manager) fallbackFor(mt *Match) []SkinFallback {
+	if !mt.Supports(FeatureSkinFall) {
+		return nil
+	}
+	m.mu.Lock()
+	table, skins := mt.Game.SkinFallback, mt.Game.Skins
+	m.mu.Unlock()
+	if len(table) == 0 {
+		return nil
+	}
+	machine, held := m.machineHeld(mt)
+	if machine == "" {
+		return table
+	}
+	version := map[string]string{}
+	for _, k := range skins {
+		version[k.Name] = k.Version
+	}
+	var out []SkinFallback
+	for _, f := range table {
+		if v, ok := version[f.Name]; ok && MachineLacks(held, f.Name, v) == "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// verdictSkins are the skins a helloVerdict names (SKINFALL): of held (Events.HelloSkins' answer), those of the table
+// mt's host got, sorted, each once; nil when none. A name outside the table would count for nothing at the host; it is
+// left out so the verdict says only what the host can use.
+func (m *Manager) verdictSkins(mt *Match, held []string) []string {
+	table := map[string]bool{}
+	for _, f := range m.fallbackFor(mt) {
+		table[f.Name] = true
+	}
+	var out []string
+	for _, n := range held {
+		if n = strings.ToLower(n); table[n] && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 

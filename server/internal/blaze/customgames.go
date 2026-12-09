@@ -460,11 +460,14 @@ func (hg *hostedGame) sendStart(mt *gmshost.Match, sg gmshost.StartGame) {
 // lobbyContent gives a custom game's roster players their account content for shaper select (with --shaper-select,
 // as createGame's entries get it from shaperSelectSpec): the host replaces its roster with updateRoster's and
 // startGame's, so a player who joined the lobby needs its own shapers, skins and perk pages there. Spectators pick
-// nothing. The skin guard (skinguard.go) builds the lists anew with each change of the lobby: a custom skin enters
-// them only while every human client of the lobby (its players and spectators) holds it, and while the machine its
-// match host runs on holds it in the server's version (this one always; a host machine by its registration, SKINHOSTM); shaper select begins only after the start, so a saved choice of a skin withheld by a
-// newcomer falls back to the default before anyone sees it. final: the lists go out with startGame (the custom skins
-// left in them are then the game's in use, which a later joiner must hold).
+// nothing. The skin guard (skinguard.go) builds the lists anew with each change of the lobby: a custom skin enters a
+// player's list when its own client holds it and the match host shows the default to the clients that lack it
+// (SKINFALL: the host names the feature and createGame's table has the skin's pairs), else only while every human
+// client of the lobby (its players and spectators) holds it; and only while the machine its match host runs on holds
+// it in the server's version (this one always; a host machine by its registration, SKINHOSTM). Shaper select begins
+// only after the start, so a saved choice of a skin withheld by a newcomer falls back to the default before anyone
+// sees it. final: the lists go out with startGame (the custom skins left in them are then the game's in use, which a
+// later joiner must hold when its host can't show it the default).
 func (s *Server) lobbyContent(hg *hostedGame, roster []gmshost.RosterEntry, players []*hostedPlayer, final bool) {
 	if !s.ShaperSelect.On || s.Store == nil {
 		if final {
@@ -478,9 +481,13 @@ func (s *Server) lobbyContent(hg *hostedGame, roster []gmshost.RosterEntry, play
 		mt = hg.match
 		hg.mu.Unlock()
 	}
-	lacking := s.gameSkinGuard(hg, players, mt)
+	rule := s.gameSkinGuard(hg, players, mt)
 	for i := range roster {
-		if roster[i].Bot || roster[i].Spectator {
+		if roster[i].Bot {
+			continue
+		}
+		roster[i].SkinsLacked = rule.lacks[roster[i].User] // a spectator's too: the host manager's safety net
+		if roster[i].Spectator {
 			continue
 		}
 		for _, hp := range players {
@@ -488,7 +495,7 @@ func (s *Server) lobbyContent(hg *hostedGame, roster []gmshost.RosterEntry, play
 				continue
 			}
 			if a, ok := s.Store.Account(hp.userID); ok {
-				ShaperContent(s.Content, s.econ(), s.ownerOf(a, lacking), s.ShaperSelect.FreeRotation, &roster[i])
+				ShaperContent(s.Content, s.econ(), s.ownerOf(a, rule.lackingFor(hp.p.ID)), s.ShaperSelect.FreeRotation, &roster[i])
 			}
 			break
 		}
@@ -654,7 +661,7 @@ func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	if s.mapJoinRefused(r, gid, gname, level) {
 		return nil
 	}
-	// the skin guard: a started game's custom skins in use, or (skins_required) every one (skinguard.go)
+	// the skin guard: a started game's custom skins in use its match host can't show as the default (skinguard.go)
 	if s.skinJoinRefused(r, hg, gid, gname) {
 		return nil
 	}

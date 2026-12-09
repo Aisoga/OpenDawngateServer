@@ -239,6 +239,70 @@ func (s *Setup) stepSkinsRecord(where, copy string) bool {
 	return s.report(Done, step, line)
 }
 
+// stepSkinsFallback writes a match-host copy's fallback table (SKINFALL, skinset.FallbackRel): per skin of the set
+// every asset its build adds that a match can name, with the shipped twin a client that lacks the skin is shown (the
+// build's table, checked complete against its files), bound to the record's versions. Written before the record
+// (stepSkinsRecord, which a FAILED line here keeps away, so a copy never claims skins without their table) and
+// removed with it (skinset.RemoveCopy); an empty set writes an empty table. dgserver reads it with the record.
+func (s *Setup) stepSkinsFallback(where, copy string) bool {
+	step := where + " skins fallback"
+	b := s.customSkins(copy)
+	if b.err != nil {
+		return s.needs(step, "the custom skins' build")
+	}
+	if b.begun {
+		for _, l := range s.lines[b.mark:] {
+			if l.Status == Failed {
+				return s.needs(step, l.Step)
+			}
+		}
+	}
+	var table skinset.Fallback
+	for _, k := range b.set.Skins {
+		var fb *skinset.FallbackSkin
+		if b.built != nil {
+			for i := range b.built.Fallback {
+				if b.built.Fallback[i].Name == k.Name {
+					fb = &b.built.Fallback[i]
+				}
+			}
+		}
+		if fb == nil {
+			return s.report(Failed, step, "the build gave no fallback table for "+k.Name)
+		}
+		one := *fb
+		one.Version = k.Version
+		table.Skins = append(table.Skins, one)
+	}
+	if err := table.Check(); err != nil {
+		return s.report(Failed, step, "the fallback table: "+err.Error())
+	}
+	path := skinset.FallbackPath(copy)
+	want := table.Text(skinset.FallbackComment...)
+	pairs := 0
+	for _, k := range table.Skins {
+		pairs += len(k.Pairs)
+	}
+	line := fmt.Sprintf("%s: %d pair(s) of %d custom skin(s)", s.show(path), pairs, len(table.Skins))
+	have, err := os.ReadFile(path)
+	if err == nil && bytes.Equal(have, want) {
+		return s.report(OK, step, line)
+	}
+	if s.Check {
+		if err != nil {
+			return s.report(Missing, step, s.show(path))
+		}
+		return s.report(Stale, step, s.show(path)+": another table")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return s.report(Failed, step, err.Error())
+	}
+	if err := skinset.WriteFallback(copy, table); err != nil {
+		return s.report(Failed, step, fmt.Sprintf("%s: %v (is the game running from this copy?)", s.show(path), err))
+	}
+	return s.report(Done, step, line)
+}
+
 // stepPlayerSkins are a player copy's custom skin steps after its bot profiles' archive: the string tables, the
 // effects, the portrait cache and last the copy's record.
 func (s *Setup) stepPlayerSkins(where, copy string) {

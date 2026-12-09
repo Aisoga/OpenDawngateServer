@@ -158,6 +158,7 @@ if(RAKNET_FOUND)
     core/replication/modifiers.cpp  # D2g-live: the modifier registry
     core/replication/outgoing.cpp   # D2g-live: the outgoing vector's routing, per-second counts
     core/replication/owner_only.cpp # ROLETIP2: modifiers only their carrier's owner gets
+    core/replication/skin_fallback.cpp # SKINFALL2: the default skin for a client that lacks a custom one
     core/postgame/postgame.cpp      # D8-live: the match end and the post-game (BF 00, C1 01-05, the rewards)
     core/surrender/surrender.cpp    # D8b-core: surrender (CA 00-04, the per-team vote)
     core/vision/vision.cpp          # D2g-fog-core: the fog-of-war vision model
@@ -187,7 +188,8 @@ if(RAKNET_FOUND)
                                engine/bots.cpp                             # D6a: bot players, team fill, nBotHost
                                engine/perks.cpp                            # D3-perks: a perk page on the server
                                engine/surrender.cpp                        # D8b: surrender's tuning, totals, 8B byte
-                               engine/banter.cpp)                          # D11b: banter, kill and presence lines
+                               engine/banter.cpp                           # D11b: banter, kill and presence lines
+                               engine/skinfall.cpp)                        # SKINFALL2: the skin fallback filter
   target_link_libraries(dgsim PRIVATE gms_scripted_match gms_core raknet_p5)
 
   # ---- tests ------------------------------------------------------------------------------------------------------
@@ -247,6 +249,7 @@ if(RAKNET_FOUND)
     tests/test_stats_gold.cpp   # MSTATS2: gold and XP by source, the role parts (core/stats/gold)
     tests/test_stats_rolevim.cpp  # ROLETIP2: the role-vim slots, the change filter, the Lua chunk (core/stats/rolevim)
     tests/test_owner_only.cpp   # ROLETIP2: the carriers' messages only to their owner (core/replication/owner_only.h)
+    tests/test_skin_fallback.cpp  # SKINFALL2: the skin fallback filter's golden bytes and a two-client session
     tests/test_matchrec.cpp     # MATCHREC: the recorder's records, the writer's buffer and size cap, the rate
     tests/test_matchrec_world.cpp  # the match recorder's world lines (format 2: fronts, structures, camps, ...)
     tests/test_matchrec_units.cpp  # the match recorder's single units (format 3: minions, creatures, workers)

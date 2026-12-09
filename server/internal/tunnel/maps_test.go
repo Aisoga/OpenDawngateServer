@@ -56,7 +56,7 @@ func TestSessionHelloMaps(t *testing.T) {
 	if b := (sessionHello{ver: mapsVersion, maps: many}).encode(); int(b[6+28+1]) != MaxHelloMaps {
 		t.Errorf("too many maps written: count %d", b[6+28+1])
 	}
-	raw := sessionHello{}.encode()
+	raw := sessionHello{ver: mapsVersion, maps: []InstalledMap{}}.encode() // its last byte is the maps' count
 	raw[len(raw)-1] = MaxHelloMaps + 1
 	r = bytes.NewReader(raw)
 	ver, _, _ = readHello(r)

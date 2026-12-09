@@ -480,7 +480,7 @@ func (g *Gateway) serveSession(c *tls.Conn, peer string, ver byte) {
 	}
 	keys, err := DeriveKeys(c.ConnectionState(), s.id)
 	if err == nil {
-		err = s.attach(c, keys, ip, h.release, ver >= releaseVersion && build.Same(g.Version, h.release), h.maps, h.skins)
+		err = s.attach(c, keys, ip, h.release, ver >= releaseVersion && build.Same(g.Version, h.release), h.maps, h.skins, h.flags)
 	}
 	if err != nil {
 		g.logf("%s: session %d: %v", peer, s.id, err)
@@ -497,7 +497,7 @@ func (g *Gateway) serveSession(c *tls.Conn, peer string, ver byte) {
 		what = "taken up again, new UDP keys"
 	}
 	g.logf("session %d from %s (%s): tunnel address %s, release %s, maps %s, skins %s", s.id, peer, what, ip,
-		releaseName(ver, h.release), mapsName(ver, h.maps), skinsName(ver, h.skins))
+		releaseName(ver, h.release), mapsName(ver, h.maps), skinsName(ver, h.skins, h.flags))
 	err = heartbeat(c, g.HeartbeatEvery, g.HeartbeatTimeout, g.done)
 	s.detach(c, err)
 }
@@ -752,7 +752,10 @@ type session struct {
 	// maps are the copy's map archives the hello named (sessionVersion; nil for an earlier hello: not named)
 	maps []InstalledMap
 	// skins are the copy's custom skins the hello named (skinsVersion; nil: none named, which holds none)
-	skins    []InstalledSkin
+	skins []InstalledSkin
+	// flags are the hello's flags (flagsVersion; 0 for an earlier hello): Addr.SkinDownloadsOff
+	flags byte
+
 	up       *Opener
 	down     *Sealer
 	endpoint *net.UDPAddr
@@ -789,8 +792,9 @@ type flow struct {
 
 // The release named in the hello and whether it is the gateway's own (a resumed session takes the new hello's: the
 // same Start-Client normally, checked again by checkRelease) are what SameRelease tells the services; the maps it
-// named, Addr.Maps; the skins, Addr.Skins.
-func (s *session) attach(c net.Conn, k Keys, ip net.IP, release string, same bool, maps []InstalledMap, skins []InstalledSkin) error {
+// named, Addr.Maps; the skins, Addr.Skins; the flags, Addr.SkinDownloadsOff.
+func (s *session) attach(c net.Conn, k Keys, ip net.IP, release string, same bool, maps []InstalledMap, skins []InstalledSkin,
+	flags byte) error {
 	up, err := NewOpener(k.Up, s.id)
 	if err != nil {
 		return err
@@ -802,7 +806,7 @@ func (s *session) attach(c net.Conn, k Keys, ip net.IP, release string, same boo
 	s.mu.Lock()
 	old := s.control
 	s.control, s.lost, s.up, s.down, s.tunnelIP = c, time.Time{}, up, down, ip
-	s.release, s.sameRelease, s.maps, s.skins = release, same, maps, skins
+	s.release, s.sameRelease, s.maps, s.skins, s.flags = release, same, maps, skins, flags
 	s.mu.Unlock()
 	if old != nil && old != c {
 		old.Close()

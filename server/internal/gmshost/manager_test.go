@@ -204,7 +204,7 @@ func TestVerifyHelloEvent(t *testing.T) {
 	}
 	var seen VerifyHello
 	yes := ask(t, Events{VerifyHello: func(mt *Match, v VerifyHello) bool { seen = v; return true }})
-	if seen != (VerifyHello{Addr: "127.0.1.10:50123", User: 2000000001}) || yes != (HelloVerdict{Addr: "127.0.1.10:50123", User: 2000000001, OK: true}) {
+	if seen != (VerifyHello{Addr: "127.0.1.10:50123", User: 2000000001}) || !reflect.DeepEqual(yes, HelloVerdict{Addr: "127.0.1.10:50123", User: 2000000001, OK: true}) {
 		t.Errorf("asked %+v, answered %+v", seen, yes)
 	}
 	if no := ask(t, Events{VerifyHello: func(*Match, VerifyHello) bool { return false }}); no.OK {

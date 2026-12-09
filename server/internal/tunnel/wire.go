@@ -33,7 +33,12 @@ import (
 //	             MaxHelloSkins; 0xFF skinsNotNamed: none named) and per skin its name's length uint8 + its name
 //	             ("kindra_kit", skinset.ValidName) + its version [32] (the SHA-256 of the copy's record,
 //	             game\DG_CustomSkins.txt); written by a client that reads away and home (as version 4), which steps
-//	             down to 4 when a gateway of an earlier release answers it StatusVersion (no skins: it holds none)
+//	             down to 4 when a gateway of an earlier release answers it StatusVersion (no skins: it holds none).
+//	             Version 6 (flagsVersion, skins.go) adds after the skins a flags byte: bit 0 (flagSkinDownloadsOff)
+//	             the player turned skin downloads off (Start-Client's skin_download = off: no login notice about
+//	             skins); the other bits are written 0 and ignored. A client writes version 6 only when it has a flag
+//	             to say, else version 5, byte for byte as before; a gateway of an earlier release answers 6
+//	             StatusVersion, and the client steps down to 5 (the flags unsaid)
 //	  2 stream:  session id uint64, token [16], port uint16 (the server port it opens), the game socket's
 //	             address [4] and port uint16
 //	  3 info:    nothing more (no session: Start-Client's list and login ask the server's version this way; a gateway
@@ -59,10 +64,13 @@ const (
 	// mapsVersion is the session hello that adds the installed maps after the release name.
 	mapsVersion = 3
 	// sessionVersion is the newest session hello: 4 (awayHelloVersion) adds the ticket after the maps, 5
-	// (skinsVersion) the copy's custom skins after the ticket.
-	sessionVersion = skinsVersion
+	// (skinsVersion) the copy's custom skins after the ticket, 6 (flagsVersion) a flags byte after the skins.
+	sessionVersion = flagsVersion
 	// skinsVersion is the session hello that names the player copy's custom skins (the skin guard).
 	skinsVersion = 5
+	// flagsVersion is the session hello that adds the flags byte (flagSkinDownloadsOff) after the skins; a client
+	// writes it only with a flag set.
+	flagsVersion = 6
 
 	kindSession byte = 1
 	kindStream  byte = 2
@@ -116,6 +124,8 @@ type sessionHello struct {
 	ticket []byte
 	// skins are the player copy's custom skins (version 5, skins.go; nil: none named, which holds none)
 	skins []InstalledSkin
+	// flags are the hello's flags (version 6, skins.go: flagSkinDownloadsOff; 0 in an earlier hello)
+	flags byte
 }
 
 // version is the hello's version as written.
@@ -163,11 +173,7 @@ func (h sessionHello) encode() []byte {
 		return b
 	}
 	if ver >= awayHelloVersion && h.maps == nil {
-		b = appendTicket(append(b, mapsNotNamed), h.ticket)
-		if ver >= skinsVersion {
-			b = appendSkins(b, h.skins)
-		}
-		return b
+		return h.appendAfterTicket(appendTicket(append(b, mapsNotNamed), h.ticket), ver)
 	}
 	maps := h.maps
 	if len(maps) > MaxHelloMaps {
@@ -185,8 +191,16 @@ func (h sessionHello) encode() []byte {
 	if ver >= awayHelloVersion {
 		b = appendTicket(b, h.ticket)
 	}
+	return h.appendAfterTicket(b, ver)
+}
+
+// appendAfterTicket writes what follows the ticket: from skinsVersion the skins, from flagsVersion the flags.
+func (h sessionHello) appendAfterTicket(b []byte, ver byte) []byte {
 	if ver >= skinsVersion {
 		b = appendSkins(b, h.skins)
+	}
+	if ver >= flagsVersion {
+		b = append(b, h.flags)
 	}
 	return b
 }
@@ -347,10 +361,10 @@ func readSessionHello(r io.Reader, ver byte) (h sessionHello, err error) {
 		return h, err
 	}
 	if ver >= awayHelloVersion && count[0] == mapsNotNamed {
-		if h.ticket, err = readTicket(r); err != nil || ver < skinsVersion {
+		if h.ticket, err = readTicket(r); err != nil {
 			return h, err
 		}
-		h.skins, err = readSkins(r)
+		err = h.readAfterTicket(r, ver)
 		return h, err
 	}
 	if int(count[0]) > MaxHelloMaps {
@@ -375,10 +389,25 @@ func readSessionHello(r io.Reader, ver byte) (h sessionHello, err error) {
 			return h, err
 		}
 	}
-	if ver >= skinsVersion {
-		h.skins, err = readSkins(r)
-	}
+	err = h.readAfterTicket(r, ver)
 	return h, err
+}
+
+// readAfterTicket reads what follows the ticket: from skinsVersion the skins (strict), from flagsVersion the flags
+// byte (its unknown bits ignored).
+func (h *sessionHello) readAfterTicket(r io.Reader, ver byte) (err error) {
+	if ver < skinsVersion {
+		return nil
+	}
+	if h.skins, err = readSkins(r); err != nil || ver < flagsVersion {
+		return err
+	}
+	var f [1]byte
+	if _, err := io.ReadFull(r, f[:]); err != nil {
+		return err
+	}
+	h.flags = f[0] & knownFlags
+	return nil
 }
 
 func readStreamHello(r io.Reader) (streamHello, error) {

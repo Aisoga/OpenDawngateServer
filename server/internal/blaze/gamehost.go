@@ -172,10 +172,12 @@ type hostedGame struct {
 	fillTeams int
 
 	// the skin guard (skinguard.go): the custom skins (lower-cased names) in the lists the game's start went out with,
-	// skinsFinal once they did (createGame's, a custom game's startGame); skinLogged the guard's lines logged for it
+	// skinsFinal once they did (createGame's, a custom game's startGame); skinLogged the guard's lines logged for it;
+	// skinTable (SKINFALL) the skins whose pairs createGame's fallback table carries (nil: none)
 	skinsInUse map[string]bool
 	skinsFinal bool
 	skinLogged map[string]bool
+	skinTable  map[string]bool
 	// want is the region the game was wanted in (PREF1; "" none), set before createGame's lists: the skin guard asks
 	// which host machines it may run on (gmshost.Manager.MachinesFor)
 	want string
@@ -507,6 +509,7 @@ func (hg *hostedGame) events() gmshost.Events {
 	s, gid := hg.s, hg.game.ID
 	return gmshost.Events{
 		VerifyHello: s.verifyHello,
+		HelloSkins:  s.helloSkins, // SKINFALL: the verdict's skins (skinguard.go)
 		Ready: func(mt *gmshost.Match, port int) {
 			<-hg.replied // NotifyGameSetup must not overtake the reply
 			site, _, _, _ := mt.Placement()

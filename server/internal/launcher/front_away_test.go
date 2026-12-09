@@ -364,7 +364,7 @@ func TestTunnelPathAway(t *testing.T) {
 
 	l := setup.Layout{Root: t.TempDir()}
 	var out bytes.Buffer
-	_, stop, err := startTunnel(IO{Out: &out, ExeDir: t.TempDir()}, l, main.Addr(), main.Identity.Pin, tpaPC, nil)
+	_, stop, err := startTunnel(IO{Out: &out, ExeDir: t.TempDir()}, l, main.Addr(), main.Identity.Pin, tpaPC, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

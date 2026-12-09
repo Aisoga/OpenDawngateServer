@@ -42,12 +42,12 @@ func TestSkinGuardSetup(t *testing.T) {
 	}
 	trust, _ := blaze.ParseSkinTrust("127.0.0.3")
 	cs, _ := blaze.ParseClientSkins("127.0.4.2=")
-	cfg := config{gmsDir: host, skinTrust: trust, clientSkins: cs, skinsRequired: true}
+	cfg := config{gmsDir: host, skinTrust: trust, clientSkins: cs}
 	bz := &blaze.Server{}
 	if err := cfg.skinGuard(bz, c); err != nil {
 		t.Fatal(err)
 	}
-	if len(bz.SkinVersions) != 0 || !bz.SkinsRequired || bz.SkinTrust.String() != "127.0.0.3" ||
+	if len(bz.SkinVersions) != 0 || bz.SkinTrust.String() != "127.0.0.3" ||
 		len(bz.ClientSkins[netip.MustParseAddr("127.0.4.2")]) != 0 || bz.SkinServed("fixture_ember") {
 		t.Errorf("no record: %+v", bz)
 	}
@@ -64,10 +64,10 @@ func TestSkinGuardSetup(t *testing.T) {
 		t.Errorf("the record's versions: %v", bz.SkinVersions)
 	}
 	bz.ClientSkins = map[netip.Addr][]tunnel.InstalledSkin{}
-	if line := bz.DescribeSkinGuard(); line != "skin guard: a custom skin is offered in a game only when every client of it holds "+
-		"the server's version; by version: fixture_ember "+hex.EncodeToString(ember[:8])+" (the host copy's record); clients "+
-		"without the tunnel: --trust-skins 127.0.0.3; skins required: join and queue refused to a client without every one "+
-		"(--skins-required)" {
+	if line := bz.DescribeSkinGuard(); line != "skin guard: a custom skin enters a player's lists when its own client holds "+
+		"the server's version; a client that lacks it is shown the shaper's default skin (a skin without a fallback table, or "+
+		"a match host without the feature: offered only when every client of the game holds it); by version: fixture_ember "+
+		hex.EncodeToString(ember[:8])+" (the host copy's record); clients without the tunnel: --trust-skins 127.0.0.3" {
 		t.Errorf("the start-up line: %s", line)
 	}
 	if err := os.WriteFile(skinset.RecordPath(host), []byte("broken\n"), 0o644); err != nil {

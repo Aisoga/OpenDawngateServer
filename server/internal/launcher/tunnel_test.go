@@ -125,7 +125,7 @@ func TestStartClientTunnel(t *testing.T) {
 		t.Fatal(err)
 	}
 	var tb bytes.Buffer
-	_, stop, err := startTunnel(IO{Out: &tb}, l, net.JoinHostPort(tunnelServer, strconv.Itoa(port)), served, tunnelLocal, tlsCfg)
+	_, stop, err := startTunnel(IO{Out: &tb}, l, net.JoinHostPort(tunnelServer, strconv.Itoa(port)), served, tunnelLocal, tlsCfg, false)
 	if err != nil {
 		t.Fatal(err)
 	}

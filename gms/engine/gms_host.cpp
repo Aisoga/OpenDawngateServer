@@ -62,6 +62,7 @@
 #include "host/host.h"
 #include "log.h"
 #include "match.h"
+#include "skinfall.h"  // SKINFALL2: the skin fallback filter at the way out
 #include "matchstats_cc.h"
 #include "perf.h"
 #include "perks.h"
@@ -503,7 +504,10 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     return s;
   }
 
-  void OnConnected(gms::ConnId conn, const std::string& addr) override { inject_.OnConnected(conn, addr); }
+  void OnConnected(gms::ConnId conn, const std::string& addr) override {
+    skinfallhost::OnConnected(conn);  // SKINFALL2: a new connection holds no custom skin until its verdict says so
+    inject_.OnConnected(conn, addr);
+  }
 
   // SEATAUTH: RakNet has no password and HelloReq only claims a
   // user id, so with a control channel the server says whether this connection may claim it (Rejoining moves a player
@@ -736,6 +740,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   }
 
   void OnDisconnected(gms::ConnId conn) override {
+    skinfallhost::OnDisconnected(conn);  // SKINFALL2: a GUID that comes back holds none until its next verdict
     inject_.OnDisconnected(conn);
     postgame_.OnDisconnected(conn);  // D8-live
     // D8b: its disconnected time counts (availability 2, refusal 2); a pending voter is out of a running vote. A
@@ -1023,6 +1028,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
         }
         p.lockAtOnce = lockAtOnce;  // RULES3
         p.presetRole = role;
+        skinfallhost::StripFailed(&p.content, static_cast<int>(e.index));  // SKINFALL2: a skin that failed the check
         config->players.push_back(p);
         char buf[200];
         std::snprintf(buf, sizeof buf,
@@ -4306,9 +4312,13 @@ class TimedTransport final : public gms::ITransport {
  public:
   gms::Endpoint* ep = nullptr;
   ServerMatch* match = nullptr;
+  // SKINFALL2: the skin fallback filter (engine/skinfall.h) first: a connection whose client lacks a custom skin gets
+  // a copy with the skin's asset ids turned into their twins; every other one the session's buffer itself.
   bool Send(gms::ConnId conn, const gms::Bytes& msg) override {
-    if (match) match->OnSent(conn, msg);
-    return ep->Send(conn, msg);
+    gms::Bytes scratch;  // allocates only for a rewritten copy
+    const gms::Bytes& out = skinfallhost::Filter(conn, msg, &scratch);
+    if (match) match->OnSent(conn, out);
+    return ep->Send(conn, out);
   }
   void Close(gms::ConnId conn) override { ep->Close(conn); }  // the strict check's kick
 };
@@ -4946,6 +4956,7 @@ bool GmsHostStart(void* sim, void* levelAsset, const char* levelName, unsigned s
         k.mode, k.mode < 0 ? "auto: matchmade and custom games" : k.mode ? "on" : "off", k.afterS, k.voteS,
         k.cooldownS, k.disconnectS, k.teamLeftS);
   }
+  skinfallhost::Start();  // SKINFALL2: createGame's table, the start check, [host] skin_fallback
   g->tx.ep = &g->ep;  // Q3c: the session sends through the timed transport (perf's traffic and answers)
   g->tx.match = g->match.get();
   g->session.reset(new gms::GmsSession(g->tx, *g->match, so, g->start));
@@ -4976,8 +4987,13 @@ void GmsHostPoll() {
     KindScope traffic(gms::timing::kTrafficSession);  // Q3c: what the session sends while it handles the poll
     gms::PumpTiming* timing = perf::Enabled() ? &g->pump : nullptr;
     // SEATAUTH: what the control channel brought since the last poll (hostctl::Poll runs outside the tick)
-    for (const auto& v : hostctl::TakeVerdicts())
+    for (const auto& v : hostctl::TakeVerdicts()) {
+      // SKINFALL2: the connection's held skins before the verdict lets the game's messages reach it
+      gms::ConnId conn = 0;
+      if (g->session->VerifyingConn(v.addr, static_cast<std::uint64_t>(v.user), &conn))
+        skinfallhost::OnVerdict(conn, v.addr, v.user, v.ok, v.skins);
       g->session->OnHelloVerdict(v.addr, static_cast<std::uint64_t>(v.user), v.ok);
+    }
     for (const auto& k : hostctl::TakeKicks()) g->session->KickUser(static_cast<std::uint64_t>(k.user), k.reason, k.bar);
     g->packets += static_cast<unsigned>(gms::PumpEndpoint(g->ep, *g->session, g->start, timing));
     g->session->Tick();

@@ -111,18 +111,13 @@ serve_skins = on
 ;          are left out by name)
 ;   off    none (the setup takes them out of the game copies again)
 ;   names  only these packages, comma-separated, in this order (the order decides which fit the five-skin limit)
-; Every player needs the same packages beside their Start-Client.exe.
+; Start-Client.exe downloads them for every player at the login and installs them at its next start; a player whose
+; game lacks a skin plays and sees that shaper's default skin wherever it is worn.
 custom_skins = on
 
 ; Who owns the custom skins besides admins and the accounts an admin granted one on the website's admin page: their
 ; names (comma-separated), all, or empty for nobody else.
 skins_free =
-
-; A custom skin is offered in a game only when every player's and spectator's copy has it in this server's version
-; (Start-Client.exe downloads the skins at the login and installs them at its next start). off (the default): a
-; player whose copy lacks one plays, and nobody in that game is offered that skin. on: such a player can't join a
-; game or queue until it restarts Start-Client.exe with the skins installed.
-skins_required = off
 
 ; The skin economy: on (the default, also when this key is missing) makes shaper skins and ward skins something
 ; players buy in the Collection with Waypoints, which they earn by playing. Every account plays every shaper, and The
@@ -496,6 +491,10 @@ func RunServer(args []string, o IO) int {
 			hostDir: *hostDir, zip: *zipFlag, src: *gameSourceFlag, accountArgs: accountArgs})
 	}
 	for _, k := range cfg.Unknown(serverKeys...) {
+		if note := goneKeyNote(path, k); note != "" { // a removed key (skins.go)
+			fmt.Fprintf(o.Out, "  note: %s\n", note)
+			continue
+		}
 		fmt.Fprintf(o.Out, "  note: %s: unknown option %q (ignored)\n", path, k)
 	}
 	if len(accountArgs) > 0 { // an account command on the setup folder's database, then exit

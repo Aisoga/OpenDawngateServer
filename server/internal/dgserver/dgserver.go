@@ -123,10 +123,9 @@ type config struct {
 	economy              bool               // ECON1: the skin economy (--economy on|off; off by default)
 	storeFile            string             // ECON1: the operator's store.ini (--store-file; "" = none)
 	// SKINGUARD (skinguard.go): the clients without the tunnel that hold the host copy's skins (--trust-skins), a
-	// direct client's skins (--client-skins, a test aid), join and queue only with every skin (--skins-required)
-	skinTrust     blaze.MapTrust
-	clientSkins   map[netip.Addr][]tunnel.InstalledSkin
-	skinsRequired bool
+	// direct client's skins (--client-skins, a test aid)
+	skinTrust   blaze.MapTrust
+	clientSkins map[netip.Addr][]tunnel.InstalledSkin
 
 	// MAPED-GUARD: the host copy's hashes of the maps folder's archives (mapVersions) and their start-up lines, the
 	// installed maps of clients without the tunnel (--client-maps, a test aid), and --tunnel-client's player copy
@@ -819,7 +818,12 @@ func start(cfg config) (*instance, error) {
 	bz.ShaperSelect = cfg.shaperSelect
 	bz.SkinsFree = skinsFree
 	bz.Economy = econ
-	if err := cfg.skinGuard(bz, cont); err != nil { // SKINGUARD: the server's versions, the direct clients, skins_required
+	if err := cfg.skinGuard(bz, cont); err != nil { // SKINGUARD: the server's versions, the direct clients
+		st.Close()
+		return nil, err
+	}
+	fallbackLine, err := cfg.skinFallback(bz) // SKINFALL1: the host copy's fallback table of the offered skins
+	if err != nil {
 		st.Close()
 		return nil, err
 	}
@@ -1043,6 +1047,9 @@ func start(cfg config) (*instance, error) {
 	if n := len(cont.CustomSkinItems()); n > 0 {
 		log.Logf("stub", "custom skins: %d; who owns them: %s", n, skinsFree.Describe())
 		log.Logf("stub", "%s", bz.DescribeSkinGuard())
+		if fallbackLine != "" {
+			log.Logf("stub", "%s", fallbackLine)
+		}
 	}
 	if !cont.Empty() || cfg.economy || cfg.storeFile != "" {
 		log.Logf("stub", "skin economy: %s", econ.Describe())
@@ -1432,7 +1439,6 @@ func Run(args []string, h Hooks) int {
 	trustMaps := fs.String("trust-maps", "none", "the players without the tunnel who may play a map beside SM_Map_v5 (MM_Map_v3): none (the server can't check their copies; they can't join or queue for its games, and their own games play on SM_Map_v5), all, or comma-separated addresses and networks (192.168.1.7,10.0.0.0/8); through the tunnel a player may when its Start-Client is this server's release")
 	trustSkins := fs.String("trust-skins", "none", "the players without the tunnel whose copies the skin guard takes as holding the host copy's custom skins (as --trust-maps): none (the default: such a player holds none, so a game with one offers no custom skin), all, or comma-separated addresses and networks; through the tunnel each Start-Client names its copy's skins with their versions")
 	clientSkins := fs.String("client-skins", "", "test aid: the custom skins in the copies of players without the tunnel, by address, as a Start-Client names them in its tunnel hello: <address>=<skin>:<version>+<skin>:<version>,... (an address with nothing after = holds none); wins over --trust-skins")
-	skinsRequired := fs.String("skins-required", "off", "on: join and queue are refused to a player whose copy lacks one of the custom skins this server offers (in its version), with the map check's error; off (the default): such a player plays and nobody in its game is offered the skin it lacks")
 	clientMaps := fs.String("client-maps", "", "test aid: the maps installed in the copies of players without the tunnel, by address, as a Start-Client names them in its tunnel hello: <address>=<archive>:<sha256>+<archive>:<sha256>,... (an address with nothing after = has none); such a player plays a map of --maps only with the host copy's version of its archive, whatever --trust-maps says")
 	fs.StringVar(&cfg.tunnelMaps, "tunnel-maps", "", "--tunnel-client: the player copy (the folder with game\\Data) whose installed maps (MM_Map_v3's and --maps' archives, with their SHA-256) the session hello names, as Start-Client names its copy's; default none named (the server then goes by the release)")
 	fs.StringVar(&cfg.tunnelRelease, "tunnel-release", "", "--tunnel-client test aid: the release name its session hello gives instead of this build's (a server with --allow-any-client lets it in as another release)")
@@ -1621,14 +1627,6 @@ func Run(args []string, h Hooks) int {
 		return 2
 	} else if len(cs) > 0 {
 		cfg.clientSkins = cs
-	}
-	switch strings.ToLower(strings.TrimSpace(*skinsRequired)) {
-	case "on", "true", "1":
-		cfg.skinsRequired = true
-	case "off", "false", "0", "":
-	default:
-		fmt.Fprintf(os.Stderr, "dgserver: --skins-required %q: on or off\n", *skinsRequired)
-		return 2
 	}
 	if cm, err := blaze.ParseClientMaps(*clientMaps); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)

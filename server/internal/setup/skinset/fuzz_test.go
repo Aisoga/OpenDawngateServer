@@ -1,6 +1,7 @@
 package skinset
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -13,6 +14,7 @@ func FuzzParse(f *testing.F) {
 	f.Add(s.Text("a comment"))
 	f.Add(MarkerText(Marker{Server: "example", Skin: "kindra_kit", Package: "00", Version: s.Skins[0].Version}, time.Unix(0, 0)))
 	f.Add([]byte("format 1\nskin a_b 00\n"))
+	f.Add(testFallback().Text("a comment")) // SKINFALL1's table
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if set, err := ParseSet(b); err == nil {
 			for _, k := range set.Skins {
@@ -26,5 +28,14 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 		ParseMarker(b)
+		if f, err := ParseFallback(b); err == nil { // SKINFALL1: what reads keeps the rule and writes back the same
+			if err := f.Check(); err != nil {
+				t.Fatalf("read a table that breaks the rule: %v", err)
+			}
+			again, err := ParseFallback(f.Text())
+			if err != nil || fmt.Sprint(again) != fmt.Sprint(f) {
+				t.Fatalf("the table written back: %v", err)
+			}
+		}
 	})
 }

@@ -58,6 +58,19 @@ func (s *Server) routeAway(c *Conn, t *tunnel.Addr, g Game) bool {
 	return false
 }
 
+// gatedMatch reports whether mt runs on a host machine with a match gateway (its players come through that gateway's
+// away sessions: awayHello, helloSkins).
+func (s *Server) gatedMatch(mt *gmshost.Match) bool {
+	if s.Hosts == nil || mt == nil {
+		return false
+	}
+	site, _, _, _ := mt.Placement()
+	if site == gmshost.LocalSite || site == "" {
+		return false
+	}
+	return s.gatedSite(site)
+}
+
 // gatedSite reports whether site is a TLS-linked host machine that offered a match gateway.
 func (s *Server) gatedSite(site string) bool {
 	if s.Hosts == nil {
@@ -71,17 +84,10 @@ func (s *Server) gatedSite(site string) bool {
 // match): the relay's annotation must name this match and the claim among its users. Its players reach the match only
 // through that gateway (the hosts there bind an address nothing else reaches), so there is no other way in.
 func (s *Server) awayHello(mt *gmshost.Match, v gmshost.VerifyHello) (ok, away bool) {
-	if s.Hosts == nil {
+	if !s.gatedMatch(mt) {
 		return false, false
 	}
 	site, _, _, _ := mt.Placement()
-	if site == gmshost.LocalSite || site == "" {
-		return false, false
-	}
-	info, linked := s.Hosts.Machine(site)
-	if !linked || info.Gateway == "" {
-		return false, false
-	}
 	switch f := v.Flow; {
 	case f == nil:
 		s.Log.Logf("blaze", "   match %d: verifyHello: %s claims player %d, no flow of %s's match gateway; refused", mt.ID, v.Addr, v.User, site)

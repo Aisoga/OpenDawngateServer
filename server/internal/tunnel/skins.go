@@ -23,6 +23,14 @@ const MaxHelloSkins = 128
 // holding none).
 const skinsNotNamed = 0xFF
 
+// The flags of a version 6 hello (flagsVersion). flagSkinDownloadsOff: the player turned skin downloads off
+// (Start-Client's skin_download = off): its copy holds none of a server's delivered skins, only the player's own
+// packages, and the server's login notice leaves skins out (blaze's LOGINNOTE). knownFlags are the bits a reader keeps.
+const (
+	flagSkinDownloadsOff byte = 0x01
+	knownFlags                = flagSkinDownloadsOff
+)
+
 // InstalledSkin is a custom skin a player copy holds (its setup's record) and its version (skinc's SHA-256 of what
 // its build writes).
 type InstalledSkin struct {
@@ -146,13 +154,17 @@ func readSkins(r io.Reader) ([]InstalledSkin, error) {
 	return out, nil
 }
 
-// skinsName words a session hello's skins for the gateway's log.
-func skinsName(ver byte, skins []InstalledSkin) string {
+// skinsName words a session hello's skins (and its skin downloads switch) for the gateway's log.
+func skinsName(ver byte, skins []InstalledSkin, flags byte) string {
 	if ver < skinsVersion {
 		return "not named (a Start-Client from before the skin guard: it holds none)"
 	}
+	w := SkinsWords(skins)
 	if skins == nil {
-		return "not named (it holds none)"
+		w = "not named (it holds none)"
 	}
-	return SkinsWords(skins)
+	if flags&flagSkinDownloadsOff != 0 {
+		w += "; skin downloads off"
+	}
+	return w
 }

@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// A host machine's ini: custom_skins is its own key (its setup builds its host copy's skins by it), while skins_free,
-// skins_required and serve_skins are the main server's: noted as such, never read, so a value only the main server
-// would refuse doesn't stop a host machine.
+// A host machine's ini: custom_skins is its own key (its setup builds its host copy's skins by it), while skins_free
+// and serve_skins are the main server's: noted as such, never read, so a value only the main server would refuse
+// doesn't stop a host machine. The removed skins_required gets its own note.
 func TestHostMachineSkinKeys(t *testing.T) {
 	cfg := Config{RoleKey: RoleHostMachine, CustomSkinsKey: "on", SkinsFreeKey: "all", SkinsRequiredKey: "on",
 		ServeSkinsKey: "on", "signup": "open", "colour": "blue"}
@@ -24,10 +24,16 @@ func TestHostMachineSkinKeys(t *testing.T) {
 			t.Errorf("no note %q:\n%s", want, notes)
 		}
 	}
-	for _, k := range []string{SkinsFreeKey, SkinsRequiredKey, ServeSkinsKey} {
+	for _, k := range []string{SkinsFreeKey, ServeSkinsKey} {
 		if !strings.Contains(notes, k) || strings.Contains(notes, "options ("+k) {
 			t.Errorf("%s not noted as the main server's skin key:\n%s", k, notes)
 		}
+	}
+	// skins_required is gone: one note of its own, not among the main server's keys
+	if want := "Start-Server.ini: skins_required is gone and ignored: a player whose game lacks a custom skin now plays and " +
+		"is shown the shaper's default skin instead (delete the line)"; strings.Count(notes, "skins_required") != 1 ||
+		!strings.Contains(notes, want) {
+		t.Errorf("skins_required's note:\n%s", notes)
 	}
 	if n := hostMachineKeyNotes(Config{RoleKey: RoleHostMachine, CustomSkinsKey: "off"}, "x"); len(n) != 0 {
 		t.Errorf("custom_skins alone: %v", n)
@@ -49,7 +55,7 @@ func TestHostMachineSkinKeys(t *testing.T) {
 	if n := hostMachineKeyNotes(tmpl, ini); len(n) != 0 {
 		t.Errorf("the template's notes: %v", n)
 	}
-	bad := Config{SkinsFreeKey: "!!", SkinsRequiredKey: "maybe"} // values the main server refuses
+	bad := Config{SkinsFreeKey: "!!"} // a value the main server refuses
 	if _, sel, err := HostMachineSkinSetup(bad, dir); err != nil || sel == nil {
 		t.Errorf("a host machine read the main server's keys: %v %v", sel, err)
 	}

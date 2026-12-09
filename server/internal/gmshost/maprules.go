@@ -35,6 +35,12 @@ func (r *MapRules) Empty() bool { return r == nil || *r == MapRules{} }
 func (m *Manager) gameFor(mt *Match, who string) CreateGame {
 	g := mt.Game
 	g.Roster = m.rosterFor(mt, g.Roster, who) // SKINHOSTM: no skin a host machine's copy lacks (skins.go)
+	// SKINFALL: the fallback table only to a host that names the feature, without a host machine's lacking skins
+	if n := len(g.SkinFallback); n > 0 && !mt.Supports(FeatureSkinFall) {
+		m.log.Logf(who, "match %d: the skin fallback table (%d skin(s)) left out of createGame: the host's hello lacks %q; a "+
+			"custom skin a client of the game lacks leaves every list", mt.ID, n, FeatureSkinFall)
+	}
+	g.SkinFallback = m.fallbackFor(mt)
 	if g.MapRules.Empty() {
 		g.MapRules = nil
 		return g

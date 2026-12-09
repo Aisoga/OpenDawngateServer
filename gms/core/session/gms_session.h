@@ -183,6 +183,9 @@ class GmsSession final : public ISender {
   // its HelloReq goes on (it may still be held for a lobby), else it is refused and the connection closes. A verdict
   // nobody waits for (the connection ended meanwhile) is dropped.
   void OnHelloVerdict(const std::string& addr, uint64_t user, bool ok);
+  // SKINFALL2: the connection whose HelloReq waits for that verdict (the one OnHelloVerdict would take), so the host
+  // can learn its held skins before the verdict lets the game's messages reach it. False if none waits.
+  bool VerifyingConn(const std::string& addr, uint64_t user, ConnId* conn) const;
   // SEATAUTH: closes every connection of `user` (seated, held or under verification; a seated player then counts as
   // departed, as after any lost connection). With `bar` its later HelloReqs are refused (a kick from a running match).
   // Returns the connections closed.

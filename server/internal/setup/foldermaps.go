@@ -246,6 +246,7 @@ func (s *Setup) MapSteps(copy string, client bool) error {
 		s.stepMatchOptions("bot check box", copy)
 		s.stepPlayerSkins(where, copy) // the names, effects, portrait cache, record
 	} else {
+		s.stepSkinsFallback(where, copy) // SKINFALL1: a host copy's fallback table, before the record
 		s.stepSkinsRecord(where, copy)
 	}
 	return s.result()

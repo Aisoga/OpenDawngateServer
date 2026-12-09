@@ -232,6 +232,45 @@ func TestForPlayer(t *testing.T) {
 	}
 }
 
+// Start-Client's set with skin downloads off (SKINFALL5): only the player's own packages, an own one the last server
+// names in that server's order (its own version, no Want), every delivered package left out with the switch's reason
+// and still on disk; no "not in the folder yet" line for the server's skins it lacks; no server named for the set.
+func TestForPlayerOwn(t *testing.T) {
+	dir := folder(t, map[string]string{"kindra_own": "", "kindra_mine": "", "kindra_a": "A (127.0.0.4)",
+		"kindra_b": "A (127.0.0.4)", "kindra_z": "B (127.0.0.9)"})
+	sel, err := ForPlayerOwn(dir)
+	if err != nil || names(sel.Dirs) != "kindra_mine,kindra_own" || leftNames(sel.Left) != "kindra_a,kindra_b,kindra_z" || sel.Server != "" {
+		t.Errorf("no last server: %v %s left %+v", err, names(sel.Dirs), sel.Left)
+	}
+	a := Set{Server: "A (127.0.0.4)", Skins: []Skin{{"kindra_b", ver("b")}, {"kindra_own", ver("e")}, {"kindra_a", ver("a")},
+		{"kindra_new", ver("f")}}}
+	if err := WriteServer(dir, a); err != nil {
+		t.Fatal(err)
+	}
+	sel, err = ForPlayerOwn(dir)
+	if err != nil || names(sel.Dirs) != "kindra_own,kindra_mine" || leftNames(sel.Left) != "kindra_a,kindra_b,kindra_z" ||
+		sel.Server != "" || len(sel.Want) != 0 {
+		t.Errorf("server A: %v %s left %+v want %v server %q", err, names(sel.Dirs), sel.Left, sel.Want, sel.Server)
+	}
+	for _, l := range sel.Left {
+		if !strings.Contains(l.Why, "skin downloads are off (skin_download = off)") || !strings.Contains(l.Why, "stays in the skins folder") {
+			t.Errorf("%s: %q", l.Name, l.Why)
+		}
+	}
+	if !strings.Contains(sel.Left[0].Why, "delivered by A (127.0.0.4)") {
+		t.Errorf("the server's name: %q", sel.Left[0].Why)
+	}
+	for _, n := range []string{"kindra_a", "kindra_b", "kindra_z"} {
+		if _, ok, err := Delivered(filepath.Join(dir, n)); !ok || err != nil {
+			t.Errorf("%s: no longer a delivered package on disk (%v)", n, err)
+		}
+	}
+	// on again: the server's set is back (ForPlayer as before)
+	if sel, err := ForPlayer(dir); err != nil || names(sel.Dirs) != "kindra_b,kindra_own,kindra_a,kindra_mine" || sel.Server != a.Server {
+		t.Errorf("on again: %v %s", err, names(sel.Dirs))
+	}
+}
+
 // The ini keys.
 func TestParseKeys(t *testing.T) {
 	for v, want := range map[string]string{"": "on", "on": "on", " ON ": "on", "all": "on", "off": "off", "none": "off",

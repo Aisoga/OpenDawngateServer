@@ -90,6 +90,8 @@ func registerBattlegroundsAccounts(s *Server) {
 				r.Fail(ErrSystem)
 				return nil
 			}
+			// SKINFALL: a saved choice of a custom skin this client lacks stays (clientskins.go keepLackedChoices)
+			r.Server.keepLackedChoices(r.Conn, acct, settings)
 		}
 		r.update("saveUserSettings", func(a *store.Account) {
 			for k, v := range settings {

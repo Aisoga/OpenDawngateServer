@@ -805,8 +805,10 @@ at two moments:
   don't hand them out, to copy them into the `skins` and `maps` folders). Names that don't fit the notification's
   small box become counts (*Your game lacks 2 custom skins.*). A custom skin the player neither owns nor can buy
   (a held skin, for example) is only counted, never named: *Your game lacks 2 of this server's custom skins. Close
-  the game and restart Start-Client.exe to install them.* It comes only to a player who plays through
-  `Start-Client.exe` (not on This PC), and the log has a line for it:
+  the game and restart Start-Client.exe to install them.* A player who turned skin downloads off
+  (`skin_download = off`: their game holds no server's skins) is told nothing about skins, only about maps; the log
+  line then says `skins not told (its Start-Client says skin downloads are off): lacks …`. The notice comes only to
+  a player who plays through `Start-Client.exe` (not on This PC), and the log has a line for it:
 
 ```
 login notice for 2000000002 "alex": lacks kindra_example: its copy has no kindra_example (its Start-Client's tunnel hello names none) (handed out: yes); told "Your game lacks the custom skin Kindra Example. Close the game and restart Start-Client.exe to install it."
@@ -824,56 +826,66 @@ login notice for 2000000002 "alex": lacks kindra_example: its copy has no kindra
 - `serve_skins = off` in `Start-Server.ini` turns this off; players then copy the packages into the `skins` folder
   beside their `Start-Client.exe` by hand, and its next start builds them in.
 
-### Every player needs the skin
+### When a player's game lacks a skin
 
-A game whose players' games didn't all have a skin's files could break, so the server makes sure of it: **a custom
-skin is offered in a game only when every player's game in it holds that skin in your version**: every human player,
-and in a custom game also every spectator. When one of them lacks it (they haven't restarted since the download, or
-play with `skin_download = off`), nobody in that game gets that skin's card, and a player whose saved choice it was
-starts on the shaper's default skin (they can still pick another); nothing else changes, and nobody is told in that
-game. The player who lacks it was told at their login (*What players get, and when* above). Bots don't count. The log
-says it once
-per game, skin and player, followed by a count:
+A game that draws a skin whose files it doesn't have could break, so the server makes sure no player's game is ever
+asked to: **a player plays a custom skin only when their own game holds it in your version, and every game that lacks
+it shows that shaper's default skin instead.** A player whose game lacks a skin (they haven't restarted since the
+download, or play with `skin_download = off`) gets no card for it on their skin page, and their saved choice of it
+starts them on the default skin this game while it stays saved on their account for the next one; everyone else in
+the game still gets the skin they own and their game holds. Wherever someone plays the skin, the player who lacks it
+sees the shaper's default look, effects and name on that unit; nothing else changes, and nobody is told. Spectators
+and players who join a running game, or come back to one from another PC, are treated the same way: each game sees
+only what it holds. The player who lacks the skin was told at their login (*What players get, and when* above). Bots
+don't count. The log says it once per game, skin and player, followed by a count:
 
 ```
-skin guard: game 12: kindra_example ("Kindra Example") withheld from everyone in it: player 2000000002 "alex" lacks it: its copy has no kindra_example (its Start-Client's tunnel hello names none)
-the skin guard so far: 1 game(s) with a skin withheld, 0 join(s) and 0 queue(s) refused
+skin fallback: game 12: kindra_example ("Kindra Example") offered to 2000000001 "robin"; shown as the default to player 2000000002 "alex" (lack it: "alex": its copy has no kindra_example (its Start-Client's tunnel hello names none))
+the skin fallback so far: 1 game(s) with a client shown a default, 0 game(s) with a skin withheld from everyone (0 for a host machine), 0 join(s) refused
 ```
 
-The start-up log has the guard's own line (`skin guard: a custom skin is offered in a game only when every client of
-it holds the server's version; by version: kindra_example 0123456789abcdef …`). What to tell a player who never sees
-a skin they own: close the game and start `Start-Client.exe` again, so that it installs the skins it downloaded.
+and once per player's connection to the match, what their game holds (`match 3: verifyHello: … (player 2000000002,
+its tunnel session's login): holds none; lacks kindra_example: …`). The match host's log shows how many messages it
+changed for such a player (`stats skin fallback: …`).
 
-- **Joining a running game:** once a game has started, a player whose game lacks a custom skin offered in it can't
-  join or spectate it: their game shows *Dawngate is unable to continue … Error Code: 01310004*, and the chat a
-  *System* line such as *You can't join "Custom 1": it uses the custom skin Kindra Example, and your copy of Dawngate
-  doesn't have it in this server's version. Start-Client downloads this server's skins when you log in: close the
-  game and start it again with Start-Client.exe, which installs them.* The log has a `joinGame: … refused: … (skin
-  guard)` line. Before the start (in a custom game's lobby) they can join; the skin is then withheld from everyone.
-- **`skins_required = on`** in `Start-Server.ini` (off by default) is the stricter choice: a player whose game lacks
-  any of your skins can't join a game or queue at all until they restart, with the same error and a *System* line
-  (*You can't queue: this server requires its custom skins, …*). Creating a practice or custom game is never refused.
-- **Players connecting without the tunnel** (`tunnel = off`) can't tell the server what their game holds and count as
-  having no custom skin, so every game with one of them offers none. If you know their games have your skins, name
-  them in `server_flags`: `--trust-skins all`, or their addresses and networks (`--trust-skins 192.168.1.20,10.0.0.0/8`).
+The start-up log has the guard's own line (`skin guard: a custom skin enters a player's lists when its own client holds
+the server's version; a client that lacks it is shown the shaper's default skin …; by version: kindra_example
+0123456789abcdef …`). What to tell a player who never sees a skin they own: close the game and start
+`Start-Client.exe` again, so that it installs the skins it downloaded.
+
+**When the skin is offered to nobody in a game.** Showing the default needs two things: your match hosts must be of
+this release, and your host copy must hold the skin's table of default parts, which its setup writes beside the
+skins (a host copy set up by an older release gets it at its next setup; the start-up log names the skins it has
+one for, `skin fallback table: kindra_example 33 pairs (…)`). Without them the server falls back to the stricter rule:
+a skin that one player's or spectator's game lacks is offered to nobody in that game (the log says
+`skin fallback: game 12: kindra_example ("Kindra Example") withheld from everyone in it: player 2000000002 "alex" lacks
+it: …; and …`, naming which of the two was missing), and once such a game has started, a player whose game lacks one
+of its skins can't join or spectate it: their game shows *Dawngate is unable to continue … Error Code: 01310004*, and
+the chat a *System* line such as *You can't join "Custom 1": it uses the custom skin Kindra Example, and your copy of
+Dawngate doesn't have it in this server's version. …* (the log has a `joinGame: … refused: … (skin guard)` line).
+
+**Players connecting without the tunnel** (`tunnel = off`) can't tell the server what their game holds and count as
+having no custom skin: they are shown the default for every one, and never get one in their own list. If you know
+their games have your skins, name them in `server_flags`: `--trust-skins all`, or their addresses and networks
+(`--trust-skins 192.168.1.20,10.0.0.0/8`).
 
 **Host machines.** A host machine builds the custom skins of its own `skins` folder into its match hosts' copy
 (it never downloads them from the main server), and each time it connects to the main server it says which skins it
 holds, with their versions. A game that may run on a host machine offers a custom skin only when that machine holds it
 in the main server's version, skin by skin: a practice group, solo practice or queue game counts every host machine it
 may still land on (those of the region it is wanted in and of the main server's region), a custom game the machine its
-match runs on. Otherwise nobody in that game gets that skin's card, as above; games that run only on the main server
-are not affected. How to give a host machine your skins: [Setting up a host machine](#setting-up-a-host-machine). The
-log says it once per game and skin: `skin guard: game 12: kindra_example ("Kindra Example") withheld from everyone in
-it: it may run on the host machine na1, and its copy has no kindra_example (its registration names none)` (or
-`its copy's kindra_example is …, not this server's version …`).
+match runs on. Otherwise nobody in that game gets that skin's card, whatever the players' games hold; games that run
+only on the main server are not affected. How to give a host machine your skins: [Setting up a host
+machine](#setting-up-a-host-machine). The log says it once per game and skin: `skin guard: game 12: kindra_example
+("Kindra Example") withheld from everyone in it: it may run on the host machine na1, and its copy has no kindra_example
+(its registration names none)` (or `its copy's kindra_example is …, not this server's version …`).
 
 ### Changing or removing a skin
 
 - **To change a skin**, change its package and start `Start-Server.exe` again: its version changes (the start-up log
   shows the new one). With host machines, copy the folder to them again and restart them too. Each player's `Start-Client.exe` downloads the new version at their next login and installs it
-  at their next start. Until then their game holds the old version, which counts as lacking the skin: games with them
-  offer it to nobody (or, with `skins_required = on`, they can't join or queue).
+  at their next start. Until then their game holds the old version, which counts as lacking the skin: they can't play
+  it, and their game shows the shaper's default skin wherever someone else plays it.
 - **To remove a skin**, delete its folder from `skins` (or leave it out of `custom_skins`) and start `Start-Server.exe`
   again. It is no longer offered, and grants and purchases of it stay on the accounts unused; they count again if you
   add the skin back. Players' games drop it at their next start after
@@ -1036,7 +1048,7 @@ On the **host machine** (Windows or Linux, set up like any server: [Linux server
 
 If the main server uses maps from its `maps` folder, copy the same map packages into the host machine's `maps` folder. A host machine without a map doesn't get that map's games; they play on the main server.
 
-**Custom skins on a host machine.** A host machine builds its match hosts' custom skins from its own `skins` folder beside its `Start-Server.exe`, by its own `custom_skins` setting; it never downloads them from the main server. Copy the main server's `skins` folder to the host machine (as you copy the maps folder), give both the same `custom_skins` value (the host machine's `Start-Server.ini` has that key, `on` by default), and start the host machine again: its setup builds the skins, and the host machine tells the main server which skins it holds, with their versions, each time it connects. `skins_free`, `skins_required` and `serve_skins` belong to the main server alone, which applies them to every game, also the ones on host machines; in a host machine's `Start-Server.ini` they are ignored with the note `<ini>: serve_skins, skins_free, skins_required: the main server decides these for every game, also the ones that run here (ignored on a host machine; its custom_skins is read)`. Copy the folder again whenever you add, remove or change a skin on the main server, and update both machines to the same release together. A game that may run on the host machine offers a custom skin only when the host machine holds it in the main server's version ([Every player needs the skin](#every-player-needs-the-skin)). After a start, both logs say what the host machine holds: the main server's `host machine "na1": its host copy's custom skins: holds …; lacks …; another version: …`, and the host machine's `this host copy's custom skins: …; against the main server's: holds …`. *lacks* means the host machine's `skins` folder misses that package; *another version* (both versions are named) means the same package was built from other files or by another release: copy the main server's folder again and check that both machines run the same release.
+**Custom skins on a host machine.** A host machine builds its match hosts' custom skins from its own `skins` folder beside its `Start-Server.exe`, by its own `custom_skins` setting; it never downloads them from the main server. Copy the main server's `skins` folder to the host machine (as you copy the maps folder), give both the same `custom_skins` value (the host machine's `Start-Server.ini` has that key, `on` by default), and start the host machine again: its setup builds the skins, and the host machine tells the main server which skins it holds, with their versions, each time it connects. `skins_free` and `serve_skins` belong to the main server alone, which applies them to every game, also the ones on host machines; in a host machine's `Start-Server.ini` they are ignored with the note `<ini>: serve_skins, skins_free: the main server decides these for every game, also the ones that run here (ignored on a host machine; its custom_skins is read)`. Copy the folder again whenever you add, remove or change a skin on the main server, and update both machines to the same release together. A game that may run on the host machine offers a custom skin only when the host machine holds it in the main server's version ([When a player's game lacks a skin](#when-a-players-game-lacks-a-skin)). After a start, both logs say what the host machine holds: the main server's `host machine "na1": its host copy's custom skins: holds …; lacks …; another version: …`, and the host machine's `this host copy's custom skins: …; against the main server's: holds …`. *lacks* means the host machine's `skins` folder misses that package; *another version* (both versions are named) means the same package was built from other files or by another release: copy the main server's folder again and check that both machines run the same release.
 
 ### Firewalls
 

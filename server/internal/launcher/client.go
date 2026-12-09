@@ -242,6 +242,11 @@ func RunClient(args []string, o IO) int {
 	if _, err := economySetting(pcEconomy); err != nil {
 		return o.fail("%v", err)
 	}
+	// skin downloads off: the copies hold only the player's own skin packages, and the session hello says so
+	skinsOn, err := skinDownloadOn(*skinDownloadFlag, ccfg)
+	if err != nil {
+		return o.fail("%v", err)
+	}
 	// the Discord status: never the player's from a test run (only the test hook's fake app)
 	dc, err := discordSetting(*discordFlag, ccfg, *lane != "" || *park || *nonInteractive, discordEnv)
 	if err != nil {
@@ -318,6 +323,7 @@ func RunClient(args []string, o IO) int {
 			}
 			pc = newThisPC(o, l, patchFor, filepath.Join(o.ExeDir, "host"), ini, bookmarks, *check, localTrust)
 			pc.economy = pcEconomy
+			pc.skinDownloadsOff = !skinsOn
 			if ed.on {
 				if held, ok := pc.folderServer(); ok {
 					return o.fail("%v", errFolderServer(held))
@@ -418,11 +424,11 @@ func RunClient(args []string, o IO) int {
 	webDomain := ownServerDomain(scfg, o.ExeDir, l.Root, server)
 	// newSetup is the player copy's setup, made anew for each pass (the first, the second after the start's fetch, the
 	// map editor's Test): the custom skins are the last server's that offers skins and the player's own
-	// (skinset.ForPlayer), read from the skins folder each time
+	// (skinset.ForPlayer; with skin downloads off only the player's own), read from the skins folder each time
 	newSetup := func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error) {
 		s := &setup.Setup{Layout: l, Out: out, FindZip: findZip, Manifest: manifest, WebDomain: webDomain,
 			DataSuffix: *lane, Picker: picker, Maps: MapsDir(o.ExeDir), SkipFailedMaps: skipFailedMaps}
-		dir, sel, err := PlayerSkinSetup(o.ExeDir)
+		dir, sel, err := PlayerSkinSetup(o.ExeDir, skinsOn)
 		if err != nil {
 			return nil, err
 		}
@@ -543,7 +549,7 @@ func RunClient(args []string, o IO) int {
 			presenceLog = func(format string, a ...any) { frontLogger.Logf(frontWho, format, a...) }
 		}
 	} else if tunnelled {
-		_, stop, err := startTunnel(o, l, gw, pin, patchFor, tunnelTLS)
+		_, stop, err := startTunnel(o, l, gw, pin, patchFor, tunnelTLS, !skinsOn)
 		if err != nil {
 			return o.fail("The tunnel didn't start: %v", err)
 		}

@@ -612,6 +612,7 @@ func TestEcon2CustomSkinsNeverRestrictCore(t *testing.T) {
 		} {
 			back.s.SkinTrust = tc.trust
 			got := tc.roster()
+			got.SkinsLacked = nil // never sent: what the host manager's safety net reads (SKINFALL)
 			if slices.Contains(back.skinsOf(got), back.ember.Noun()) || len(got.SavedSkins) != 0 {
 				t.Errorf("on %v, %s: the custom skin is offered: %v %v", on, tc.name, got.Skins, got.SavedSkins)
 			}

@@ -16,6 +16,7 @@ import (
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/setup/botprofiles"
 	"dawngate/server/internal/setup/skins"
+	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/setup/snap"
 )
 
@@ -160,18 +161,23 @@ type Built struct {
 	Locale  []byte
 	Effects []byte
 	Skins   []content.CustomSkin
+
+	// Fallback (SKINFALL) is the set's fallback table, a skin's in the set's order: every asset its build adds that a
+	// match can name and the shipped twin, checked complete against Source's files (skins.Build); the versions empty
+	// (the setup's record has them). Not part of a skin's version: it follows from the same build.
+	Fallback []skinset.FallbackSkin
 }
 
 // BuildSet builds skins together from the game.
 func BuildSet(g *Game, list []content.CustomSkin) (*Built, error) {
-	src, err := skins.CatalogSource(g.AssetData, list, g.Archive)
+	src, table, err := skins.Build(g.AssetData, list, g.Archive)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkBuiltNames(src.Files); err != nil {
 		return nil, err
 	}
-	b := &Built{Source: src, Locale: skins.LocalePackage(list), Skins: list}
+	b := &Built{Source: src, Locale: skins.LocalePackage(list), Skins: list, Fallback: table}
 	if skins.EffectCount(list) > 0 { // SKINPKG2: effects.json, made from the game's own effect package
 		eff, err := g.Archive(path.Base(skins.EffectsSource))
 		if err != nil {

@@ -281,7 +281,9 @@ func tunnelCertSet(l setup.Layout, tunnelIP string, check bool) ([]byte, *tls.Co
 }
 
 // startTunnel runs the client side of the tunnel for the game: its log in Dawngate-Data\logs\tunnel-<time>.log.
-func startTunnel(o IO, l setup.Layout, gw string, pin tunnel.Pin, tunnelIP string, tlsCfg *tls.Config) (*tunnel.Client, func(), error) {
+// skinsOff (skin_download = off) is said in the session hello (no login notice about skins).
+func startTunnel(o IO, l setup.Layout, gw string, pin tunnel.Pin, tunnelIP string, tlsCfg *tls.Config,
+	skinsOff bool) (*tunnel.Client, func(), error) {
 	var log *logging.Log
 	var f *os.File
 	if err := os.MkdirAll(l.Logs(), 0o755); err == nil {
@@ -291,7 +293,7 @@ func startTunnel(o IO, l setup.Layout, gw string, pin tunnel.Pin, tunnelIP strin
 	}
 	c := &tunnel.Client{Log: log, Gateway: gw, Pin: pin, TunnelIP: net.ParseIP(tunnelIP), RedirectorTLS: tlsCfg,
 		AllowTCP: DefaultFrontPorts.TCP(), Maps: InstalledMaps(l.ClientCopy(), folderDialogMaps(o.ExeDir)),
-		Skins: tunnel.ReadInstalledSkins(l.ClientCopy())} // the skin guard: the copy's skins as the game starts
+		Skins: tunnel.ReadInstalledSkins(l.ClientCopy()), SkinDownloadsOff: skinsOff} // the copy's skins as the game starts
 	// The HTTP port stays open to every program here: this path has no front, so the login screen's links reach the server
 	// on it, in the player's browser. A hostile web page can still use that one port under picker = off.
 	guard := newGameGuard(l.ClientCopy(), func(format string, a ...any) {

@@ -90,6 +90,10 @@ type Client struct {
 	// of it holds the server's version (the skin guard). Only a client that reads away and home (OnAway) says version 5;
 	// nil or an older hello names none, and the server then counts the client as holding none.
 	Skins []InstalledSkin
+	// SkinDownloadsOff says in the session hello that the player turned skin downloads off (Start-Client's
+	// skin_download = off; version 6, flagSkinDownloadsOff): the server's login notice then leaves skins out. Only a
+	// client that names its skins (OnAway) says it; without it the hello is version 5 as before.
+	SkinDownloadsOff bool
 	// helloVer is the session hello's version this client writes: firstHello's, or a lower one after a gateway of an
 	// earlier release refused it (connect)
 	helloVer atomic.Uint32
@@ -314,10 +318,14 @@ func (c *Client) skinsNamed() string {
 	if v < skinsVersion {
 		return fmt.Sprintf("none (session hello version %d)", v)
 	}
+	w := SkinsWords(c.Skins)
 	if c.Skins == nil {
-		return "none"
+		w = "none"
 	}
-	return SkinsWords(c.Skins)
+	if v >= flagsVersion && c.SkinDownloadsOff {
+		w += " (skin downloads off, said in the hello)"
+	}
+	return w
 }
 
 func intList(ps []int) string {
@@ -375,8 +383,8 @@ func (c *Client) whileContext(conn net.Conn) (stop func() bool) {
 	return context.AfterFunc(c.Context, func() { conn.Close() })
 }
 
-// firstHello is the session hello's version before a gateway refused one: sessionVersion (skinsVersion) for a client
-// that reads away and home (OnAway set), awayHelloVersion for one that carries a ticket (a match gateway's session
+// firstHello is the session hello's version before a gateway refused one: for a client that reads away and home
+// (OnAway set) skinsVersion, or flagsVersion when it has a flag to say (SkinDownloadsOff), awayHelloVersion for one that carries a ticket (a match gateway's session
 // names no maps and no skins), else mapsVersion. A version 4 or 5 hello tells the main server this client follows an
 // away message (tunnel.Addr.TakesAway); a client without OnAway (dgserver's --tunnel-client) would drop the match port's
 // datagrams after one, so the main server keeps its players' games home instead (PREF4: pref2_s1bc's solo practice went
@@ -386,10 +394,20 @@ func (c *Client) firstHello() byte {
 	switch {
 	case len(c.Ticket) > 0:
 		return awayHelloVersion
+	case c.OnAway != nil && c.helloFlags() != 0:
+		return flagsVersion
 	case c.OnAway != nil:
-		return sessionVersion
+		return skinsVersion
 	}
 	return mapsVersion
+}
+
+// helloFlags are the flags a version 6 hello says (flagSkinDownloadsOff).
+func (c *Client) helloFlags() byte {
+	if c.SkinDownloadsOff {
+		return flagSkinDownloadsOff
+	}
+	return 0
 }
 
 // connect opens a control session (resume: the last one's id and token).
@@ -409,7 +427,7 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 		ver = releaseVersion
 	}
 	h := sessionHello{ver: ver, tunnelIP: ip4(c.TunnelIP), resumeID: resumeID, resumeToken: resumeToken, release: c.Release,
-		maps: c.Maps, ticket: c.Ticket, skins: c.Skins}
+		maps: c.Maps, ticket: c.Ticket, skins: c.Skins, flags: c.helloFlags()}
 	if _, err := conn.Write(h.encode()); err != nil {
 		conn.Close()
 		return nil, rep, err
@@ -420,6 +438,14 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 	}
 	if rep.status == StatusVersion && ver > releaseVersion && len(c.Ticket) == 0 {
 		conn.Close()
+		if ver == flagsVersion {
+			// a gateway of a release before the flags: say hello again with the skins' version (the flags unsaid: that
+			// server may tell the player about skins it lacks)
+			c.helloVer.Store(skinsVersion)
+			c.logf("the gateway at %s takes no flags (a release before them; skin downloads off unsaid): session hello version %d",
+				c.Gateway, skinsVersion)
+			return c.connect(resumeID, resumeToken)
+		}
 		if ver == skinsVersion {
 			// a gateway of a release before the skin guard: say hello again with the away messages' version (without
 			// the skins, which that server doesn't ask for)

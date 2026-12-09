@@ -68,6 +68,17 @@ func TestEncodeValues(t *testing.T) {
 			`{"t":"helloVerdict","addr":"127.0.1.10:50123","user":2000000001,"ok":true}`},
 		{HelloVerdict{Addr: "127.0.1.10:50123", User: 2000000002},
 			`{"t":"helloVerdict","addr":"127.0.1.10:50123","user":2000000002,"ok":false}`},
+		// SKINFALL2: the custom skins the connection's client holds (last; omitted when none), and createGame's table
+		// (last; omitted when empty): per skin its name and [asset, twin] id pairs
+		{HelloVerdict{Addr: "127.0.1.10:50123", User: 2000000001, OK: true, Skins: []string{"custom", "custom_two"}},
+			`{"t":"helloVerdict","addr":"127.0.1.10:50123","user":2000000001,"ok":true,"skins":["custom","custom_two"]}`},
+		{CreateGame{GameID: 1, Level: "SM_Map_v5", Mode: ModePractice, Seed: 7919,
+			Roster:       []RosterEntry{{User: 2000000001, Name: "player", Team: 1}},
+			MapRules:     &MapRules{Minutes: 3},
+			SkinFallback: []SkinFallback{{Name: "custom", Pairs: [][2]uint32{{0x275567B6, 0x3BB11B9B}, {0xFFFFFFFF, 1}}}}},
+			`{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"practice","seed":7919,` +
+				`"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],` +
+				`"mapRules":{"minutes":3},"skinFallback":[{"name":"custom","pairs":[[659908534,1001462683],[4294967295,1]]}]}`},
 		// B15: a custom game's lobby roster and its start (a spectator: team 0, index 10, "spectator":true)
 		{UpdateRoster{Roster: []RosterEntry{{User: 2000000001, Name: "player", Team: 1}}},
 			`{"t":"updateRoster","roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}]}`},

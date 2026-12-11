@@ -1,6 +1,6 @@
 # OpenDawngateServer
 
-[![build](https://github.com/Aisoga/OpenDawngateServer/actions/workflows/build.yml/badge.svg)](https://github.com/Aisoga/OpenDawngateServer/actions/workflows/build.yml) [![Support the servers on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20servers-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/aisoga)
+[![build](https://github.com/Aisoga/OpenDawngateServer/actions/workflows/build.yml/badge.svg)](https://github.com/Aisoga/OpenDawngateServer/actions/workflows/build.yml) [![Support the servers on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20the%20servers-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/aisoga) [![Find players on Discord](https://img.shields.io/badge/Discord-Find%20players-5865F2?logo=discord&logoColor=white)](https://discord.gg/Yhptg3QJUH)
 
 Play **Dawngate** again. Dawngate was a MOBA by Waystone Games and Electronic Arts. It was in beta in 2014 and shut down in 2015. This project is a replacement server: it lets the original 2014 game client log in, open its menus and play full matches again, on your own PC, on your home network or on a server on the internet.
 
@@ -17,7 +17,19 @@ Play **Dawngate** again. Dawngate was a MOBA by Waystone Games and Electronic Ar
 
 See [What you can do in a match](docs/playing.md#whats-in-a-match) for details and [Known limitations](docs/playing.md#known-limitations) for what's missing.
 
+## Quick play
+
+The fastest way into a match with other people is the project's own public server, **[dawngate.aisoga.de](https://dawngate.aisoga.de)**. The maintainer runs it for everyone, with match hosts in Europe and North America. You need Windows 10 or 11 (64-bit) and about 5 GB of free disk space.
+
+1. Download the game client from **<https://dawngate.aisoga.de/download>** and unzip it into a folder of its own. It is this project's `Start-Client.exe` with that server already selected.
+2. Start **`Start-Client.exe`**. Its first start offers to download the game itself (1.3 GB, from archive.org): press Enter.
+3. On the login screen, type a new login name and a password of 8 or more characters that you use nowhere else. Your first login makes your account. Then click **PLAY**.
+
+Looking for people to play with? Find other players on the community's Discord: **<https://discord.gg/Yhptg3QJUH>**.
+
 ## Quick start
+
+To play on your own PC instead, without an account anywhere (practice matches against bots, or your own server for friends):
 
 You need Windows 10 or 11 (64-bit), a graphics card that runs DirectX 9 games and about 5 GB of free disk space.
 
@@ -36,6 +48,7 @@ To remove everything again, see [Uninstalling](docs/playing.md#uninstalling).
 | I want to… | Read |
 |---|---|
 | play: install, the first match, controls, playing with friends | [docs/playing.md](docs/playing.md) |
+| find other players | [the community's Discord](https://discord.gg/Yhptg3QJUH) |
 | host a server for friends or for the internet | [docs/hosting.md](docs/hosting.md) |
 | look up a setting, a command or a port | [docs/reference.md](docs/reference.md) |
 | fix a problem | [docs/troubleshooting.md](docs/troubleshooting.md) |

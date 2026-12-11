@@ -165,12 +165,45 @@ Patches (each checks the original bytes first):
            0x01C000C0-0x01C000EF (.tls). The assembly is drag_grab_code()'s docstring.
            Since DRAGGRAB2b the same switch also gives the Options menu's GAME tab the key: the 12 gameplay booleans'
            table (0x011D1988, {FNV-1 of the lower-case name, char *name}) is copied from the exe into .dgx's options
-           piece (0x01C84400) with a 13th entry {0x14958012, "OptionDragGrab"} (the name at +0x70), and
-           OptionsUI_GetGameSettings / OptionsUI_SaveSettings read that copy (four disp32 operands, two loop bounds
-           0x60 -> 0x68). The option itself (its two settings, the bool app property the cave reads, its default and the
+           piece with a 13th entry {0x14958012, "OptionDragGrab"}, since FPSCAP the 14th to 16th {FNV-1,
+           "OptionFpsCapBit0..2"} and since HUDSCALE2 the 17th to 19th {FNV-1, "OptionHudScaleBit0..2"}, and
+           OptionsUI_GetGameSettings / OptionsUI_SaveSettings read that copy. Since HUDSCALE2 the copy is .dgx's
+           options2 piece (0x01C849D0, the names after the table) and each loop's index runs from -8n up to 0 (its
+           init `mov reg,-8n`, the readers' displacements at the table's end, the bound `cmp reg,0; jl`), so the table
+           can grow past 16 entries (an imm8 bound can't); before, the options piece (0x01C84400) with the bounds
+           `cmp reg,0x68; jb` (v0.25.2, 13 entries) or `cmp reg,0x7F; jbe` (FPSCAP, 16). --show's optiontable names
+           the table an exe reads (on, old, as-shipped). The option itself (its two settings, the bool app property the cave reads, its default and the
            name Preferences.prop is written with) is config data: patch_config.py's drag-grab lines. Ship the exe with the
            Options movie (zz_Options.snap): an exe with the entry and without the movie's box makes the movie call an
            "is undefined" ExternalInterface name at every opening.
+  fpscap   Since FPSCAP, with .dgx (--fps-cap off leaves it out; --dgx off too): the foreground's frame rate limit
+           follows the Options menu's choice (60, 100, 120, 144, 165, 240; stored as the three booleans
+           OptionFpsCapBit0..2, all off = 100). The frame's call at 0x006B1C1F (right after the frame clock) calls
+           .dgx's fpscap piece (0x01C84580), which every 32nd frame reads the three app properties (AppPrefs_GetBool)
+           and writes the choice into app +0x24, the foreground's cap the frame limiter takes. Since FPSCAP2 the frame's
+           call of the limiter (0x006B1BD2) calls .dgx's framepace piece instead, which holds the foreground's frames
+           at a fixed length (a deadline on QueryPerformanceCounter from the last frame's end: a sleep for the bulk, a
+           spin for the rest) and leaves the background to the shipped limiter. The match host's copy leaves both out.
+           The assembly is fps_cap_code()'s and frame_pace_code()'s docstrings. (CLOCKFIX's frame clock fix, which
+           carried each frame's fraction of a millisecond, was removed at the user's word in FPSCAP2: the game is
+           handed the frame's whole milliseconds as shipped.)
+  pausekey, pausemenu, afkhold  Since PAUSE2, with .dgx (--pause-key/--pause-menu/--afk-hold off leave each out;
+           --dgx off all three): the client's side of the pause. pausekey: the AFK listener's key-down
+           slot (vtable entry 0x011F03E0) calls .dgx's pausekey piece (0x01C84790), which sends
+           GameClient_SendPauseToggle (CD 00 <flags>, the host's toggle request) for VK_PAUSE in a match, not for a
+           spectator, then goes on to the listener. pausemenu: OptionsMenu_OnButtonClicked takes action 6 (0x004EC8E5
+           04 -> 05; the jump table's sixth entry at 0x004EC9AC, int3 padding as shipped) to .dgx's pausemenu piece
+           (0x01C847F0): the same request, then the menu closes. afkhold: GameClient_UpdateClient's AFK check
+           (0x0066C72A) jumps to .dgx's afkhold piece (0x01C84850), which restarts the AFK stopwatch while the client
+           simulator's pause state (+0x1F) is set. The match host's copy leaves all three out. The assembly is each
+           piece's docstring (pause_key_code, pause_menu_code, afk_hold_code, pause_request_code).
+  pauseline Since PAUSE2c, with .dgx (--pause-line off leaves it out; --dgx off too): the HUD's paused line.
+           ClientFeedback_Update's paused test (0x00669D04, 7 bytes) jumps to .dgx's pauseline piece (0x01C84890),
+           which every frame of a match compares the client simulator's pause code (+0x1F) and the HUD alert movie's
+           object with the last ones passed on (.tls slack 0x01C001E0) and, on a change, asks the movie's root for its
+           child dgPauseLine (getChildByName) and calls its Show(code) (our class client_ui/pauseline/PauseLine.as in
+           zz_PauseLine.snap; a movie without it answers null and nothing happens). The match host's copy leaves it
+           out. The assembly is pause_line_code()'s docstring.
   ownership Since ECONC1 (--ownership off leaves it out): shaper skins and wards are owned by the inventory again, as in
            build 754 (854's hotfix made everything but perks and gems owned). The 11 inlined guards after
            Collection_GetCollectionItemFromAsset become a type-mask test (mov edx, 0x2E; bt edx, eax; jc/jnc), so skins,
@@ -715,7 +748,15 @@ DGX_MAGIC = b"DGX\0" + (1).to_bytes(4, "little")  # the section's first bytes: i
 DGX_LAYOUT = (
     ("header", 0x000, 0x010),      # DGX_MAGIC
     ("draggrab", 0x010, 0x3F0),    # DRAGGRAB1: drag_grab_code() (452 bytes: the cave, the spectator helper, eps2)
-    ("options", 0x400, 0x100),     # DRAGGRAB2b: drag_options_piece() (the 13-entry gameplay table, 104 bytes; the name at +0x70)
+    ("options", 0x400, 0x100),     # DRAGGRAB2b, FPSCAP: the gameplay table of exes patched by an older setup (13 or 16 entries); retired by HUDSCALE2 (options2): reserved, zero bytes
+    ("unused500", 0x500, 0x080),   # CLOCKFIX's room until FPSCAP2 removed the frame clock fix: reserved, zero bytes
+    ("fpscap", 0x580, 0x100),      # FPSCAP: fps_cap_code() (104 bytes of code, the 8-entry table at +0x70; 144 bytes)
+    ("framepace", 0x680, 0x110),   # FPSCAP2: frame_pace_code() (258 bytes of code, the margin at +0x104; 264 bytes)
+    ("pausekey", 0x790, 0x060),    # PAUSE2: pause_key_code() (the Pause key; 87 bytes)
+    ("pausemenu", 0x7F0, 0x060),   # PAUSE2: pause_menu_code() (the menu's action 6; 87 bytes)
+    ("afkhold", 0x850, 0x040),     # PAUSE2: afk_hold_code() (no AFK kick while paused; 43 bytes)
+    ("pauseline", 0x890, 0x140),   # PAUSE2c: pause_line_code() (the paused line; 293 bytes)
+    ("options2", 0x9D0, 0x280),    # HUDSCALE2: drag_options_piece() (the 19-entry gameplay table, then the names; 275 bytes)
 )
 SECURITY_DIR = 4                   # IMAGE_DIRECTORY_ENTRY_SECURITY: EA's Authenticode certificate, at the file's end
 
@@ -996,38 +1037,518 @@ def drag_grab_sites():
     return tuple(sites)
 
 
-# The gameplay options' table, copied into .dgx with a 13th entry (OptionDragGrab, the Options menu's grab-style
-# drag scroll)
+# The gameplay options' table, copied into .dgx with more entries: OptionDragGrab (the Options menu's grab-style drag
+# scroll, DRAGGRAB2b), OptionFpsCapBit0..2 (its frame rate limit, FPSCAP) and OptionHudScaleBit0..2 (its HUD scale,
+# HUDSCALE2). Since HUDSCALE2 the copy is .dgx's options2 piece; the options piece (0x01C84400, 16 entries at most: the
+# loops' bound was an imm8) is what exes patched by an older setup read, and is no longer written.
 OPT_TABLE = 0x011D1988                    # 12 x {u32 FNV-1 of the lower-case name, char *name}, OptionFilterProfanity..
 OPT_TABLE_SIZE = 12 * 8
 OPT_TABLE_FIRST = (0x90FBF794).to_bytes(4, "little")  # its first hash: FNV-1 of "optionfilterprofanity"
-OPT_NAME = b"OptionDragGrab\0"
-OPT_NAME_OFFSET = 0x70                    # the name's offset in the options piece (after the 13 entries)
+# The added entries' names, in the table's order; their text follows the table in the piece (each NUL-terminated).
+# Append-only: a new option goes at the end (its config option in patch_config.py's GAME_OPTIONS, the same order).
+OPT_NAMES = (b"OptionDragGrab", b"OptionFpsCapBit0", b"OptionFpsCapBit1", b"OptionFpsCapBit2",
+             b"OptionHudScaleBit0", b"OptionHudScaleBit1", b"OptionHudScaleBit2")
+OPT_ENTRIES = 12 + len(OPT_NAMES)         # 19; the room (0x280) holds 32 entries and 384 bytes of names
+OPT_PIECE_SIZE = OPT_ENTRIES * 8 + sum(len(n) + 1 for n in OPT_NAMES)
+OPT_OLD_TABLE = 0x01C84400                # the options piece's VA: the readers' target in an exe of an older setup
+
+
+def fnv1(name):
+    """FNV-1 (32 bit) of the lower-case name: the options' keys."""
+    h = 0x811C9DC5
+    for ch in name.lower():
+        h = ((h * 0x01000193) & 0xFFFFFFFF) ^ ch
+    return h
 
 
 def drag_options_piece(table):
-    """The options piece of .dgx: `table` (EA's 12 entries, read from the exe being patched), the 13th entry
-    {DRAG_GRAB_KEY, the name's VA}, zeros, the name at OPT_NAME_OFFSET."""
-    va, _room = dgx_piece("options")
+    """The options2 piece of .dgx: `table` (EA's 12 entries, read from the exe being patched), an entry
+    {FNV-1 of the name, the name's VA} for each of OPT_NAMES, then the names, each NUL-terminated, right after the
+    table."""
+    va, _room = dgx_piece("options2")
     if len(table) != OPT_TABLE_SIZE:
         raise PatchError(f"options table: {len(table)} bytes, expected {OPT_TABLE_SIZE}")
-    blob = bytes(table) + struct.pack("<II", DRAG_GRAB_KEY, va + OPT_NAME_OFFSET)
-    return blob + bytes(OPT_NAME_OFFSET - len(blob)) + OPT_NAME
+    blob = bytearray(table)
+    at = va + OPT_ENTRIES * 8
+    for name in OPT_NAMES:
+        blob += struct.pack("<II", fnv1(name), at)
+        at += len(name) + 1
+    for name in OPT_NAMES:
+        blob += name + b"\0"
+    return bytes(blob)
 
 
 def drag_options_sites():
-    """((VA, original bytes, patched bytes), ...): the table's four disp32 readers and the two loop bounds in
-    OptionsUI_GetGameSettings (0x004D3F90) and OptionsUI_SaveSettings (0x004D60C0)."""
-    va, _room = dgx_piece("options")
+    """((VA, original bytes, patched bytes), ...): the eight sites in OptionsUI_GetGameSettings (0x004D3F90) and
+    OptionsUI_SaveSettings (0x004D60C0) that make both walk the options2 piece's OPT_ENTRIES entries. As shipped each
+    loop runs its index from 0 (`xor reg,reg`) by 8 to `cmp reg,0x60; jb top`, reading [reg+0x011D1988] and
+    [reg+0x011D198C]; the compare's immediate is a signed byte, so a bound past 0x7F (16 entries) can't be written in
+    place. So the index now runs from -8 * OPT_ENTRIES up to 0: `mov reg,-8n` in the init's room (EA's `xor` and the
+    alignment padding after it), the readers' displacements are the table's end (piece + 8n, + 4) and the bound is
+    `cmp reg,0; jl top` (the same lengths). Nothing else reads the index: GetGameSettings writes edi (mov edi,5) before
+    its next read, SaveSettings pops ebp."""
+    va, _room = dgx_piece("options2")
+    end = va + OPT_ENTRIES * 8
+    start = struct.pack("<i", -OPT_ENTRIES * 8)
     mov = lambda op, disp: bytes.fromhex(op) + struct.pack("<I", disp)  # noqa: E731
     return (
-        (0x004D4070, mov("8bb7", OPT_TABLE), mov("8bb7", va)),            # mov esi,[edi+table]      (hash)
-        (0x004D40AC, mov("8b87", OPT_TABLE + 4), mov("8b87", va + 4)),    # mov eax,[edi+table+4]    (name)
-        (0x004D414E, bytes.fromhex("83ff60"), bytes.fromhex("83ff68")),   # cmp edi,0x60 -> 0x68
-        (0x004D66A0, mov("8b95", OPT_TABLE + 4), mov("8b95", va + 4)),    # mov edx,[ebp+table+4]    (name)
-        (0x004D66A6, mov("8b8d", OPT_TABLE), mov("8b8d", va)),            # mov ecx,[ebp+table]      (hash)
-        (0x004D66BE, bytes.fromhex("83fd60"), bytes.fromhex("83fd68")),   # cmp ebp,0x60 -> 0x68
+        (0x004D4065, bytes.fromhex("33ff" "eb07" "8da42400000000"),       # xor edi,edi; jmp 0x004D4070; lea esp,[esp]
+         b"\xbf" + start + bytes.fromhex("660f1f440000")),                # -> mov edi,-8n; nop (6 bytes)
+        (0x004D4070, mov("8bb7", OPT_TABLE), mov("8bb7", end)),           # mov esi,[edi+table]      (hash)
+        (0x004D40AC, mov("8b87", OPT_TABLE + 4), mov("8b87", end + 4)),   # mov eax,[edi+table+4]    (name)
+        (0x004D414E, bytes.fromhex("83ff60" "0f8219ffffff"),              # cmp edi,0x60; jb 0x004D4070
+         bytes.fromhex("83ff00" "0f8c19ffffff")),                         # -> cmp edi,0; jl
+        (0x004D669A, bytes.fromhex("33ed" "8d642400"),                    # xor ebp,ebp; lea esp,[esp]
+         b"\xbd" + start + b"\x90"),                                      # -> mov ebp,-8n; nop
+        (0x004D66A0, mov("8b95", OPT_TABLE + 4), mov("8b95", end + 4)),   # mov edx,[ebp+table+4]    (name)
+        (0x004D66A6, mov("8b8d", OPT_TABLE), mov("8b8d", end)),           # mov ecx,[ebp+table]      (hash)
+        (0x004D66BE, bytes.fromhex("83fd60" "72dd"),                      # cmp ebp,0x60; jb 0x004D66A0
+         bytes.fromhex("83fd00" "7cdd")),                                 # -> cmp ebp,0; jl
     )
+
+
+def drag_options_old_sites():
+    """The readers and bounds as an older setup patched them (the options piece at OPT_OLD_TABLE; inits as shipped):
+    ((VA, (accepted bytes, ...)), ...). v0.25.2's setup bounded 13 entries (`cmp reg,0x68; jb`), FPSCAP's 16
+    (`cmp reg,0x7F; jbe`)."""
+    mov = lambda op, disp: bytes.fromhex(op) + struct.pack("<I", disp)  # noqa: E731
+    return (
+        (0x004D4065, (bytes.fromhex("33ff" "eb07" "8da42400000000"),)),
+        (0x004D4070, (mov("8bb7", OPT_OLD_TABLE),)),
+        (0x004D40AC, (mov("8b87", OPT_OLD_TABLE + 4),)),
+        (0x004D414E, (bytes.fromhex("83ff68" "0f8219ffffff"), bytes.fromhex("83ff7f" "0f8619ffffff"))),
+        (0x004D669A, (bytes.fromhex("33ed" "8d642400"),)),
+        (0x004D66A0, (mov("8b95", OPT_OLD_TABLE + 4),)),
+        (0x004D66A6, (mov("8b8d", OPT_OLD_TABLE),)),
+        (0x004D66BE, (bytes.fromhex("83fd68" "72dd"), bytes.fromhex("83fd7f" "76dd"))),
+    )
+
+
+# --- FPSCAP: the frame rate limit the player picks in the Options menu (60, 100, 120, 144, 165, 240)
+# MainLoop_LimitFrameRate (0x006B1A50, called by MainLoop_RunFrame at 0x006B1BD2 with app +0x24 and +0x20) takes a
+# non-zero app +0x24 as the foreground's cap (0x01978A78, 100 as shipped) and sleeps (uint)(1000 / cap - elapsed) whole
+# milliseconds. The Options menu stores the choice as three booleans, OptionFpsCapBit0..2 (a 3-bit code, all off =
+# 100: patch_config.py's GAME_OPTIONS, the table entries above, client_ui/options/FpsCapOption.as). The site, the
+# frame's call of SP_GetMessageManager right after the frame clock, calls .dgx's fpscap piece instead, which every 32nd
+# frame (AppSystem +0x1D8, the frame count) reads the three app properties and writes the choice from its table into
+# app +0x24, then jumps on to the getter. Since FPSCAP2 the frame's call of the limiter goes to .dgx's framepace piece
+# (FRAME_PACE_*), which holds the foreground's frames at a fixed length; the background's 30 stays the shipped limiter's.
+FPS_SITE = 0x006B1C1F                     # call 0x00A6F8C0 (SP_GetMessageManager: mov eax,[0x01BA40A0]; ret)
+FPS_SITE_ORIG = bytes.fromhex("e89cdc3b00")
+FPS_GETTER = 0x00A6F8C0
+FPS_KEYS = tuple(fnv1(b"OptionFpsCapBit%d" % i) for i in range(3))  # 0x44523DFE, 0x44523DFF, 0x44523DFC
+FPS_TABLE_OFFSET = 0x70                   # the code -> app +0x24 table's offset in the piece (8 x uint32)
+FPS_CHOICES = (100, 60, 120, 144, 165, 240)  # by code; 6 and 7 are unused and give 100's number
+# The number written for each choice: the choice itself, which the framepace piece turns into the frame's length.
+# (FPSCAP's table 94, 58, 111, 131, 148, 206 made up for the shipped limiter's whole-millisecond sleeps measured from a
+# counter the removed frame clock fix left behind; FPSCAP2 replaced both.)
+FPS_CAPS = FPS_CHOICES
+
+
+def fps_cap_code(caps=None):
+    """The fpscap piece of .dgx (at dgx_piece("fpscap")'s VA): the code at +0, the table at FPS_TABLE_OFFSET. In the
+    hooked frame esi is the app; eax, ecx and edx are free (the getter returns eax, the next instructions set ecx and
+    edx). Its source, as assembled here:
+
+        mov eax,[esi+0x28] ; test eax,eax ; jz done          ; the app system
+        test byte [eax+0x1D8],0x1F ; jnz done                ; its frame count: every 32nd frame only
+        push ebx ; xor ebx,ebx
+        push FPS_KEYS[i] ; mov ecx,[APPPREFS] ; call APPPREFS_GETBOOL ; test al,al ; jz +3 ; or bl,1 << i   (i = 0, 1, 2)
+        mov eax,[ebx*4+table] ; mov [esi+0x24],eax ; pop ebx ; the foreground's cap
+  done: jmp FPS_GETTER                                       ; the replaced call (it returns to the site's next one)
+
+    The table: FPS_CAPS by code, 6 and 7 as 100. A missing app property reads false (code 0)."""
+    va, _room = dgx_piece("fpscap")
+    caps = caps or FPS_CAPS
+    bits = b""
+    for i, key in enumerate(FPS_KEYS):
+        bits += (b"\x68" + struct.pack("<I", key) + b"\x8b\x0d" + struct.pack("<I", APPPREFS) + b"\xe8\0\0\0\0"
+                 + bytes.fromhex("84c0" "7403" "80cb") + bytes([1 << i]))
+    body = (bytes.fromhex("53" "33db") + bits + b"\x8b\x04\x9d" + struct.pack("<I", va + FPS_TABLE_OFFSET)
+            + bytes.fromhex("894624" "5b"))
+    head = bytes.fromhex("8b4628" "85c0") + bytes([0x74, 7 + 2 + len(body)])
+    head += bytes.fromhex("f680d80100001f") + bytes([0x75, len(body)])
+    code = bytearray(head + body)
+    for i in range(3):  # the calls' rel32
+        at = len(head) + 3 + i * len(bits) // 3 + 5 + 6 + 1
+        code[at:at + 4] = rel32(va + at + 4, APPPREFS_GETBOOL)
+    code += b"\xe9" + rel32(va + len(code) + 5, FPS_GETTER)
+    if len(code) > FPS_TABLE_OFFSET:
+        raise PatchError("fpscap: the code runs into its table")
+    table = list(caps) + [caps[0]] * (8 - len(caps))
+    return bytes(code) + bytes(FPS_TABLE_OFFSET - len(code)) + struct.pack("<8I", *table)
+
+
+def fps_cap_site():
+    """(VA, original bytes, patched bytes): the site's call goes to the piece."""
+    va, _room = dgx_piece("fpscap")
+    return FPS_SITE, FPS_SITE_ORIG, b"\xe8" + rel32(FPS_SITE + 5, va)
+
+
+# --- FPSCAP2: the foreground's frames at a fixed length (a deadline on QueryPerformanceCounter)
+# MainLoop_RunFrame calls MainLoop_LimitFrameRate at 0x006B1BD2 (cdecl: elapsed ms as a float measured from app +0x10,
+# app +0x24, app +0x20; esi = the app), then reads the counter again (0x006B1BDF) for the frame clock, which hands the
+# game the frame's whole milliseconds. The shipped limiter sleeps (uint)(1000 / cap - elapsed) whole milliseconds, so a
+# frame time that isn't a whole number of ms comes out as alternating sleeps (165: 6 and 7 ms). The site calls .dgx's
+# framepace piece instead: in the foreground it waits until the last frame's end + the frame's length, sleeping for
+# the bulk and spinning on the counter for the rest; in the background it jumps on to the shipped limiter (30).
+FRAME_PACE_SITE = 0x006B1BD2              # call 0x006B1A50 (MainLoop_LimitFrameRate)
+FRAME_PACE_SITE_ORIG = bytes.fromhex("e879feffff")
+FRAME_LIMITER = 0x006B1A50
+FRAME_PACE_STATE = 0x01C001F0             # u64: the counter at the last foreground frame's end (.tls slack, writable)
+FRAME_PACE_MARGIN_OFFSET = 0x104          # the float FRAME_PACE_MARGIN's offset in the piece
+FRAME_PACE_MARGIN = 0.02                  # ms: a whole-ms frame (100: 10 ms) is held 20 us longer (see the docstring)
+FLOAT_1000 = 0x011C4EE8                   # 1000.0f in .rdata (the shipped limiter's)
+IAT_GET_FOREGROUND_WINDOW = 0x011AC8A8
+IAT_GET_WINDOW_THREAD_PROCESS_ID = 0x011AC89C
+IAT_GET_CURRENT_PROCESS_ID = 0x011AC0D4
+IAT_QUERY_PERFORMANCE_COUNTER = 0x011AC08C
+IAT_SLEEP_EX = 0x011AC214
+
+
+def _assemble(parts):
+    """Bytes from a list of bytes, ("label", name), (jcc opcode byte, name) short jumps and (b"\\x0f\\x8X", name) near
+    ones (two passes)."""
+    def size(p):
+        if isinstance(p, tuple):
+            return 0 if p[0] == "label" else 6 if isinstance(p[0], bytes) else 2
+        return len(p)
+    labels, at = {}, 0
+    for p in parts:
+        if isinstance(p, tuple) and p[0] == "label":
+            labels[p[1]] = at
+        at += size(p)
+    out = bytearray()
+    for p in parts:
+        if isinstance(p, tuple) and p[0] == "label":
+            continue
+        if isinstance(p, tuple) and isinstance(p[0], bytes):
+            out += p[0] + struct.pack("<i", labels[p[1]] - (len(out) + 6))
+        elif isinstance(p, tuple):
+            d = labels[p[1]] - (len(out) + 2)
+            if not -128 <= d <= 127:
+                raise PatchError(f"framepace: the jump to {p[1]} is too far")
+            out += bytes([p[0], d & 0xFF])
+        else:
+            out += p
+    return bytes(out)
+
+
+def frame_pace_code():
+    """The framepace piece of .dgx (at dgx_piece("framepace")'s VA): the code, zeros, FRAME_PACE_MARGIN as a float at
+    FRAME_PACE_MARGIN_OFFSET. Called instead of MainLoop_LimitFrameRate with its arguments ([esp+4] elapsed, [esp+8]
+    app +0x24 = the foreground's cap, [esp+0xC] app +0x20); esi is the app; it keeps ebx, edi, esi, ebp; MainLoop_RunFrame
+    uses no SSE register across the call. Its source, as assembled here:
+
+        push ebx ; push edi ; sub esp,8                         ; [esp] a qword: the process id, then the counter
+        call [GetForegroundWindow] ; test eax,eax ; jz shipped
+        mov ecx,esp ; push ecx ; push eax ; call [GetWindowThreadProcessId]
+        call [GetCurrentProcessId] ; cmp eax,[esp] ; jne shipped   ; the shipped limiter's foreground test
+        mov eax,[esp+0x18] ; test eax,eax ; jg +5 ; mov eax,100    ; the cap (app +0x24; 0 = 100, as shipped)
+        cvtsi2ss xmm1,eax ; movss xmm0,[FLOAT_1000] ; divss xmm0,xmm1   ; the frame's length f in ms
+        cvttss2si eax,xmm0 ; cvtsi2ss xmm2,eax ; addss xmm2,[margin] ; maxss xmm0,xmm2   ; at least whole ms + margin
+        mulss xmm0,[esi+0x1C] ; cvtss2si ebx,xmm0               ; P = its length in counter ticks
+        cvttss2si edi,[esi+0x1C]                                ; ticks per ms
+        push esp ; call [QueryPerformanceCounter]               ; now
+        mov ecx,[STATE] ; mov edx,[STATE+4] ; add ecx,ebx ; adc edx,0
+        sub ecx,[esp] ; sbb edx,[esp+4] ; jnz store             ; left = last end + P - now: late (or absurd): no wait
+        test ecx,ecx ; jz store ; cmp ecx,ebx ; ja store
+        mov eax,[esp] ; mov edx,[esp+4] ; add eax,ecx ; adc edx,0 ; mov [STATE],eax ; mov [STATE+4],edx   ; the deadline
+        mov eax,ecx ; xor edx,edx ; div edi ; dec eax ; jle spin   ; whole ms left, less one
+        push 1 ; push eax ; call [SleepEx]                      ; the bulk (alertable, as the shipped limiter sleeps)
+  spin: push esp ; call [QueryPerformanceCounter]
+        mov eax,[esp+4] ; cmp eax,[STATE+4] ; jb wait ; ja store
+        mov eax,[esp] ; cmp eax,[STATE] ; jae store
+  wait: pause ; jmp spin
+ store: mov eax,[esp] ; mov [STATE],eax ; mov eax,[esp+4] ; mov [STATE+4],eax   ; this frame's end (the last counter read)
+        add esp,8 ; pop edi ; pop ebx ; ret
+shipped: add esp,8 ; pop edi ; pop ebx ; jmp MainLoop_LimitFrameRate   ; the background (30) as shipped
+
+    So each foreground frame ends P ticks after the previous one ended, or at once when it is late (the next one is
+    then measured from it: no frame is shortened to catch up), and the first frame after the background (STATE stale)
+    starts the count. The frame clock right after it (0x006B1BDF) hands the game the frame's whole milliseconds, its
+    fraction dropped as shipped: a frame of exactly whole milliseconds measured a few ticks short would hand one less,
+    so a length within FRAME_PACE_MARGIN above whole milliseconds is raised to it (100: 10.02 ms; every other choice's
+    fraction is larger: 165 6.06, 240 4.17, 144 6.94, 120 8.33, 60 16.67)."""
+    va, _room = dgx_piece("framepace")
+    p32 = lambda v: struct.pack("<I", v)  # noqa: E731
+    state, state_hi, margin = p32(FRAME_PACE_STATE), p32(FRAME_PACE_STATE + 4), p32(va + FRAME_PACE_MARGIN_OFFSET)
+    parts = [
+        bytes.fromhex("53" "57" "83ec08"),
+        b"\xff\x15" + p32(IAT_GET_FOREGROUND_WINDOW), bytes.fromhex("85c0"), (b"\x0f\x84", "shipped"),
+        bytes.fromhex("8bcc" "51" "50"), b"\xff\x15" + p32(IAT_GET_WINDOW_THREAD_PROCESS_ID),
+        b"\xff\x15" + p32(IAT_GET_CURRENT_PROCESS_ID), bytes.fromhex("3b0424"), (b"\x0f\x85", "shipped"),
+        bytes.fromhex("8b442418" "85c0" "7f05" "b864000000"),
+        bytes.fromhex("f30f2ac8") + b"\xf3\x0f\x10\x05" + p32(FLOAT_1000) + bytes.fromhex("f30f5ec1"),
+        bytes.fromhex("f30f2cc0" "f30f2ad0") + b"\xf3\x0f\x58\x15" + margin + bytes.fromhex("f30f5fc2"),
+        bytes.fromhex("f30f59461c" "f30f2dd8" "f30f2c7e1c"),
+        b"\x54\xff\x15" + p32(IAT_QUERY_PERFORMANCE_COUNTER),
+        b"\x8b\x0d" + state + b"\x8b\x15" + state_hi + bytes.fromhex("03cb" "83d200"),
+        bytes.fromhex("2b0c24" "1b542404"), (0x75, "store"),
+        bytes.fromhex("85c9"), (0x74, "store"), bytes.fromhex("3bcb"), (0x77, "store"),
+        bytes.fromhex("8b0424" "8b542404" "03c1" "83d200") + b"\xa3" + state + b"\x89\x15" + state_hi,
+        bytes.fromhex("8bc1" "33d2" "f7f7" "48"), (0x7E, "spin"),
+        bytes.fromhex("6a01" "50") + b"\xff\x15" + p32(IAT_SLEEP_EX),
+        ("label", "spin"), b"\x54\xff\x15" + p32(IAT_QUERY_PERFORMANCE_COUNTER),
+        bytes.fromhex("8b442404") + b"\x3b\x05" + state_hi, (0x72, "wait"), (0x77, "store"),
+        bytes.fromhex("8b0424") + b"\x3b\x05" + state, (0x73, "store"),
+        ("label", "wait"), bytes.fromhex("f390"), (0xEB, "spin"),
+        ("label", "store"), bytes.fromhex("8b0424") + b"\xa3" + state + bytes.fromhex("8b442404") + b"\xa3" + state_hi,
+        bytes.fromhex("83c408" "5f" "5b" "c3"),
+        ("label", "shipped"), bytes.fromhex("83c408" "5f" "5b"),
+    ]
+    code = _assemble(parts)
+    code += b"\xe9" + rel32(va + len(code) + 5, FRAME_LIMITER)
+    if len(code) > FRAME_PACE_MARGIN_OFFSET:
+        raise PatchError("framepace: the code runs into its constant")
+    return code + bytes(FRAME_PACE_MARGIN_OFFSET - len(code)) + struct.pack("<f", FRAME_PACE_MARGIN)
+
+
+def frame_pace_site():
+    """(VA, original bytes, patched bytes): the frame's call of the limiter calls the piece."""
+    va, _room = dgx_piece("framepace")
+    return FRAME_PACE_SITE, FRAME_PACE_SITE_ORIG, b"\xe8" + rel32(FRAME_PACE_SITE + 5, va)
+
+
+# --- PAUSE2: the client's side of the pause. The host and dgserver (PAUSE1) take a player's
+# CD 00 <flags> with its flags unchanged as one toggle request; GameClient_SendPauseToggle sends exactly that. Three
+# patches, each with its own switch: the Pause key, the ESC menu's action 6 (PAUSE2b's button closes the menu with it)
+# and no AFK kick while the game is paused.
+PAUSE_GAMECLIENT = 0x019768C0             # the GameClient (+0x14 its state machine, whose +4 is 5 in a match)
+PAUSE_SPORE_ONLINE = 0x019768C4           # the GMS client object SendPauseToggle sends through
+PAUSE_GET_CURRENT_SIM = 0x008EF090        # GameSimulator_GetCurrent (eax; clobbers ecx, edx)
+PAUSE_IS_OBSERVER = 0x0066D010            # GameClient_IsLocalPlayerObserver (al)
+PAUSE_SEND_TOGGLE = 0x006B54D0            # GameClient_SendPauseToggle: CD 00 <the request flags>
+PAUSE_VK = 0x13                           # VK_PAUSE
+PAUSE_AFK_ONKEY = 0x0066C280              # GameClientAFKListener_OnKey (thiscall (vk, mods), ret 8; ecx unused)
+PAUSE_KEY_SLOT = 0x011F03E0               # the AFK listener's vtable (0x011F03DC) slot 1, key down
+PAUSE_KEY_SLOT_ORIG = PAUSE_AFK_ONKEY.to_bytes(4, "little")
+PAUSE_MENU_BOUND = 0x004EC8E5             # OptionsMenu_OnButtonClicked's `cmp eax,4` (dec'd action) immediate
+PAUSE_MENU_BOUND_ORIG, PAUSE_MENU_BOUND_NEW = b"\x04", b"\x05"
+PAUSE_MENU_ENTRY = 0x004EC9AC             # the jump table's (0x004EC998) sixth entry: int3 padding as shipped
+PAUSE_MENU_ENTRY_ORIG = b"\xcc" * 4
+PAUSE_MENU_CLOSE = 0x004EC984             # the switch's shared "close the menu" path (the default case's)
+PAUSE_AFK_SITE = 0x0066C72A               # GameClient_UpdateClient: the AFK deadline passed, in a match (eax = GameClient)
+PAUSE_AFK_SITE_ORIG = bytes.fromhex("8b8828610000")  # mov ecx,[eax+0x6128] (the disconnect stopwatch)
+PAUSE_AFK_IDLE = 0x0066C790               # mov eax,[GameClient]: the path when the deadline hasn't passed
+PAUSE_AFK_RESUME = 0x0066C730             # the instruction after the site
+
+
+def pause_request_code(va):
+    """The request helper both pause pieces carry (at `va`; 55 bytes): GameClient_SendPauseToggle only in a match
+    (GameClient and its state machine set, state 5 kGameStateDungeon, the GMS client object set, a current simulator)
+    and never for a spectator (GameClient_IsLocalPlayerObserver, as GameplayControls_HandleInput asks first). Clobbers
+    eax, ecx, edx (cdecl):
+
+        mov eax,[GAMECLIENT] ; test eax,eax ; jz done
+        mov ecx,[eax+0x14] ; test ecx,ecx ; jz done ; cmp dword [ecx+4],5 ; jne done
+        cmp dword [SPORE_ONLINE],0 ; je done
+        call GameSimulator_GetCurrent ; test eax,eax ; jz done
+        call GameClient_IsLocalPlayerObserver ; test al,al ; jnz done
+        call GameClient_SendPauseToggle
+  done: ret"""
+    c = bytearray(b"\xa1" + struct.pack("<I", PAUSE_GAMECLIENT) + bytes.fromhex("85c0" "742d" "8b4814" "85c9" "7426"
+                                                                                  "83790405" "7520" "833d")
+                  + struct.pack("<I", PAUSE_SPORE_ONLINE) + bytes.fromhex("00" "7417"))
+    c += b"\xe8" + rel32(va + len(c) + 5, PAUSE_GET_CURRENT_SIM) + bytes.fromhex("85c0" "740e")
+    c += b"\xe8" + rel32(va + len(c) + 5, PAUSE_IS_OBSERVER) + bytes.fromhex("84c0" "7505")
+    c += b"\xe8" + rel32(va + len(c) + 5, PAUSE_SEND_TOGGLE) + b"\xc3"
+    return bytes(c)
+
+
+PAUSE_HELPER_OFFSET = 0x20                # the request helper's offset in both pause pieces
+
+
+def pause_key_code():
+    """The pausekey piece (at dgx_piece("pausekey")'s VA): the AFK listener's key-down slot (vtable entry
+    PAUSE_KEY_SLOT) points here instead of at GameClientAFKListener_OnKey. Every key down passes (the listener gets
+    every key, paused or not, and never consumes one); VK_PAUSE asks for a pause through the request helper (at
+    +PAUSE_HELPER_OFFSET), then every key goes on to the listener as shipped (so the Pause key still counts as input):
+
+        cmp dword [esp+4],VK_PAUSE ; jne out          ; thiscall (vk, modifiers), ecx = the listener
+        push ecx ; call helper ; pop ecx
+   out: jmp GameClientAFKListener_OnKey"""
+    va, _room = dgx_piece("pausekey")
+    c = bytearray(bytes.fromhex("837c2404") + bytes([PAUSE_VK]) + bytes.fromhex("7507" "51" "e8") + b"\0\0\0\0" + b"\x59")
+    c[9:13] = rel32(va + 13, va + PAUSE_HELPER_OFFSET)
+    c += b"\xe9" + rel32(va + len(c) + 5, PAUSE_AFK_ONKEY)
+    return bytes(c) + bytes(PAUSE_HELPER_OFFSET - len(c)) + pause_request_code(va + PAUSE_HELPER_OFFSET)
+
+
+def pause_key_sites():
+    """[(VA, original bytes, patched bytes)]: the AFK listener's key-down slot points at the pausekey piece."""
+    return [(PAUSE_KEY_SLOT, PAUSE_KEY_SLOT_ORIG, struct.pack("<I", dgx_piece("pausekey")[0]))]
+
+
+def pause_menu_code():
+    """The pausemenu piece (at dgx_piece("pausemenu")'s VA): OptionsMenu_OnButtonClicked's sixth case. The menu's
+    action 6 (OptionsMM.Closed(6), PAUSE2b's button) asks for a pause through the request helper (at
+    +PAUSE_HELPER_OFFSET) and closes the menu by the switch's shared path, as the surrender case calls its function
+    and falls into it (esi = the menu + 4 there, edi pushed; the helper keeps both):
+
+        call helper ; jmp PAUSE_MENU_CLOSE"""
+    va, _room = dgx_piece("pausemenu")
+    c = b"\xe8" + rel32(va + 5, va + PAUSE_HELPER_OFFSET) + b"\xe9" + rel32(va + 10, PAUSE_MENU_CLOSE)
+    return c + bytes(PAUSE_HELPER_OFFSET - len(c)) + pause_request_code(va + PAUSE_HELPER_OFFSET)
+
+
+def pause_menu_sites():
+    """[(VA, original bytes, patched bytes)]: the switch's bound takes action 6 (`cmp eax,4` -> 5 after the dec) and
+    the jump table's sixth entry (int3 padding as shipped) points at the pausemenu piece."""
+    return [(PAUSE_MENU_BOUND, PAUSE_MENU_BOUND_ORIG, PAUSE_MENU_BOUND_NEW),
+            (PAUSE_MENU_ENTRY, PAUSE_MENU_ENTRY_ORIG, struct.pack("<I", dgx_piece("pausemenu")[0]))]
+
+
+def afk_hold_code():
+    """The afkhold piece (at dgx_piece("afkhold")'s VA): GameClient_UpdateClient jumps here once the AFK deadline has
+    passed in a match (eax = the GameClient). While the client simulator's pause state (+0x1F, the code the host
+    sent last) is non-zero it restarts the AFK stopwatch as any input does (GameClientAFKListener_OnKey: the deadline
+    now + mAFKStopwatchMinutes, the disconnect stopwatch stopped) and takes the "deadline not passed" path, so a paused
+    player is never warned or kicked; running, it does the replaced instruction and goes on as shipped:
+
+        push eax ; call GameSimulator_GetCurrent ; test eax,eax ; jz run
+        cmp byte [eax+0x1F],0 ; je run
+        pop eax ; push 0 ; push 0 ; call GameClientAFKListener_OnKey ; jmp PAUSE_AFK_IDLE
+   run: pop eax ; mov ecx,[eax+0x6128] ; jmp PAUSE_AFK_RESUME"""
+    va, _room = dgx_piece("afkhold")
+    c = bytearray(b"\x50\xe8" + rel32(va + 6, PAUSE_GET_CURRENT_SIM) + bytes.fromhex("85c0" "7415" "80781f00" "740f"
+                                                                                     "58" "6a00" "6a00"))
+    c += b"\xe8" + rel32(va + len(c) + 5, PAUSE_AFK_ONKEY)
+    c += b"\xe9" + rel32(va + len(c) + 5, PAUSE_AFK_IDLE)
+    c += b"\x58" + PAUSE_AFK_SITE_ORIG
+    c += b"\xe9" + rel32(va + len(c) + 5, PAUSE_AFK_RESUME)
+    return bytes(c)
+
+
+def afk_hold_sites():
+    """[(VA, original bytes, patched bytes)]: the 6-byte site jumps to the afkhold piece (and a nop)."""
+    va, _room = dgx_piece("afkhold")
+    return [(PAUSE_AFK_SITE, PAUSE_AFK_SITE_ORIG, b"\xe9" + rel32(PAUSE_AFK_SITE + 5, va) + b"\x90")]
+
+
+# --- PAUSE2c: the paused line. ClientFeedback_Update (0x00669CF0, every frame of a match) passes the client's pause
+# code (the client simulator's +0x1F) to the HUD alert movie's PauseLine class (client_ui/pauseline/PauseLine.as,
+# moviepatch's pauseline) whenever it changes.
+PAUSE_LINE_SITE = 0x00669D04              # ClientFeedback_Update after GameTimeManager_IsPaused: add esp,4; test al,al; jnz
+PAUSE_LINE_SITE_ORIG = bytes.fromhex("83c404" "84c0" "750a")
+PAUSE_LINE_RETURN = 0x00669D15            # the function's ret (paused: no channel update)
+PAUSE_LINE_RUN = 0x00669D0B               # running: the instances' and the channels' update
+PAUSE_LINE_GAMEUI = 0x0148DDB4            # the GameUI (GameUI_GetTextAlerts(0) reads it); +0x1C its TextAlerts
+PAUSE_LINE_VALUE_DTOR = 0x004014B0        # GFx::Value's destructor (fastcall ecx = the value: releases a managed one)
+PAUSE_LINE_STATE = 0x01C001E0             # .tls slack: u32 the alert movie's object last called, u8 the code passed
+PAUSE_LINE_NAME = b"dgPauseLine"          # PauseLine.NAME: the child the movie's root is asked for
+
+
+def pause_line_code():
+    """The pauseline piece (at dgx_piece("pauseline")'s VA): ClientFeedback_Update's 7 bytes after
+    GameTimeManager_IsPaused (al = paused) jump here. Every frame it reads the client's pause code (GameSimulator_GetCurrent
+    +0x1F); when the code or the HUD alert movie's object (TextAlerts at GameUI +0x1C: a GFx::Value at +0, its loaded
+    flag at +0x18) differs from the last call's (PAUSE_LINE_STATE), it records both and asks the movie's root object
+    for its child "dgPauseLine" (GFx ObjectInterface::Invoke, vtable +0x18, thiscall (data, result, name, args, n,
+    isDisplayObject), as TextAlerts_CallDisplayMessage calls DisplayMessage; getChildByName answers null in a movie
+    without PauseLine). When the answer is a display object it calls its Show(code) (a GFx Int), then releases the
+    answer (the Value destructor). Then the original test:
+        add esp,4 ; push eax ; call body ; pop eax ; test al,al ; jnz PAUSE_LINE_RETURN ; jmp PAUSE_LINE_RUN
+  body: push ebx ; push esi ; push edi
+        call GameSimulator_GetCurrent ; test eax,eax ; jz done ; movzx ebx,byte [eax+0x1F]
+        mov eax,[GameUI] ; test eax,eax ; jz done ; mov esi,[eax+0x1C] ; test esi,esi ; jz done
+        cmp byte [esi+0x18],0 ; je done                     ; the movie isn't loaded
+        mov eax,[esi+4] ; and eax,0x8F ; cmp eax,10 ; jne done  ; not a display object
+        mov edi,[esi+8] ; cmp edi,[STATE] ; jne go ; cmp bl,[STATE+4] ; je done
+    go: mov [STATE],edi ; mov [STATE+4],bl
+        sub esp,0x30                                       ; result Value at [esp], argument Value at [esp+0x18]
+        xor eax,eax ; mov [esp],eax ; mov [esp+4],eax ; mov [esp+0x18],eax
+        mov dword [esp+0x1C],6 ; mov dword [esp+0x20],"dgPauseLine"   ; a String
+        push 1 ; push 1 ; lea eax,[esp+0x20] ; push eax ; push "getChildByName" ; lea eax,[esp+0x10] ; push eax
+        push edi ; mov ecx,[esi] ; mov eax,[ecx] ; call [eax+0x18]
+        test al,al ; jz free
+        mov eax,[esp+4] ; and eax,0x8F ; cmp eax,10 ; jne free
+        mov dword [esp+0x1C],3 ; mov [esp+0x20],ebx          ; an Int: the code
+        push 1 ; push 1 ; lea eax,[esp+0x20] ; push eax ; push "Show" ; push 0 ; push dword [esp+0x1C]
+        mov ecx,[esp+0x18] ; mov eax,[ecx] ; call [eax+0x18]
+  free: mov ecx,esp ; call GFx::Value::~Value ; add esp,0x30
+  done: pop edi ; pop esi ; pop ebx ; ret
+        "getChildByName\\0" "dgPauseLine\\0" "Show\\0\""""
+    va, _room = dgx_piece("pauseline")
+    p32 = lambda v: struct.pack("<I", v)  # noqa: E731
+    c = bytearray()
+    fix = {}  # label -> [positions of rel8 to patch]
+
+    def jcc8(op, label):  # a short jcc, or a near one (0F 8x rel32) to "done"
+        if label == "done":
+            c.extend(bytes([0x0F, op + 0x10, 0, 0, 0, 0]))
+            fix.setdefault(label, []).append(-(len(c) - 4))
+        else:
+            c.extend(bytes([op, 0]))
+            fix.setdefault(label, []).append(len(c) - 1)
+
+    labels = {}
+    c += bytes.fromhex("83c404" "50") + b"\xe8\0\0\0\0"
+    body_call = len(c) - 4
+    c += bytes.fromhex("58" "84c0") + b"\x0f\x85" + rel32(va + len(c) + 3 + 6, PAUSE_LINE_RETURN)
+    c += b"\xe9" + rel32(va + len(c) + 5, PAUSE_LINE_RUN)
+    c[body_call:body_call + 4] = rel32(va + body_call + 4, va + len(c))
+    c += bytes.fromhex("53" "56" "57") + b"\xe8" + rel32(va + len(c) + 3 + 5, PAUSE_GET_CURRENT_SIM)
+    c += bytes.fromhex("85c0")
+    jcc8(0x74, "done")
+    c += bytes.fromhex("0fb6581f") + b"\xa1" + p32(PAUSE_LINE_GAMEUI) + bytes.fromhex("85c0")
+    jcc8(0x74, "done")
+    c += bytes.fromhex("8b701c" "85f6")
+    jcc8(0x74, "done")
+    c += bytes.fromhex("807e1800")
+    jcc8(0x74, "done")
+    c += bytes.fromhex("8b4604" "258f000000" "83f80a")
+    jcc8(0x75, "done")
+    c += bytes.fromhex("8b7e08") + b"\x3b\x3d" + p32(PAUSE_LINE_STATE)
+    jcc8(0x75, "go")
+    c += b"\x3a\x1d" + p32(PAUSE_LINE_STATE + 4)
+    jcc8(0x74, "done")
+    labels["go"] = len(c)
+    c += b"\x89\x3d" + p32(PAUSE_LINE_STATE) + b"\x88\x1d" + p32(PAUSE_LINE_STATE + 4)
+    c += bytes.fromhex("83ec30" "31c0" "890424" "89442404" "89442418" "c744241c06000000") + b"\xc7\x44\x24\x20"
+    name_at = len(c)
+    c += b"\0\0\0\0"
+    c += bytes.fromhex("6a01" "6a01" "8d442420" "50") + b"\x68"
+    getchild_at = len(c)
+    c += b"\0\0\0\0" + bytes.fromhex("8d442410" "50" "57" "8b0e" "8b01" "ff5018" "84c0")
+    jcc8(0x74, "free")
+    c += bytes.fromhex("8b442404" "258f000000" "83f80a")
+    jcc8(0x75, "free")
+    c += bytes.fromhex("c744241c03000000" "895c2420" "6a01" "6a01" "8d442420" "50") + b"\x68"
+    show_at = len(c)
+    c += b"\0\0\0\0" + bytes.fromhex("6a00" "ff74241c" "8b4c2418" "8b01" "ff5018")
+    labels["free"] = len(c)
+    c += bytes.fromhex("8bcc") + b"\xe8" + rel32(va + len(c) + 2 + 5, PAUSE_LINE_VALUE_DTOR) + bytes.fromhex("83c430")
+    labels["done"] = len(c)
+    c += bytes.fromhex("5f" "5e" "5b" "c3")
+    for label, places in fix.items():
+        for at in places:
+            if at < 0:  # rel32
+                c[-at:-at + 4] = struct.pack("<i", labels[label] - (-at + 4))
+                continue
+            d = labels[label] - (at + 1)
+            assert -128 <= d <= 127, (label, d)
+            c[at] = d & 0xFF
+    for at, text in ((getchild_at, b"getChildByName"), (name_at, PAUSE_LINE_NAME), (show_at, b"Show")):
+        c[at:at + 4] = p32(va + len(c))
+        c += text + b"\0"
+    return bytes(c)
+
+
+def pause_line_sites():
+    """[(VA, original bytes, patched bytes)]: the 7 bytes after GameTimeManager_IsPaused jump to the pauseline piece
+    (and two nops)."""
+    va, _room = dgx_piece("pauseline")
+    return [(PAUSE_LINE_SITE, PAUSE_LINE_SITE_ORIG, b"\xe9" + rel32(PAUSE_LINE_SITE + 5, va) + b"\x90\x90")]
+
+
+# The PAUSE2 and PAUSE2c patches in their order: (name = the .dgx piece, patch_bytes keyword and describe key, the
+# piece's bytes, its sites, what the sites are)
+def pause_patches():
+    return (("pausekey", pause_key_code(), pause_key_sites(), "the AFK listener's key-down slot"),
+            ("pausemenu", pause_menu_code(), pause_menu_sites(), "the ESC menu's action switch"),
+            ("afkhold", afk_hold_code(), afk_hold_sites(), "the AFK check in GameClient_UpdateClient"),
+            ("pauseline", pause_line_code(), pause_line_sites(), "ClientFeedback_Update's paused test"))
 
 
 def lan_address(text, what):
@@ -1088,9 +1609,11 @@ def check_data_suffix(suffix):
 
 def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, client_bind=None, data_suffix=None,
                 laa=True, preload=True, maptable=True, rating=True, heaplocks=True, numfmt=True, averages=True,
-                fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True):
-    """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab needs dgx (without
-    the section it is left out: the cave lives there)."""
+                fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True, fpscap=True, pausekey=True,
+                pausemenu=True, afkhold=True, pauseline=True):
+    """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab, fpscap, pausekey,
+    pausemenu, afkhold and pauseline need dgx (without the section they are left out: their caves live there)."""
+    pause_on = {"pausekey": pausekey, "pausemenu": pausemenu, "afkhold": afkhold, "pauseline": pauseline}
     server, cave_address = resolve_profile(profile, host, server_host, client_bind)
     check_data_suffix(data_suffix)
     data = bytearray(add_dgx_section(orig) if dgx else orig)  # EXESECT: first, so the patches can address .dgx
@@ -1299,11 +1822,36 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
         cave_va = dgx_place(data, "draggrab", drag_grab_code())
         for va, _want, new in drag_grab_sites():
             data[off(va):off(va) + len(new)] = new
-        table_va = dgx_place(data, "options", drag_options_piece(data[off(OPT_TABLE):off(OPT_TABLE) + OPT_TABLE_SIZE]))
+        table_va = dgx_place(data, "options2", drag_options_piece(data[off(OPT_TABLE):off(OPT_TABLE) + OPT_TABLE_SIZE]))
         for va, _want, new in drag_options_sites():
             data[off(va):off(va) + len(new)] = new
         summary += (f"; the middle-mouse drag grabs the ground when the preference OptionDragGrab is on "
-                    f"(cave at {cave_va:#010x}, the Options menu's 13-entry gameplay table at {table_va:#010x})")
+                    f"(cave at {cave_va:#010x}, the Options menu's {OPT_ENTRIES}-entry gameplay table at {table_va:#010x})")
+    # --- FPSCAP, FPSCAP2: the foreground's frames at a fixed length, the Options menu's choice
+    site_va, site_orig, site_new = fps_cap_site()
+    expect(site_va, site_orig, "the frame's call after the frame clock in MainLoop_RunFrame")
+    pace_va, pace_orig, pace_new = frame_pace_site()
+    expect(pace_va, pace_orig, "the frame's call of the frame limiter in MainLoop_RunFrame")
+    if dgx and fpscap:
+        fps_va = dgx_place(data, "fpscap", fps_cap_code())
+        data[off(site_va):off(site_va) + len(site_new)] = site_new
+        frame_va = dgx_place(data, "framepace", frame_pace_code())
+        data[off(pace_va):off(pace_va) + len(pace_new)] = pace_new
+        summary += (f"; the frame rate limit follows the Options menu's choice (cave at {fps_va:#010x}) and holds "
+                    f"the frames at a fixed length (cave at {frame_va:#010x})")
+    # --- PAUSE2: the Pause key, the ESC menu's action 6, no AFK kick while paused
+    pause_what = {"pausekey": "the Pause key asks the server for a pause (cave at {:#010x})",
+                  "pausemenu": "the ESC menu's action 6 asks for a pause (cave at {:#010x})",
+                  "afkhold": "no AFK warning or kick while the game is paused (cave at {:#010x})",
+                  "pauseline": "the HUD's paused line follows the pause state (cave at {:#010x})"}
+    for name, code, sites, what in pause_patches():
+        for va, want, _new in sites:
+            expect(va, want, what)
+        if dgx and pause_on[name]:
+            piece_va = dgx_place(data, name, code)
+            for va, _want, new in sites:
+                data[off(va):off(va) + len(new)] = new
+            summary += "; " + pause_what[name].format(piece_va)
     if dgx:
         summary += f"; an executable section .dgx at {DGX_VA:#010x} ({DGX_SIZE} bytes) for later patches"
     # --- PROFILE2: the Profile loads the same player again when asked (its mode tabs)
@@ -1320,6 +1868,24 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
             data[off(va):off(va) + len(new)] = new
         summary += "; skins and wards owned by the inventory (the Collection's locks, shaper select), shapers always"
     return bytes(data), summary
+
+
+def describe_option_table(at, dgx):
+    """describe()'s optiontable: which gameplay table the Options code reads. "as-shipped" (EA's 12 entries at
+    0x011D1988), "on" (.dgx's options2 piece with this script's OPT_ENTRIES entries), "old" (the options piece at
+    0x01C84400, as v0.25.2's setup (13 entries) or FPSCAP's (16) left it: the next setup run patches from the untouched
+    exe and moves the readers to options2) or "unknown"."""
+    sites = drag_options_sites()
+    got = tuple(at(va, len(want)) for va, want, _new in sites)
+    if got == tuple(want for _va, want, _new in sites):
+        return "as-shipped"
+    if (dgx == "on" and got == tuple(new for _va, _want, new in sites)
+            and at(dgx_piece("options2")[0], OPT_PIECE_SIZE) == drag_options_piece(at(OPT_TABLE, OPT_TABLE_SIZE))):
+        return "on"
+    if (dgx == "on" and all(at(va, len(accepted[0])) in accepted for va, accepted in drag_options_old_sites())
+            and at(OPT_OLD_TABLE, OPT_TABLE_SIZE) == at(OPT_TABLE, OPT_TABLE_SIZE)):
+        return "old"
+    return "unknown"
 
 
 def describe(data):
@@ -1387,23 +1953,45 @@ def describe(data):
         out["dgx"] = "on"
     else:
         out["dgx"] = "unknown"
-    sites = drag_grab_sites() + drag_options_sites()
+    # draggrab: the cave and its three sites with a gameplay table of ours, this setup's ("on") or an older setup's
+    # ("old"); optiontable tells the two apart, so an exe of an older setup reads draggrab=on optiontable=old (HUDSCALE2)
+    table = describe_option_table(at, out["dgx"])
+    sites = drag_grab_sites()
     got = tuple(at(va, len(want)) for va, want, _new in sites)
-    if got == tuple(want for _va, want, _new in sites):
+    if got == tuple(want for _va, want, _new in sites) and table == "as-shipped":
         out["draggrab"] = "as-shipped"
     elif (out["dgx"] == "on" and got == tuple(new for _va, _want, new in sites)
-          and at(dgx_piece("draggrab")[0], len(drag_grab_code())) == drag_grab_code()
-          and at(dgx_piece("options")[0], OPT_NAME_OFFSET + len(OPT_NAME))
-          == drag_options_piece(at(OPT_TABLE, OPT_TABLE_SIZE))):
+          and at(dgx_piece("draggrab")[0], len(drag_grab_code())) == drag_grab_code() and table in ("on", "old")):
         out["draggrab"] = "on"
     else:
         out["draggrab"] = "unknown"
+    out["optiontable"] = table
     out["profilereload"] = {PROFILE_RELOAD_NEW: "on", PROFILE_RELOAD_ORIG: "as-shipped"}.get(
         at(PROFILE_RELOAD_SITE, len(PROFILE_RELOAD_ORIG)), "unknown")
     sites = ownership_sites()
     got = tuple(at(va, len(want)) for va, want, _new, _what in sites)
     out["ownership"] = {tuple(new for _va, _want, new, _what in sites): "on",
                         tuple(want for _va, want, _new, _what in sites): "as-shipped"}.get(got, "unknown")
+    site_va, site_orig, site_new = fps_cap_site()
+    pace_va, pace_orig, pace_new = frame_pace_site()
+    site, pace = at(site_va, len(site_orig)), at(pace_va, len(pace_orig))
+    if site == site_orig and pace == pace_orig:
+        out["fpscap"] = "as-shipped"
+    elif (out["dgx"] == "on" and site == site_new and pace == pace_new
+          and at(dgx_piece("fpscap")[0], len(fps_cap_code())) == fps_cap_code()
+          and at(dgx_piece("framepace")[0], len(frame_pace_code())) == frame_pace_code()):
+        out["fpscap"] = "on"
+    else:
+        out["fpscap"] = "unknown"
+    for name, code, sites, _what in pause_patches():  # PAUSE2
+        got = tuple(at(va, len(want)) for va, want, _new in sites)
+        if got == tuple(want for _va, want, _new in sites):
+            out[name] = "as-shipped"
+        elif (out["dgx"] == "on" and got == tuple(new for _va, _want, new in sites)
+              and at(dgx_piece(name)[0], len(code)) == code):
+            out[name] = "on"
+        else:
+            out[name] = "unknown"
     return out
 
 
@@ -1449,11 +2037,30 @@ def main(argv):
                     help="EXESECT: append the executable section .dgx (room for later patches); on by default")
     ap.add_argument("--drag-grab", choices=("on", "off"), default=None,
                     help="DRAGGRAB1: the middle-mouse drag grabs the ground when the game's preference OptionDragGrab "
-                         "is on (the joystick as shipped while it is off or missing), and the Options menu's 13th "
-                         "gameplay entry OptionDragGrab (DRAGGRAB2b); needs .dgx; on with --dgx on")
+                         "is on (the joystick as shipped while it is off or missing), and the Options menu's 13th to "
+                         "19th gameplay entries OptionDragGrab (DRAGGRAB2b), OptionFpsCapBit0..2 (FPSCAP) and "
+                         "OptionHudScaleBit0..2 (HUDSCALE2); needs .dgx; on with --dgx on")
+    ap.add_argument("--fps-cap", choices=("on", "off"), default=None,
+                    help="FPSCAP, FPSCAP2: the foreground's frames are held at a fixed length, the Options menu's "
+                         "choice (60, 100, 120, 144, 165, 240; 100 when none is stored); needs .dgx; on with --dgx on")
+    ap.add_argument("--pause-key", choices=("on", "off"), default=None,
+                    help="PAUSE2: the keyboard's Pause key asks the server to pause or resume a match (players only); "
+                         "needs .dgx; on with --dgx on")
+    ap.add_argument("--pause-menu", choices=("on", "off"), default=None,
+                    help="PAUSE2: the ESC menu's action 6 (its Pause button) asks the server to pause or resume; needs "
+                         ".dgx; on with --dgx on")
+    ap.add_argument("--afk-hold", choices=("on", "off"), default=None,
+                    help="PAUSE2: no AFK warning or kick while the game is paused (the 4 minutes count from the last "
+                         "input or the pause's end); needs .dgx; on with --dgx on")
+    ap.add_argument("--pause-line", choices=("on", "off"), default=None,
+                    help="PAUSE2c: the HUD's paused line (the pause state passed to the alert movie's PauseLine class "
+                         "when it changes); needs .dgx; on with --dgx on")
     args = ap.parse_args(argv[1:])
-    if args.drag_grab == "on" and args.dgx == "off":
-        sys.exit("--drag-grab on needs the section .dgx (--dgx on)")
+    for flag, value in (("--drag-grab", args.drag_grab), ("--fps-cap", args.fps_cap), ("--pause-key", args.pause_key),
+                        ("--pause-menu", args.pause_menu), ("--afk-hold", args.afk_hold),
+                        ("--pause-line", args.pause_line)):
+        if value == "on" and args.dgx == "off":
+            sys.exit(f"{flag} on needs the section .dgx (--dgx on)")
     exe = os.path.abspath(args.exe)
     if os.sep + "ia_" in exe or "/ia_" in exe:
         sys.exit("refusing to patch a pristine extraction (client/ia_*); use a working copy")
@@ -1479,7 +2086,10 @@ def main(argv):
                                     heaplocks=args.heap_locks == "on", numfmt=args.number_format == "on",
                                     averages=args.averages == "on", fade=args.fade == "on", dgx=args.dgx == "on",
                                     draggrab=args.drag_grab != "off", profilereload=args.profile_reload == "on",
-                                    ownership=args.ownership == "on")
+                                    ownership=args.ownership == "on",
+                                    fpscap=args.fps_cap != "off", pausekey=args.pause_key != "off",
+                                    pausemenu=args.pause_menu != "off", afkhold=args.afk_hold != "off",
+                                    pauseline=args.pause_line != "off")
     except PatchError as e:
         sys.exit(str(e))
     with open(exe, "wb") as f:

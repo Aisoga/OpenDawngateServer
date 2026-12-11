@@ -53,7 +53,10 @@ copy's own file at setup time):
   newFeatureNotify 0x2502B5EA the new-feature notice's EU item (0x3, 0x4): no more "alpha" servers, the Preferred
                             Region instead
   Options      0xF6D4A4B9   the Options menu's gameplay tab: the label of the grab-style drag scroll check box that
-                            client_ui/options/DragGrabOption.as adds (0x5e70f001)
+                            client_ui/options/DragGrabOption.as adds (0x5e70f001) and of the frame rate limit's
+                            dropdown that client_ui/options/FpsCapOption.as adds (0x5e70f002); the in-match menu's
+                            PAUSE / UNPAUSE button that client_ui/options/PauseMenuButton.as adds (0x5e70f003); the
+                            HUD scale's dropdown that client_ui/options/HudScaleOption.as adds (0x5e70f004)
   FE_MM        0x5D39BDBB   the main menu: the Waypoints icon's tooltip 0x0fd84001 "Waypoints can be purchased with
                             real money." -> earned by playing, spent on skins in the Collection (the skin economy)
 
@@ -311,10 +314,21 @@ LABS_ALERTS_LINES = {
     0x5E70E02D: "The enemy is one Binding from victory!",
     0x5E70E02E: "Most Bindings when time runs out wins!",
     0x5E70E02F: "Sudden death: next Binding or kill wins!",
+    # PAUSE2c: the paused line (client_ui/pauseline/PauseLine.as's LINE_*; ~n~ the countdown's seconds)
+    0x5E70E030: "The game is paused",
+    0x5E70E031: "Paused by the Mortal team",
+    0x5E70E032: "Paused by the Spirit team",
+    0x5E70E033: "Resuming in ~n~",
 }
 # the Options menu's gameplay tab: the label of the check box client_ui/options/DragGrabOption.as adds (OptionDragGrab)
+# and of the frame rate limit's dropdown client_ui/options/FpsCapOption.as adds (FPSCAP); and the in-match menu's pause
+# button client_ui/options/PauseMenuButton.as adds (PAUSE2b); the HUD scale's dropdown client_ui/options/HudScaleOption.as
+# adds (HUDSCALE2)
 OPTIONS_LINES = {
     0x5E70F001: "Grab-style drag scroll (middle mouse)",
+    0x5E70F002: "Frame Rate Limit",
+    0x5E70F003: "PAUSE / UNPAUSE",
+    0x5E70F004: "HUD Scale",
 }
 # the main menu's Waypoints icon's tooltip (ECON9; localepatch/economy.go): was "Waypoints can be purchased with real
 # money."; 0x0fd84000 and 0x0fd84002 stay

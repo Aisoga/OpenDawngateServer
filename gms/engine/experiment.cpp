@@ -833,6 +833,8 @@ void Stats(unsigned now, bool histo) {
     char gs[600];
     GmsHostFormatStats(gs, sizeof gs);
     Log("stats gms: %s", gs);
+    char ps[400];  // PAUSE1
+    if (GmsHostFormatPauseStats(ps, sizeof ps)) Log("stats pause: %s", ps);
     char cs[1400];  // D7c: the takeover counters made the line longer than 700; REFUND1 the undo counters
     if (GmsHostFormatCommandStats(cs, sizeof cs)) Log("stats commands: %s", cs);
     char sk[700];  // SKINFALL2: in every window in which the filter scanned a message

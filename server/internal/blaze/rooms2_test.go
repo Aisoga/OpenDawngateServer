@@ -3,7 +3,9 @@ package blaze
 import (
 	"bytes"
 	"encoding/hex"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +18,7 @@ import (
 	"dawngate/server/internal/tdf/tdfcheck"
 )
 
-// ROOMS2: the default rooms General (1) and Looking for group (2) as the ROOMS1 golden cases have them.
+// ROOMS2: the default rooms General (10) and Looking for group (11) as the ROOMS1 golden cases have them.
 func rooms2Default(t *testing.T) []ChatRoom {
 	t.Helper()
 	rooms, err := ParseChatRooms(DefaultChatRooms)
@@ -63,12 +65,12 @@ func TestROOMS2BuildersMatchGolden(t *testing.T) {
 	}
 }
 
-// --chat-rooms: the default, capacities, the queue room, the open rooms, ids of one width from ten rooms on, the
-// refusals.
+// --chat-rooms: the default, capacities, the queue room, the open rooms, ids from 10 and of one width for every
+// count, the refusals.
 func TestChatRoomsConfig(t *testing.T) {
 	rooms := rooms2Default(t)
-	want := []ChatRoom{{1, "General", 50, false, false}, {2, "Looking for group", 50, false, false},
-		{3, "Matchmaking", 50, true, true}}
+	want := []ChatRoom{{10, "General", 50, false, false}, {11, "Looking for group", 50, false, false},
+		{12, "Matchmaking", 50, true, true}}
 	if len(rooms) != len(want) {
 		t.Fatalf("default: %+v", rooms)
 	}
@@ -77,7 +79,7 @@ func TestChatRoomsConfig(t *testing.T) {
 			t.Errorf("default room %d: %+v, want %+v", i, rooms[i], want[i])
 		}
 	}
-	if got := DescribeChatRooms(rooms); got != `1 "General" (50), 2 "Looking for group" (50), 3 "Matchmaking" (50, queue news, opens)` {
+	if got := DescribeChatRooms(rooms); got != `10 "General" (50), 11 "Looking for group" (50), 12 "Matchmaking" (50, queue news, opens)` {
 		t.Errorf("describe: %s", got)
 	}
 	if rooms[0].CategoryID() != RoomCategoryID || rooms[2].CategoryID() != AutoOpenCategoryID || AutoOpenCategoryID < AutoOpenCategoryMin {
@@ -88,9 +90,9 @@ func TestChatRoomsConfig(t *testing.T) {
 		t.Errorf("two queue rooms: %+v", got)
 	}
 	got, err = ParseChatRooms(" Lobby:10 , Queue: queue :200, Hello: OPEN ,Both:open:5:open")
-	if err != nil || len(got) != 4 || got[0] != (ChatRoom{1, "Lobby", 10, false, false}) ||
-		got[1] != (ChatRoom{2, "Queue", 200, true, false}) || got[2] != (ChatRoom{3, "Hello", 50, false, true}) ||
-		got[3] != (ChatRoom{4, "Both", 5, false, true}) {
+	if err != nil || len(got) != 4 || got[0] != (ChatRoom{10, "Lobby", 10, false, false}) ||
+		got[1] != (ChatRoom{11, "Queue", 200, true, false}) || got[2] != (ChatRoom{12, "Hello", 50, false, true}) ||
+		got[3] != (ChatRoom{13, "Both", 5, false, true}) {
 		t.Errorf("custom: %+v %v", got, err)
 	}
 	for _, s := range []string{"", "none", " None "} {
@@ -98,9 +100,28 @@ func TestChatRoomsConfig(t *testing.T) {
 			t.Errorf("%q: %+v %v", s, got, err)
 		}
 	}
-	ten, err := ParseChatRooms("a,b,c,d,e,f,g,h,i,j")
-	if err != nil || ten[0].ID != 10 || ten[9].ID != 19 {
-		t.Errorf("ten rooms: %+v %v", ten, err)
+	// CHATIDS2: for every count up to MaxChatRooms the ids run on from the first in the configuration's order, all of
+	// one width (the tab sorts by the id string), never 1 or 2 (the System and Game System windows): 10-99, then
+	// 100-198 from 91 rooms on.
+	for n := 1; n <= MaxChatRooms; n++ {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = fmt.Sprintf("room%d", i)
+		}
+		rooms, err := ParseChatRooms(strings.Join(names, ","))
+		if err != nil || len(rooms) != n {
+			t.Fatalf("%d rooms: %d, %v", n, len(rooms), err)
+		}
+		first := int64(10)
+		if n > 90 {
+			first = 100
+		}
+		width := len(strconv.FormatInt(first, 10))
+		for i, r := range rooms {
+			if r.ID != first+int64(i) || len(strconv.FormatInt(r.ID, 10)) != width || r.ID <= 2 {
+				t.Errorf("%d rooms: room %d has id %d (first %d, width %d)", n, i, r.ID, first, width)
+			}
+		}
 	}
 	for _, bad := range []string{"a,,b", "a:1", "a:1001", "a:big", "a:opened", "a:queue,b:queue", "a,A", strings.Repeat("x", 33),
 		strings.Repeat("r,", 99) + "last"} {
@@ -191,12 +212,12 @@ func TestRoomsGoldenSession(t *testing.T) {
 	two.close()
 	log := ps.log.String()
 	for _, want := range []string{
-		`[blaze]    rooms: view 1, 3 rooms: 1 "General" 0/50, 2 "Looking for group" 0/50, 3 "Matchmaking" 0/50 (category 1000)` + "\n",
-		`[blaze]    room 1 "General": 2000000001 "player" joined (1/50)` + "\n",
-		`[blaze]    room 1 "General": 2000000002 "second" joined (2/50)` + "\n",
-		"[blaze]    message 9 from 2000000001 \"player\" (chat 0x2, flags 0x6, to room [1]): delivered to [2000000001 2000000002], stored for []\n",
-		`[blaze]    room 1 "General": 2000000002 "second" left (1/50)` + "\n",
-		`[blaze]    room 1 "General": 2000000001 "player" dropped (session ended) (0/50)` + "\n",
+		`[blaze]    rooms: view 1, 3 rooms: 10 "General" 0/50, 11 "Looking for group" 0/50, 12 "Matchmaking" 0/50 (category 1000)` + "\n",
+		`[blaze]    room 10 "General": 2000000001 "player" joined (1/50)` + "\n",
+		`[blaze]    room 10 "General": 2000000002 "second" joined (2/50)` + "\n",
+		"[blaze]    message 9 from 2000000001 \"player\" (chat 0x2, flags 0x6, to room [10]): delivered to [2000000001 2000000002], stored for []\n",
+		`[blaze]    room 10 "General": 2000000002 "second" left (1/50)` + "\n",
+		`[blaze]    room 10 "General": 2000000001 "player" dropped (session ended) (0/50)` + "\n",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
@@ -344,7 +365,7 @@ func TestRoomsQueueNews(t *testing.T) {
 	a, b := ts.client("alpha@example.com"), ts.client("bravo@example.com")
 	queue := s.ChatRooms()[2]
 	if !queue.Queue {
-		t.Fatalf("room 3: %+v", queue)
+		t.Fatalf("the queue room: %+v", queue)
 	}
 	announcer := &tcpClient{name: QueueAnnouncerName, id: QueueAnnouncerID}
 	view := func(players int, startsIn time.Duration, names ...string) QueueView {
@@ -434,8 +455,8 @@ func TestROOMS3OpenRoomGoldenSession(t *testing.T) {
 	}
 	log := ps.close()
 	for _, want := range []string{
-		`[blaze]    room 3 "Matchmaking": 2000000001 "player" joined (1/50)` + "\n",
-		`[blaze]    room 3 "Matchmaking": 2000000001 "player" left (0/50)` + "\n",
+		`[blaze]    room 12 "Matchmaking": 2000000001 "player" joined (1/50)` + "\n",
+		`[blaze]    room 12 "Matchmaking": 2000000001 "player" left (0/50)` + "\n",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
@@ -539,7 +560,7 @@ func TestRoomsAutoOpenCategories(t *testing.T) {
 	}
 	join := func(id uint32, ctid int64) {
 		ps.send(ComponentRooms, CmdRoomsJoinRoom, id, tdf.NewWriter().Int("CTID", ctid).Int("INID", 0).Int("INVT", 0).
-			String("PASS", "").String("PVAL", "").Int("RMID", 2).Bytes())
+			String("PASS", "").String("PVAL", "").Int("RMID", 11).Bytes())
 	}
 	join(3, AutoOpenCategoryID)
 	r := reply("join")
@@ -548,16 +569,16 @@ func TestRoomsAutoOpenCategories(t *testing.T) {
 	ctidOf(cdat, "CDAT", AutoOpenCategoryID)
 	ctidOf(rdat, "RDAT", AutoOpenCategoryID)
 	updated("RoomUpdated after the join")
-	ps.send(ComponentRooms, CmdRoomsLeaveRoom, 4, tdf.NewWriter().Int("RMID", 2).Bytes())
+	ps.send(ComponentRooms, CmdRoomsLeaveRoom, 4, tdf.NewWriter().Int("RMID", 11).Bytes())
 	ctidOf(reply("leave"), "LeaveRoomResponse", AutoOpenCategoryID)
 	updated("RoomUpdated after the leave")
 	join(5, RoomCategoryID)
 	rdat, _ = reply("join with category 1").Sub("RDAT")
 	ctidOf(rdat, "RDAT of the join with category 1", AutoOpenCategoryID)
 	updated("RoomUpdated after the second join")
-	ps.send(ComponentRooms, CmdRoomsLeaveRoom, 6, tdf.NewWriter().Int("RMID", 1).Bytes())
+	ps.send(ComponentRooms, CmdRoomsLeaveRoom, 6, tdf.NewWriter().Int("RMID", 10).Bytes())
 	ctidOf(reply("General's leave"), "General's LeaveRoomResponse", RoomCategoryID)
-	if log := ps.close(); !strings.Contains(log, "room 2: the join named category 1, the room's is 1000") ||
+	if log := ps.close(); !strings.Contains(log, "room 11: the join named category 1, the room's is 1000") ||
 		strings.Count(log, "the join named category") != 1 {
 		t.Errorf("the category mismatch line:\n%s", log)
 	}

@@ -59,13 +59,18 @@ HUD's role icon tooltip, client_ui/roletip/RoleVimTip.as (roletip_tags.hex, afte
 movie also runs the match HUD), with its default settings UI/Scaleform/Collection/dgrolevim.json in the archive
 (ROLEVIM_SETTINGS_OFF, "package 0": the class asks the game for the role-vim script only when the settings say the
 script package is installed; the setup's role vim tooltip step adds zz_RoleVim.snap, role_vim_archive(), whose entry
-the game's file depot takes over this one): a spec's `more` Parts are
+the game's file depot takes over this one) and the HUD scale, client_ui/hudscale/HudScale.as (hudscale_tags.hex, after
+the role tooltip's, 2005), with its settings UI/Scaleform/Collection/dghudscale.json (HUDSCALE_SETTINGS, "on 1"): a
+spec's `more` Parts are
 further classes of its movie, each with its own id and depth, their tags in order (another class of that movie is one more Part, here and in Go's
 moviepatch.Collection.More). --tags <file> replaces all of a spec's tags.
 And for the Options menu's grab-style drag scroll check box (--spec options): client_ui/options/DragGrabOption.as,
 its tags server/internal/setup/moviepatch/options_tags.hex, the Options menu's gameplay tab
 UI/Scaleform/Options/Options_GameSettings.gfx from game/Data/Options.snap, the added archive game/Data/zz_Options.snap
-(the same id and depth, 2000; the tab's ids end at 80, its root depths at 99).
+(the same id and depth, 2000; the tab's ids end at 80, its root depths at 99). The same archive also holds the menu a
+match's ESC opens, UI/Scaleform/Options/optionsMM.gfx from the same Options.snap, with its PAUSE / UNPAUSE button
+(client_ui/options/PauseMenuButton.as, optionsmm_tags.hex; id and depth 2000): a spec's `also` Movies (--tags replaces
+only the spec's own movie's tags).
 
 Usage (python -I: the game's files are untrusted input):
     python -I re/scripts/patch_login_movie.py <game/Data/LoginScreen.snap> <out zz_ServerPicker.snap> [--tags <file>]
@@ -107,12 +112,24 @@ class Part:
         self.class_name, self.char_id, self.depth, self.tags = class_name, char_id, depth, tags
 
 
+class Movie:
+    """One more movie of the same source archive that the added archive also holds, patched with its own classes
+    (Parts); moviepatch.Movie."""
+
+    def __init__(self, what, movie_path, parts):
+        self.what, self.movie_path, self._parts = what, movie_path, tuple(parts)
+
+    def parts(self):
+        return list(self._parts)
+
+
 class Spec:
     """One added class: the archive its movie comes from, the added archive, the movie's path, the committed tags; more
-    classes of the same movie in `more` (Parts, their tags after the spec's own, each with its own id and depth)."""
+    classes of the same movie in `more` (Parts, their tags after the spec's own, each with its own id and depth); more
+    movies of the same archive in `also` (Movies, each after the spec's own movie in the added archive)."""
 
     def __init__(self, what, source, rel, movie_path, tags, class_name, char_id=2000, depth=2000, map_list=False,
-                 web_root=False, extra=(), items=False, more=(), channel=False):
+                 web_root=False, extra=(), items=False, more=(), channel=False, also=()):
         self.what, self.source, self.rel, self.movie_path = what, source, rel, movie_path
         self.tags, self.class_name, self.char_id, self.depth = tags, class_name, char_id, depth
         self.map_list = map_list  # the archive also holds the create dialog's map list (MAP_LIST_PATH)
@@ -121,6 +138,7 @@ class Spec:
         self.items = items  # the archive also holds the Collection's item list (ITEMS_PATH, from a content.json)
         self.channel = channel  # the archive also holds where the UI channel is (CHANNEL_PATH)
         self.more = tuple(more)
+        self.also = tuple(also)
 
     def parts(self):
         """Every class of the movie: the spec's own, then `more`, in the order their tags go in."""
@@ -156,12 +174,21 @@ SPECS = {
                        more=(Part("LobbyReady", 2001, 2001, os.path.join(MOVIEPATCH, "lobby_tags.hex")),
                              Part("LeaderboardRating", 2002, 2002, os.path.join(MOVIEPATCH, "leaderboard_tags.hex")),
                              Part("ProfileModes", 2003, 2003, os.path.join(MOVIEPATCH, "profile_tags.hex")),
-                             Part("RoleVimTip", 2004, 2004, os.path.join(MOVIEPATCH, "roletip_tags.hex"))),
+                             Part("RoleVimTip", 2004, 2004, os.path.join(MOVIEPATCH, "roletip_tags.hex")),
+                             Part("HudScale", 2005, 2005, os.path.join(MOVIEPATCH, "hudscale_tags.hex"))),
                        extra=(("UI/Scaleform/Collection/dgrolevim.json",
-                               b"dawngate-rolevim\t1\npackage\t0\nend\n"),)),
+                               b"dawngate-rolevim\t1\npackage\t0\nend\n"),
+                              ("UI/Scaleform/Collection/dghudscale.json", b"dawngate-hudscale\t1\non\t1\nend\n"))),
     "options": Spec("the Options menu's drag scroll check box", "game/Data/Options.snap", "game/Data/zz_Options.snap",
                     "UI/Scaleform/Options/Options_GameSettings.gfx", os.path.join(MOVIEPATCH, "options_tags.hex"),
-                    "DragGrabOption"),
+                    "DragGrabOption",
+                    # the menu a match's ESC opens, from the same archive: its PAUSE / UNPAUSE button (moviepatch.Options'
+                    # Also; the menu's ids end at 28, its root depths at 3)
+                    also=(Movie("the menu's pause button", "UI/Scaleform/Options/optionsMM.gfx",
+                                (Part("PauseMenuButton", 2000, 2000, os.path.join(MOVIEPATCH, "optionsmm_tags.hex")),)),)),
+    "pauseline": Spec("the paused line", "game/Data/HUD.snap", "game/Data/zz_PauseLine.snap",
+                      "UI/Scaleform/HUD/HUD_Messages.gfx", os.path.join(MOVIEPATCH, "pauseline_tags.hex"),
+                      "PauseLine"),
 }
 # The shop refund's settings file (client_ui/itemshop/ShopRefund.as reads it as HUD/dgrefund.json): the setup writes
 # the default (no settings), since the class always asks for it and a missing file costs a FileDepot.cpp 138 assert
@@ -174,6 +201,11 @@ REFUND_SETTINGS_PATH, REFUND_SETTINGS = SPECS["itemshop"].extra[0]
 ROLEVIM_SETTINGS_PATH, ROLEVIM_SETTINGS_OFF = SPECS["collection"].extra[0]
 ROLEVIM_SETTINGS_ON = ROLEVIM_SETTINGS_OFF.replace(b"package\t0", b"package\t1")
 ROLEVIM_ARCHIVE = "zz_RoleVim.snap"
+# The HUD scale's settings file (client_ui/hudscale/HudScale.as reads it as Collection/dghudscale.json): "on 1"; the
+# class asks for it at every start, so the archive always holds it (a missing file costs a FileDepot.cpp 138 assert).
+# A test archive that sorts after zz_CollectionItems.snap can override it (debug lines, a forced choice).
+# moviepatch.HudScaleSettingsPath, HudScaleSettings.
+HUDSCALE_SETTINGS_PATH, HUDSCALE_SETTINGS = SPECS["collection"].extra[1]
 
 
 def role_vim_archive():
@@ -664,6 +696,11 @@ def build(snap_path, tags=None, spec=PICKER, maps=None, host=None, content=None,
         raise MovieError(f"{snap_path}: no {spec.movie_path}")
     movie = patch_movie(s.read(entry), tags, spec)
     files = [(spec.movie_path, movie)]
+    for more in spec.also:  # more movies of the same archive, each with its own classes
+        e = next((e for e in s.entries if e.name == more.movie_path), None)
+        if e is None:
+            raise MovieError(f"{snap_path}: no {more.movie_path}")
+        files.append((more.movie_path, patch_movie(s.read(e), spec_tags(more), more)))
     if spec.map_list:
         if maps is None:
             maps = copy_maps(os.path.dirname(os.path.abspath(snap_path)))

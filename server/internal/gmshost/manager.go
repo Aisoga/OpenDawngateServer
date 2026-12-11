@@ -134,6 +134,7 @@ type Events struct {
 	PlayerFinish func(mt *Match, p PlayerFinish)
 	Finish       func(mt *Match, f FinishGame)
 	PlayerKarma  func(mt *Match, k PlayerKarma) // D8c: a matchmade game's karma votes, after finishGame
+	Pause        func(mt *Match, e PauseEvent)  // PAUSE1: what the pause did (pause.go)
 	End          func(mt *Match, o Outcome)     // the host is gone (always called last, once)
 
 	// M18: the match's statistics, sent before the playerFinish lines
@@ -1042,6 +1043,12 @@ func (mt *Match) run() {
 		case PlayerKarma:
 			if mt.ev.PlayerKarma != nil {
 				mt.ev.PlayerKarma(mt, v)
+			}
+		case PauseEvent:
+			m.log.Logf(who, "match %d: pause: %s (user %d, index %d, team %d, left %d, seconds %d, limit %d%s%s)", mt.ID,
+				v.Kind, v.User, v.Index, v.Team, v.Left, v.Seconds, v.Limit, pauseReasonNote(v.Reason), pauseEndNote(v.AtEnd))
+			if mt.ev.Pause != nil {
+				mt.ev.Pause(mt, v)
 			}
 		case GMSError:
 			m.log.Logf(who, "match %d: host error %d (%s, fatal %v): %s", mt.ID, v.Code, ErrorName(v.Code), v.Fatal, v.Text)

@@ -197,7 +197,7 @@ func TestHostedPvPLogout(t *testing.T) {
 		t.Errorf("b got NotifyPlayerRemoved %x", f.Payload)
 	}
 	f = b.note(ComponentPlaygroups, NotifyMemberRemovedFromPlaygroupID)
-	if hex.EncodeToString(f.Payload) != hex.EncodeToString(MemberRemovedFromPlaygroupNotification(1, a.id, PlaygroupMemberRemoveDisconnected)) {
+	if hex.EncodeToString(f.Payload) != hex.EncodeToString(MemberRemovedFromPlaygroupNotification(testPGID, a.id, PlaygroupMemberRemoveDisconnected)) {
 		t.Errorf("b got NotifyMemberRemovedFromPlaygroup %x", f.Payload)
 	}
 	if m := hostGot(); m != (gmshost.RemovePlayer{User: a.id, Reason: "BLAZESERVER_CONN_LOST"}) {

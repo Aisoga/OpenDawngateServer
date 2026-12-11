@@ -46,8 +46,10 @@ func (s *Setup) stepChatRooms(step, copy string) bool {
 
 // stepOptions installs the Options menu's "Grab-style drag scroll (middle mouse)" check box, game\Data\zz_Options.snap:
 // the copy's own gameplay tab movie (from Options.snap, which must be the build's) with the class that adds one more of
-// the tab's own check boxes, OptionDragGrab (moviepatch.Options). Every player copy gets it: the game's Options code
-// loads and saves the box by name, in the player's Preferences.prop; its label is the locale step's line.
+// the tab's own check boxes, OptionDragGrab (moviepatch.Options), the frame rate limit's dropdown beside it and the HUD
+// scale's above it (each kept in three hidden check boxes, OptionFpsCapBit0..2, OptionHudScaleBit0..2). Every player copy gets it: the game's Options code loads and saves the
+// boxes by name, in the player's Preferences.prop; the labels are the locale step's lines. The same archive holds the
+// menu a match's ESC opens with its pause button (moviepatch.PauseMenu), from the same Options.snap.
 func (s *Setup) stepOptions(step, copy string) bool {
 	return s.stepMovie(step, copy, moviepatch.Options, "the Options menu's drag scroll check box",
 		"an older drag scroll check box")
@@ -92,6 +94,14 @@ func (s *Setup) stepPVPLobby(step, copy, host string) bool {
 // Sell into Refund for the full price (the server undoes the purchase; its texts are localepatch.HUDLines).
 func (s *Setup) stepItemShop(step, copy string) bool {
 	return s.stepMovie(step, copy, moviepatch.ItemShop, "the shop's inline refund", "an older refund class")
+}
+
+// stepPauseLine installs the HUD's paused line, game\Data\zz_PauseLine.snap: the copy's own HUD alert movie (from
+// HUD.snap, which must be the build's) with the line's class added (moviepatch.PauseLine). Every player copy gets it:
+// while a match is paused one line under the score bar says so, and counts down to the resume; the client's exe
+// (exepatch's pauseline) calls the class, and its texts are localepatch.LabsAlertsLines'.
+func (s *Setup) stepPauseLine(step, copy string) bool {
+	return s.stepMovie(step, copy, moviepatch.PauseLine, "the paused line", "an older paused line class")
 }
 
 // stepCollection installs the Collection's Items category, game\Data\zz_CollectionItems.snap: the copy's own front-end

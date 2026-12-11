@@ -16,6 +16,7 @@ const char* GmsHostError() { return "dgsim.dll was built without RakNet"; }
 int GmsHostConnections() { return 0; }
 void GmsHostShutdown() {}
 void GmsHostFormatStats(char* buf, std::size_t size) { std::snprintf(buf, size, "no endpoint (built without RakNet)"); }
+bool GmsHostFormatPauseStats(char*, std::size_t) { return false; }
 void GmsHostTickCommands() {}
 void GmsHostFlush() {}
 void GmsHostTickNetworkRate() {}

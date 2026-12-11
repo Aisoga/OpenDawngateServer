@@ -66,8 +66,8 @@ class LanePatchTest(unittest.TestCase):
         # since Q3b plus the LARGE_ADDRESS_AWARE bit, since SNDBANK plus the preload call, since MAPTABLE plus the map-name
         # cave, since RATINGSHOW1 plus the rating cave, since UICHAN plus the heap locks, since NUMFMT plus the
         # number format, since AVGPREC plus the averages, since FADE1 plus the fade, since EXESECT and DRAGGRAB the
-        # section and the drag grab, since PROFILE2 the Profile's reload, since ECONC1 the ownership (test_a5 pins each)
-        self.assertEqual(test_a5.sha256(self.lane_a), test_a5.OWNERSHIP_OUTPUT_SHA256)
+        # section and the drag grab, since PROFILE2 the Profile's reload, since ECONC1 the ownership, since FPSCAP the frame rate limit (test_a5 pins each)
+        self.assertEqual(test_a5.sha256(self.lane_a), test_a5.LOCAL_OUTPUT_SHA256)
 
     def test_lane_b_changes_only_host_bind_and_folders(self):
         allowed = [(self.off(pc.REDIRECTOR_HOST), 21),
@@ -103,7 +103,8 @@ class LanePatchTest(unittest.TestCase):
             "redirector": "127.0.0.2", "bind": "127.0.0.2", "appdata": "DawngateDataB", "documents": "DawngateB",
             "raknet_loopback": "127.0.0.2", "ca_sha256": pc.hashlib.sha256(MODULUS).hexdigest()[:16], "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on", "ownership": "on"})
+            "optiontable": "on", "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on"})
         a = pc.describe(self.lane_a)
         self.assertEqual((a["redirector"], a["bind"], a["appdata"], a["documents"], a["raknet_loopback"]),
                          ("127.0.0.1", "127.0.0.1", "DawngateData", "Dawngate", "127.0.0.1"))

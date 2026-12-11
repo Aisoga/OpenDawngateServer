@@ -49,6 +49,15 @@ func MatchRecordFlags(cfg Config) []string { return keyFlags(cfg, []string{"matc
 // from an earlier release, keeps dgserver's default: off). It comes before server_flags; dgserver checks it.
 func HalloweenFlags(cfg Config) []string { return keyFlags(cfg, []string{"halloween"}) }
 
+// pauseKeys are Start-Server.ini's pause keys (PAUSE1), each dgserver's flag of the same name (pause_per_team →
+// --pause-per-team).
+var pauseKeys = []string{"pause", "pause_per_team", "pause_other_after", "pause_max", "pause_countdown"}
+
+// PauseFlags are dgserver's pause flags for the pause keys that are set (an empty or missing key, as in a file from an
+// earlier release, keeps dgserver's default: on, 3 per team, 60s, 5m, 3). They come before server_flags; dgserver
+// checks them.
+func PauseFlags(cfg Config) []string { return keyFlags(cfg, pauseKeys) }
+
 // IssuesFlags is dgserver's --issues for the issues key when it is set (an empty or missing key, as in a file from an
 // earlier release, keeps dgserver's default: off). It comes before server_flags; dgserver checks it.
 func IssuesFlags(cfg Config) []string { return keyFlags(cfg, []string{"issues"}) }

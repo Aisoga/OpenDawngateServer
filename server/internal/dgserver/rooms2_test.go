@@ -33,7 +33,7 @@ func TestChatRoomsFlag(t *testing.T) {
 		t.Fatal("no log")
 	}
 	raw, _ := os.ReadFile(files[0])
-	if want := `[stub] chat rooms (ROOMS2): 1 "Lobby" (20), 2 "News" (50, queue news)`; !strings.Contains(string(raw), want) {
+	if want := `[stub] chat rooms (ROOMS2): 10 "Lobby" (20), 11 "News" (50, queue news)`; !strings.Contains(string(raw), want) {
 		t.Errorf("log lacks %q:\n%s", want, raw)
 	}
 }

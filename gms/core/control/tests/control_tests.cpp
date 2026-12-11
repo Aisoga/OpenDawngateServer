@@ -1330,7 +1330,7 @@ static void TestHostControlMapRules2(const std::string& examplesPath) {
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !startLine.empty() && finishLines.size() == 2);
   const std::vector<std::string> feats =
-      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall");  // WINBIND-B's host
+      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall,pause");  // WINBIND-B's host
   CHECK(feats.size() == 4 && feats[0] == kFeatureRules && feats[1] == kFeatureRules2 && feats[2] == kFeatureMapRules &&
         feats[3] == kFeatureMapRules2);
   CHECK_STR(std::string(kFeatureMapRules2), "maprules2");
@@ -1421,7 +1421,7 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
       createLine = l;
   }
   CHECK(!helloLine.empty() && !updateLine.empty() && !createLine.empty());
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall");  // CTLLINE's host
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall,pause");  // CTLLINE's host
   CHECK(feats.size() == 6 && feats[4] == kFeatureLongLines && feats[5] == kFeatureStartAck);
   CHECK_STR(std::string(kFeatureLongLines), "longlines");
   CHECK_STR(std::string(kFeatureStartAck), "startack");
@@ -1525,7 +1525,7 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
 // before MAPRULES4 (the shared example with rules and rules2 only), byte for byte; blanks, unknown and repeated names.
 static void TestFeaturesWithout(const std::string& examplesPath) {
   const std::vector<std::string> all = HostFeatures();
-  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall");
+  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall,pause");
   CHECK(older.size() == 2 && older[0] == kFeatureRules && older[1] == kFeatureRules2);
   std::string helloLine;
   for (const std::string& l : ReadExamples(examplesPath))
@@ -1538,21 +1538,24 @@ static void TestFeaturesWithout(const std::string& examplesPath) {
   CHECK(FeaturesWithout(all, "") == all);
   CHECK(FeaturesWithout(all, "nothing,") == all);
   const std::vector<std::string> one =
-      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall ");
+      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall , pause");
   CHECK(one.size() == 1 && one[0] == kFeatureRules);
-  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall").empty());
+  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause").empty());
   // WINBIND-B: features_off=maprules2,longlines,startack,skinfall is a host from before WINBIND-B (MAPRULES4's hello)
-  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall");
+  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall,pause");
   CHECK(mr4.size() == 3 && mr4[2] == kFeatureMapRules);
   // CTLLINE: features_off=longlines,startack,skinfall is a host from before CTLLINE (WINBIND-B's hello)
-  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall");
+  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall,pause");
   CHECK(wb.size() == 4 && wb[3] == kFeatureMapRules2);
   // SKINFALL2: features_off=skinfall is a host from before SKINFALL2 (CTLLINE's hello)
-  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall");
+  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall,pause");
   CHECK(ctl.size() == 6 && ctl[5] == kFeatureStartAck);
+  // PAUSE1: features_off=pause is a host from before PAUSE1 (SKINFALL2's hello)
+  const std::vector<std::string> sf = FeaturesWithout(all, "pause");
+  CHECK(sf.size() == 7 && sf[6] == kFeatureSkinFall);
   // no features at all: the hello leaves the field out, as a host from before RULES1
   Hello none{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1",
-             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall")};
+             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause")};
   CHECK(Encode(none).find("features") == std::string::npos);
 }
 
@@ -1562,14 +1565,16 @@ static void TestFeaturesWithout(const std::string& examplesPath) {
 static void TestHostControlSkinFall(const std::string& examplesPath) {
   std::string helloLine, createLine, verdictLine;
   for (const std::string& l : ReadExamples(examplesPath)) {
-    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"skinfall\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"skinfall\"") != std::string::npos &&
+        l.find("\"pause\"") == std::string::npos)
+      helloLine = l;
     if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"skinFallback\"") != std::string::npos)
       createLine = l;
     if (l.find("\"t\":\"helloVerdict\"") != std::string::npos && l.find("\"skins\"") != std::string::npos)
       verdictLine = l;
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !verdictLine.empty());
-  const std::vector<std::string> feats = HostFeatures();
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "pause");  // SKINFALL2's host
   CHECK(feats.size() == 7 && feats[6] == kFeatureSkinFall);
   CHECK_STR(std::string(kFeatureSkinFall), "skinfall");
   Message m;
@@ -1623,6 +1628,61 @@ static void TestHostControlSkinFall(const std::string& examplesPath) {
   CHECK(err.find("skins") != std::string::npos);
 }
 
+// PAUSE1: this build's host names "pause" last; createGame's pause (written last; on only when true, the numbers
+// always) and the host's pauseEvent (every field) round-trip with the shared examples; absent or null read as none;
+// missing numbers keep the defaults; anything else in pause refuses the line.
+static void TestHostControlPause(const std::string& examplesPath) {
+  std::string helloLine, createLine;
+  std::vector<std::string> eventLines;
+  for (const std::string& l : ReadExamples(examplesPath)) {
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"pause\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"pause\"") != std::string::npos)
+      createLine = l;
+    if (l.find("\"t\":\"pauseEvent\"") != std::string::npos) eventLines.push_back(l);
+  }
+  CHECK(!helloLine.empty() && !createLine.empty() && eventLines.size() >= 3);
+  const std::vector<std::string> feats = HostFeatures();
+  CHECK(feats.size() == 8 && feats[7] == kFeaturePause);
+  CHECK_STR(std::string(kFeaturePause), "pause");
+  Message m;
+  std::string err;
+  CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
+  CHECK(Decode(createLine, m, &err));
+  const CreateGame g = std::get<CreateGame>(m);
+  CHECK(g.pause.has_value());
+  if (g.pause) {
+    CHECK(g.pause->on && g.pause->perTeam == 3 && g.pause->otherAfterS == 60 && g.pause->maxS == 300);
+    CHECK(g.pause->countdownS == 3);
+  }
+  CHECK_STR(Encode(g), createLine + "\n");
+  for (const std::string& l : eventLines) {
+    CHECK(Decode(l, m, &err));
+    CHECK(std::holds_alternative<PauseEvent>(m));
+    CHECK_STR(Encode(m), l + "\n");
+    CHECK_STR(std::string(TypeName(m)), "pauseEvent");
+  }
+  // off: "on" left out, the numbers kept; absent or null = none; missing numbers keep the defaults
+  CreateGame off;
+  off.pause = CreateGame::Pause{false, 0, 30, 0, 0};
+  const std::string offLine = Encode(off);
+  CHECK_STR(offLine.substr(offLine.find("\"pause\"")),
+            "\"pause\":{\"perTeam\":0,\"otherAfterS\":30,\"maxS\":0,\"countdownS\":0}}\n");
+  CHECK(Encode(CreateGame{}).find("pause") == std::string::npos);
+  CHECK(Decode("{\"t\":\"createGame\",\"pause\":null}", m, &err) && !std::get<CreateGame>(m).pause);
+  CHECK(Decode("{\"t\":\"createGame\"}", m, &err) && !std::get<CreateGame>(m).pause);
+  CHECK(Decode("{\"t\":\"createGame\",\"pause\":{\"on\":true}}", m, &err));
+  if (std::get<CreateGame>(m).pause) {
+    const CreateGame::Pause p = *std::get<CreateGame>(m).pause;
+    CHECK(p.on && p.perTeam == 3 && p.otherAfterS == 60 && p.maxS == 300 && p.countdownS == 3);
+  }
+  for (const char* bad : {"{\"t\":\"createGame\",\"pause\":5}", "{\"t\":\"createGame\",\"pause\":{\"on\":1}}",
+                          "{\"t\":\"createGame\",\"pause\":{\"perTeam\":\"3\"}}"}) {
+    err.clear();
+    CHECK(!Decode(bad, m, &err));
+    CHECK(err.find("pause") != std::string::npos);
+  }
+}
+
 int main(int argc, char** argv) {
   std::string examples = argc > 1 ? argv[1] : DG_CONTROL_EXAMPLES;
   TestJsonParse();
@@ -1645,6 +1705,7 @@ int main(int argc, char** argv) {
   TestHostControlMapRules2(examples);    // WINBIND-B
   TestHostControlLongLines(examples);    // CTLLINE
   TestHostControlSkinFall(examples);     // SKINFALL2
+  TestHostControlPause(examples);        // PAUSE1
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

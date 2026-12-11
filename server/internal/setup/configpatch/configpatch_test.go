@@ -367,10 +367,16 @@ func TestPatchDir(t *testing.T) {
 	}
 }
 
-// The option's name line goes after its anchor with the anchor's line end (the Python patcher's tests have the
-// same cases).
+// The options' name lines go after their anchors with the anchor's line end, each after the previous option's (the
+// Python patcher's tests have the same cases).
 func TestAddDragGrab(t *testing.T) {
 	line := `property OptionDragGrab                         (hash("OptionDragGrab")) uint32`
+	for _, b := range []string{"0", "1", "2"} {
+		line += "\r\n" + `property OptionFpsCapBit` + b + `                       (hash("OptionFpsCapBit` + b + `")) uint32`
+	}
+	for _, b := range []string{"0", "1", "2"} { // HUDSCALE2
+		line += "\r\n" + `property OptionHudScaleBit` + b + `                     (hash("OptionHudScaleBit` + b + `")) uint32`
+	}
 	for _, c := range []struct {
 		name     string
 		instance uint64
@@ -387,7 +393,7 @@ func TestAddDragGrab(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("%s: %q (%v), want %q", c.name, got, err, c.want)
 		}
-		if (got != c.in) != (len(res.Changes) == 1) {
+		if (got != c.in) != (len(res.Changes) == len(gameOptions)) {
 			t.Errorf("%s: changes %q", c.name, res.Changes)
 		}
 	}
@@ -398,8 +404,8 @@ func TestAddDragGrab(t *testing.T) {
 	}
 }
 
-// The compiled options' index gets OptionDragGrab; the settings are one bool property each (golden bytes shared
-// with the Python patcher's tests).
+// The compiled options' index gets OptionDragGrab, OptionFpsCapBit0..2 and OptionHudScaleBit0..2; the settings are
+// one bool property each (golden bytes shared with the Python patcher's tests).
 func TestDragOptionIndex(t *testing.T) {
 	arr := func(id uint32, vals ...uint32) []byte {
 		b := binary.BigEndian.AppendUint32(nil, id)
@@ -418,7 +424,8 @@ func TestDragOptionIndex(t *testing.T) {
 		return append(b, arr(optionCount, count...)...)
 	}
 	got, err := addDragOptionIndex(index([]uint32{0x90FBF794, 0x3E7B5F0F}, []uint32{0, 0}, []uint32{2, 2}), "w")
-	want := index([]uint32{0x90FBF794, 0x3E7B5F0F, 0x14958012}, []uint32{0, 0, 0}, []uint32{2, 2, 2})
+	want := index([]uint32{0x90FBF794, 0x3E7B5F0F, 0x14958012, 0x44523DFE, 0x44523DFF, 0x44523DFC, 0x5BB5C202, 0x5BB5C203, 0x5BB5C200},
+		[]uint32{0, 0, 0, 0, 0, 0, 0, 0, 0}, []uint32{2, 2, 2, 2, 2, 2, 2, 2, 2})
 	if err != nil || !bytes.Equal(got, want) {
 		t.Errorf("index %x (%v)", got, err)
 	}
@@ -430,5 +437,11 @@ func TestDragOptionIndex(t *testing.T) {
 	}
 	if hex.EncodeToString(dragOptionSetting(0)) != "00000001149580120001000000" || hex.EncodeToString(dragOptionSetting(1)) != "00000001149580120001000001" {
 		t.Errorf("settings %x %x", dragOptionSetting(0), dragOptionSetting(1))
+	}
+	if hex.EncodeToString(optionSetting(0x44523DFC, 1)) != "0000000144523dfc0001000001" {
+		t.Errorf("bit 2 on: %x", optionSetting(0x44523DFC, 1))
+	}
+	if hex.EncodeToString(optionSetting(0x5BB5C200, 1)) != "000000015bb5c2000001000001" { // OptionHudScaleBit2
+		t.Errorf("HUD scale bit 2 on: %x", optionSetting(0x5BB5C200, 1))
 	}
 }

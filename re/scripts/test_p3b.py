@@ -4,7 +4,8 @@ Python tools make, file by file.
 What setup_all.py would make for the same server address and the same CA (the CA is random per install, so the
 references are computed with the Go setup's own ca_modulus.bin):
   client exe     patch_client.patch_bytes(untouched exe, CA, local or lan profile, the address)
-  host exe       patch_client.patch_bytes(untouched exe, CA, "local", 127.0.0.1)  (setup_all.py's host exe step)
+  host exe       patch_client.patch_bytes(untouched exe, CA, "local", 127.0.0.1, fpscap=False,
+                 pausekey=False, pausemenu=False, afkhold=False)  (setup_all.py's host exe step)
   client config  patch_config.patched_package(untouched package, --host <address>) for the three packages
   host config    the same with --host 127.0.0.1
   host DLL       PhysXLoader.dll = the release's dgsim.dll, PhysXLoader_orig.dll = the game's loader, dgsim.ini =
@@ -40,6 +41,8 @@ references are computed with the Go setup's own ca_modulus.bin):
                  itemshop); the host copy has none
   drag scroll option  the client copy's game\\Data\\zz_Options.snap = patch_login_movie.build(its own Options.snap,
                  spec options); the host copy has none
+  paused line    the client copy's game\\Data\\zz_PauseLine.snap = patch_login_movie.build(its own HUD.snap, spec
+                 pauseline); the host copy has none
   collection items  the client copy's game\\Data\\zz_CollectionItems.snap = patch_login_movie.build(its own
                  code.snap, spec collection, the release's data\\content.json); the host copy has none
   halloween     the client copy's game\\Data\\zz_Halloween.snap = halloween.build(its own AssetData.snap); the host
@@ -90,6 +93,8 @@ MAP_RULES_ALERTS = ('Race10Ally', 'Race10Enemy', 'Race5Ally', 'Race5Enemy', 'Rac
                     'BindRaceTo1', 'BindRaceTo2', 'BindRaceTo3', 'BindRaceTo6', 'BindRaceToTarget', 'BindMatchPointAlly',
                     'BindMatchPointEnemy', 'BindTimeLimit', 'BindSuddenDeath')
 RULES_FEEDBACK_FILES += tuple(f"AssetData/Binary/Rules_{n}.ClientFeedbackDef.bin" for n in MAP_RULES_ALERTS)
+# the Locus zap's sound (botprofiles.LocusZapDefs): two ServerEventDefs in the same archive
+RULES_FEEDBACK_FILES += tuple(f"AssetData/Binary/base_megaZap_impact_{c}_effect.ServerEventDef.bin" for c in ("red", "blue"))
 MM_ARCHIVE_SHA256 = "eed1e14c861eb5a68e315410aedc994d99a11079bfdf16ace1c23e0702b98bbf"
 import patch_client  # noqa: E402
 import patch_config  # noqa: E402
@@ -193,11 +198,12 @@ def main(argv):
     client_ca = read(j(a.root, "certs", "tunnel-" + tun, "ca_modulus.bin")) if a.picker else modulus
     exes = []
     if have_client:
-        exes.append(("client exe", client, profile, client_host, client_ca, a.data_suffix))
-    if have_host:
-        exes.append(("host exe", host, "local", LOCAL, modulus, None))
-    for name, copy, prof, srv_host, ca_mod, suffix in exes:
-        want, _ = patch_client.patch_bytes(orig_exe, ca_mod, prof, None, srv_host, None, suffix)
+        exes.append(("client exe", client, profile, client_host, client_ca, a.data_suffix, True))
+    if have_host:  # FPSCAP: the host copy without the frame rate limit (setup's host options)
+        exes.append(("host exe", host, "local", LOCAL, modulus, None, False))
+    for name, copy, prof, srv_host, ca_mod, suffix, fpscap in exes:
+        want, _ = patch_client.patch_bytes(orig_exe, ca_mod, prof, None, srv_host, None, suffix, fpscap=fpscap,
+                                           pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap)
         got = read(j(copy, EXE))
         r.check(got == want, f"{name} = patch_client.py {prof} {srv_host}", f"{sha(got)[:16]} vs {sha(want)[:16]}")
         print(f"{name}: {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")
@@ -280,7 +286,8 @@ def main(argv):
                               ("preferred region", "matchtype", "Preferred Region class"),
                               ("party region", "pvplobby", "party lobby's Preferred Region class"),
                               ("shop refund", "itemshop", "shop refund class"),
-                              ("drag scroll option", "options", "Options menu's drag scroll check box")):
+                              ("drag scroll option", "options", "Options menu's drag scroll check box"),
+                              ("paused line", "pauseline", "paused line class")):
         print(title)
         mo = patch_login_movie.SPECS[name]
         base = mo.rel.split("/")[-1]
@@ -406,6 +413,7 @@ def main(argv):
                                                       patch_login_movie.SPECS["pvplobby"].rel,
                                                       patch_login_movie.SPECS["itemshop"].rel,
                                                       patch_login_movie.SPECS["options"].rel,
+                                                      patch_login_movie.SPECS["pauseline"].rel,
                                                       patch_login_movie.SPECS["collection"].rel, hw_rel)):
                     extra.append(rel)
         r.line(f"{label}: extra files {extra[:5] if extra else 'none'}")

@@ -229,6 +229,7 @@ void HostControl::SendPlayerFinish(const PlayerFinish& m) { SendMsg(m); }
 void HostControl::SendFinish(const FinishGame& m) { SendMsg(m); }
 
 void HostControl::SendPlayerKarma(const PlayerKarma& m) { SendMsg(m); }
+void HostControl::SendPauseEvent(const PauseEvent& m) { SendMsg(m); }
 
 void HostControl::SendSeatStats(const SeatStats& m) { SendMsg(m); }
 

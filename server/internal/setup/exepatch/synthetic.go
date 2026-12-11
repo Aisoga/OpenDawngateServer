@@ -117,5 +117,12 @@ func SyntheticExe() []byte {
 	for _, s := range ownershipSites() {
 		put(s.va, s.orig)
 	}
+	put(framePaceSiteVA, framePaceSiteOrig)
+	put(fpsSite, fpsSiteOrig)
+	for _, p := range pausePatches() {
+		for _, s := range p.sites {
+			put(s.va, s.orig)
+		}
+	}
 	return b
 }

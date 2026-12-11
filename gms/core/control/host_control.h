@@ -15,6 +15,7 @@
 //              EnterGame, "postGame" after the match's end)
 //   SendSeatStats, SendTimeline   (M18) the match's statistics: seatStats per seat, bots included, then matchTimeline
 //   SendPlayerFinish, SendFinish   the results: playerFinish per player, then finishGame
+//   SendPauseEvent   (PAUSE1) what the pause did (dgserver's System chat lines)
 //   SendPlayerKarma  (D8c) a matchmade game's karma votes per player once the post-game's vote has closed
 //              (postgame::PostGame::TakeKarmaReports); dgserver answers with the karma-aware playerRewards
 //   Logout     logoutGMS, the last line; the connection is closed afterwards
@@ -106,6 +107,7 @@ class HostControl {
   void SendPlayerFinish(const PlayerFinish& m);
   void SendFinish(const FinishGame& m);
   void SendPlayerKarma(const PlayerKarma& m);  // D8c
+  void SendPauseEvent(const PauseEvent& m);    // PAUSE1
   // M18 (MSTATS1): every seat's seatStats, then the matchTimeline, before the playerFinish lines
   void SendSeatStats(const SeatStats& m);
   void SendTimeline(const MatchTimeline& m);

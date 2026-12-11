@@ -66,6 +66,27 @@ const (
 	MaxRoomNameRune     = 32
 )
 
+// The rooms' ids. The client's chat bar finds a window by its id string alone, whatever its type (the chat movie's
+// BottomBarUI.GetWindowByID and CreateChatWindow), and the client has fixed ids of its own: every System line goes to
+// window "1" (ChatUI_CreateChatWindow(1, "System", 7) from ChatUI_AddSystemChatLine 0x0049B1E0 and
+// ChatUI_HandleMessage 0x004A0B70; with room 1 open it landed in the room's window, seen live) and the match's
+// feedback lines to window "2" (Game System, never created). So the rooms start at FirstChatRoomID, two digits, and
+// all ids have one width, as the Rooms tab sorts by the id string: 10-99 for up to 90 rooms, 100-198 from 91 rooms
+// on. The playgroups start far above them (PlaygroupIDBase), the personas (the whisper windows) above those.
+const (
+	FirstChatRoomID     = 10
+	FirstChatRoomIDWide = 100 // from more than 90 rooms (FirstChatRoomIDWide - FirstChatRoomID) on
+)
+
+// chatRoomFirstID is the id of the first of n rooms: FirstChatRoomID, or FirstChatRoomIDWide when the two-digit ids
+// don't reach.
+func chatRoomFirstID(n int) int64 {
+	if n > FirstChatRoomIDWide-FirstChatRoomID {
+		return FirstChatRoomIDWide
+	}
+	return FirstChatRoomID
+}
+
 // ChatRoom is one configured room.
 type ChatRoom struct {
 	ID       int64 // RMID: assigned in the configuration's order, all of one width (the tab sorts by the id string)
@@ -91,8 +112,8 @@ const DefaultChatRooms = "General, Looking for group, Matchmaking:queue:open"
 // ParseChatRooms reads dgserver --chat-rooms: rooms separated by commas, in the tab's order; each a name, optionally
 // followed by ":<capacity>" (2-1000, default RoomCapacity), ":queue" (the room that gets the PvP queue's news; at
 // most one) and ":open" (the client joins it by itself at every login, ROOMS3), in any order. "none" or "" = no rooms
-// (the Rooms tab stays empty). The rooms get ids 1, 2, … in this order (10, 11, … from ten rooms on, so that all ids
-// have one width).
+// (the Rooms tab stays empty). The rooms get ids 10, 11, … in this order (100, 101, … from 91 rooms on, so that all
+// ids have one width; chatRoomFirstID).
 func ParseChatRooms(s string) ([]ChatRoom, error) {
 	s = strings.TrimSpace(s)
 	if s == "" || strings.EqualFold(s, "none") {
@@ -136,17 +157,14 @@ func ParseChatRooms(s string) ([]ChatRoom, error) {
 	if len(rooms) > MaxChatRooms {
 		return nil, fmt.Errorf("%d rooms, at most %d", len(rooms), MaxChatRooms)
 	}
-	first := int64(1)
-	if len(rooms) > 9 {
-		first = 10
-	}
+	first := chatRoomFirstID(len(rooms))
 	for i := range rooms {
 		rooms[i].ID = first + int64(i)
 	}
 	return rooms, nil
 }
 
-// DescribeChatRooms is the rooms for the log: `1 "General" (50), 3 "Matchmaking" (50, queue news, opens)`.
+// DescribeChatRooms is the rooms for the log: `10 "General" (50), 12 "Matchmaking" (50, queue news, opens)`.
 func DescribeChatRooms(rooms []ChatRoom) string {
 	if len(rooms) == 0 {
 		return "none"
@@ -230,6 +248,25 @@ func (cr *chatRooms) memberIDs(id int64) ([]int64, bool) {
 		ids[i] = m.id
 	}
 	return ids, true
+}
+
+// peerConns returns the connections of the other members of every room persona id is in (PRESENCE: they hear its
+// status changes), duplicates included.
+func (cr *chatRooms) peerConns(id int64) []*Conn {
+	cr.mu.Lock()
+	defer cr.mu.Unlock()
+	var out []*Conn
+	for _, r := range cr.rooms {
+		if !slices.ContainsFunc(r.members, func(m roomMember) bool { return m.id == id }) {
+			continue
+		}
+		for _, m := range r.members {
+			if m.id != id {
+				out = append(out, m.conn)
+			}
+		}
+	}
+	return out
 }
 
 // watchersLocked are the connections that get RoomUpdated when r's count changes: every subscriber, the members
@@ -511,8 +548,10 @@ func (s *Server) joinRoom(r *Request) []byte {
 	}
 	conn := r.Conn
 	conn.OnSessionEnd(func() { s.leaveRoom(room.ID, me, conn, nil) })
+	// a member the joiner's client knows already (an earlier room, a friend) may have changed since: its current state
+	// goes out too, and the same for the joiner to each member (PRESENCE)
 	for _, m := range others {
-		r.introduce(m.id)
+		r.introduceOrRefresh(m.id)
 	}
 	if room.Queue {
 		r.introduceAnnouncer()
@@ -527,7 +566,7 @@ func (s *Server) joinRoom(r *Request) []byte {
 	updated := RoomDataNotification(room, popu)
 	r.After(func() {
 		for _, m := range others {
-			s.pushUserIfNew(m.conn, me.ID)
+			s.pushUserState(m.conn, me.ID)
 			m.conn.Push(s, ComponentRooms, NotifyRoomMemberJoined, "RoomMemberJoined", joined)
 		}
 		for _, c := range watchers {

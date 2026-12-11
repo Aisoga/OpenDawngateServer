@@ -275,6 +275,7 @@ func (s *Server) launchHostedGame(g Game, mode string, fillTeams int, players []
 	if s.Halloween {
 		spec.LevelFlags = gmshost.LevelFlagHalloween // the Halloween decoration (zz_Halloween.snap)
 	}
+	spec.Pause = s.pauseRules(mode)         // PAUSE1: the pause's settings (pause.go); nil with --pause=off
 	if l, ok := FindLevel(spec.Level); ok { // MAPRULES5: the map's own victory and start level, every mode (maprules.go)
 		hg.mapRules = l.MapRules
 		spec.MapRules = l.MapRules.Wire()
@@ -616,6 +617,7 @@ func (hg *hostedGame) events() gmshost.Events {
 		// M18: the match's statistics, kept for the match history until finishGame (matchhistory.go)
 		SeatStats: func(mt *gmshost.Match, ss gmshost.SeatStats) { hg.keepSeatStats(ss) },
 		Timeline:  func(mt *gmshost.Match, tl gmshost.MatchTimeline) { hg.keepTimeline(tl) },
+		Pause:     func(mt *gmshost.Match, e gmshost.PauseEvent) { hg.onPause(e) }, // PAUSE1 (pause.go)
 		PlayerKarma: func(mt *gmshost.Match, k gmshost.PlayerKarma) {
 			s.Log.Logf("blaze", "   game %d: player %d karma votes: party %d, team %d, enemy %d", gid, k.User, k.Party,
 				k.Team, k.Enemy)

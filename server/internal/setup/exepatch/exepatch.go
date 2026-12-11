@@ -50,7 +50,9 @@
 //     place in it (dgx.go's dgxLayout, append-only). On unless NoDgx.
 //   - draggrab: the middle-mouse drag scroll grabs the ground (the point under the cursor stays under it) instead of
 //     acting as a joystick, while the game's preference OptionDragGrab is on; off or missing, the joystick runs as
-//     shipped. A hook into .dgx's draggrab piece and two observer sites, state in .tls's slack (draggrab.go). On
+//     shipped. A hook into .dgx's draggrab piece and two observer sites, state in .tls's slack (draggrab.go). With it
+//     the Options menu's gameplay table: a copy in .dgx's options2 piece with the added options OptionDragGrab,
+//     OptionFpsCapBit0..2 and OptionHudScaleBit0..2, which the Options code walks (Description "optiontable"). On
 //     unless NoDragGrab or NoDgx.
 //   - profilereload: the Profile screen loads its player again when asked for the same one. As shipped it loads only
 //     for another player (ProfileUI_SetShownPlayer 0x004EE200 skips the same id), so its own search native for the
@@ -60,6 +62,19 @@
 //     perks and gems owned), so the Collection shows their locks, prices and buy button, and shaper select's skin page
 //     and ward carousel lock what the account doesn't own; shapers stay always owned. In place: 11 type guards and two
 //     dead tests (ownership.go). On unless NoOwnership.
+//   - fpscap: the foreground's frame rate limit follows the Options menu's choice (60, 100, 120, 144, 165, 240; three
+//     booleans OptionFpsCapBit0..2, all off = 100) and holds each frame at a fixed length: the frame's call after the
+//     frame clock calls .dgx's fpscap piece, which every 32nd frame writes the choice into the app's foreground cap,
+//     and the frame's call of the frame limiter calls .dgx's framepace piece, which waits for a deadline on the
+//     performance counter in the foreground (fpscap.go). On unless NoFpsCap or NoDgx; the match host's copy leaves it
+//     out.
+//   - pausekey, pausemenu, afkhold: the client's side of the pause: the Pause key and the ESC menu's action 6 ask the
+//     server for a pause (GameClient_SendPauseToggle, in a match, not for a spectator), and no AFK warning or kick
+//     while the game is paused (pause.go). Each on unless NoPauseKey, NoPauseMenu, NoAFKHold or NoDgx; the match
+//     host's copy leaves them out.
+//   - pauseline: the HUD's paused line: ClientFeedback_Update passes the client's pause code to the HUD alert movie's
+//     PauseLine class (moviepatch's PauseLine) whenever it changes (pause.go). On unless NoPauseLine or NoDgx; the
+//     match host's copy leaves it out.
 //
 // Profiles: "local" (the default; the server on a loopback address, every wildcard bind narrowed to it) and "lan" (a
 // server elsewhere on our own network: ServerHost required, the binds as shipped unless ClientBind names this
@@ -361,6 +376,17 @@ type Options struct {
 	NoProfileReload bool
 	// NoOwnership leaves out skins' and wards' ownership by the inventory (patch_client.py --ownership off)
 	NoOwnership bool
+	// NoFpsCap leaves out the Options menu's frame rate limit and the fixed frame length (patch_client.py --fps-cap
+	// off); the match host's copy sets it, so its exe stays as it was
+	NoFpsCap bool
+	// NoPauseKey leaves out the Pause key (patch_client.py --pause-key off); the match host's copy sets it
+	NoPauseKey bool
+	// NoPauseMenu leaves out the ESC menu's action 6 (patch_client.py --pause-menu off); the match host's copy sets it
+	NoPauseMenu bool
+	// NoAFKHold leaves out the AFK hold while paused (patch_client.py --afk-hold off); the match host's copy sets it
+	NoAFKHold bool
+	// NoPauseLine leaves out the HUD's paused line (patch_client.py --pause-line off); the match host's copy sets it
+	NoPauseLine bool
 }
 
 // Error is a refusal: the exe isn't the expected build, or the options don't fit the profile (patch_client.py's
@@ -845,7 +871,7 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		tableVA, err := dgxPlace(data, "options", piece)
+		tableVA, err := dgxPlace(data, "options2", piece)
 		if err != nil {
 			return nil, "", err
 		}
@@ -853,7 +879,50 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 			write(s.va, s.new)
 		}
 		summary += fmt.Sprintf("; the middle-mouse drag grabs the ground when the preference OptionDragGrab is on "+
-			"(cave at 0x%08x, the Options menu's 13-entry gameplay table at 0x%08x)", caveVA, tableVA)
+			"(cave at 0x%08x, the Options menu's %d-entry gameplay table at 0x%08x)", caveVA, optEntries, tableVA)
+	}
+	// --- the foreground's frames at a fixed length, the Options menu's choice
+	fps := fpsCapSite()
+	if err := expect(fps.va, fps.orig, "the frame's call after the frame clock in MainLoop_RunFrame"); err != nil {
+		return nil, "", err
+	}
+	pace := framePaceSite()
+	if err := expect(pace.va, pace.orig, "the frame's call of the frame limiter in MainLoop_RunFrame"); err != nil {
+		return nil, "", err
+	}
+	if !o.NoDgx && !o.NoFpsCap {
+		fpsVA, err := dgxPlace(data, "fpscap", fpsCapCode())
+		if err != nil {
+			return nil, "", err
+		}
+		write(fps.va, fps.new)
+		paceVA, err := dgxPlace(data, "framepace", framePaceCode())
+		if err != nil {
+			return nil, "", err
+		}
+		write(pace.va, pace.new)
+		summary += fmt.Sprintf("; the frame rate limit follows the Options menu's choice (cave at 0x%08x) and holds "+
+			"the frames at a fixed length (cave at 0x%08x)", fpsVA, paceVA)
+	}
+	// --- the Pause key, the ESC menu's action 6, no AFK kick while paused
+	pauseOff := map[string]bool{"pausekey": o.NoPauseKey, "pausemenu": o.NoPauseMenu, "afkhold": o.NoAFKHold,
+		"pauseline": o.NoPauseLine}
+	for _, p := range pausePatches() {
+		for _, s := range p.sites {
+			if err := expect(s.va, s.orig, p.what); err != nil {
+				return nil, "", err
+			}
+		}
+		if !o.NoDgx && !pauseOff[p.name] {
+			pieceVA, err := dgxPlace(data, p.name, p.code)
+			if err != nil {
+				return nil, "", err
+			}
+			for _, s := range p.sites {
+				write(s.va, s.new)
+			}
+			summary += "; " + fmt.Sprintf(p.text, pieceVA)
+		}
 	}
 	if !o.NoDgx {
 		summary += fmt.Sprintf("; an executable section .dgx at 0x%08x (%d bytes) for later patches", dgxVA, dgxSize)
@@ -884,11 +953,12 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 
 // Description is what an exe carries (patch_client.py's describe, --show), by key: redirector, bind, appdata,
 // documents, raknet_loopback, ca_sha256, ca_flag, laa, preload, maptable, rating, heaplocks, numfmt, averages, fade,
-// dgx, draggrab, profilereload, ownership (DescriptionKeys, in --show's order).
+// dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold, pauseline (DescriptionKeys, in
+// --show's order).
 type Description map[string]string
 
 // DescriptionKeys are Description's keys in patch_client.py --show's order.
-var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "profilereload", "ownership"}
+var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline"}
 
 // HostKeys are what a match host's copy must carry (setup_all.py's HOST_KEYS): its sockets are the harness's.
 var HostKeys = []string{"redirector", "appdata", "documents"}
@@ -1031,7 +1101,8 @@ func Describe(data []byte) (Description, error) {
 		out["rating"] = "unknown"
 	}
 	out["dgx"] = describeDgx(img)
-	out["draggrab"] = describeDragGrab(img, out["dgx"])
+	out["optiontable"] = describeOptionTable(img, out["dgx"])
+	out["draggrab"] = describeDragGrab(img, out["dgx"], out["optiontable"])
 	out["profilereload"] = "unknown"
 	switch site := at(profileReloadSite, len(profileReloadOrig)); {
 	case bytes.Equal(site, profileReloadNew):
@@ -1052,6 +1123,10 @@ func Describe(data []byte) (Description, error) {
 		out["ownership"] = "as-shipped"
 	default:
 		out["ownership"] = "unknown"
+	}
+	out["fpscap"] = describeFpsCap(img, out["dgx"])
+	for _, p := range pausePatches() {
+		out[p.name] = describePause(img, out["dgx"], p)
 	}
 	return out, nil
 }

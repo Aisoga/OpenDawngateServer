@@ -169,6 +169,15 @@ func MemberRemovedFromPlaygroupNotification(pgID, blazeID, reason int64) []byte 
 	return tdf.NewWriter().Int("MLST", blazeID).Int("PGID", pgID).Int("REAS", reason).Bytes()
 }
 
+// PlaygroupIDBase is where the playgroup ids start (CHATIDS): the first playgroup is PlaygroupIDBase+1. The
+// client's chat bar finds a window by its id string alone (ChatUI_HandleChatLine 0x00495140 ->
+// BottomBarUI.HandleMessage(target, ...), GetWindowByID ignores the kind of chat), and a game, team or party
+// chat line's target is its PGID, a room line's its RMID. Playgroups numbered from 1 shared the window of a
+// room with the same id (a custom lobby's GG-1 wrote into an open room 1, each line twice). The base is above
+// every room id (ParseChatRooms: at most MaxChatRooms, ids up to 198) and the System window's "1", below
+// store.FirstPersonaID (the whisper windows' ids are persona ids) and inside 31 bits.
+const PlaygroupIDBase = 1_000_000
+
 // playgroups are the server's playgroups (B11), in memory: by id and by unique key.
 type playgroups struct {
 	mu     sync.Mutex
@@ -245,6 +254,9 @@ func (p *playgroups) createOrJoin(req PlaygroupInfo, join bool, m PlaygroupMembe
 	}
 	switch {
 	case pg == nil || req.Key == "":
+		if p.nextID < PlaygroupIDBase {
+			p.nextID = PlaygroupIDBase
+		}
 		p.nextID++
 		req.ID, req.Owner = p.nextID, m.BlazeID
 		pg = &playgroup{info: req}

@@ -667,7 +667,10 @@ class Setup:
             return None
         return base
 
-    def step_exe(self, step, copy, modulus_file, profile, server_host, client_bind=None, exact=True):
+    def step_exe(self, step, copy, modulus_file, profile, server_host, client_bind=None, exact=True, fpscap=True):
+        """fpscap=False for the match host's copy (FPSCAP, FPSCAP2: patch_client.py --fps-cap off, as the Go setup's
+        host options: the host runs no client frame loop; PAUSE2: also --pause-key off --pause-menu off --afk-hold off,
+        PAUSE2c --pause-line off, the pause's client side)."""
         import patch_client as pc
         exe = os.path.join(copy, *EXE.split("/"))
         base = self.base_of(step, copy, EXE)
@@ -676,7 +679,9 @@ class Setup:
         if not os.path.isfile(modulus_file):
             return self.report(MISSING, step, f"the CA modulus {self.show(modulus_file)}")
         try:
-            want, _summary = pc.patch_bytes(read(base), read(modulus_file), profile, None, server_host, client_bind)
+            want, _summary = pc.patch_bytes(read(base), read(modulus_file), profile, None, server_host, client_bind,
+                                            fpscap=fpscap, pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap,
+                                            pauseline=fpscap)
         except pc.PatchError as e:
             return self.report(FAILED, step, str(e))
         want_d = pc.describe(want)
@@ -708,6 +713,9 @@ class Setup:
             return self.report(STALE, step, f"{self.show(exe)}: {why}")
         self.never_pristine(exe)
         cmd = [exe, modulus_file, "--profile", profile, "--server-host", server_host]
+        if not fpscap:
+            cmd += ["--fps-cap", "off", "--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off",
+                    "--pause-line", "off"]
         if client_bind:
             cmd += ["--client-bind", client_bind]
         if self.script("patch_client.py", *cmd) or (read(exe) != want):
@@ -939,11 +947,18 @@ class Setup:
         moviepatch.ItemShop, the same bytes). Every client copy."""
         return self.step_movie(step, copy, "itemshop", "the shop's inline refund", "an older refund class")
 
+    def step_pause_line(self, step, copy):
+        """a client copy's added archive game/Data/zz_PauseLine.snap (patch_login_movie.py --spec pauseline: the HUD
+        alert movie from the copy's own HUD.snap with our class for the paused line, which the patched exe calls when
+        the pause state changes; the Go setup's moviepatch.PauseLine, the same bytes). Every client copy."""
+        return self.step_movie(step, copy, "pauseline", "the paused line", "an older paused line class")
+
     def step_options(self, step, copy):
         """a client copy's added archive game/Data/zz_Options.snap (patch_login_movie.py --spec options: the Options
         menu's gameplay tab movie from the copy's own Options.snap with our class that adds one more of the tab's own
         check boxes, OptionDragGrab, "Grab-style drag scroll (middle mouse)", which the game's Options code loads and
-        saves by name; the Go setup's moviepatch.Options, the same bytes). Every client copy."""
+        saves by name; and the menu a match's ESC opens with its PAUSE / UNPAUSE button; the Go setup's
+        moviepatch.Options, the same bytes). Every client copy."""
         return self.step_movie(step, copy, "options", "the Options menu's drag scroll check box",
                                "an older drag scroll check box")
 
@@ -1331,6 +1346,7 @@ class Setup:
             self.step_match_type("preferred region", self.client, LOCAL)
             self.step_party_region("party region", self.client, LOCAL)
             self.step_item_shop("shop refund", self.client)
+            self.step_pause_line("paused line", self.client)
             self.step_options("drag scroll option", self.client)
         self.step_server()
         host_copy = self.copy_there("host copy", self.host, archive, PATCHED + (LOADER,))
@@ -1340,7 +1356,7 @@ class Setup:
             self.step_role_vim("host role vim tooltip", self.host, False)
             exe = self.needs("host exe", certificates=certs) and \
                 self.step_exe("host exe", self.host, os.path.join(self.certs, "ca_modulus.bin"), "local", LOCAL,
-                              exact=False)
+                              exact=False, fpscap=False)
             config = self.step_config("host config", self.host, LOCAL, exact=False)
             host = bool(exe and config)
         if host or (host_copy and self.check):
@@ -1389,6 +1405,7 @@ class Setup:
             self.step_match_type("preferred region", self.client, host)
             self.step_party_region("party region", self.client, host)
             self.step_item_shop("shop refund", self.client)
+            self.step_pause_line("paused line", self.client)
             self.step_options("drag scroll option", self.client)
             if os.path.isfile(os.path.join(self.data, "content.json")):
                 self.step_collection("collection items", self.client, host)

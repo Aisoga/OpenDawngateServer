@@ -78,50 +78,51 @@ type config struct {
 	// ("" = <dataDir>\content.json; no content without a data folder).
 	dataDir, contentPath string
 	policy               blaze.Policy
-	income               blaze.Income       // ECON4: the Waypoints income from games (--waypoints-*; on with the economy)
-	reset                blaze.EconomyReset // ECON7: the reset of the accounts made before the economy (--economy-reset*)
-	skinDropChance       float64            // LOOTSKIN: a game's chance of a skin in the post-game's loot (--skin-drop-chance)
-	mm                   matchmaker.Config  // B10a: the PvP matchmaker's rules
-	mmRefuse             bool               // B10b test aid: refuse every startMatchmaking
-	testLoginErrors      []uint16           // test aid: the n-th login's error reply (--test-login-errors)
-	testHomeJSON         string             // test aid: home.json from this file (--test-home-json)
-	testHistorySeed      string             // test aid: N[:<login name>] made-up matches in an empty history (--test-history-seed)
-	testRating           string             // test aid: <login name>=<rating>[,...] set at the start (--test-rating)
-	testPreferred        string             // PREF3's test aid: <login name>[|<password>]=<region>[,...] set at the start (--test-preferred-region)
-	testAdmin            string             // SYSCHAT's test aid: <login name>[|<password>] made an admin at the start (--test-admin)
-	mmBots               bool               // B10d: bots in a matchmade game's open seats (--mm-bots, on by default)
-	leaderboardMinGames  int                // LBFIX: the fewest games for the Leaderboard (--leaderboard-min-games)
-	ratingLeaderboard    bool               // RATING1: the Leaderboard ranks by skill rating (--rating-leaderboard, on by default)
-	showRating           bool               // RATINGSHOW1: players see their rating in the profile box (--show-rating, on by default)
-	customBots           bool               // B15: bots in a custom game's open seats (--custom-bots)
-	leftLossAfter        time.Duration      // PROFILE3: a left game's least match time to count as a loss (--left-loss-after)
-	noHelloCheck         bool               // --gms-hello-check off: every match host's verifyHello answered ok
-	customAutoStart      time.Duration      // BOTS2c: a custom game whose humans all spectate starts by itself
-	testRefuseStart      bool               // READY2b: each custom game's first start refused (--test-refuse-start, a test aid)
-	testRules            *rules.Combination // RULES1: every new custom game's rules (--test-rules, a test aid)
-	rulePresets          string             // RULES6: the operator's lobby presets file (--rule-presets; presets.go)
-	defaultRules         string             // RULES6: the preset every custom game's lobby starts with (--default-rules)
-	testRoles            []string           // DRAFT3: startGame's humans' roles (--test-roles, a test aid)
-	draftTurn            time.Duration      // RULES5b: a draft turn's time (--draft-turn; 0 = 45 s since DRAFT1)
-	draftRoleTime        time.Duration      // DRAFT1: the draft's role phase (--draft-role-time; 0 = 20 s)
-	draftTradeTime       time.Duration      // DRAFT1: the draft's trade phase (--draft-trade-time; 0 = 30 s)
-	draftFixedOrder      bool               // DRAFTSHUF: the lobby's pick order, team 1 first (--draft-shuffle=off)
-	testRollSeed         uint64             // DRAFTSHUF: the seed of every All Random roll and draft (--test-roll-seed, a test aid; 0 = crypto/rand)
-	testDraft            time.Duration      // RULES5b: the server acts for the player on turn after this (--test-draft, a test aid)
-	level                string             // MAPLEVEL1: the level hosted games load (--map, --level; "" = blaze.HostedLevel)
-	customLevels         []string           // MAPPICK: the levels a custom game's name tag may pick (--custom-maps)
-	mapsDir              string             // MAPED2b: the maps folder whose packages are playable levels (--maps)
-	mapsNotes            []string           // MAPED2b: the start-up lines about the maps folder (addFolderMaps)
-	mapTrust             blaze.MapTrust     // MAPGUARD: the clients without the tunnel that may play MM_Map_v3 (--trust-maps)
-	tunnelRelease        string             // MAPGUARD: --tunnel-client's release name in its session hello (--tunnel-release, a test aid)
-	halloween            bool               // HOLIDAY1: the map's Halloween decoration in every hosted match (--halloween)
-	issues               bool               // M22: the issue tracker's pages for players on the website (--issues)
-	shaperSelect         blaze.ShaperSelect // D3-live step 4: --shaper-select, --free-rotation, --shaper-timers
-	customSkins          bool               // SKIN1: --custom-skins, the checkout's skins folder (--skins ..\skins)
-	skinsDir             string             // SKINPKG2: the skin packages offered in shaper select (--skins <dir>)
-	skinsFree            string             // SKINOWN: the custom skins everyone owns (--skins-free <name>,...|all)
-	economy              bool               // ECON1: the skin economy (--economy on|off; off by default)
-	storeFile            string             // ECON1: the operator's store.ini (--store-file; "" = none)
+	income               blaze.Income        // ECON4: the Waypoints income from games (--waypoints-*; on with the economy)
+	reset                blaze.EconomyReset  // ECON7: the reset of the accounts made before the economy (--economy-reset*)
+	skinDropChance       float64             // LOOTSKIN: a game's chance of a skin in the post-game's loot (--skin-drop-chance)
+	mm                   matchmaker.Config   // B10a: the PvP matchmaker's rules
+	mmRefuse             bool                // B10b test aid: refuse every startMatchmaking
+	testLoginErrors      []uint16            // test aid: the n-th login's error reply (--test-login-errors)
+	testHomeJSON         string              // test aid: home.json from this file (--test-home-json)
+	testHistorySeed      string              // test aid: N[:<login name>] made-up matches in an empty history (--test-history-seed)
+	testRating           string              // test aid: <login name>=<rating>[,...] set at the start (--test-rating)
+	testPreferred        string              // PREF3's test aid: <login name>[|<password>]=<region>[,...] set at the start (--test-preferred-region)
+	testAdmin            string              // SYSCHAT's test aid: <login name>[|<password>] made an admin at the start (--test-admin)
+	mmBots               bool                // B10d: bots in a matchmade game's open seats (--mm-bots, on by default)
+	leaderboardMinGames  int                 // LBFIX: the fewest games for the Leaderboard (--leaderboard-min-games)
+	ratingLeaderboard    bool                // RATING1: the Leaderboard ranks by skill rating (--rating-leaderboard, on by default)
+	showRating           bool                // RATINGSHOW1: players see their rating in the profile box (--show-rating, on by default)
+	customBots           bool                // B15: bots in a custom game's open seats (--custom-bots)
+	leftLossAfter        time.Duration       // PROFILE3: a left game's least match time to count as a loss (--left-loss-after)
+	noHelloCheck         bool                // --gms-hello-check off: every match host's verifyHello answered ok
+	customAutoStart      time.Duration       // BOTS2c: a custom game whose humans all spectate starts by itself
+	testRefuseStart      bool                // READY2b: each custom game's first start refused (--test-refuse-start, a test aid)
+	testRules            *rules.Combination  // RULES1: every new custom game's rules (--test-rules, a test aid)
+	rulePresets          string              // RULES6: the operator's lobby presets file (--rule-presets; presets.go)
+	defaultRules         string              // RULES6: the preset every custom game's lobby starts with (--default-rules)
+	testRoles            []string            // DRAFT3: startGame's humans' roles (--test-roles, a test aid)
+	draftTurn            time.Duration       // RULES5b: a draft turn's time (--draft-turn; 0 = 45 s since DRAFT1)
+	draftRoleTime        time.Duration       // DRAFT1: the draft's role phase (--draft-role-time; 0 = 20 s)
+	draftTradeTime       time.Duration       // DRAFT1: the draft's trade phase (--draft-trade-time; 0 = 30 s)
+	draftFixedOrder      bool                // DRAFTSHUF: the lobby's pick order, team 1 first (--draft-shuffle=off)
+	testRollSeed         uint64              // DRAFTSHUF: the seed of every All Random roll and draft (--test-roll-seed, a test aid; 0 = crypto/rand)
+	testDraft            time.Duration       // RULES5b: the server acts for the player on turn after this (--test-draft, a test aid)
+	level                string              // MAPLEVEL1: the level hosted games load (--map, --level; "" = blaze.HostedLevel)
+	customLevels         []string            // MAPPICK: the levels a custom game's name tag may pick (--custom-maps)
+	mapsDir              string              // MAPED2b: the maps folder whose packages are playable levels (--maps)
+	mapsNotes            []string            // MAPED2b: the start-up lines about the maps folder (addFolderMaps)
+	mapTrust             blaze.MapTrust      // MAPGUARD: the clients without the tunnel that may play MM_Map_v3 (--trust-maps)
+	tunnelRelease        string              // MAPGUARD: --tunnel-client's release name in its session hello (--tunnel-release, a test aid)
+	halloween            bool                // HOLIDAY1: the map's Halloween decoration in every hosted match (--halloween)
+	pause                blaze.PauseSettings // PAUSE1: the pause in custom and practice games (--pause and its settings)
+	issues               bool                // M22: the issue tracker's pages for players on the website (--issues)
+	shaperSelect         blaze.ShaperSelect  // D3-live step 4: --shaper-select, --free-rotation, --shaper-timers
+	customSkins          bool                // SKIN1: --custom-skins, the checkout's skins folder (--skins ..\skins)
+	skinsDir             string              // SKINPKG2: the skin packages offered in shaper select (--skins <dir>)
+	skinsFree            string              // SKINOWN: the custom skins everyone owns (--skins-free <name>,...|all)
+	economy              bool                // ECON1: the skin economy (--economy on|off; off by default)
+	storeFile            string              // ECON1: the operator's store.ini (--store-file; "" = none)
 	// SKINGUARD (skinguard.go): the clients without the tunnel that hold the host copy's skins (--trust-skins), a
 	// direct client's skins (--client-skins, a test aid)
 	skinTrust   blaze.MapTrust
@@ -815,6 +816,7 @@ func start(cfg config) (*instance, error) {
 	bz.MapVersions, bz.ClientMaps = cfg.mapVersions, cfg.clientMaps
 	bz.MapServed = cfg.mapServe.served.Serves // MAPED-DIST: the refusals' text names the download
 	bz.Halloween = cfg.halloween
+	bz.Pause = cfg.pause
 	bz.ShaperSelect = cfg.shaperSelect
 	bz.SkinsFree = skinsFree
 	bz.Economy = econ
@@ -1059,6 +1061,9 @@ func start(cfg config) (*instance, error) {
 	}
 	if cfg.hostsOn() || cfg.halloween {
 		log.Logf("stub", "Halloween decoration (HOLIDAY1): %s", describeHalloween(cfg.halloween))
+	}
+	if cfg.hostsOn() {
+		log.Logf("stub", "pause (PAUSE1): %s", cfg.pause.Describe())
 	}
 	log.Logf("stub", "system messages (B14): kill switches %s; %s", blaze.DescribeKillSwitches(cfg.killSwitches), broadcastNote)
 	log.Logf("stub", "logins (PH2): %s%s; %s; %s", describeSignup(cfg.accounts), modeNote, startPruning(cfg, in),
@@ -1474,6 +1479,12 @@ func Run(args []string, h Hooks) int {
 	fs.Int64Var(&cfg.broadcastFlags, "broadcast-flags", blaze.DefaultBroadcastFlags, "display flags of the broadcast messages: 4 the main menu's marquee and shaper select, 2 a System chat line (also in a match), 1 the main menu chat's notifications; added up")
 	chatRooms := fs.String("chat-rooms", blaze.DefaultChatRooms, `the Social panel's public chat rooms, comma-separated in the Rooms tab's order: a name, optionally :<capacity> (2-1000, default 50), :queue (the room where the server posts the PvP queue's news) and :open (the client joins it by itself at every login, as a minimised tab; ROOMS3); "none" = no rooms`)
 	halloween := fs.String("halloween", "off", `the map's Halloween decoration (candles, pumpkins, jack-o'-lanterns) in every match with a match host: on or off; players see it with a player copy set up by this release (its zz_Halloween.snap)`)
+	pauseFlag := fs.String("pause", "on", `a player in a custom or practice game may pause it (the game's own pause, a System chat line tells who paused and when it resumes): on or off; a matchmade game is never paused`)
+	pauseDef := blaze.DefaultPause()
+	pausePerTeam := fs.Int("pause-per-team", pauseDef.PerTeam, "pauses each team may take per match (0-99; a solo practice has no limit)")
+	pauseOther := fs.Duration("pause-other-after", pauseDef.OtherAfter, "the team that didn't pause may resume the game after this long (the pausing team at once; 0s-1h)")
+	pauseMax := fs.Duration("pause-max", pauseDef.Max, "a pause ends by itself after this long (0 = never; at most 1h)")
+	pauseCountdown := fs.Int("pause-countdown", pauseDef.Countdown, fmt.Sprintf("seconds counted down before a paused game runs again (0-%d)", blaze.MaxPauseCountdown))
 	issuesFlag := fs.String("issues", "off", `the issue tracker on the website (/issues, with --web-port): players log in with their game account and check the server's guesses about the original game against YouTube videos of it (looks correct or wrong, a note, links); on or off`)
 	matchRecord := fs.String("match-record", "off", `record every match on the match hosts: on or off (a file per match beside the host's dgsim.log: the seats, every command, every player's state five times a second, the events; at most 64 MB a match)`)
 	historyNames := fs.String("match-history-names", "on", `the match history (the home page's recent games) shows the players' names: on, or off (only each player's own name; a player sees only their own games' list and everyone's games without names)`)
@@ -1673,6 +1684,12 @@ func Run(args []string, h Hooks) int {
 		return 2
 	}
 	cfg.halloween = halloweenOn
+	pauseSettings, pauseErr := parsePause(*pauseFlag, *pausePerTeam, *pauseOther, *pauseMax, *pauseCountdown)
+	if pauseErr != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", pauseErr)
+		return 2
+	}
+	cfg.pause = pauseSettings
 	economyOn, economyErr := discordhook.ParseOnOff(*economyFlag)
 	if economyErr != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --economy:", economyErr)
@@ -2009,6 +2026,28 @@ func levelArchiveNotes(cfg config) []string {
 		}
 	}
 	return notes
+}
+
+// parsePause checks the pause's flags (PAUSE1): --pause on|off, --pause-per-team 0-99, --pause-other-after 0s-1h,
+// --pause-max 0s-1h (0 = never), --pause-countdown 0-9.
+func parsePause(on string, perTeam int, other, max time.Duration, countdown int) (blaze.PauseSettings, error) {
+	var p blaze.PauseSettings
+	v, err := discordhook.ParseOnOff(on)
+	if err != nil {
+		return p, fmt.Errorf("--pause: %w", err)
+	}
+	switch {
+	case perTeam < 0 || perTeam > 99:
+		return p, fmt.Errorf("--pause-per-team: %d is not 0-99", perTeam)
+	case other < 0 || other > time.Hour:
+		return p, fmt.Errorf("--pause-other-after: %v is not 0s-1h", other)
+	case max < 0 || max > time.Hour:
+		return p, fmt.Errorf("--pause-max: %v is not 0s-1h", max)
+	case countdown < 0 || countdown > blaze.MaxPauseCountdown:
+		return p, fmt.Errorf("--pause-countdown: %d is not 0-%d", countdown, blaze.MaxPauseCountdown)
+	}
+	return blaze.PauseSettings{On: v, PerTeam: perTeam, OtherAfter: other.Truncate(time.Second),
+		Max: max.Truncate(time.Second), Countdown: countdown}, nil
 }
 
 // describeHalloween is the log's note for --halloween.

@@ -44,6 +44,7 @@
 #include "core/session/gms_session.h"
 #include "core/session/pump.h"
 #include "core/session/spectators.h"
+#include "core/pause/pause.h"  // PAUSE1: the pause's rules
 #include "core/surrender/surrender.h"
 #include "core/surrender/team_left.h"
 #include "core/vision/fog.h"
@@ -436,6 +437,18 @@ long long SimClockMs(void* sim) {
   }
 }
 
+// PAUSE1: freeze or release the server simulator's game clock (GameTimeManager_SetSimTimePaused, the original server's
+// call); false on an exception. The simulator must be bound.
+bool SehSetSimTimePaused(void* sim, bool paused) {
+  if (!sim) return false;
+  __try {
+    SetSimTimePaused(sim, paused);
+    return IsPaused(sim) == paused;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
 // IMatch over the server simulator (ADR-2 decision 5's engine side; since D2f the world comes from the simulator).
 class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
  public:
@@ -589,6 +602,8 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     if (entry) hostctl::PlayerAdded(static_cast<std::int64_t>(req.userId), index);
     DecideSurrender();
     surrender_.AddPlayer(conn, index, team);  // D8b: a voter of its team (humans only; the bots don't vote [assumed])
+    DecidePause();
+    pause_.AddSeat(index, static_cast<int>(team), gms::pause::SeatKind::kHuman);  // PAUSE1
     return true;
   }
 
@@ -640,6 +655,8 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     hostctl::PlayerAdded(static_cast<std::int64_t>(req.userId), index);
     DecideSurrender();
     surrender_.AddPlayer(conn, index, 0, true);  // D8b's observer: the vote's status, its own requests refused
+    DecidePause();
+    pause_.AddSeat(index, 0, gms::pause::SeatKind::kSpectator);  // PAUSE1: refused
     return true;
   }
 
@@ -687,10 +704,15 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     // index (the connection -> player lookup the binary lacks); shaper select is D3
     auto it = players_.find(conn);
     if (it == players_.end()) return;
+    // PAUSE1: PauseMsgs (CD 00 <flags>: a toggle request, or the Game Tips' flags), from a player or a spectator
+    if (wire == gms::kGmsPauseMsgs) {
+      PauseMessage(it->second.index, body, n, "client");
+      return;
+    }
     // D8b: SurrenderMsgs (CA 01 for, CA 02 against: the in-game menu's SURRENDER GAME, the vote window, /surrender)
     if (wire == gms::kGmsSurrenderMsgs) {
       const size_t before = surrenderOut_.size();
-      if (surrender_.OnClientMessage(NowS(), ServerMs(), conn, body, n, &surrenderOut_)) {
+      if (surrender_.OnClientMessage(RuleNowS(), ServerMs(), conn, body, n, &surrenderOut_)) {
         ++surrenderIntake_;
         gms::Logf("%s match: the client's CA %s from player %d (match %.1f s): %zu answer(s); %s", gms::Clock().c_str(),
                   gms::Hex(body, n).c_str(), it->second.index, match::MatchSeconds(), surrenderOut_.size() - before,
@@ -745,7 +767,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     postgame_.OnDisconnected(conn);  // D8-live
     // D8b: its disconnected time counts (availability 2, refusal 2); a pending voter is out of a running vote. A
     // connection a rejoin superseded finds nothing (AddPlayer moved its entry).
-    surrender_.OnConnection(conn, false, NowS());
+    surrender_.OnConnection(conn, false, RuleNowS());  // PAUSE1: the rules' clock stands while paused
     auto it = players_.find(conn);
     if (it == players_.end()) return;  // also a connection a rejoin superseded (OnRejoin took its entry)
     const int index = it->second.index;
@@ -833,7 +855,9 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     // vote) and its disconnection ends; during its team's vote the new client gets the vote's status (CA 03)
     DecideSurrender();
     surrender_.AddPlayer(conn, pl.index, static_cast<int>(team));
-    surrender_.OnConnection(conn, true, NowS(), &surrenderOut_);
+    surrender_.OnConnection(conn, true, RuleNowS(), &surrenderOut_);
+    DecidePause();
+    pause_.AddSeat(pl.index, static_cast<int>(team), gms::pause::SeatKind::kHuman);  // PAUSE1: its tip flags start at 0
     return true;
   }
 
@@ -1193,6 +1217,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     // for them asserted "localObjectID != kObjIDNone" (SporeOnline_Common.cpp 1464/1413: d1c_run3, d1f_run1, d5_run2,
     // where the NPC level-ups at match 240 s sent 8 x 9F and 22 x A2 84 s after the end).
     if (frozen_) {
+      PauseStep(out);  // PAUSE1: after the end only refusals
       FrozenStep();
       EndStep(out);
       InjectCommands();
@@ -1202,6 +1227,8 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     // D8b: surrender first: its availability byte goes into this tick's 8B delta, and a passed vote ends the match
     // here, so this Flush's passes send the final A9/AA and 8B and EndStep sends BF 00 after CA 03/CA 04
     SurrenderStep(out);
+    // PAUSE1: the pause's requests, timers and codes; a surrender that ended the match above releases the clock here
+    PauseStep(out);
     // D7b: the item transaction answers before the replication step, so a client repeats a purchase on its copy of the
     // player before the AA delta of the same tick brings the new inventory and gold (in the other order its
     // LabsPlayer_CheckPurchase would run on the updated copy and assert).
@@ -1640,6 +1667,22 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   std::string SurrenderState() const {
     return surrender_.Describe() + (surrenderOn_ ? "" : " (off: the vote never becomes available)");
   }
+  // PAUSE1: the "stats pause:" line (its own: the gms line is cut at 600 bytes, before its surrender part)
+  std::string PauseState() const {
+    return pause_.Describe(NowS()) + "; messages " + std::to_string(pauseMessages_) + ", events " +
+           std::to_string(pauseEvents_) + ", codes sent " + std::to_string(pauseCodesSent_) + "; code now " +
+           gms::pause::CodeName(pause_.CodeNow()) + "; events to dgserver " + (pauseReport_ ? "on" : "off");
+  }
+  // PAUSE1: [host] test keys over createGame's pause settings (-1 = createGame's; without them the pause is off):
+  // pause (0/1), pause_per_team, pause_other_after_s, pause_max_s, pause_countdown_s.
+  struct PauseKeys {
+    int on = -1, perTeam = -1, otherAfterS = -1, maxS = -1, countdownS = -1;
+    // test aid pause_test_seats=<index>:<team>[,...]: seats the pause's rules count as humans (team 0 = a spectator)
+    // without a client, so one client's session can show the other team's rules; their requests come from the
+    // commands file's "pausereq <index>"
+    std::vector<std::pair<int, int>> testSeats;
+  };
+  void SetPauseKeys(const PauseKeys& k) { pauseKeys_ = k; }
   // The host's own rewards for a player (PostGame's fallback; with [host] rewards=own also playerFinish.rewards): the
   // practice rule (gms::postgame::PracticeRewards) with a base roll from the game's seed and the gameplay index.
   gms::postgame::Rewards OwnRewards(int index, bool won, unsigned long long durationMs, uint32_t descriptors) const {
@@ -1684,6 +1727,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     bool spectator = false;  // B15b: a spectator (gameplay index 10-14): no creature, no team, no input
     int campAudience = -1;   // SEC4: the camp audience (gms::flow::CampAudience) of its last full 8D (-1: none yet)
     int visibleAudience = -1;  // SEC4B: the audience (gms::VisibleAudienceOf) of the mVisibleToTeam bytes it holds
+    uint8_t pauseCode = 0;     // PAUSE1: the CD 01 code its client holds (0 = running, as a new client starts)
   };
 
   // B15b: the spectators that have the world (bit = gameplay index 10-14).
@@ -1939,6 +1983,13 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
                            "injected");
         continue;
       }
+      if (hex.compare(0, 9, "pausereq ") == 0) {  // PAUSE1 test aid: "pausereq <index>", a toggle request of that seat
+        const int index = std::atoi(hex.c_str() + 9);
+        gms::Logf("%s match: injected (test side) %.1f s after EnterGame: %s", gms::Clock().c_str(), secs, hex.c_str());
+        const uint8_t req[2] = {gms::pause::kKindRequest, 0};
+        PauseMessage(index, req, 2, "injected (pausereq)");
+        continue;
+      }
       if (hex.compare(0, 5, "text ") == 0) {  // RULES0b test aid: "text <def name>", the def's text line to this player
         const std::string def = gms::cmdtext::TextDefName(hex.substr(5));
         gms::Logf("%s match: injected (test side) %.1f s after EnterGame for player %d: %s", gms::Clock().c_str(), secs,
@@ -1978,9 +2029,13 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
       }
       gms::Logf("%s match: injected (test side) %.1f s after EnterGame for player %d: %s", gms::Clock().c_str(), secs,
                 pl->index, gms::Hex(m, 80).c_str());
+      if (m[0] == gms::kGmsPauseMsgs) {  // PAUSE1: a test-side CD 00 xx as the player's own (a toggle request)
+        PauseMessage(pl->index, m.data() + 1, m.size() - 1, "injected");
+        continue;
+      }
       if (m[0] == gms::kGmsSurrenderMsgs) {  // D8b: a test-side CA 01/CA 02 goes to the vote as the player's own
         const bool took =
-            surrender_.OnClientMessage(NowS(), ServerMs(), conn, m.data() + 1, m.size() - 1, &surrenderOut_);
+            surrender_.OnClientMessage(RuleNowS(), ServerMs(), conn, m.data() + 1, m.size() - 1, &surrenderOut_);
         gms::Logf("%s match: injected CA %s for player %d %s; %s", gms::Clock().c_str(),
                   gms::Hex(m.data() + 1, m.size() - 1).c_str(), pl->index,
                   took ? "taken by the surrender vote" : "NOT taken", surrender_.Describe().c_str());
@@ -3663,6 +3718,9 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   double NowS() const {
     return std::chrono::duration<double>(gms::SteadyClock::now().time_since_epoch()).count();
   }
+  // PAUSE1: the host's wall time minus the paused time (gms/core/pause RuleClockS): it stands while the game is paused,
+  // so the rules that count wall time (the surrender vote's timers, the disconnected time, the team-left watch) hold.
+  double RuleNowS() const { return pause_.RuleClockS(NowS()); }
   int64_t ServerMs() const {
     if (const long long v = SimClockMs(sim_); v > 0) return v;
     return std::chrono::duration_cast<std::chrono::milliseconds>(gms::SteadyClock::now() - sessionStart_).count();
@@ -3712,6 +3770,136 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
               t.threshold, tests.empty() ? "" : "; test keys:", tests.c_str());
   }
 
+  // PAUSE1 (gms/core/pause/pause.h): once, before the first seat: the settings (createGame's
+  // pause when dgserver sent them, [host] pause keys over them; without either the pause is off) and the game's mode
+  // (the descriptors: practice, custom, matchmade).
+  void DecidePause() {
+    if (pauseDecided_) return;
+    pauseDecided_ = true;
+    gms::pause::Settings st;
+    const char* from = "no settings: off";
+    if (hostctl::HasGame() && hostctl::Game().pause) {
+      const auto& p = *hostctl::Game().pause;
+      st.on = p.on;
+      st.perTeam = static_cast<int>(p.perTeam);
+      st.otherAfterS = static_cast<double>(p.otherAfterS);
+      st.maxS = static_cast<double>(p.maxS);
+      st.countdownS = static_cast<int>(p.countdownS);
+      pauseReport_ = true;
+      from = "createGame's";
+    }
+    const PauseKeys& k = pauseKeys_;
+    std::string tests;
+    if (k.on >= 0) {
+      st.on = k.on != 0;
+      tests += " pause=" + std::to_string(k.on);
+    }
+    if (k.perTeam >= 0) {
+      st.perTeam = k.perTeam;
+      tests += " pause_per_team=" + std::to_string(k.perTeam);
+    }
+    if (k.otherAfterS >= 0) {
+      st.otherAfterS = k.otherAfterS;
+      tests += " pause_other_after_s=" + std::to_string(k.otherAfterS);
+    }
+    if (k.maxS >= 0) {
+      st.maxS = k.maxS;
+      tests += " pause_max_s=" + std::to_string(k.maxS);
+    }
+    if (k.countdownS >= 0) {
+      st.countdownS = k.countdownS;
+      tests += " pause_countdown_s=" + std::to_string(k.countdownS);
+    }
+    const uint32_t desc = match::Descriptors();
+    const gms::postgame::Mode mode = gms::postgame::ModeOf(desc);
+    const gms::pause::GameMode gm = mode == gms::postgame::Mode::kPractice   ? gms::pause::GameMode::kPractice
+                                    : mode == gms::postgame::Mode::kMatchmade ? gms::pause::GameMode::kMatchmade
+                                                                              : gms::pause::GameMode::kCustom;
+    pause_ = gms::pause::PauseRules(st, gm);
+    for (const auto& seat : k.testSeats) {
+      pause_.AddSeat(seat.first, seat.second,
+                     seat.second == 0 ? gms::pause::SeatKind::kSpectator : gms::pause::SeatKind::kHuman);
+      tests += " pause_test_seats " + std::to_string(seat.first) + ":" + std::to_string(seat.second);
+    }
+    const gms::pause::Settings& c = pause_.Config();
+    gms::Logf("%s match: pause (PAUSE1) %s (%s settings%s%s; descriptors 0x%X: %s game): %d per team, the other team "
+              "after %.0f s, by itself after %.0f s, countdown %d s; events to dgserver %s",
+              gms::Clock().c_str(), c.on && gm != gms::pause::GameMode::kMatchmade ? "on" : "off", from,
+              tests.empty() ? "" : "; test keys:", tests.c_str(), desc, gms::pause::GameModeName(gm), c.perTeam,
+              c.otherAfterS, c.maxS, c.countdownS, pauseReport_ ? "on" : "off (createGame had no pause)");
+  }
+
+  // PAUSE1: a player's (or a spectator's) CD 00 <flags>, from its client or the commands file: the rules decide;
+  // PauseStep sends what they give.
+  void PauseMessage(int index, const uint8_t* body, size_t n, const char* source) {
+    DecidePause();
+    ++pauseMessages_;
+    if (!gms::pause::IsRequest(body, n)) {
+      gms::Logf("%s match: %s CD %s from player %d is no request (kind %d); ignored", gms::Clock().c_str(), source,
+                gms::Hex(body, n).c_str(), index, n ? body[0] : -1);
+      return;
+    }
+    const uint8_t flags = n >= 2 ? body[1] : 0;
+    const size_t before = pauseOut_.events.size();
+    const bool toggle = pause_.OnMessage(NowS(), index, flags, &pauseOut_);
+    gms::Logf("%s match: %s CD %s from player %d at match %.1f s: %s; %s", gms::Clock().c_str(), source,
+              gms::Hex(body, n).c_str(), index, match::MatchSeconds(),
+              toggle ? (pauseOut_.events.size() > before ? "a toggle request" : "a toggle request, no change")
+                     : "the Game Tips' flags changed: no request",
+              pause_.Describe(NowS()).c_str());
+  }
+
+  // PAUSE1, every tick after SurrenderStep: the match runs or not, the rules' timers, then what they gave: the clock
+  // frozen or released (GameTimeManager_SetSimTimePaused on the server simulator, and the command intake held), each
+  // event logged and reported (pauseEvent), and every in-game connection brought to the current code (CD 01 <code>;
+  // also a rejoiner after its EnterGame, a spectator's too).
+  void PauseStep(gms::ISender& out) {
+    DecidePause();
+    const double now = NowS();
+    pause_.SetRunning(match::Started() && !match::Ended(), now, &pauseOut_);
+    pause_.Tick(now, &pauseOut_);
+    gms::pause::Output o;
+    std::swap(o, pauseOut_);
+    if (o.clock >= 0) {
+      BoundTo b(sim_);
+      const long long before = SimClockMs(sim_);
+      const bool ok = SehSetSimTimePaused(sim_, o.clock == 1);
+      cmds::SetPausedHold(o.clock == 1);
+      gms::Logf("%s match: pause: the server clock %s (GameTimeManager_SetSimTimePaused %d%s) at %lld ms, match %.1f s",
+                gms::Clock().c_str(), o.clock == 1 ? "frozen" : "runs again", o.clock, ok ? "" : ": FAILED", before,
+                match::MatchSeconds());
+    }
+    for (const gms::pause::Event& e : o.events) {
+      ++pauseEvents_;
+      int64_t user = 0;
+      for (const auto& kv : players_)
+        if (e.index >= 0 && kv.second.index == e.index) user = static_cast<int64_t>(kv.second.user);
+      gms::Logf("%s match: pause event %s: %s (user %lld)%s", gms::Clock().c_str(), gms::pause::EventName(e.kind),
+                gms::pause::Describe(e).c_str(), static_cast<long long>(user),
+                pauseReport_ ? "" : "; not reported (createGame had no pause)");
+      if (!pauseReport_) continue;
+      dggms::control::PauseEvent m;
+      m.kind = gms::pause::EventName(e.kind);
+      m.user = user;
+      m.index = e.index;
+      m.team = e.team;
+      m.left = e.left;
+      m.seconds = e.seconds;
+      m.limit = e.limit;
+      m.reason = gms::pause::RefusalName(e.reason);
+      m.atEnd = e.atEnd;
+      hostctl::PauseEvent(m);
+    }
+    const uint8_t code = pause_.CodeNow();
+    for (auto& kv : players_) {
+      Player& pl = kv.second;
+      if (!pl.inGame || pl.pauseCode == code) continue;
+      out.Send(kv.first, gms::pause::BuildState(code), "PauseMsgs " + gms::pause::CodeName(code) + " (PAUSE1)");
+      pl.pauseCode = code;
+      ++pauseCodesSent_;
+    }
+  }
+
   // D8b, every tick before the replication step (server simulator bound): the vote's Tick with the match time and the
   // team totals, its messages (to a client once it got EnterGame: a rejoin's status waits for its game), the 8B byte
   // mSurrenderAvailablity, and a passed vote's end (match::EndBySurrender). A Guardian's death stops the vote.
@@ -3725,7 +3913,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
       gms::surrender::MatchView mv;
       mv.matchS = match::MatchSeconds();
       surr::ReadTeams(sim_, &mv);
-      surrender_.Tick(NowS(), ServerMs(), mv, &surrenderOut_);
+      surrender_.Tick(RuleNowS(), ServerMs(), mv, &surrenderOut_);  // PAUSE1: its timers stand while paused
     }
     if (!surrenderOut_.empty()) {
       std::vector<gms::surrender::Send> held;
@@ -3773,7 +3961,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     for (const auto& kv : players_)
       if (!kv.second.spectator) count(kv.second.index, true);  // B15b: a spectator is on no team
     for (const auto& kv : departed_) count(kv.second.index, false);
-    const int t = teamLeft_.Tick(NowS(), teams[1], teams[2]);
+    const int t = teamLeft_.Tick(RuleNowS(), teams[1], teams[2]);  // PAUSE1: held while paused
     for (int team = 1; team <= 2; ++team) {
       const bool gone = teamLeft_.LeftSince(team) >= 0;
       if (gone != teamLeftLogged_[team])
@@ -4297,6 +4485,12 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   bool surrenderDecided_ = false, surrenderOn_ = false, surrenderStopped_ = false;
   uint8_t uiAvailability_ = 0;
   int surrenderIntake_ = 0, surrenderSent_ = 0, karmaReports_ = 0;
+  // PAUSE1: the pause (gms/core/pause) and what it gave since the last PauseStep
+  gms::pause::PauseRules pause_;
+  gms::pause::Output pauseOut_;
+  PauseKeys pauseKeys_;
+  bool pauseDecided_ = false, pauseReport_ = false;
+  int pauseMessages_ = 0, pauseEvents_ = 0, pauseCodesSent_ = 0;
   // the strict check's world
   bool checkWorld_ = true;
   int fogGraceMs_ = 2000;
@@ -4956,6 +5150,28 @@ bool GmsHostStart(void* sim, void* levelAsset, const char* levelName, unsigned s
         k.mode, k.mode < 0 ? "auto: matchmade and custom games" : k.mode ? "on" : "off", k.afterS, k.voteS,
         k.cooldownS, k.disconnectS, k.teamLeftS);
   }
+  // PAUSE1: the pause's test keys over createGame's settings (-1 = createGame's)
+  {
+    ServerMatch::PauseKeys k;
+    k.on = HostOptionInt("pause", -1);
+    k.perTeam = HostOptionInt("pause_per_team", -1);
+    k.otherAfterS = HostOptionInt("pause_other_after_s", -1);
+    k.maxS = HostOptionInt("pause_max_s", -1);
+    k.countdownS = HostOptionInt("pause_countdown_s", -1);
+    char seats[128] = "";
+    HostOptionString("pause_test_seats", "", seats, sizeof seats);
+    for (const char* q = seats; *q;) {
+      int index = -1, team = -1, used = 0;
+      if (std::sscanf(q, "%d:%d%n", &index, &team, &used) != 2 || used <= 0) break;
+      if (index >= 0 && index < 15 && team >= 0 && team <= 2) k.testSeats.push_back({index, team});
+      q += used;
+      while (*q == ',' || *q == ' ') ++q;
+    }
+    g->match->SetPauseKeys(k);
+    Log("host: pause (PAUSE1): [host] pause %d, pause_per_team %d, pause_other_after_s %d, pause_max_s %d, "
+        "pause_countdown_s %d (-1 = createGame's settings), pause_test_seats '%s' (%zu)",
+        k.on, k.perTeam, k.otherAfterS, k.maxS, k.countdownS, seats, k.testSeats.size());
+  }
   skinfallhost::Start();  // SKINFALL2: createGame's table, the start check, [host] skin_fallback
   g->tx.ep = &g->ep;  // Q3c: the session sends through the timed transport (perf's traffic and answers)
   g->tx.match = g->match.get();
@@ -5054,6 +5270,13 @@ void GmsHostFlush() {
   if (!g) return;
   if (cmds::Installed()) cmds::AfterTick(GetCurrentSim());
   g->match->Flush(*g->session);
+}
+
+bool GmsHostFormatPauseStats(char* buf, std::size_t size) {
+  GmsHost* g = g_gms;
+  if (!g) return false;
+  std::snprintf(buf, size, "%s", g->match->PauseState().c_str());
+  return true;
 }
 
 void GmsHostFormatStats(char* buf, std::size_t size) {

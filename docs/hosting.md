@@ -13,6 +13,7 @@ This guide is for whoever runs the server that other people play on. It uses the
 - [Chat rooms](#chat-rooms)
 - [The match history](#the-match-history)
 - [Recording matches](#recording-matches)
+- [Pausing](#pausing)
 - [The skin economy](#the-skin-economy)
 - [Custom skins](#custom-skins)
 - [Discord channel posts](#discord-channel-posts)
@@ -471,6 +472,27 @@ halloween = on
 plays on several servers sees it only on the ones that have it on. It needs the game copies that Start-Client sets up
 (they carry `zz_Halloween.snap`, the decoration's list); another copy shows the plain map. The decoration is scenery
 only: it doesn't block movement or sight.
+
+## Pausing
+
+Players in a custom or practice game can pause it: with the keyboard's **Pause** key, or the **PAUSE / UNPAUSE**
+button of the in-match menu ([Controls](playing.md#controls)). A matchmade game is never paused, and spectators can't
+pause. It is on by default; these `Start-Server.ini` lines change it (the values shown are the defaults, and a file
+from an earlier release without them gets these):
+
+```
+pause = on
+pause_per_team = 3
+pause_other_after = 60s
+pause_max = 5m
+pause_countdown = 3
+```
+
+`pause = off` turns it off. Each team has `pause_per_team` pauses a match (a player alone in a practice game has no
+limit); the team that paused may resume at once, the other team after `pause_other_after`; a pause ends by itself
+after `pause_max` (`0` = never), and the game counts `pause_countdown` seconds down before it runs again. A System line
+in the chat tells everyone who paused and when the game runs again, and nobody is disconnected for being idle while
+the game is paused. The keys are listed in [reference.md](reference.md#start-serverini).
 
 ## The map
 

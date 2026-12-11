@@ -32,7 +32,7 @@ func TestJoinCodesGolden(t *testing.T) {
 		{"issuejoincode_private_reply", JoinCodeIssueReply(JoinCodeInfo{Kind: JoinKindCustomGame, Max: 10,
 			Reason: JoinPrivate, Size: 1})},
 		{"redeemjoincode_reply", JoinCodeRedeemReply(JoinCodeRedeemed{ID: 1, Kind: JoinKindParty})},
-		{"notifymessage_joincode_party_notification", invite(5, JoinKindParty, 1)},
+		{"notifymessage_joincode_party_notification", invite(5, JoinKindParty, testPGID)},
 		{"notifymessage_joincode_practice_notification", invite(6, JoinKindPracticeGroup, 7)},
 		{"notifymessage_joincode_custom_notification", invite(7, JoinKindCustomGame, 7)},
 	}
@@ -261,10 +261,10 @@ func TestJoinCodeParty(t *testing.T) {
 	}
 
 	log := ts.log.String()
-	for _, want := range []string{"issueJoinCode by 2000000001 for party 1: code true, 1 of 5, ok",
-		"the server's PvP invite 0x176a0d2b to 2000000002 in the name of 2000000001 \"alpha\" (invite 1000000000, party 1)",
+	for _, want := range []string{"issueJoinCode by 2000000001 for party 1000001: code true, 1 of 5, ok",
+		"the server's PvP invite 0x176a0d2b to 2000000002 in the name of 2000000001 \"alpha\" (invite 1000000000, party 1000001)",
 		"answer \"T\" to the server's invite 1000000000 in the name of 2000000001; dropped",
-		"redeemJoinCode by 2000000003: party 1: blocked"} {
+		"redeemJoinCode by 2000000003: party 1000001: blocked"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q", want)
 		}

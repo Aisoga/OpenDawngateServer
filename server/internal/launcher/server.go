@@ -80,6 +80,17 @@ shaper_select = on
 ; matches on a server that has it on.
 halloween = off
 
+; A pause in custom and practice games (a matchmade game is never paused): on (the default) or off. Each team has
+; pause_per_team pauses a match (a lone player in a practice game has no limit); the team that paused may resume at
+; once, the other team after pause_other_after; a pause ends by itself after pause_max (0 = never), and
+; pause_countdown seconds (0-9) are counted down before the game runs again. A System line in the chat tells everyone
+; who paused and when the game runs again.
+pause = on
+pause_per_team = 3
+pause_other_after = 60s
+pause_max = 5m
+pause_countdown = 3
+
 ; The map of every match on this server: SM_Map_v5 (The Dawngate, the game's map, the default) or MM_Map_v3 (Anshavar
 ; Pass, the cut one-lane map, unfinished: it plays by the main map's rules; the setup makes its files,
 ; game\Data\zz_MM_Map_v3.snap, from the game's own in every player's game and in the match hosts' copy), or a map
@@ -358,7 +369,8 @@ var serverKeys = []string{"address", "bind", RiskAckKey, "profile", "tunnel", "g
 	"signups_per_address", "log_days", "web_port", "web_domain", "web_email", "web_proxy", "folder", "zip", "server_flags",
 	"wine", ClientPackageKey, "discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server", "discord_queue_ping",
 	"discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit", "discord_result_modes",
-	"discord_result_style", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "map", "custom_maps",
+	"discord_result_style", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
+	"pause_countdown", "map", "custom_maps",
 	"match_record", "rating_leaderboard", "show_rating", "issues", "rule_presets", "default_rules"}
 
 // IO is where a launcher talks: the console normally, buffers in tests.
@@ -814,6 +826,7 @@ func RunServer(args []string, o IO) int {
 	}
 
 	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(OnlineCountFlags(cfg), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...), ServeSkinsFlags(cfg)...)...)...)
+	own = append(own, PauseFlags(cfg)...) // PAUSE1: the pause keys
 	own = append(own, skinFlags...)
 	own = append(own, economyFlags...)
 	if clientPackage {

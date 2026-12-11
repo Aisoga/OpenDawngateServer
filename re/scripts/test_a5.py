@@ -70,11 +70,21 @@ FADE_OUTPUT_SHA256 = "30c36547e0b64b30dfaf3aad85d2d5e0f61b90a5480fee70218cd5e0fe
 DGX_OUTPUT_SHA256 = "38060cc4855556502cf00e52abf27ad010de8ba9fd06c808205bf364c6d578f4"
 # DRAGGRAB1: the default output, DGX_OUTPUT with the drag grab (its piece in .dgx and its three sites; .tls's
 # VirtualSize was already raised by MAPTABLE); since DRAGGRAB2b also the options piece and its six sites
-DRAGGRAB_OUTPUT_SHA256 = "32ae4cff8509842192a1aa9c5516278616417aeb2ad25b2f49775c48d996bd07"
+# (since FPSCAP the options piece has 16 entries and the bounds are cmp 0x7F; jbe; since HUDSCALE2 the 19-entry
+# options2 piece and eight sites: the loops run from -152 up to 0; 9accd71e... before)
+DRAGGRAB_OUTPUT_SHA256 = "69275e47ede0a96a9fd78206f45ee28e44b7c09fc5c087c44dda462407a7a5b4"
 # PROFILE2: the default output, DRAGGRAB_OUTPUT with the Profile's same-player check jumped over (one byte)
-PROFILE_RELOAD_OUTPUT_SHA256 = "c12c60ec198f1e4577e6e45484dcafe591c45ee853af13c5827802b127d458c5"
+PROFILE_RELOAD_OUTPUT_SHA256 = "dbf435e89bbe4e23489a890db29e0084eed91dc0f28fe0ad787f2de373daf956"
 # ECONC1: the default output, PROFILE_RELOAD_OUTPUT with skins and wards owned by the inventory (13 sites in place)
-OWNERSHIP_OUTPUT_SHA256 = "f78a27bc63e362b81209b057b62e9c1abc1db6057a1bea0dd35af02455c676e5"
+OWNERSHIP_OUTPUT_SHA256 = "a15d593b64074980e2bb59998012d4cc3746606ec7f0899ef757307f46a0d048"
+# FPSCAP, FPSCAP2: OWNERSHIP_OUTPUT with the frame rate limit's two sites (5 bytes each) and its pieces in .dgx
+# (fpscap, framepace); the match host's copy (the Go setup's host options) is OWNERSHIP_OUTPUT
+# (CLOCKFIX_OUTPUT 3fae9afc..., OWNERSHIP_OUTPUT with the frame clock's fix, was the step between until FPSCAP2)
+FPSCAP_OUTPUT_SHA256 = "7466ab073581b6cb771ae5141c1bc6d49a5228a2cb0a5e36a03d630f88f84945"
+# PAUSE2, PAUSE2c: the default output, FPSCAP_OUTPUT with the pause's four patches (six sites, four pieces in .dgx;
+# 12eed573... before PAUSE2c)
+LOCAL_OUTPUT_SHA256 = "472176bedff5c8529ac44ea41318878c0c9f5f77ab6203ebbb216837206e0c08"
+NO_PAUSE = ["--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off", "--pause-line", "off"]  # PAUSE2, PAUSE2c
 RATING_SUMMARY = MAPTABLE_SUMMARY + "; the profile box shows the rating the server sends (rating cave at 0x011ab170)"
 EXE = None  # set in __main__
 
@@ -137,9 +147,14 @@ class PatchClientTest(unittest.TestCase):
         cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
         cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False)
         cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False)
-        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False)
-        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False)
-        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False)
+        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False,
+                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
+        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False,
+                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
+        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
+        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
+        cls.fpscap, cls.fpscap_summary = pc.patch_bytes(cls.orig, MODULUS, pausekey=False, pausemenu=False,
+                                                        afkhold=False, pauseline=False)
 
     def at(self, data, va, n):
         return data[self.off(va):self.off(va) + n]
@@ -311,23 +326,25 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(sha256(self.draggrab), DRAGGRAB_OUTPUT_SHA256)
         piece = 0x0110A800 + pc.dgx_piece("draggrab")[0] - pc.DGX_VA  # .dgx's raw data (self.off knows the untouched exe)
         code = pc.drag_grab_code()
-        opts = 0x0110A800 + pc.dgx_piece("options")[0] - pc.DGX_VA
+        opts = 0x0110A800 + pc.dgx_piece("options2")[0] - pc.DGX_VA
         table = self.at(self.orig, pc.OPT_TABLE, pc.OPT_TABLE_SIZE)
-        allowed = [(piece, len(code)), (opts, pc.OPT_NAME_OFFSET + len(pc.OPT_NAME))] + [
+        allowed = [(piece, len(code)), (opts, pc.OPT_PIECE_SIZE)] + [
             (self.off(va), len(n)) for va, _o, n in pc.drag_grab_sites() + pc.drag_options_sites()]
         ranges = diff_ranges(self.dgx, self.draggrab)
         for start, end in ranges:
             self.assertTrue(any(a <= start and end <= a + k for a, k in allowed), hex(start))
         self.assertEqual(self.draggrab[piece:piece + len(code)], code)
-        # DRAGGRAB2b: EA's 12 gameplay entries (OptionFilterProfanity first) and ours as the 13th
+        # DRAGGRAB2b: EA's 12 gameplay entries (OptionFilterProfanity first) and ours as the 13th to 19th (FPSCAP,
+        # HUDSCALE2: the options2 piece)
         self.assertEqual(table[:4], pc.OPT_TABLE_FIRST)
-        self.assertEqual(self.draggrab[opts:opts + 0x7F], pc.drag_options_piece(table))
+        self.assertEqual(self.draggrab[opts:opts + pc.OPT_PIECE_SIZE], pc.drag_options_piece(table))
         self.assertEqual(self.at(self.draggrab, pc.DRAG_STATE, pc.DRAG_STATE_ROOM), bytes(pc.DRAG_STATE_ROOM))
-        self.assertEqual([pc.describe(d)["draggrab"] for d in (self.orig, self.fade, self.dgx, self.draggrab)],
-                         ["as-shipped", "as-shipped", "as-shipped", "on"])
+        self.assertEqual([(pc.describe(d)["draggrab"], pc.describe(d)["optiontable"])
+                          for d in (self.orig, self.fade, self.dgx, self.draggrab)],
+                         [("as-shipped", "as-shipped")] * 3 + [("on", "on")])
         self.assertEqual(self.draggrab_summary, self.dgx_summary.replace(
             "; an executable section", "; the middle-mouse drag grabs the ground when the preference OptionDragGrab "
-            "is on (cave at 0x01c84010, the Options menu's 13-entry gameplay table at 0x01c84400); an executable section"))
+            "is on (cave at 0x01c84010, the Options menu's 19-entry gameplay table at 0x01c849d0); an executable section"))
 
     def test_profile_reload_output_is_draggrab_output_plus_profile_reload(self):
         # PROFILE2: one byte, the jnz past the same player's id (75 08) becomes a jmp (EB 08)
@@ -346,23 +363,68 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(self.profilereload_summary, self.draggrab_summary + "; the Profile loads its player again when asked "
                          "(its mode tabs)")
 
-    def test_local_default_is_profile_reload_output_plus_ownership(self):
+    def test_local_default_is_fpscap_output_plus_pause(self):
+        # PAUSE2: the five sites and the three pieces in .dgx; nothing else changes
+        self.assertEqual(sha256(self.local), LOCAL_OUTPUT_SHA256)
+        spans = []
+        for name, code, sites, _what in pc.pause_patches():
+            piece = 0x0110A800 + pc.dgx_piece(name)[0] - pc.DGX_VA
+            spans.append((piece, piece + len(code)))
+            self.assertEqual(self.local[piece:piece + len(code)], code)
+            for va, want, new in sites:
+                spans.append((self.off(va), self.off(va) + len(new)))
+                self.assertEqual(self.at(self.orig, va, len(want)), want)
+                self.assertEqual(self.at(self.local, va, len(new)), new)
+            self.assertEqual([pc.describe(d)[name] for d in (self.orig, self.fpscap, self.local)],
+                             ["as-shipped", "as-shipped", "on"])
+        for start, end in diff_ranges(self.fpscap, self.local):
+            self.assertTrue(any(a <= start and end <= b for a, b in spans), hex(start))
+        self.assertEqual(self.local_summary, self.fpscap_summary.replace(
+            "; an executable section", "; the Pause key asks the server for a pause (cave at 0x01c84790); the ESC "
+            "menu's action 6 asks for a pause (cave at 0x01c847f0); no AFK warning or kick while the game is paused "
+            "(cave at 0x01c84850); the HUD's paused line follows the pause state (cave at 0x01c84890); an executable "
+            "section"))
+
+    def test_fpscap_output_is_ownership_output_plus_fpscap(self):
+        # FPSCAP, FPSCAP2: the two 5-byte call sites and the fpscap and framepace pieces in .dgx; nothing else changes
+        # (CLOCKFIX's frame clock site, in the default from CLOCKFIX to FPSCAP2, is as shipped again)
+        self.assertEqual(sha256(self.fpscap), FPSCAP_OUTPUT_SHA256)
+        self.local, self.local_summary = self.fpscap, self.fpscap_summary  # the checks below, as before PAUSE2
+        spans = []
+        for (site_va, site_orig, site_new), name, code in ((pc.fps_cap_site(), "fpscap", pc.fps_cap_code()),
+                                                          (pc.frame_pace_site(), "framepace", pc.frame_pace_code())):
+            piece = 0x0110A800 + pc.dgx_piece(name)[0] - pc.DGX_VA  # .dgx's raw data
+            spans += [(self.off(site_va), self.off(site_va) + 5), (piece, piece + len(code))]
+            self.assertEqual(self.at(self.orig, site_va, 5), site_orig)
+            self.assertEqual(self.at(self.local, site_va, 5), site_new)
+            self.assertEqual(self.local[piece:piece + len(code)], code)
+        for start, end in diff_ranges(self.ownership, self.local):
+            self.assertTrue(any(a <= start and end <= b for a, b in spans), hex(start))
+        # the frame's steps around the sites: the QPC read after the limiter, the frame clock's site as shipped
+        self.assertEqual(self.at(self.local, 0x006B1BDA, 7), bytes.fromhex("8d542410" "52" "ffd7"))
+        self.assertEqual(self.at(self.local, 0x006B1BF7, 8), bytes.fromhex("df6c2410" "d84e18" "d9"))
+        self.assertEqual([pc.describe(d)["fpscap"] for d in (self.orig, self.ownership, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.local_summary, self.ownership_summary.replace(
+            "; an executable section", "; the frame rate limit follows the Options menu's choice (cave at 0x01c84580) "
+            "and holds the frames at a fixed length (cave at 0x01c84680); an executable section"))
+    def test_ownership_output_is_profile_reload_output_plus_ownership(self):
         # ECONC1: 11 type guards and two dead tests, in place; nothing else changes
-        self.assertEqual(sha256(self.local), OWNERSHIP_OUTPUT_SHA256)
+        self.assertEqual(sha256(self.ownership), OWNERSHIP_OUTPUT_SHA256)
         sites = pc.ownership_sites()
         self.assertEqual(len(sites), 13)
         spans = [(self.off(va), self.off(va) + len(new)) for va, _o, new, _w in sites]
-        for start, end in diff_ranges(self.profilereload, self.local):
+        for start, end in diff_ranges(self.profilereload, self.ownership):
             self.assertTrue(any(a <= start and end <= b for a, b in spans), hex(start))
         for va, orig, new, what in sites:
             self.assertEqual(len(orig), len(new), what)
             self.assertEqual(self.at(self.orig, va, len(orig)), orig, what)
-            self.assertEqual(self.at(self.local, va, len(new)), new, what)
+            self.assertEqual(self.at(self.ownership, va, len(new)), new, what)
         # the guards: mov edx,0x2E; bt edx,eax; jc/jnc with the shipped displacement; mov eax,[esi] (the type) before
         for va, orig, form, what in pc.OWNERSHIP_GUARDS:
             orig = bytes.fromhex(orig)
             self.assertEqual(self.at(self.orig, va - 2, 2), bytes.fromhex("8b06"), what)
-            self.assertEqual(self.at(self.local, va, 10),
+            self.assertEqual(self.at(self.ownership, va, 10),
                              bytes.fromhex("ba2e0000000fa3c2") + (b"\x72" if form == "A" else b"\x73") + orig[9:], what)
             if form == "A":  # both jumps went to the inventory path
                 self.assertEqual(va + 5 + orig[4], va + 10 + orig[9], what)
@@ -371,9 +433,9 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(pc.OWNERSHIP_MASK & 1, 0)  # shapers stay owned (the user's rule)
         self.assertEqual(pc.OWNERSHIP_MASK & 0x0C, 0x0C)  # perks and gems as shipped
         # the two rewrites, as written out by hand: call Collection_IsOwned 0x00878840 with the asset they hold
-        self.assertEqual(self.at(self.local, pc.OWNERSHIP_SKINS_SITE, 20),
+        self.assertEqual(self.at(self.ownership, pc.OWNERSHIP_SKINS_SITE, 20),
                          bytes.fromhex("894424486a0056e8d9a4350083c4089090909090"))
-        self.assertEqual(self.at(self.local, pc.OWNERSHIP_WARDS_SITE, 16),
+        self.assertEqual(self.at(self.ownership, pc.OWNERSHIP_WARDS_SITE, 16),
                          bytes.fromhex("506a0057e8b7d1350083c4088ac85890"))
         # around them: GetBestOffer's call before, the owned byte's store and the offer's test after
         self.assertEqual(self.at(self.orig, pc.OWNERSHIP_SKINS_SITE - 5, 5), bytes.fromhex("e8e5b45900"))
@@ -381,13 +443,13 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(self.at(self.orig, pc.OWNERSHIP_WARDS_SITE - 5, 5), bytes.fromhex("e8c0e15900"))
         self.assertEqual(self.at(self.orig, pc.OWNERSHIP_WARDS_SITE + 16, 4), bytes.fromhex("3bc37409"))
         # the Shaper Gallery's details (ShaperDetails_Refresh) stay as shipped on purpose (ECON-R2 4)
-        self.assertEqual(self.at(self.local, 0x0050E7AF, 31), self.at(self.orig, 0x0050E7AF, 31))
-        self.assertEqual([pc.describe(d)["ownership"] for d in (self.orig, self.profilereload, self.local)],
+        self.assertEqual(self.at(self.ownership, 0x0050E7AF, 31), self.at(self.orig, 0x0050E7AF, 31))
+        self.assertEqual([pc.describe(d)["ownership"] for d in (self.orig, self.profilereload, self.ownership)],
                          ["as-shipped", "as-shipped", "on"])
-        half = bytearray(self.local)
+        half = bytearray(self.ownership)
         half[self.off(pc.OWNERSHIP_WARDS_SITE):self.off(pc.OWNERSHIP_WARDS_SITE) + 16] = pc.OWNERSHIP_WARDS_ORIG
         self.assertEqual(pc.describe(bytes(half))["ownership"], "unknown")
-        self.assertEqual(self.local_summary, self.profilereload_summary + "; skins and wards owned by the inventory "
+        self.assertEqual(self.ownership_summary, self.profilereload_summary + "; skins and wards owned by the inventory "
                          "(the Collection's locks, shaper select), shapers always")
 
     def test_number_format_output_is_heap_locks_output_plus_number_format(self):
@@ -554,12 +616,16 @@ class PatchClientTest(unittest.TestCase):
             with open(mod, "wb") as f:
                 f.write(MODULUS)
             pc.main(["patch_client.py", exe, mod])
+            self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod] + NO_PAUSE)
+            self.assertEqual(sha256(read(exe)), FPSCAP_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--fps-cap", "off"] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), OWNERSHIP_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off"])
+            pc.main(["patch_client.py", exe, mod, "--fps-cap", "off", "--ownership", "off"] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), PROFILE_RELOAD_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off"])
+            pc.main(["patch_client.py", exe, mod, "--fps-cap", "off", "--ownership", "off", "--profile-reload", "off"] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), DRAGGRAB_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--drag-grab", "off"])
+            pc.main(["patch_client.py", exe, mod, "--fps-cap", "off", "--ownership", "off", "--profile-reload", "off", "--drag-grab", "off"] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), DGX_OUTPUT_SHA256)
             with self.assertRaises(SystemExit):  # the drag grab lives in .dgx
                 pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
@@ -591,10 +657,10 @@ class PatchClientTest(unittest.TestCase):
             self.assertEqual(self.at(lan, pc.BIND_THUNK, 6), pc.JMP_BIND)
             self.assertEqual(sha256(read(exe + ".orig")), BUILD_854_SHA256)
             pc.main(["patch_client.py", exe, mod, "127.0.0.1"])  # the A4 command line, back to local
-            self.assertEqual(sha256(read(exe)), OWNERSHIP_OUTPUT_SHA256)
+            self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
             with self.assertRaises(SystemExit):  # refused before anything is written
                 pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--profile", "lan"])
-            self.assertEqual(sha256(read(exe)), OWNERSHIP_OUTPUT_SHA256)
+            self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
 
 
 class RefusalWithoutExeTest(unittest.TestCase):

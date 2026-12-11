@@ -285,8 +285,8 @@ func TestMatchmakingHostedBots(t *testing.T) {
 // the open seats.
 func TestMatchmakingHostedParty(t *testing.T) {
 	const want = `{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"pvp","seed":7919,"roster":[` +
-		`{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false,"party":1},` +
-		`{"user":2000000002,"name":"second","index":1,"team":1,"noun":"","bot":false,"party":1}],"descriptors":1,"fillTeams":2}`
+		`{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false,"party":1000001},` +
+		`{"user":2000000002,"name":"second","index":1,"team":1,"noun":"","bot":false,"party":1000001}],"descriptors":1,"fillTeams":2}`
 	got := make(chan gmshost.CreateGame, 1)
 	var hosts *gmshost.Manager
 	ps := newPipeSessionWith(t, func(s *Server) {
@@ -314,7 +314,7 @@ func TestMatchmakingHostedParty(t *testing.T) {
 	two.loginAs("second@example.com", 0)
 	two.send(0x7802, 0x14, 2, ps.request("updatenetworkinfo_request"))
 	two.expect(0x7802, 0x14, fire.Reply, 2, "")
-	ps.srv.groups.inviteByServer(1, store.FirstPersonaID+1) // a party takes those its members invited
+	ps.srv.groups.inviteByServer(testPGID, store.FirstPersonaID+1) // a party takes those its members invited
 	two.send(6, 3, 3, ps.request("joinplaygroup_request"))
 	two.expect(6, 3, fire.Reply, 3, "createplaygroup_party_reply")
 	two.expectUserAdded(store.FirstPersonaID, true) // B14: the leader as a user first
@@ -332,7 +332,7 @@ func TestMatchmakingHostedParty(t *testing.T) {
 		if string(line) != want+"\n" {
 			t.Errorf("createGame\n got %s\nwant %s", line, want)
 		}
-		if len(cg.Roster) != 2 || cg.Roster[0].Party != 1 || cg.Roster[1].Party != 1 {
+		if len(cg.Roster) != 2 || cg.Roster[0].Party != testPGID || cg.Roster[1].Party != testPGID {
 			t.Errorf("roster %+v", cg.Roster)
 		}
 	case <-time.After(5 * time.Second):

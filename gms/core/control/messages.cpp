@@ -146,6 +146,13 @@ struct Encoder {
       }
       o.Set("skinFallback", std::move(list));
     }
+    if (m.pause) {  // PAUSE1 (Go: a pointer, omitempty; on omitempty, the numbers always)
+      Json p = Json::Object();
+      if (m.pause->on) p.Set("on", Json::Bool(true));
+      p.Set("perTeam", Json::Int(m.pause->perTeam)).Set("otherAfterS", Json::Int(m.pause->otherAfterS));
+      p.Set("maxS", Json::Int(m.pause->maxS)).Set("countdownS", Json::Int(m.pause->countdownS));
+      o.Set("pause", std::move(p));
+    }
   }
   void operator()(const GameReady& m) { o.Set("port", Json::Int(m.port)); }
   void operator()(const AddPlayer& m) { o.Set("user", Json::Int(m.user)).Set("index", Json::Int(m.index)); }
@@ -188,6 +195,11 @@ struct Encoder {
   void operator()(const HelloVerdict& m) {
     o.Set("addr", Json::Str(m.addr)).Set("user", Json::Int(m.user)).Set("ok", Json::Bool(m.ok));
     if (!m.skins.empty()) o.Set("skins", StrList(m.skins));  // SKINFALL2 (Go: omitempty)
+  }
+  void operator()(const PauseEvent& m) {  // PAUSE1: every field always
+    o.Set("kind", Json::Str(m.kind)).Set("user", Json::Int(m.user)).Set("index", Json::Int(m.index));
+    o.Set("team", Json::Int(m.team)).Set("left", Json::Int(m.left)).Set("seconds", Json::Int(m.seconds));
+    o.Set("limit", Json::Int(m.limit)).Set("reason", Json::Str(m.reason)).Set("atEnd", Json::Bool(m.atEnd));
   }
   void operator()(const UpdateRoster& m) { o.Set("roster", RosterJson(m.roster)); }  // B15
   void operator()(const StartGame& m) {  // B15
@@ -301,6 +313,7 @@ struct Namer {
   const char* operator()(const MatchTimeline&) { return "matchTimeline"; }
   const char* operator()(const VerifyHello&) { return "verifyHello"; }
   const char* operator()(const HelloVerdict&) { return "helloVerdict"; }
+  const char* operator()(const PauseEvent&) { return "pauseEvent"; }
 };
 
 // ------------------------------------------------------------------------------------- decoding
@@ -713,6 +726,22 @@ bool Decode(std::string_view line, Message& out, std::string* err) {
       }
     }
     if (f.err.empty()) DecodeSkinFallback(f, m.skinFallback);  // SKINFALL2
+    const Json* pz = o.Find("pause");  // PAUSE1: absent or null = no settings
+    if (f.err.empty() && pz && !pz->IsNull()) {
+      if (!pz->IsObject()) {
+        f.Bad("pause", "an object");
+      } else {
+        CreateGame::Pause p;
+        Fields pf{*pz, {}};
+        pf.Bool("on", p.on);
+        pf.Int("perTeam", p.perTeam);
+        pf.Int("otherAfterS", p.otherAfterS);
+        pf.Int("maxS", p.maxS);
+        pf.Int("countdownS", p.countdownS);
+        if (!pf.err.empty()) f.err = "pause: " + pf.err;
+        m.pause = p;
+      }
+    }
     out = std::move(m);
   } else if (type == "gameReady") {
     GameReady m;
@@ -765,6 +794,12 @@ bool Decode(std::string_view line, Message& out, std::string* err) {
     HelloVerdict m;
     f.Str("addr", m.addr); f.Int("user", m.user); f.Bool("ok", m.ok);
     if (f.err.empty()) f.StrList("skins", m.skins);  // SKINFALL2
+    out = std::move(m);
+  } else if (type == "pauseEvent") {  // PAUSE1
+    PauseEvent m;
+    f.Str("kind", m.kind); f.Int("user", m.user); f.Int("index", m.index); f.Int("team", m.team);
+    f.Int("left", m.left); f.Int("seconds", m.seconds); f.Int("limit", m.limit); f.Str("reason", m.reason);
+    f.Bool("atEnd", m.atEnd);
     out = std::move(m);
   } else if (type == "playerRewards") {
     PlayerRewards m;

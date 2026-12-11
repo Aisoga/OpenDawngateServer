@@ -243,6 +243,9 @@ type Server struct {
 	// in GamePrepareForStart; a client whose copy has zz_Halloween.snap then loads the holiday markerset. Off = level
 	// flags 0, the map as shipped.
 	Halloween bool
+	// Pause is the pause in custom and practice games (PAUSE1, pause.go; dgserver --pause and its settings): createGame's
+	// pause and the host's pauseEvent as System chat lines. The zero value is off.
+	Pause PauseSettings
 	// Limits are the rate and count limits (dgserver --limits; limits.go): nil = off.
 	Limits *limits.Limiter
 	// SessionEnd is what a client hears before EndAccountSessions closes its connection (dgserver --session-end;

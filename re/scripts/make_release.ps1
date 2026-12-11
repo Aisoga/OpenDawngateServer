@@ -31,10 +31,10 @@
      BUILD.txt (commit, Go version, every file's SHA-256). The compiled classes of the server picker, the bot check box,
      the chat rooms opened by default and the After Action Review's tabs are checked to be in the SWF tags Start-Client.exe
      embeds (picker_tags.hex, matchoptions_tags.hex, chatrooms_tags.hex, aftaction_tags.hex, matchtype_tags.hex, pvplobby_tags.hex, itemshop_tags.hex,
-     collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex, roletip_tags.hex: the Collection's
-     class, the lobby's ready check, the Leaderboard's Rating column, the Profile's game-type tabs and the role-vim
-     tooltip go into the same movie;
-     options_tags.hex, the Options menu's drag scroll check box),
+     collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex, roletip_tags.hex, hudscale_tags.hex: the Collection's
+     class, the lobby's ready check, the Leaderboard's Rating column, the Profile's game-type tabs, the role-vim
+     tooltip and the HUD scale go into the same movie;
+     options_tags.hex, the Options menu's drag scroll check box; optionsmm_tags.hex, the in-match menu's pause button),
      and those in
      the built Start-Client.exe; the notices name their AGPL sources and the development-only tools (the Flex SDK compiler, FFDec), which aren't shipped.
      The folder <Out>\<Name>-linux\ (unless -NoLinux): start-server, the same host\ files, dawngate.service (the
@@ -198,7 +198,9 @@ $lobbyReady = Test-UiClass "the custom lobby's ready check" 'lobby_tags.hex' 'lo
 $leaderboardRating = Test-UiClass "the Leaderboard's Rating column" 'leaderboard_tags.hex' 'leaderboard' 'LeaderboardRating'
 $profileModes = Test-UiClass "the Profile's game-type tabs" 'profile_tags.hex' 'profile' 'ProfileModes'
 $roleVimTip = Test-UiClass "the role-vim tooltip" 'roletip_tags.hex' 'roletip' 'RoleVimTip'
+$hudScale = Test-UiClass "the HUD scale" 'hudscale_tags.hex' 'hudscale' 'HudScale'
 $dragOption = Test-UiClass "the Options menu's drag scroll check box" 'options_tags.hex' 'options' 'DragGrabOption'
+$pauseButton = Test-UiClass "the in-match menu's pause button" 'optionsmm_tags.hex' 'options' 'PauseMenuButton'
 $tagsBytes = $picker.Bytes; $firstLine = $picker.First
 # start-server links the setup with the tags too (only Start-Client.exe uses them); its notice names them if it holds them
 $linuxPicker = $Linux -and ([IO.File]::ReadAllText((Join-Path $ldir 'start-server'), $latin1)).Contains($firstLine)
@@ -320,11 +322,11 @@ function New-Notices([string]$sep, [string]$programs, [string]$contain, [string[
     }
     $n += @('', 'The MSVC static runtime in dgsim.dll needs no notice.')
     if ($pickerFirst) {
-        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund and the role-vim tooltip ----', '',
+        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund, the role-vim tooltip and the HUD scale ----', '',
             $pickerFirst,
             "this project's own code under the GNU AGPL v3 (LICENSE.txt); their sources are client_ui/serverpicker/ServerPicker.as,",
             'client_ui/matchoptions/BotCheckbox.as, client_ui/chatrooms/AutoRooms.as, client_ui/aftaction/AfterActionTabs.as,',
-            'client_ui/itemshop/ShopRefund.as and client_ui/roletip/RoleVimTip.as in the',
+            'client_ui/itemshop/ShopRefund.as, client_ui/roletip/RoleVimTip.as and client_ui/hudscale/HudScale.as in the',
             'source repository, published with the rest of the code. On the player''s PC, Start-Client adds these tags to copies of',
             'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s, the item shop''s and the front end''s movies taken',
             'from the player''s own game files; no file of the game is in this release.',

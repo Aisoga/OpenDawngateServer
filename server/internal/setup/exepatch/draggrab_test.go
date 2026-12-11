@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -59,7 +61,7 @@ func TestDragGrabSynthetic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(summary, "; the middle-mouse drag grabs the ground when the preference OptionDragGrab is on (cave at 0x01c84010, the Options menu's 13-entry gameplay table at 0x01c84400)") {
+	if !strings.Contains(summary, "; the middle-mouse drag grabs the ground when the preference OptionDragGrab is on (cave at 0x01c84010, the Options menu's 19-entry gameplay table at 0x01c849d0)") {
 		t.Errorf("summary %q", summary)
 	}
 	img, err := parsePE(p)
@@ -91,8 +93,8 @@ func TestDragGrabSynthetic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// only the two pieces and the nine sites differ from the section without the drag grab
-	allowed := [][2]int{{0x110A810, len(dragGrabCodeHex) / 2}, {0x110AC00, optNameOffset + len(optName)}}
+	// only the two pieces and the eleven sites differ from the section without the drag grab
+	allowed := [][2]int{{0x110A810, len(dragGrabCodeHex) / 2}, {0x110B1D0, optPieceSize}}
 	for _, s := range append(dragGrabSites(), dragOptionsSites()...) {
 		allowed = append(allowed, [2]int{synthOffset(s.va), len(s.new)})
 	}
@@ -110,7 +112,7 @@ func TestDragGrabSynthetic(t *testing.T) {
 	halfway := bytes.Clone(noGrab)
 	copy(halfway[synthOffset(dragHook):], dragGrabSites()[0].new) // the hook without its piece
 	noTable := bytes.Clone(p)
-	copy(noTable[synthOffset(0x004D414E):], dragOptionsSites()[2].orig) // the table's bound as shipped
+	copy(noTable[synthOffset(0x004D414E):], dragOptionsSites()[3].orig) // the table's bound as shipped
 	for _, c := range []struct {
 		name string
 		b    []byte
@@ -136,11 +138,21 @@ func TestDragGrabSynthetic(t *testing.T) {
 	}
 }
 
-// dragOptionsTailHex is the options piece after EA's 12 entries: the 13th entry {0x14958012, 0x01C84470}, zeros and
-// "OptionDragGrab" at +0x70 (the same golden bytes as the Python patcher's tests).
-const dragOptionsTailHex = "128095147044c801" + "0000000000000000" + "4f7074696f6e44726167477261620" + "0"
+// dragOptionsTailHex is the options2 piece after EA's 12 entries: the 13th to 19th entries {FNV-1, the name's VA}
+// (OptionDragGrab, OptionFpsCapBit0..2, OptionHudScaleBit0..2 from 0x01C84A68), then the names, each NUL-terminated
+// (the same golden bytes as the Python patcher's tests).
+const dragOptionsTailHex = "12809514684ac801" + "fe3d5244774ac801" + "ff3d5244884ac801" + "fc3d5244994ac801" +
+	"02c2b55baa4ac801" + "03c2b55bbd4ac801" + "00c2b55bd04ac801" +
+	"4f7074696f6e4472616747726162" + "00" +
+	"4f7074696f6e46707343617042697430" + "00" +
+	"4f7074696f6e46707343617042697431" + "00" +
+	"4f7074696f6e46707343617042697432" + "00" +
+	"4f7074696f6e4875645363616c6542697430" + "00" +
+	"4f7074696f6e4875645363616c6542697431" + "00" +
+	"4f7074696f6e4875645363616c6542697432" + "00"
 
-// DRAGGRAB2b: the options piece and the table's six readers, on the synthetic exe (which holds the first hash only).
+// DRAGGRAB2b, FPSCAP, HUDSCALE2: the options2 piece and the eight sites, on the synthetic exe (which holds the first
+// hash only).
 func TestDragOptionsTable(t *testing.T) {
 	table := make([]byte, optTableSize)
 	for i := range table {
@@ -153,6 +165,9 @@ func TestDragOptionsTable(t *testing.T) {
 	if !bytes.Equal(piece[:optTableSize], table) || hex.EncodeToString(piece[optTableSize:]) != dragOptionsTailHex {
 		t.Errorf("piece %x", piece)
 	}
+	if _, room, _ := dgxPieceAt("options2"); len(piece) != optPieceSize || optPieceSize != 275 || 32*8+384 > int(room) {
+		t.Errorf("%d bytes, room %d", len(piece), room)
+	}
 	if _, err := dragOptionsPiece(table[1:]); err == nil {
 		t.Error("a short table: accepted")
 	}
@@ -161,17 +176,27 @@ func TestDragOptionsTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	want, _ := dragOptionsPiece(append(bytes.Clone(optTableFirst), make([]byte, optTableSize-4)...))
-	if !bytes.Equal(p[0x110AC00:0x110AC00+len(want)], want) {
-		t.Errorf("the piece in the exe: %x", p[0x110AC00:0x110AC00+len(want)])
+	if !bytes.Equal(p[0x110B1D0:0x110B1D0+len(want)], want) {
+		t.Errorf("the piece in the exe: %x", p[0x110B1D0:0x110B1D0+len(want)])
+	}
+	if got := p[0x110AC00 : 0x110AC00+0x100]; !bytes.Equal(got, make([]byte, 0x100)) {
+		t.Error("the retired options piece is written")
 	}
 	for _, s := range dragOptionsSites() {
 		if got := p[synthOffset(s.va) : synthOffset(s.va)+len(s.new)]; !bytes.Equal(got, s.new) {
 			t.Errorf("site %#x: %x", s.va, got)
 		}
 	}
-	// the readers point at the copy: GetGameSettings 0x004D4070 (hash) / 0x004D40AC (name), SaveSettings 0x004D66A6
-	// (hash) / 0x004D66A0 (name)
-	for va, disp := range map[uint32]uint32{0x004D4070: 0x01C84400, 0x004D40AC: 0x01C84404, 0x004D66A6: 0x01C84400, 0x004D66A0: 0x01C84404} {
+	// the inits: mov edi,-152 (+ a 6-byte nop), mov ebp,-152 (+ nop); the bounds: cmp reg,0; jl (the same loop tops)
+	for va, h := range map[uint32]string{0x004D4065: "bf68ffffff660f1f440000", 0x004D669A: "bd68ffffff90",
+		0x004D414E: "83ff000f8c19ffffff", 0x004D66BE: "83fd007cdd"} {
+		if got := hex.EncodeToString(p[synthOffset(va) : synthOffset(va)+len(h)/2]); got != h {
+			t.Errorf("%#x: %s, want %s", va, got, h)
+		}
+	}
+	// the readers address the table's end (the index runs from -152 up to 0): GetGameSettings 0x004D4070 (hash) /
+	// 0x004D40AC (name), SaveSettings 0x004D66A6 (hash) / 0x004D66A0 (name)
+	for va, disp := range map[uint32]uint32{0x004D4070: 0x01C84A68, 0x004D40AC: 0x01C84A6C, 0x004D66A6: 0x01C84A68, 0x004D66A0: 0x01C84A6C} {
 		if got := binary.LittleEndian.Uint32(p[synthOffset(va)+2:]); got != disp {
 			t.Errorf("%#x reads %#x, want %#x", va, got, disp)
 		}
@@ -181,5 +206,60 @@ func TestDragOptionsTable(t *testing.T) {
 	bad[synthOffset(optTable)] ^= 1
 	if _, _, err := Patch(bad, modB, Options{NoDragGrab: true}); err == nil || !strings.Contains(err.Error(), "the gameplay options table") {
 		t.Errorf("a foreign table: %v", err)
+	}
+}
+
+// oldTableExe is p (a current patch) as an older setup wrote it: the readers on the options piece with EA's entries,
+// the inits as shipped, the bounds of v0.25.2 (0) or FPSCAP (1), no options2 piece.
+func oldTableExe(p []byte, bounds int) []byte {
+	b := bytes.Clone(p)
+	for _, s := range dragOptionsOldSites() {
+		copy(b[synthOffset(s.va):], s.accepted[min(bounds, len(s.accepted)-1)])
+	}
+	copy(b[0x110B1D0:0x110B1D0+0x280], make([]byte, 0x280))
+	copy(b[0x110AC00:], b[synthOffset(optTable):synthOffset(optTable)+optTableSize])
+	return b
+}
+
+// HUDSCALE2: Describe's optiontable (as-shipped, on, old, unknown) and the upgrade of an exe an older setup patched:
+// PatchFile patches from the untouched backup, so the readers move to options2; a second run writes nothing.
+func TestOptionTableDescribeAndUpgrade(t *testing.T) {
+	orig := SyntheticExe()
+	p, _, err := Patch(orig, modA, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noGrab, _, _ := Patch(orig, modA, Options{NoDragGrab: true})
+	broken := bytes.Clone(p)
+	broken[0x110B1D0+100] ^= 1
+	half := bytes.Clone(p)
+	copy(half[synthOffset(0x004D4065):], dragOptionsSites()[0].orig)
+	for _, c := range []struct {
+		name           string
+		b              []byte
+		table, grabber string
+	}{{"untouched", orig, "as-shipped", "as-shipped"}, {"default", p, "on", "on"}, {"NoDragGrab", noGrab, "as-shipped", "as-shipped"},
+		{"v0.25.2", oldTableExe(p, 0), "old", "on"}, {"FPSCAP", oldTableExe(p, 1), "old", "on"},
+		{"a changed piece", broken, "unknown", "unknown"}, {"an init as shipped", half, "unknown", "unknown"}} {
+		if d, err := Describe(c.b); err != nil || d["optiontable"] != c.table || d["draggrab"] != c.grabber {
+			t.Errorf("%s: optiontable %q draggrab %q, want %q %q (%v)", c.name, d["optiontable"], d["draggrab"], c.table, c.grabber, err)
+		}
+	}
+	exe := filepath.Join(t.TempDir(), "Dawngate.exe")
+	if os.WriteFile(exe, oldTableExe(p, 1), 0o644) != nil || os.WriteFile(exe+OrigSuffix, orig, 0o644) != nil {
+		t.Fatal("write")
+	}
+	fo := FileOptions{BaseSHA256: sha256Hex(orig)}
+	if why, err := State(exe, modA, fo, nil); err != nil || why != "optiontable old (want on)" {
+		t.Errorf("state of an older patch: %q %v", why, err)
+	}
+	if res, err := PatchFile(exe, modA, fo); err != nil || !res.Changed {
+		t.Errorf("upgrade: %+v %v", res, err)
+	}
+	if b, _ := os.ReadFile(exe); !bytes.Equal(b, p) {
+		t.Error("the upgraded exe is not Patch's output")
+	}
+	if res, err := PatchFile(exe, modA, fo); err != nil || res.Changed {
+		t.Errorf("again: %+v %v", res, err)
 	}
 }

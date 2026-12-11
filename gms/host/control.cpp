@@ -271,6 +271,14 @@ bool PlayerKarma(const dggms::control::PlayerKarma& m) {
   return true;
 }
 
+bool PauseEvent(const dggms::control::PauseEvent& m) {
+  if (!g_ctl) return false;
+  Locked lock;
+  if (!g_ctl->Active()) return false;
+  g_ctl->SendPauseEvent(m);
+  return true;
+}
+
 void Finish(int winnerTeam, unsigned long long durationMs, const char* reason) {
   if (!g_ctl || g_finishedAt) return;
   Locked lock;

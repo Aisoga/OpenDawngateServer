@@ -19,19 +19,19 @@ var pythonHashes = []struct {
 	want map[string]string
 }{
 	{"local (setup_all.py's client copy)", Defaults(), map[string]string{
-		"Config.package":      "ca19b9ebfb2b0e0335b174c7db6e246cc200e6bc3b2ceb1ea770f3c65baed8b0",
-		"Config_Ship.package": "bb8ca33343e094f35d86f098e17a7e78312d94c9e034ea82fa8ebedfba5be7e5",
+		"Config.package":      "71edde2a3d741272d7341939e69f2f417ce96ce3a87342f6ac11e89d62c327b2",
+		"Config_Ship.package": "d468691120a1bde62f3c4fd6579c1cd672d11953f992e7b0233cb0e2f2c3d250",
 		"Config_Pack.package": "b163d83b11abe3d0163f54698aff9094a6410cab73e9083916a66a12d1d0322f",
 	}},
 	{"lan --host 192.168.1.20", Options{Host: "192.168.1.20", HTTPPort: 18080, TelemetryPort: 9988}, map[string]string{
-		"Config.package":      "372dff660cd326ee18c3987442a39daa368fd63c3572f1a326130ef1f7d4bdb8",
-		"Config_Ship.package": "9c32a6e8ff968e630775a6275aed70b599f1827b671d1013c08bd583703ab163",
+		"Config.package":      "947966b54a0b20bbd540ec9128766aaaf55bcc8e783ebdb4125d6e0e21a4d2a7",
+		"Config_Ship.package": "602d72312c3a9191e553efc9ce3f272b9776f5d70eaa2d16ada54d637263bc09",
 		"Config_Pack.package": "e2b8318ed2ae5d0760931d283f19b15924207a490b4944a04d8e20ec289bf46b",
 	}},
 	{"--host 10.0.0.5 --http-port 8080 --telemetry-port 9000 --afk-minutes 30 --afk-disconnect-minutes 5",
 		Options{Host: "10.0.0.5", HTTPPort: 8080, TelemetryPort: 9000, AFKMinutes: 30, AFKDisconnectMinutes: 5}, map[string]string{
-			"Config.package":      "3b3581714adfccf5aa5add26af5bc0ce98e1e46816b2184bc34fd6c252970867",
-			"Config_Ship.package": "98da329177826c88cfa8e135e41806c7d57855c72238bf22a62c7e0f8b959260",
+			"Config.package":      "57fe40662730c66cf2f3ea7c5d19545a55e40f5d7e9b4596dc81a02a4b5db203",
+			"Config_Ship.package": "27d72d23fe122f7d72bb6d9eba2f42426cec4f1cecca23d2269d3cdb5edf9cf5",
 			"Config_Pack.package": "c5336241f6d6759367e5f1f4de58f12ccccde1e73c0128223b3f6c4c630cc48d",
 		}},
 }

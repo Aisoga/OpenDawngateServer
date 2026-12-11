@@ -486,7 +486,14 @@ func registerAssociationLists(s *Server) {
 			return nil
 		}
 		for _, m := range c.added {
-			r.introduce(m.ID)
+			if typ == ListTypeFriends {
+				// a new friend the client knows already (from a chat room, or the request's lookup by name) gets
+				// its current state too: the client keeps the state it met the user with, and its friends list
+				// shows that (a friend who queued after the request stayed "Available", FRIENDSLIST)
+				r.introduceOrRefresh(m.ID)
+			} else {
+				r.introduce(m.ID)
+			}
 		}
 		return UpdateListMembersReply(c.added, c.removed)
 	})
@@ -697,11 +704,17 @@ func (s *Server) removeMembers(r *Request, typ int64, refs []memberRef) listChan
 
 // tellListChange tells every connection of persona to that member (persona about) was added to or removed from its
 // list typ: first UserAdded and UserUpdated if that client doesn't know the user yet (the client's member events
-// read the member's user without a null check: 0x00ABB300, 0x00ABB390), then NotifyUpdateListMembership.
+// read the member's user without a null check: 0x00ABB300, 0x00ABB390), then NotifyUpdateListMembership. A new
+// friend the client knows already gets its current state instead (status, then data: userStateNotes), since it may
+// have changed since the client met it and the friends list shows the client's cached state.
 func (s *Server) tellListChange(to, about int64, typ int64, member store.ListMember, update int64) {
 	note := ListMembershipNotification(typ, []store.ListMember{member}, update)
 	for _, c := range s.connsOf(to) {
-		s.pushUserIfNew(c, about)
+		if typ == ListTypeFriends && update == ListUpdateAdd {
+			s.pushUserState(c, about)
+		} else {
+			s.pushUserIfNew(c, about)
+		}
 		c.Push(s, ComponentAssociationLists, NotifyUpdateListMembership, "NotifyUpdateListMembership", note)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"strings"
 )
 
 // The grab-style middle-mouse drag scroll (patch_client.py's DRAG_*, drag_grab_code, drag_grab_sites), switched in the
@@ -195,10 +196,145 @@ func dragGrabSites() []dragGrabSite {
 	return sites
 }
 
-// describeDragGrab is Description["draggrab"]: "on", "as-shipped" or "unknown".
-func describeDragGrab(img *peImage, dgx string) string {
+// describeDragGrab is Description["draggrab"]: "on", "as-shipped" or "unknown". On: the cave and its three sites with
+// a gameplay table of ours, this setup's or an older setup's (table, describeOptionTable's "on" or "old": it tells the
+// two apart, so an exe of an older setup reads draggrab on, optiontable old).
+func describeDragGrab(img *peImage, dgx, table string) string {
 	orig, patched := true, dgx == "on"
-	for _, s := range append(dragGrabSites(), dragOptionsSites()...) {
+	for _, s := range dragGrabSites() {
+		got, err := img.bytesAt(s.va, len(s.orig))
+		if err != nil {
+			return "unknown"
+		}
+		orig = orig && bytes.Equal(got, s.orig)
+		patched = patched && bytes.Equal(got, s.new)
+	}
+	if orig && table == "as-shipped" {
+		return "as-shipped"
+	}
+	if patched && (table == "on" || table == "old") {
+		va, _, _ := dgxPieceAt("draggrab")
+		code := dragGrabCode()
+		if got, err := img.bytesAt(va, len(code)); err == nil && bytes.Equal(got, code) {
+			return "on"
+		}
+	}
+	return "unknown"
+}
+
+// The Options menu's gameplay table (DRAGGRAB2b, FPSCAP, HUDSCALE2; patch_client.py's OPT_*, drag_options_piece,
+// drag_options_sites): OptionsUI_GetGameSettings (0x004D3F90) and OptionsUI_SaveSettings (0x004D60C0) walk 12 entries
+// {u32 FNV-1 of the lower-case name, char *name} at optTable. The patch copies them from the exe into .dgx's options2
+// piece with an entry for each of optNames ({dragGrabKey, "OptionDragGrab"}, the frame rate limit's
+// OptionFpsCapBit0..2, the HUD scale's OptionHudScaleBit0..2), the names after the table, and makes both functions walk
+// the copy (dragOptionsSites). The options themselves (their settings, defaults and Preferences.prop names) are config
+// data (configpatch). Exes patched by an older setup read the options piece (0x01C84400: 13 entries with v0.25.2's
+// setup, 16 with FPSCAP's), which is no longer written; Describe's "optiontable" tells them apart.
+const (
+	optTable     = 0x011D1988
+	optTableSize = 12 * 8
+	optOldTable  = 0x01C84400 // the options piece: the readers' target in an exe of an older setup
+)
+
+var (
+	optTableFirst = le32(0x90FBF794) // the table's first hash: FNV-1 of "optionfilterprofanity"
+	// optNames are the added entries' names in the table's order. Append-only: a new option goes at the end (its config
+	// option in configpatch's gameOptions, the same order). The piece's room (0x280) holds 32 entries and 384 bytes of
+	// names.
+	optNames = []string{"OptionDragGrab", "OptionFpsCapBit0", "OptionFpsCapBit1", "OptionFpsCapBit2",
+		"OptionHudScaleBit0", "OptionHudScaleBit1", "OptionHudScaleBit2"}
+	optEntries   = 12 + len(optNames) // 19
+	optPieceSize = func() int {
+		n := optEntries * 8
+		for _, s := range optNames {
+			n += len(s) + 1
+		}
+		return n
+	}()
+)
+
+// fnv1 is FNV-1 (32 bit) of the lower-case name: the options' keys.
+func fnv1(name string) uint32 {
+	h := uint32(0x811C9DC5)
+	for _, c := range []byte(strings.ToLower(name)) {
+		h = h*0x01000193 ^ uint32(c)
+	}
+	return h
+}
+
+// dragOptionsPiece is the options2 piece: table (EA's 12 entries, read from the exe being patched), an entry {FNV-1 of
+// the name, the name's VA} for each of optNames, then the names, each NUL-terminated, right after the table.
+func dragOptionsPiece(table []byte) ([]byte, error) {
+	if len(table) != optTableSize {
+		return nil, errorf("options table: %d bytes, expected %d", len(table), optTableSize)
+	}
+	va, _, _ := dgxPieceAt("options2")
+	b := bytes.Clone(table)
+	at := va + uint32(optEntries*8)
+	for _, n := range optNames {
+		b = append(b, le32(fnv1(n))...)
+		b = append(b, le32(at)...)
+		at += uint32(len(n) + 1)
+	}
+	for _, n := range optNames {
+		b = append(b, n...)
+		b = append(b, 0)
+	}
+	return b, nil
+}
+
+// dragOptionsSites are the eight sites that make both functions walk the options2 piece's optEntries entries. As
+// shipped each loop runs its index from 0 (xor reg,reg) by 8 to `cmp reg,0x60; jb top`, reading [reg+0x011D1988] and
+// [reg+0x011D198C]; the compare's immediate is a signed byte, so a bound past 0x7F (16 entries) can't be written in
+// place. So the index runs from -8n up to 0: `mov reg,-8n` in the init's room (EA's xor and the alignment padding
+// after it), the readers' displacements at the table's end, and `cmp reg,0; jl top` (the same lengths). Nothing else
+// reads the index: GetGameSettings writes edi (mov edi,5) before its next read, SaveSettings pops ebp.
+func dragOptionsSites() []dragGrabSite {
+	va, _, _ := dgxPieceAt("options2")
+	end := va + uint32(optEntries*8)
+	start := le32(uint32(-int32(optEntries * 8)))
+	mov := func(op string, disp uint32) []byte { return append(mustHex(op), le32(disp)...) }
+	return []dragGrabSite{
+		{0x004D4065, mustHex("33ff" + "eb07" + "8da42400000000"), append(append([]byte{0xBF}, start...), mustHex("660f1f440000")...)}, // xor edi,edi; jmp; pad -> mov edi,-8n; nop
+		{0x004D4070, mov("8bb7", optTable), mov("8bb7", end)},                                                                         // mov esi,[edi+table]   (hash)
+		{0x004D40AC, mov("8b87", optTable+4), mov("8b87", end+4)},                                                                     // mov eax,[edi+table+4] (name)
+		{0x004D414E, mustHex("83ff60" + "0f8219ffffff"), mustHex("83ff00" + "0f8c19ffffff")},                                          // cmp edi,0x60; jb -> cmp edi,0; jl
+		{0x004D669A, mustHex("33ed" + "8d642400"), append(append([]byte{0xBD}, start...), 0x90)},                                      // xor ebp,ebp; pad -> mov ebp,-8n; nop
+		{0x004D66A0, mov("8b95", optTable+4), mov("8b95", end+4)},                                                                     // mov edx,[ebp+table+4] (name)
+		{0x004D66A6, mov("8b8d", optTable), mov("8b8d", end)},                                                                         // mov ecx,[ebp+table]   (hash)
+		{0x004D66BE, mustHex("83fd60" + "72dd"), mustHex("83fd00" + "7cdd")},                                                          // cmp ebp,0x60; jb -> cmp ebp,0; jl
+	}
+}
+
+// dragOptionsOldSites are the readers and bounds as an older setup patched them (the options piece; the inits as
+// shipped), each with the bytes accepted: v0.25.2's setup bounded 13 entries (cmp reg,0x68; jb), FPSCAP's 16
+// (cmp reg,0x7F; jbe).
+func dragOptionsOldSites() []struct {
+	va       uint32
+	accepted [][]byte
+} {
+	mov := func(op string, disp uint32) []byte { return append(mustHex(op), le32(disp)...) }
+	return []struct {
+		va       uint32
+		accepted [][]byte
+	}{
+		{0x004D4065, [][]byte{mustHex("33ff" + "eb07" + "8da42400000000")}},
+		{0x004D4070, [][]byte{mov("8bb7", optOldTable)}},
+		{0x004D40AC, [][]byte{mov("8b87", optOldTable+4)}},
+		{0x004D414E, [][]byte{mustHex("83ff68" + "0f8219ffffff"), mustHex("83ff7f" + "0f8619ffffff")}},
+		{0x004D669A, [][]byte{mustHex("33ed" + "8d642400")}},
+		{0x004D66A0, [][]byte{mov("8b95", optOldTable+4)}},
+		{0x004D66A6, [][]byte{mov("8b8d", optOldTable)}},
+		{0x004D66BE, [][]byte{mustHex("83fd68" + "72dd"), mustHex("83fd7f" + "76dd")}},
+	}
+}
+
+// describeOptionTable is Description["optiontable"]: which gameplay table the Options code reads. "as-shipped" (EA's
+// 12 entries), "on" (the options2 piece with optEntries entries), "old" (the options piece, as v0.25.2's or FPSCAP's
+// setup left it: the next setup run patches from the untouched exe and moves the readers to options2) or "unknown".
+func describeOptionTable(img *peImage, dgx string) string {
+	orig, patched := true, dgx == "on"
+	for _, s := range dragOptionsSites() {
 		got, err := img.bytesAt(s.va, len(s.orig))
 		if err != nil {
 			return "unknown"
@@ -209,68 +345,39 @@ func describeDragGrab(img *peImage, dgx string) string {
 	if orig {
 		return "as-shipped"
 	}
+	table, err := img.bytesAt(optTable, optTableSize)
+	if err != nil {
+		return "unknown"
+	}
 	if patched {
-		va, _, _ := dgxPieceAt("draggrab")
-		code := dragGrabCode()
-		got, err := img.bytesAt(va, len(code))
-		if err != nil || !bytes.Equal(got, code) {
-			return "unknown"
-		}
-		table, err := img.bytesAt(optTable, optTableSize)
-		if err != nil {
-			return "unknown"
-		}
 		want, err := dragOptionsPiece(table)
 		if err != nil {
 			return "unknown"
 		}
-		optVA, _, _ := dgxPieceAt("options")
-		if got, err := img.bytesAt(optVA, len(want)); err == nil && bytes.Equal(got, want) {
+		va, _, _ := dgxPieceAt("options2")
+		if got, err := img.bytesAt(va, len(want)); err == nil && bytes.Equal(got, want) {
 			return "on"
 		}
+		return "unknown"
+	}
+	if dgx != "on" {
+		return "unknown"
+	}
+	for _, s := range dragOptionsOldSites() {
+		got, err := img.bytesAt(s.va, len(s.accepted[0]))
+		if err != nil {
+			return "unknown"
+		}
+		ok := false
+		for _, a := range s.accepted {
+			ok = ok || bytes.Equal(got, a)
+		}
+		if !ok {
+			return "unknown"
+		}
+	}
+	if old, err := img.bytesAt(optOldTable, optTableSize); err == nil && bytes.Equal(old, table) {
+		return "old"
 	}
 	return "unknown"
-}
-
-// The Options menu's gameplay table (DRAGGRAB2b; patch_client.py's OPT_*, drag_options_piece, drag_options_sites):
-// OptionsUI_GetGameSettings (0x004D3F90) and OptionsUI_SaveSettings (0x004D60C0) walk 12 entries {u32 FNV-1 of the
-// lower-case name, char *name} at optTable. The patch copies them from the exe into .dgx's options piece with a 13th
-// entry {dragGrabKey, "OptionDragGrab"} and points both functions at the copy (four disp32 operands, two bounds
-// 0x60 -> 0x68). The option itself (its settings, default and Preferences.prop name) is config data (configpatch).
-const (
-	optTable      = 0x011D1988
-	optTableSize  = 12 * 8
-	optNameOffset = 0x70 // the name's offset in the options piece, after the 13 entries
-)
-
-var (
-	optTableFirst = le32(0x90FBF794) // the table's first hash: FNV-1 of "optionfilterprofanity"
-	optName       = []byte("OptionDragGrab\x00")
-)
-
-// dragOptionsPiece is the options piece: table (EA's 12 entries, read from the exe being patched), the 13th entry,
-// zeros, the name at optNameOffset.
-func dragOptionsPiece(table []byte) ([]byte, error) {
-	if len(table) != optTableSize {
-		return nil, errorf("options table: %d bytes, expected %d", len(table), optTableSize)
-	}
-	va, _, _ := dgxPieceAt("options")
-	b := append(bytes.Clone(table), le32(dragGrabKey)...)
-	b = append(b, le32(va+optNameOffset)...)
-	b = append(b, make([]byte, optNameOffset-len(b))...)
-	return append(b, optName...), nil
-}
-
-// dragOptionsSites are the table's four readers and the two loop bounds.
-func dragOptionsSites() []dragGrabSite {
-	va, _, _ := dgxPieceAt("options")
-	mov := func(op string, disp uint32) []byte { return append(mustHex(op), le32(disp)...) }
-	return []dragGrabSite{
-		{0x004D4070, mov("8bb7", optTable), mov("8bb7", va)},     // mov esi,[edi+table]   (hash)
-		{0x004D40AC, mov("8b87", optTable+4), mov("8b87", va+4)}, // mov eax,[edi+table+4] (name)
-		{0x004D414E, mustHex("83ff60"), mustHex("83ff68")},       // cmp edi,0x60 -> 0x68
-		{0x004D66A0, mov("8b95", optTable+4), mov("8b95", va+4)}, // mov edx,[ebp+table+4] (name)
-		{0x004D66A6, mov("8b8d", optTable), mov("8b8d", va)},     // mov ecx,[ebp+table]   (hash)
-		{0x004D66BE, mustHex("83fd60"), mustHex("83fd68")},       // cmp ebp,0x60 -> 0x68
-	}
 }

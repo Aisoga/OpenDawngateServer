@@ -7,8 +7,8 @@
 // JSON Lines: one UTF-8 JSON object per line, its type in "t" (docs/HOST_CONTROL.md has the table).
 //
 //	host -> server   hello, gameReady, addPlayer, disconnectPlayer, reportGMSUpdate, seatStats and
-//	                 matchTimeline (M18), playerFinish, finishGame, playerKarma (D8c), reportGMSError,
-//	                 logoutGMS
+//	                 matchTimeline (M18), playerFinish, finishGame, playerKarma (D8c), pauseEvent (PAUSE1),
+//	                 reportGMSError, logoutGMS
 //	server -> host   createGame, removePlayer, abortGame, playerRewards (B7c), updateRoster and startGame
 //	                 (B15: a custom game's lobby)
 //
@@ -255,6 +255,10 @@ type CreateGame struct {
 	// substitutes for a client that lacks the skin (only to a host that names FeatureSkinFall; omitted when empty: the
 	// host then passes every message unchanged).
 	SkinFallback []SkinFallback `json:"skinFallback,omitempty"`
+
+	// Pause (PAUSE1, pause.go) are the pause's settings for this game (only to a host that names FeaturePause; written
+	// last, omitted when nil: the host's pause is then off and it sends no pauseEvent).
+	Pause *PauseRules `json:"pause,omitempty"`
 
 	// Skins (SKINHOSTM; never sent) are the server's custom skins with its versions and the Noun names its roster
 	// lists carry: the manager takes out of every roster it sends a host machine's host (createGame, updateRoster,
@@ -794,7 +798,7 @@ var messageTypes = func() map[string]Message {
 	out := map[string]Message{}
 	for _, m := range []Message{Hello{}, CreateGame{}, GameReady{}, AddPlayer{}, DisconnectPlayer{}, GMSUpdate{},
 		PlayerFinish{}, FinishGame{}, GMSError{}, LogoutGMS{}, RemovePlayer{}, AbortGame{}, PlayerRewards{},
-		PlayerKarma{}, UpdateRoster{}, StartGame{}, SeatStats{}, MatchTimeline{}, VerifyHello{}, HelloVerdict{}, AgentHello{}, AgentChallenge{}, AgentAuth{}, AgentReady{}, AgentStatus{}, LaunchHost{}, HostStarted{},
+		PlayerKarma{}, UpdateRoster{}, StartGame{}, SeatStats{}, MatchTimeline{}, VerifyHello{}, HelloVerdict{}, PauseEvent{}, AgentHello{}, AgentChallenge{}, AgentAuth{}, AgentReady{}, AgentStatus{}, LaunchHost{}, HostStarted{},
 		HostFailed{}, KillHost{}, HostExited{}} {
 		out[m.Type()] = m
 	}

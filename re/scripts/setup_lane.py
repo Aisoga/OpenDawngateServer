@@ -194,7 +194,9 @@ def expected_exe(lane, root):
     want = {"redirector": cfg["address"], "bind": cfg["address"], "appdata": "DawngateData" + cfg["suffix"],
             "documents": "Dawngate" + cfg["suffix"], "raknet_loopback": cfg["address"], "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on", "ownership": "on"}
+            "optiontable": "on",
+            "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on"}
     if os.path.exists(ca):
         with open(ca, "rb") as f:
             want["ca_sha256"] = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -206,20 +208,28 @@ def expected_exe(lane, root):
 HOST_KEYS = ("redirector", "appdata", "documents")
 
 
-def exe_state(exe, lane, root, keys=None):
-    """[] if the exe is patched for the lane, else the differences (only `keys` if given)."""
+def exe_state(exe, lane, root, keys=None, host=False):
+    """[] if the exe is patched for the lane, else the differences (only `keys` if given). A host copy (host=True)
+    carries everything but the frame rate limit (FPSCAP, FPSCAP2: patch_client.py --fps-cap off, as the Go
+    setup's host options; the host runs no client frame loop) and the pause's client side (PAUSE2: --pause-key off
+    --pause-menu off --afk-hold off; PAUSE2c: --pause-line off)."""
     if not os.path.exists(exe) or not os.path.exists(exe + ".orig"):
         return ["not patched (no .orig)"]
     with open(exe, "rb") as f:
         got = patch_client.describe(f.read())
-    return [f"{k}={got.get(k)} (want {v})" for k, v in expected_exe(lane, root).items()
+    want = expected_exe(lane, root)
+    if host:
+        for k in ("fpscap", "pausekey", "pausemenu", "afkhold", "pauseline"):
+            want[k] = "as-shipped"
+    return [f"{k}={got.get(k)} (want {v})" for k, v in want.items()
             if got.get(k) != v and (keys is None or k in keys)]
 
 
 def config_patched(data_dir, address):
     """patch_config.py --host <address> ran: the text app properties name <address>:18080 (stored uncompressed), and
-    since DRAGGRAB2b the option OptionDragGrab is defined as patch_config.py defines it (a copy patched before, or by
-    the first DRAGGRAB2b attempt, gets the full patch again)."""
+    since DRAGGRAB2b the option OptionDragGrab (since FPSCAP also OptionFpsCapBit0..2, since HUDSCALE2
+    OptionHudScaleBit0..2) is defined as patch_config.py
+    defines it (a copy patched before, or by the first DRAGGRAB2b attempt, gets the full patch again)."""
     pkg = os.path.join(data_dir, "Config.package")
     if not os.path.exists(pkg + ".orig") or not os.path.exists(pkg):
         return False
@@ -395,6 +405,12 @@ def item_shop_step(data_dir, check_only, missing):
     movie_step(data_dir, check_only, missing, "itemshop")
 
 
+def pause_line_step(data_dir, check_only, missing):
+    """a client copy's added HUD alert movie with the paused line (patch_login_movie.py --spec pauseline:
+    game/Data/zz_PauseLine.snap), byte for byte what it makes from the copy's own HUD.snap."""
+    movie_step(data_dir, check_only, missing, "pauseline")
+
+
 def options_step(data_dir, check_only, missing):
     """a client copy's added Options gameplay tab movie with the grab-style drag scroll check box
     (patch_login_movie.py --spec options: game/Data/zz_Options.snap), byte for byte what it makes from the copy's own
@@ -545,6 +561,7 @@ def setup(lane, dll, with_host, check_only, root=None):
         match_type_step(data_dir, cfg["address"], check_only, missing)
         party_region_step(data_dir, cfg["address"], check_only, missing)
         item_shop_step(data_dir, check_only, missing)
+        pause_line_step(data_dir, check_only, missing)
         options_step(data_dir, check_only, missing)
         collection_step(data_dir, cfg["address"], check_only, missing)
     # 4. the match-host copy with the harness (setup_server_copy.py copies the lane's client copy once)
@@ -555,8 +572,8 @@ def setup(lane, dll, with_host, check_only, root=None):
         if check_only:
             if not os.path.exists(os.path.join(host, "game", "PhysXLoader_orig.dll")):
                 missing.append(f"host copy {host} (setup_server_copy.py)")
-            elif exe_state(hexe, lane, root, host_keys):
-                missing.append(f"{hexe}: {'; '.join(exe_state(hexe, lane, root, host_keys))}")
+            elif exe_state(hexe, lane, root, host_keys, host=True):
+                missing.append(f"{hexe}: {'; '.join(exe_state(hexe, lane, root, host_keys, host=True))}")
             elif dll and os.path.exists(dll) and sha256(dll) != sha256(loader):
                 missing.append(f"{loader} is not {dll} (setup_server_copy.py installs it)")
             if os.path.exists(hexe):
@@ -567,9 +584,12 @@ def setup(lane, dll, with_host, check_only, root=None):
                 sys.exit(f"the host copy needs dgsim.dll: {dll} is missing (build gms/, or pass --dll; --no-host skips)")
             refuse_pristine(host)
             run([py, "-I", os.path.join(HERE, "setup_server_copy.py"), client, host, dll])
-            if exe_state(hexe, lane, root, host_keys):  # a host copy made before the client copy's last patch
+            if exe_state(hexe, lane, root, host_keys, host=True):  # made before the client copy's last patch
                 run([py, "-I", os.path.join(HERE, "patch_client.py"), hexe, os.path.join(certs, "ca_modulus.bin"),
-                     cfg["address"]] + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
+                     cfg["address"], "--fps-cap", "off", "--pause-key", "off", "--pause-menu", "off",
+                     "--afk-hold", "off", "--pause-line", "off"] + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
+                if exe_state(hexe, lane, root, host_keys, host=True):
+                    sys.exit(f"{hexe} is still not patched for lane {lane}: {exe_state(hexe, lane, root, host_keys, host=True)}")
             if not config_patched(os.path.join(host, "game", "Data"), cfg["address"]):
                 run([py, "-I", os.path.join(HERE, "patch_config.py"), os.path.join(host, "game", "Data"),
                      "--host", cfg["address"]])
@@ -610,7 +630,9 @@ def expected_extra(name, root):
     want = {"redirector": lane["address"], "bind": cfg["bind"], "appdata": "DawngateData" + cfg["suffix"],
             "documents": "Dawngate" + cfg["suffix"], "raknet_loopback": cfg["bind"], "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on", "ownership": "on"}
+            "optiontable": "on",
+            "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on"}
     sha = ca_sha(os.path.join(root, *lane["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -623,7 +645,9 @@ def expected_lan(address, root):
     want = {"redirector": address, "bind": address, "appdata": "DawngateData" + LAN["suffix"],
             "documents": "Dawngate" + LAN["suffix"], "raknet_loopback": address, "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
-            "profilereload": "on", "ownership": "on"}
+            "optiontable": "on",
+            "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on"}
     sha = ca_sha(os.path.join(root, *LAN["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -723,6 +747,7 @@ def setup_extra(name, check_only, root=None):
         match_type_step(data_dir, lane["address"], check_only, missing)
         party_region_step(data_dir, lane["address"], check_only, missing)
         item_shop_step(data_dir, check_only, missing)
+        pause_line_step(data_dir, check_only, missing)
         options_step(data_dir, check_only, missing)
         collection_step(data_dir, lane["address"], check_only, missing)
     return finish(f"copy {name}", missing, check_only)
@@ -788,6 +813,7 @@ def setup_lan(address, check_only, new_certs=False, root=None):
         match_type_step(data_dir, address, check_only, missing)
         party_region_step(data_dir, address, check_only, missing)
         item_shop_step(data_dir, check_only, missing)
+        pause_line_step(data_dir, check_only, missing)
         options_step(data_dir, check_only, missing)
         collection_step(data_dir, address, check_only, missing)
     return finish("lan copy", missing, check_only)

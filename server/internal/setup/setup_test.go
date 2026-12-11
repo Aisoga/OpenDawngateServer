@@ -79,7 +79,7 @@ var allSteps = []string{"certificates", "client copy", "client exe", "client con
 
 // synthLocal is the client copy's AA_Server.package for 127.0.0.1 from the synthetic archive's Locale.package: what
 // re/scripts/patch_locale.py makes from the same file (test_ph2b.py and localepatch_test.go pin the same SHA-256).
-const synthLocal = "dafc6a0c1683716e2c4504b77c68233a672ae33dcf158188d0e83f8ae6d0b89a"
+const synthLocal = "906b53d789ee5e279762c3b9ceae9cd97c58c7e378975d94b5dd71348d8c606d"
 
 func localeSHA(t *testing.T, copy string) string {
 	t.Helper()
@@ -114,8 +114,16 @@ func TestServerSetupAndRerun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the host copy's: the same without the frame rate limit (hostOptions)
+	wantHost, _, err := exepatch.Patch(exepatch.SyntheticExe(), modulus, hostOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, copy := range []string{s.ClientCopy(), s.HostCopy()} {
 		got, err := os.ReadFile(filepath.Join(copy, "game", "Dawngate.exe"))
+		if copy == s.HostCopy() {
+			want = wantHost
+		}
 		if err != nil || !bytes.Equal(got, want) {
 			t.Errorf("%s: not the patched exe (%v)", copy, err)
 		}
@@ -328,8 +336,8 @@ func TestClientForAnotherServer(t *testing.T) {
 	// UI channel (the copy's own server, not the default: a class dialling the default would reach nobody)
 	if b, err := os.ReadFile(filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.Collection.Rel))); err != nil {
 		t.Errorf("%s: %v", moviepatch.Collection.What, err)
-	} else if a, err := snap.Parse(b); err != nil || len(a.Entries) != 4 || a.Entries[1].Name != moviepatch.ItemsPath ||
-		a.Entries[2].Name != moviepatch.ChannelPath {
+	} else if a, err := snap.Parse(b); err != nil || len(a.Entries) != 5 || a.Entries[1].Name != moviepatch.ItemsPath ||
+		a.Entries[2].Name != moviepatch.ChannelPath || a.Entries[4].Name != moviepatch.HudScaleSettingsPath {
 		t.Errorf("%s: %v, %d entries", moviepatch.Collection.What, err, len(a.Entries))
 	} else if c, err := a.Read(a.Entries[2]); err != nil || string(c) != "dawngate-channel\t1\nhost\t192.168.1.20\nport\t10039\nend\n" {
 		t.Errorf("the channel file: %q, %v", c, err)
@@ -342,7 +350,8 @@ func TestClientForAnotherServer(t *testing.T) {
 	d, _ := exepatch.Describe(exe)
 	if d["redirector"] != "192.168.1.20" || d["bind"] != "as-shipped" || d["ca_sha256"] != certs.Fingerprint(set.CAModulus) ||
 		d["heaplocks"] != "on" || d["numfmt"] != "on" || d["averages"] != "on" || d["fade"] != "on" ||
-		d["profilereload"] != "on" || d["ownership"] != "on" {
+		d["profilereload"] != "on" || d["ownership"] != "on" || d["fpscap"] != "on" ||
+		d["pausekey"] != "on" || d["pausemenu"] != "on" || d["afkhold"] != "on" || d["pauseline"] != "on" {
 		t.Errorf("client exe %v", d)
 	}
 	cfg, _ := os.ReadFile(filepath.Join(s.ClientCopy(), "game", "Data", "Config_Ship.package"))

@@ -523,7 +523,8 @@ function RefillLogin($h, $name, $pass, $at) {
 }
 $BackgroundMoves = 0
 function KeepInBackground($p) {
-    if (-not $Background) { return }
+    # FPSCAP2: not between 'front' and 'back' (it parked the window 0.14 s after every 'front' in a live run)
+    if (-not $Background -or $script:InFront) { return }
     $p.Refresh()
     $h = $p.MainWindowHandle
     if ($h -eq [IntPtr]::Zero) { return }

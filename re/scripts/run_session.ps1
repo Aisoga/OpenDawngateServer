@@ -1821,6 +1821,8 @@ if ($HostState.Proc) {
         $sum += "host gms : $(Get-GmsProbeSummary $hostSimLog)"
         $gs = "$(Get-Content $hostSimLog | Where-Object { $_ -match 'stats gms: ' } | Select-Object -Last 1)" -replace '^.*stats gms: ', ''
         if ($gs) { $sum += "host gst : $gs" }
+        $ps = "$(Get-Content $hostSimLog | Where-Object { $_ -match 'stats pause: ' } | Select-Object -Last 1)" -replace '^.*stats pause: ', ''
+        if ($ps) { $sum += "host pse : $ps" }  # PAUSE1: the pause's state (gms/core/pause)
     }
     $sum += "host net : $(if ($HostState.Sockets.Count) { "SOCKETS: $(@($HostState.Sockets.Keys) -join ', ')" } else { 'no TCP/UDP endpoint seen' })$(if ($hs -match '(refused sockets \d+, dns \d+)') { "; DLL: $($Matches[1])" })"
     if ($hs -match '(lua heap .*)$') { $sum += "host lua : $($Matches[1]) (R1b; the last stats host line)" }

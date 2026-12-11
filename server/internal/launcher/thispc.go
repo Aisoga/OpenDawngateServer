@@ -499,6 +499,7 @@ func (p *thisPC) flags() []string {
 	own = append(own, ChatRoomsFlags(ini)...)    // and its chat rooms
 	own = append(own, MatchHistoryFlags(ini)...) // and its match history names
 	own = append(own, HalloweenFlags(ini)...)    // and its Halloween decoration
+	own = append(own, PauseFlags(ini)...)        // and its pause settings (PAUSE1)
 	own = append(own, MatchRecordFlags(ini)...)  // and its match recorder
 	own = append(own, RatingFlags(ini)...)       // and its skill rating settings
 	own = append(own, MapFlags(ini)...)          // and its maps

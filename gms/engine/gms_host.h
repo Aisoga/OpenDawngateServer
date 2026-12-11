@@ -85,5 +85,8 @@ void GmsHostFlush();
 // "endpoint ..., polls n, packets n, connections n, players [...]" for the stats lines.
 void GmsHostFormatStats(char* buf, std::size_t size);
 
+// PAUSE1: the pause's state and counters for the "stats pause:" line; false without an endpoint.
+bool GmsHostFormatPauseStats(char* buf, std::size_t size);
+
 // D7-live: the command intake's counters (cmds::FormatStats); false if it is not installed.
 bool GmsHostFormatCommandStats(char* buf, std::size_t size);

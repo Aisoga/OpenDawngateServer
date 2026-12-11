@@ -31,9 +31,12 @@ func testMatchedPlayers() []Player {
 		{ID: store.FirstPersonaID + 1, Name: "second", Ext: loop, Int: loop, JoinTime: t}}
 }
 
-// testParty is PvP party 1 as the server makes it from the golden createplaygroup_party_request.
+// testPGID is the first playgroup's id (CHATIDS: the ids start above PlaygroupIDBase).
+const testPGID = PlaygroupIDBase + 1
+
+// testParty is the first PvP party as the server makes it from the golden createplaygroup_party_request.
 func testParty() PlaygroupInfo {
-	return PlaygroupInfo{ID: 1, Name: "2f1e4c9a-0b7d-4e21-9c3f-5a6b7c8d9", MemberLimit: 5, Owner: store.FirstPersonaID}
+	return PlaygroupInfo{ID: testPGID, Name: "2f1e4c9a-0b7d-4e21-9c3f-5a6b7c8d9", MemberLimit: 5, Owner: store.FirstPersonaID}
 }
 
 func testPartyLeader() PlaygroupMember {
@@ -48,7 +51,7 @@ func b10aPayloads() []struct {
 	got         []byte
 } {
 	party := MatchmakingContext{Session: 1, User: store.FirstPersonaID + 1, Result: MatchmakingCreatedGame,
-		Group: &tdf.ObjID{Component: ComponentPlaygroups, Type: 1, ID: 1}}
+		Group: &tdf.ObjID{Component: ComponentPlaygroups, Type: 1, ID: testPGID}}
 	return []struct {
 		name, class string
 		got         []byte
@@ -65,17 +68,17 @@ func b10aPayloads() []struct {
 		{"notifyjoinplaygroup_party_notification", "Blaze::Playgroups::NotifyJoinPlaygroup",
 			JoinPlaygroupNotification(testParty(), []PlaygroupMember{testPartyLeader()}, store.FirstPersonaID)},
 		{"notifyplaygroupattributesset_notification", "Blaze::Playgroups::NotifyPlaygroupAttributesSet",
-			PlaygroupAttributesSetNotification(1, []tdf.Pair{tdf.KV("MatchmakingStatus", "1|1|0")})},
+			PlaygroupAttributesSetNotification(testPGID, []tdf.Pair{tdf.KV("MatchmakingStatus", "1|1|0")})},
 		{"notifymemberattributesset_notification", "Blaze::Playgroups::NotifyMemberAttributesSet",
-			MemberAttributesSetNotification(1, store.FirstPersonaID+1, []tdf.Pair{tdf.KV("memberGEM", "0")})},
+			MemberAttributesSetNotification(testPGID, store.FirstPersonaID+1, []tdf.Pair{tdf.KV("memberGEM", "0")})},
 		{"notifyleaderchange_notification", "Blaze::Playgroups::NotifyLeaderChange",
-			LeaderChangeNotification(1, store.FirstPersonaID+1, 1)},
+			LeaderChangeNotification(testPGID, store.FirstPersonaID+1, 1)},
 		{"notifymemberpermissionschange_notification", "Blaze::Playgroups::NotifyMemberPermissionsChange",
-			MemberPermissionsChangeNotification(1, store.FirstPersonaID+1, PartyLeaderPermissions)},
+			MemberPermissionsChangeNotification(testPGID, store.FirstPersonaID+1, PartyLeaderPermissions)},
 		{"notifyjoincontrolschange_notification", "Blaze::Playgroups::NotifyJoinControlsChange",
-			JoinControlsChangeNotification(1, PlaygroupClosed)},
+			JoinControlsChangeNotification(testPGID, PlaygroupClosed)},
 		{"notifydestroyplaygroup_notification", "Blaze::Playgroups::NotifyDestroyPlaygroup",
-			DestroyPlaygroupNotification(1, PlaygroupDestroyDefault)},
+			DestroyPlaygroupNotification(testPGID, PlaygroupDestroyDefault)},
 	}
 }
 
@@ -172,7 +175,7 @@ func TestPartyMatchmakingGolden(t *testing.T) {
 	two.loginAs("second@example.com", 0)
 	two.send(0x7802, 0x14, 2, ps.request("updatenetworkinfo_request"))
 	two.expect(0x7802, 0x14, fire.Reply, 2, "")
-	ps.srv.groups.inviteByServer(1, store.FirstPersonaID+1) // a party takes those its members invited
+	ps.srv.groups.inviteByServer(testPGID, store.FirstPersonaID+1) // a party takes those its members invited
 	two.send(6, 3, 3, ps.request("joinplaygroup_request"))
 	two.expect(6, 3, fire.Reply, 3, "createplaygroup_party_reply")
 	// B14: the guest learns the leader as a user (with its extended data) before the member list, the leader the
@@ -199,7 +202,7 @@ func TestPartyMatchmakingGolden(t *testing.T) {
 	// the leader quits: its close hooks tell the guest (a synchronous pipe, so read before waiting)
 	ps.client.Close()
 	if f := two.next("NotifyMemberRemovedFromPlaygroup"); f.Command != NotifyMemberRemovedFromPlaygroupID ||
-		hex.EncodeToString(f.Payload) != hex.EncodeToString(MemberRemovedFromPlaygroupNotification(1, store.FirstPersonaID, PlaygroupMemberRemoveDisconnected)) {
+		hex.EncodeToString(f.Payload) != hex.EncodeToString(MemberRemovedFromPlaygroupNotification(testPGID, store.FirstPersonaID, PlaygroupMemberRemoveDisconnected)) {
 		t.Errorf("member removed: %#x %x", f.Command, f.Payload)
 	}
 	two.expect(6, NotifyLeaderChangeID, fire.Notification, 0, "notifyleaderchange_notification")
@@ -207,7 +210,7 @@ func TestPartyMatchmakingGolden(t *testing.T) {
 	<-ps.done
 	two.close()
 	if log := ps.log.String(); !strings.Contains(log, "matchmaking session 1: players [2000000001 2000000002], timeout") ||
-		!strings.Contains(log, "playgroup 1: 2000000002 is the new leader") {
+		!strings.Contains(log, "playgroup 1000001: 2000000002 is the new leader") {
 		t.Errorf("log:\n%s", log)
 	}
 }

@@ -63,11 +63,15 @@ inline constexpr const char* kFeatureStartAck = "startack";
 // helloVerdict's skins; gms/core/replication/skin_fallback.h). Go: gmshost.FeatureSkinFall; dgserver sends both
 // fields only to a host that names it.
 inline constexpr const char* kFeatureSkinFall = "skinfall";
+// PAUSE1: the pause for custom and practice games (createGame's pause, the host's pauseEvent). Go:
+// gmshost.FeaturePause; dgserver sends the settings only to a host that names it, and the host reports pauseEvent only
+// when createGame carried them.
+inline constexpr const char* kFeaturePause = "pause";
 
 // The features this build's dgsim.dll names in its hello (host/control.cpp).
 inline std::vector<std::string> HostFeatures() {
   return {kFeatureRules,     kFeatureRules2,   kFeatureMapRules, kFeatureMapRules2,
-          kFeatureLongLines, kFeatureStartAck, kFeatureSkinFall};
+          kFeatureLongLines, kFeatureStartAck, kFeatureSkinFall, kFeaturePause};
 }
 
 // MAPRULES8's test aid ([host] features_off=<name>[,<name>...]): the features without the listed ones, so this build
@@ -178,6 +182,18 @@ struct CreateGame {
     std::vector<std::pair<uint32_t, uint32_t>> pairs;
   };
   std::vector<SkinFallback> skinFallback;
+  // PAUSE1 (only to a host that names kFeaturePause): the pause's settings (gms/core/pause Settings): on (written only
+  // when true; dgserver sends false for a matchmade game), the pauses per team, the other team's wait, the automatic
+  // resume (0 = never) and the countdown, in seconds. Written last; absent = the host's [host] pause keys (off by
+  // default) and no pauseEvent.
+  struct Pause {
+    bool on = false;
+    int64_t perTeam = 3;
+    int64_t otherAfterS = 60;
+    int64_t maxS = 300;
+    int64_t countdownS = 3;
+  };
+  std::optional<Pause> pause;
 };
 
 // host -> server: level loaded, GMS port bound.
@@ -437,9 +453,28 @@ struct MatchTimeline {
   std::vector<TimelineEvent> events;
 };
 
+// host -> server (PAUSE1; only when createGame carried pause): what the pause did, for dgserver's System chat lines and
+// its log. kind and reason are gms/core/pause's EventName and RefusalName: paused, otherMayResume, resuming, autoResume,
+// countdown, resumed, refused (reason off, matchmade, spectator, notRunning, noPausesLeft, tooEarly, resuming). user and
+// index are the asking player's (0 and -1 for none), team the team the kind names, left that team's pauses left (-1 =
+// no limit), seconds and limit as the kind says (pause.h EventKind); atEnd: a resume the match's end forced. Every
+// field always written. Go: gmshost.PauseEvent; dgserver sends a refusal's line to the asking player only, the others to
+// everyone in the game.
+struct PauseEvent {
+  std::string kind;
+  int64_t user = 0;
+  int64_t index = -1;
+  int64_t team = 0;
+  int64_t left = -1;
+  int64_t seconds = 0;
+  int64_t limit = 0;
+  std::string reason;
+  bool atEnd = false;
+};
+
 using Message = std::variant<Hello, CreateGame, GameReady, AddPlayer, DisconnectPlayer, GMSUpdate, PlayerFinish,
                              FinishGame, GMSError, LogoutGMS, RemovePlayer, AbortGame, PlayerRewards, PlayerKarma,
-                             UpdateRoster, StartGame, SeatStats, MatchTimeline, VerifyHello, HelloVerdict>;
+                             UpdateRoster, StartGame, SeatStats, MatchTimeline, VerifyHello, HelloVerdict, PauseEvent>;
 
 // TypeName returns a message's "t".
 const char* TypeName(const Message& m);

@@ -27,9 +27,14 @@ func Battlegrounds() []byte {
 // of the chat rooms opened by default.
 func Global() []byte { return movieSnap(moviepatch.ChatRooms.MoviePath, "maxis.chat.Chat") }
 
-// HUD is the synthetic HUD.snap: the item shop's movie path with the same kind of made-up movie, for the setup step
-// of the shop's inline refund.
-func HUD() []byte { return movieSnap(moviepatch.ItemShop.MoviePath, "maxis.Hud.ItemShopUI") }
+// HUD is the synthetic HUD.snap: the item shop's and the HUD alert movie's paths with the same kind of made-up movie
+// each, for the setup steps of the shop's inline refund and the paused line.
+func HUD() []byte {
+	return snap.Pack([]snap.File{
+		{Name: moviepatch.ItemShop.MoviePath, Data: movie("maxis.Hud.ItemShopUI")},
+		{Name: moviepatch.PauseLine.MoviePath, Data: movie("maxis.HUDMessages")},
+	})
+}
 
 // Code is the synthetic code.snap: the front end's movie path with the same kind of made-up movie, for the setup step
 // of the Collection's items.
@@ -37,10 +42,13 @@ func Code() []byte {
 	return movieSnap(moviepatch.Collection.MoviePath, "com.gravity.framework.Gravity")
 }
 
-// Options is the synthetic Options.snap: the Options menu's gameplay tab's movie path with the same kind of made-up
-// movie, for the setup step of the drag scroll check box.
+// Options is the synthetic Options.snap: the Options menu's gameplay tab's and the in-match menu's movie paths with the
+// same kind of made-up movie each, for the setup step of the drag scroll check box (whose archive holds both).
 func Options() []byte {
-	return movieSnap(moviepatch.Options.MoviePath, "Options_GameSettings_fla.MainTimeline")
+	return snap.Pack([]snap.File{
+		{Name: moviepatch.Options.MoviePath, Data: movie("Options_GameSettings_fla.MainTimeline")},
+		{Name: moviepatch.PauseMenu.Path, Data: movie("maxis.OptionsMM")},
+	})
 }
 
 func movieSnap(path, docClass string) []byte {

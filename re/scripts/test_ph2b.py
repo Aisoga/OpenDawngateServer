@@ -27,17 +27,17 @@ import dbpf  # noqa: E402
 import patch_locale as pl  # noqa: E402
 
 MADE_UP_SHA = "97766712cea3cf54c20204922cc472d86ac9d592c40e955f7c1a635e0567f25e"
-MADE_UP_LANE_B = "c4fb907b7ac7ca826c5e159b69e7e56f8f183eed7e6a9a16341b5d2a3d7906b5"  # --host 127.0.0.2
-MADE_UP_WEB = "12ace543995d9012350cbb292487c8567557af76afc6496708e74bf316a594a5"  # 192.168.1.20, Play.Example.org:8443
-MADE_UP_LOBBY_ANY = "9993409fc1a98967cc9ca2651dc43a026b8e1fb5ee934607acfd96fcef7d844d"  # 127.0.0.2, LOBBY_MAP_ANY, MAPS
+MADE_UP_LANE_B = "8694aecc302b5f99cc4ce1494281a9f76ba4eb11c956bfc9d503a5e27b28a935"  # --host 127.0.0.2
+MADE_UP_WEB = "1e13108f797cb41e83c9702291100ac123200501ebdf42db15917360a23a8bf4"  # 192.168.1.20, Play.Example.org:8443
+MADE_UP_LOBBY_ANY = "0e32d832cd94a1d0dadae99884179eab703ae76d6c37c4f58d6f765f20730323"  # 127.0.0.2, LOBBY_MAP_ANY, MAPS
 # a maps folder's packages (localepatch_test.go's maps): CM_Ring, and one named like MM_Map_v3 (its line is the first's)
 MAPS = [("CM_Ring", "Test Ring"), ("mm_map_V3", "Not this")]
 SYNTH_LOCALE_SHA = "528ce9623b3b1542fa600b1036136a3c39e8e68bb586019fb3a6d3c2f6374832"
-SYNTH_LOCAL = "dafc6a0c1683716e2c4504b77c68233a672ae33dcf158188d0e83f8ae6d0b89a"  # the synthetic game, 127.0.0.1
+SYNTH_LOCAL = "906b53d789ee5e279762c3b9ceae9cd97c58c7e378975d94b5dd71348d8c606d"  # the synthetic game, 127.0.0.1
 GAME_854 = {  # build 854's Locale.package
-    ("127.0.0.1", None): "b5a8c45d8fc8e585da30ad63b9b944577695ceec185d28afabe1faf1e90dfcb1",
-    ("127.0.0.2", None): "232e9b35845c4704c99c0203946061092004367401f19385210e4a4849e041d5",
-    ("203.0.113.7", "dawngate.example.org"): "c551ae59c79dfd3dad1917c8f7391bdc213195fc7d0eee0f422cf7730a7a12cb",
+    ("127.0.0.1", None): "8dfa5127e9238e4e63d6dbc6d18a3f7b7db9d7a53e56719058c3c0647939f585",
+    ("127.0.0.2", None): "49d3fbe35abf020bff4dd62a40588dd6be9c5d957779766d8169e4b7e88a057b",
+    ("203.0.113.7", "dawngate.example.org"): "3c7f87bb4467e457036504ab3fa38ba9a4f2514edf0574fde433641dba936f69",
 }
 # synthgame.Locale() (server/internal/setup/testgame/synthgame): one RefPack-compressed table, no login table
 SYNTH_LOCALE = bytes.fromhex(
@@ -153,15 +153,16 @@ class SameAsGo(Temp):
                                    b"0x5e70c10b Bonus vim from jungle creatures\r\n"
                                    b"0x5e70c10c Kills\r\n0x5e70c10d Assists\r\n0x5e70c10e Spirit well workers\r\n"])
             # RULES0b: LabsAlerts is the shipped one (no final line end) plus the match rules' alert lines (LIGHTNING1: three;
-            # MAPRULES4: a map's own rules' 23 alerts from 0x5e70e010; WINBIND-B: 9 more from 0x5e70e027)
+            # MAPRULES4: a map's own rules' 23 alerts from 0x5e70e010; WINBIND-B: 9 more from 0x5e70e027; PAUSE2c: the
+            # paused line's 4 from 0x5e70e030)
             shipped = pl.find_table(dbpf.Package(path), pl.LABS_ALERTS)
             alerts = [pkg.read(e) for e in pkg.entries if e.instance == pl.LABS_ALERTS]
             self.assertTrue(shipped.endswith(b"Some content may not be available."), shipped[-40:])
             map_lines = b"".join(b"0x%08x %s\r\n" % (k, v.encode()) for k, v in sorted(pl.LABS_ALERTS_LINES.items())
                                  if k >= 0x5E70E010)
-            self.assertEqual(len(map_lines.splitlines()), 32)
+            self.assertEqual(len(map_lines.splitlines()), 36)
             self.assertTrue(map_lines.startswith(b"0x5e70e010 Your team needs 10 more kills!\r\n"), map_lines[:60])
-            self.assertTrue(map_lines.endswith(b"0x5e70e02f Sudden death: next Binding or kill wins!\r\n"), map_lines[-60:])
+            self.assertTrue(map_lines.endswith(b"0x5e70e033 Resuming in ~n~\r\n"), map_lines[-60:])
             self.assertEqual(alerts, [shipped + b"\r\n" + pl.ADDED_COMMENT.encode() +
                                       b"\r\n0x5e70e001 You can shop only after dying.\r\n"
                                       b"0x5e70e002 That item is not allowed in this match.\r\n"

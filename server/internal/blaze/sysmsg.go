@@ -252,6 +252,8 @@ type systemMessages struct {
 	mapNotes map[*Conn]int
 	// rulesNotes is the last rules line per connection and line (RULES1, MAPRULES9; lobbyrules.go announceRules)
 	rulesNotes map[*Conn][]rulesNote
+	// pauseNotes is each connection's ring of pause records (PAUSE1, pause.go sendPauseLine)
+	pauseNotes map[*Conn]*pauseRing
 	// notices counts the admins' notices sent, noticeAt is when the last went out (SYSCHAT, notice.go SendNotice)
 	notices  int64
 	noticeAt time.Time

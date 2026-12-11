@@ -85,6 +85,9 @@ bool Installed();
 // one of these.
 bool OnClientMessage(void* sim, unsigned index, std::uint8_t wire, const std::uint8_t* body, std::size_t n,
                      const char* source);
+// PAUSE1: while held (the game is paused) OnClientMessage refuses ActionCommandMsgs (all but a ping), AbilityRankUp
+// and ItemTransaction from every source, without an answer; counted in FormatStats ("refused while paused").
+void SetPausedHold(bool held);
 
 // the player's inventory (asset id and count per slot) for the strict check; false without a server player.
 bool ReadInventory(void* sim, unsigned index, std::uint32_t item[11], std::int32_t count[11]);

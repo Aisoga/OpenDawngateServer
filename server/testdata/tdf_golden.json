@@ -228,23 +228,23 @@
   },
   {
    "name": "createplaygroup_reply",
-   "hex": "a6e9af03874d32050101010d506c617967726f75704b6579000547472d310096e8b60000a33a640000aafa6e0000b6ca6d000fba1b65010547472d3100bb4bf00000bf7bb20081d0acf30ec27a640001c329730000d6b979010547472d3100d70cb30000d75a64010100dafa70000000",
-   "pretty": "    INFO: \n      ATTR: \n        PlaygroupKey: 'GG-1'\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 15\n      NAME: 'GG-1'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1\n      PRES: 0\n      UKEY: 'GG-1'\n      UPRS: 0\n      UUID: ''\n      VOIP: 0"
+   "hex": "a6e9af03874d32050101010d506c617967726f75704b6579000547472d310096e8b60000a33a640000aafa6e0000b6ca6d000fba1b65010547472d3100bb4bf00000bf7bb20081d0acf30ec27a640081897ac329730000d6b979010547472d3100d70cb30000d75a64010100dafa70000000",
+   "pretty": "    INFO: \n      ATTR: \n        PlaygroupKey: 'GG-1'\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 15\n      NAME: 'GG-1'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1000001\n      PRES: 0\n      UKEY: 'GG-1'\n      UPRS: 0\n      UUID: ''\n      VOIP: 0"
   },
   {
    "name": "notifyjoinplaygroup_notification",
-   "hex": "a6e9af03874d32050101010d506c617967726f75704b6579000547472d310096e8b60000a33a640000aafa6e0000b6ca6d000fba1b65010547472d3100bb4bf00000bf7bb20081d0acf30ec27a640001c329730000d6b979010547472d3100d70cb30000d75a64010100dafa70000000b6ccf4040301ab4a6d0083b0b5ac0dc25cad0000ce99000000d73972038699000081a8d6b90786cbe30093d5f2d60ca640000081d0acf30eba1b650107706c61796572000000d739720081d0acf30e",
-   "pretty": "    INFO: \n      ATTR: \n        PlaygroupKey: 'GG-1'\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 15\n      NAME: 'GG-1'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1\n      PRES: 0\n      UKEY: 'GG-1'\n      UPRS: 0\n      UUID: ''\n      VOIP: 0\n    MLST: \n      - \n        JTIM: 1791405059\n        PERM: 0\n        SID: 0\n        USER: \n          AID: 1000000001\n          ALOC: 1701729619\n          ID: 2000000001\n          NAME: 'player'\n    USER: 2000000001"
+   "hex": "a6e9af03874d32050101010d506c617967726f75704b6579000547472d310096e8b60000a33a640000aafa6e0000b6ca6d000fba1b65010547472d3100bb4bf00000bf7bb20081d0acf30ec27a640081897ac329730000d6b979010547472d3100d70cb30000d75a64010100dafa70000000b6ccf4040301ab4a6d0083b0b5ac0dc25cad0000ce99000000d73972038699000081a8d6b90786cbe30093d5f2d60ca640000081d0acf30eba1b650107706c61796572000000d739720081d0acf30e",
+   "pretty": "    INFO: \n      ATTR: \n        PlaygroupKey: 'GG-1'\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 15\n      NAME: 'GG-1'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1000001\n      PRES: 0\n      UKEY: 'GG-1'\n      UPRS: 0\n      UUID: ''\n      VOIP: 0\n    MLST: \n      - \n        JTIM: 1791405059\n        PERM: 0\n        SID: 0\n        USER: \n          AID: 1000000001\n          ALOC: 1701729619\n          ID: 2000000001\n          NAME: 'player'\n    USER: 2000000001"
   },
   {
    "name": "notifymemberjoinedplaygroup_notification",
-   "hex": "b65b6203ab4a6d0083b0b5ac0dc25cad0000ce99000001d73972038699000082a8d6b90786cbe30093d5f2d60ca640000082d0acf30eba1b6501077365636f6e64000000c27a640001",
-   "pretty": "    MEMB: \n      JTIM: 1791405059\n      PERM: 0\n      SID: 1\n      USER: \n        AID: 1000000002\n        ALOC: 1701729619\n        ID: 2000000002\n        NAME: 'second'\n    PGID: 1"
+   "hex": "b65b6203ab4a6d0083b0b5ac0dc25cad0000ce99000001d73972038699000082a8d6b90786cbe30093d5f2d60ca640000082d0acf30eba1b6501077365636f6e64000000c27a640081897a",
+   "pretty": "    MEMB: \n      JTIM: 1791405059\n      PERM: 0\n      SID: 1\n      USER: \n        AID: 1000000002\n        ALOC: 1701729619\n        ID: 2000000002\n        NAME: 'second'\n    PGID: 1000001"
   },
   {
    "name": "notifymemberremovedfromplaygroup_notification",
-   "hex": "b6ccf40082d0acf30ec27a640001ca58730001",
-   "pretty": "    MLST: 2000000002\n    PGID: 1\n    REAS: 1"
+   "hex": "b6ccf40082d0acf30ec27a640081897aca58730001",
+   "pretty": "    MLST: 2000000002\n    PGID: 1000001\n    REAS: 1"
   },
   {
    "name": "getserverinstance_reply_lan",
@@ -288,48 +288,48 @@
   },
   {
    "name": "notifygamesetup_party_member_notification",
-   "hex": "9e1b6503864b6e04000181d0acf30e874d3205010107144578706563746564506c61796572436f756e7400033130000a47616d65466c616773000231000c47616d654f776e6572496400093737333539343031000e47616d654f776e65724e616d650007706c61796572000947616d655479706500023100084c6576656c496400023000135365727665724275696c6456657273696f6e001c312e302e3930332e3835342d524c2d50726f642d52656c65617365008e1c000400020a009e990000019ee86d010e706c6179657227732047616d65009f39740086149f3d21008202a2e97404030102978a7003a7000000818080f00fc2fcb400ba9c0100a6ea7003a7000000818080f00fc2fcb400ba9c010000b63870000abb4bf00001c28cf403a30a640081f882ad16a33b34000000c329730001c3387301066c6f63616c00ce596400af7bd238700005d28cf403a30a640081f882ad16a33b34000000d299330400020102d75a64012530303030303030302d303030302d303030302d303030302d30303030303030303030303100db3d32011c312e302e3930332e3835342d524c2d50726f642d52656c656173650000c32bf30403029e99000001b2f8c00093d5f2d60cba1b650107706c6179657200c299000081d0acf30ec2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000818080f00fc2fcb4008b390000ce99000000cecbf40000cf48740002d299380000d29b6500809b86e3bfd1ae06d699000081d0acf30e009e99000001b2f8c00093d5f2d60cba1b6501077365636f6e6400c299000082d0acf30ec2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000818080f00fc2fcb4008b390000ce99000001cecbf40000cf48740002d299380000d29b6500809b86e3bfd1ae06d699000082d0acf30e00ca58730604da1b35039a9d0000009f2a6409060101b61e260000b73a640001cb0da30000cb3b340000d73a640082d0acf30e00",
-   "pretty": "    GAME: \n      ADMN: \n        - 2000000001\n      ATTR: \n        ExpectedPlayerCount: '10'\n        GameFlags: '1'\n        GameOwnerId: '77359401'\n        GameOwnerName: 'player'\n        GameType: '1'\n        LevelId: '0'\n        ServerBuildVersion: '1.0.903.854-RL-Prod-Release'\n      CAP: \n        - 10\n        - 0\n      GID: 1\n      GNAM: \"player's Game\"\n      GSET: 1286\n      GSTA: 130\n      HNET: \n        - ('union', 2, {'EXIP': {'IP': 2130706433, 'PORT': 10042}, 'INIP': {'IP': 2130706433, 'PORT': 10042}})\n      MCAP: 10\n      NTOP: 1\n      PHST: \n        HPID: 3000000001\n        HSLT: 0\n      PRES: 1\n      PSAS: 'local'\n      SEED: 7919\n      TCAP: 5\n      THST: \n        HPID: 3000000001\n        HSLT: 0\n      TIDS: \n        - 1\n        - 2\n      UUID: '00000000-0000-0000-0000-000000000001'\n      VSTR: '1.0.903.854-RL-Prod-Release'\n    PROS: \n      - \n        GID: 1\n        LOC: 1701729619\n        NAME: 'player'\n        PID: 2000000001\n        PNET: \n          <union member 2>\n            VALU: \n              EXIP: \n                IP: 2130706433\n                PORT: 3659\n              INIP: \n                IP: 2130706433\n                PORT: 3659\n        SID: 0\n        SLOT: 0\n        STAT: 2\n        TIDX: 0\n        TIME: 1791405059000000\n        UID: 2000000001\n      - \n        GID: 1\n        LOC: 1701729619\n        NAME: 'second'\n        PID: 2000000002\n        PNET: \n          <union member 2>\n            VALU: \n              EXIP: \n                IP: 2130706433\n                PORT: 3659\n              INIP: \n                IP: 2130706433\n                PORT: 3659\n        SID: 1\n        SLOT: 0\n        STAT: 2\n        TIDX: 0\n        TIME: 1791405059000000\n        UID: 2000000002\n    REAS: \n      <union member 4>\n        VALU: \n          FIT: 0\n          GRID: \n            (6, 1, 1)\n          MAXF: 0\n          MSID: 1\n          RPVC: 0\n          RSLT: 0\n          USID: 2000000002"
+   "hex": "9e1b6503864b6e04000181d0acf30e874d3205010107144578706563746564506c61796572436f756e7400033130000a47616d65466c616773000231000c47616d654f776e6572496400093737333539343031000e47616d654f776e65724e616d650007706c61796572000947616d655479706500023100084c6576656c496400023000135365727665724275696c6456657273696f6e001c312e302e3930332e3835342d524c2d50726f642d52656c65617365008e1c000400020a009e990000019ee86d010e706c6179657227732047616d65009f39740086149f3d21008202a2e97404030102978a7003a7000000818080f00fc2fcb400ba9c0100a6ea7003a7000000818080f00fc2fcb400ba9c010000b63870000abb4bf00001c28cf403a30a640081f882ad16a33b34000000c329730001c3387301066c6f63616c00ce596400af7bd238700005d28cf403a30a640081f882ad16a33b34000000d299330400020102d75a64012530303030303030302d303030302d303030302d303030302d30303030303030303030303100db3d32011c312e302e3930332e3835342d524c2d50726f642d52656c656173650000c32bf30403029e99000001b2f8c00093d5f2d60cba1b650107706c6179657200c299000081d0acf30ec2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000818080f00fc2fcb4008b390000ce99000000cecbf40000cf48740002d299380000d29b6500809b86e3bfd1ae06d699000081d0acf30e009e99000001b2f8c00093d5f2d60cba1b6501077365636f6e6400c299000082d0acf30ec2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000818080f00fc2fcb4008b390000ce99000001cecbf40000cf48740002d299380000d29b6500809b86e3bfd1ae06d699000082d0acf30e00ca58730604da1b35039a9d0000009f2a6409060181897ab61e260000b73a640001cb0da30000cb3b340000d73a640082d0acf30e00",
+   "pretty": "    GAME: \n      ADMN: \n        - 2000000001\n      ATTR: \n        ExpectedPlayerCount: '10'\n        GameFlags: '1'\n        GameOwnerId: '77359401'\n        GameOwnerName: 'player'\n        GameType: '1'\n        LevelId: '0'\n        ServerBuildVersion: '1.0.903.854-RL-Prod-Release'\n      CAP: \n        - 10\n        - 0\n      GID: 1\n      GNAM: \"player's Game\"\n      GSET: 1286\n      GSTA: 130\n      HNET: \n        - ('union', 2, {'EXIP': {'IP': 2130706433, 'PORT': 10042}, 'INIP': {'IP': 2130706433, 'PORT': 10042}})\n      MCAP: 10\n      NTOP: 1\n      PHST: \n        HPID: 3000000001\n        HSLT: 0\n      PRES: 1\n      PSAS: 'local'\n      SEED: 7919\n      TCAP: 5\n      THST: \n        HPID: 3000000001\n        HSLT: 0\n      TIDS: \n        - 1\n        - 2\n      UUID: '00000000-0000-0000-0000-000000000001'\n      VSTR: '1.0.903.854-RL-Prod-Release'\n    PROS: \n      - \n        GID: 1\n        LOC: 1701729619\n        NAME: 'player'\n        PID: 2000000001\n        PNET: \n          <union member 2>\n            VALU: \n              EXIP: \n                IP: 2130706433\n                PORT: 3659\n              INIP: \n                IP: 2130706433\n                PORT: 3659\n        SID: 0\n        SLOT: 0\n        STAT: 2\n        TIDX: 0\n        TIME: 1791405059000000\n        UID: 2000000001\n      - \n        GID: 1\n        LOC: 1701729619\n        NAME: 'second'\n        PID: 2000000002\n        PNET: \n          <union member 2>\n            VALU: \n              EXIP: \n                IP: 2130706433\n                PORT: 3659\n              INIP: \n                IP: 2130706433\n                PORT: 3659\n        SID: 1\n        SLOT: 0\n        STAT: 2\n        TIDX: 0\n        TIME: 1791405059000000\n        UID: 2000000002\n    REAS: \n      <union member 4>\n        VALU: \n          FIT: 0\n          GRID: \n            (6, 1, 1000001)\n          MAXF: 0\n          MSID: 1\n          RPVC: 0\n          RSLT: 0\n          USID: 2000000002"
   },
   {
    "name": "createplaygroup_party_reply",
-   "hex": "a6e9af03874d320501010096e8b60000a33a640000aafa6e0000b6ca6d0005ba1b65012232663165346339612d306237642d346532312d396333662d35613662376338643900bb4bf00000bf7bb20081d0acf30ec27a640001c329730000d6b979010100d70cb30000d75a64010100dafa70000000",
-   "pretty": "    INFO: \n      ATTR: {}\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 5\n      NAME: '2f1e4c9a-0b7d-4e21-9c3f-5a6b7c8d9'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1\n      PRES: 0\n      UKEY: ''\n      UPRS: 0\n      UUID: ''\n      VOIP: 0"
+   "hex": "a6e9af03874d320501010096e8b60000a33a640000aafa6e0000b6ca6d0005ba1b65012232663165346339612d306237642d346532312d396333662d35613662376338643900bb4bf00000bf7bb20081d0acf30ec27a640081897ac329730000d6b979010100d70cb30000d75a64010100dafa70000000",
+   "pretty": "    INFO: \n      ATTR: {}\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 5\n      NAME: '2f1e4c9a-0b7d-4e21-9c3f-5a6b7c8d9'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1000001\n      PRES: 0\n      UKEY: ''\n      UPRS: 0\n      UUID: ''\n      VOIP: 0"
   },
   {
    "name": "notifyjoinplaygroup_party_notification",
-   "hex": "a6e9af03874d320501010096e8b60000a33a640000aafa6e0000b6ca6d0005ba1b65012232663165346339612d306237642d346532312d396333662d35613662376338643900bb4bf00000bf7bb20081d0acf30ec27a640001c329730000d6b979010100d70cb30000d75a64010100dafa70000000b6ccf4040301ab4a6d0083b0b5ac0dc25cad001fce99000000d73972038699000081a8d6b90786cbe30093d5f2d60ca640000081d0acf30eba1b650107706c61796572000000d739720081d0acf30e",
-   "pretty": "    INFO: \n      ATTR: {}\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 5\n      NAME: '2f1e4c9a-0b7d-4e21-9c3f-5a6b7c8d9'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1\n      PRES: 0\n      UKEY: ''\n      UPRS: 0\n      UUID: ''\n      VOIP: 0\n    MLST: \n      - \n        JTIM: 1791405059\n        PERM: 31\n        SID: 0\n        USER: \n          AID: 1000000001\n          ALOC: 1701729619\n          ID: 2000000001\n          NAME: 'player'\n    USER: 2000000001"
+   "hex": "a6e9af03874d320501010096e8b60000a33a640000aafa6e0000b6ca6d0005ba1b65012232663165346339612d306237642d346532312d396333662d35613662376338643900bb4bf00000bf7bb20081d0acf30ec27a640081897ac329730000d6b979010100d70cb30000d75a64010100dafa70000000b6ccf4040301ab4a6d0083b0b5ac0dc25cad001fce99000000d73972038699000081a8d6b90786cbe30093d5f2d60ca640000081d0acf30eba1b650107706c61796572000000d739720081d0acf30e",
+   "pretty": "    INFO: \n      ATTR: {}\n      ENBV: 0\n      HSID: 0\n      JOIN: 0\n      MLIM: 5\n      NAME: '2f1e4c9a-0b7d-4e21-9c3f-5a6b7c8d9'\n      NTOP: 0\n      OWNR: 2000000001\n      PGID: 1000001\n      PRES: 0\n      UKEY: ''\n      UPRS: 0\n      UUID: ''\n      VOIP: 0\n    MLST: \n      - \n        JTIM: 1791405059\n        PERM: 31\n        SID: 0\n        USER: \n          AID: 1000000001\n          ALOC: 1701729619\n          ID: 2000000001\n          NAME: 'player'\n    USER: 2000000001"
   },
   {
    "name": "notifyplaygroupattributesset_notification",
-   "hex": "874d3205010101124d617463686d616b696e675374617475730006317c317c3000c27a640001",
-   "pretty": "    ATTR: \n      MatchmakingStatus: '1|1|0'\n    PGID: 1"
+   "hex": "874d3205010101124d617463686d616b696e675374617475730006317c317c3000c27a640081897a",
+   "pretty": "    ATTR: \n      MatchmakingStatus: '1|1|0'\n    PGID: 1000001"
   },
   {
    "name": "notifymemberattributesset_notification",
-   "hex": "874d32050101010a6d656d62657247454d000230009699000082d0acf30ec27a640001",
-   "pretty": "    ATTR: \n      memberGEM: '0'\n    EID: 2000000002\n    PGID: 1"
+   "hex": "874d32050101010a6d656d62657247454d000230009699000082d0acf30ec27a640081897a",
+   "pretty": "    ATTR: \n      memberGEM: '0'\n    EID: 2000000002\n    PGID: 1000001"
   },
   {
    "name": "notifyleaderchange_notification",
-   "hex": "a33a640001b299000082d0acf30ec27a640001",
-   "pretty": "    HSID: 1\n    LID: 2000000002\n    PGID: 1"
+   "hex": "a33a640001b299000082d0acf30ec27a640081897a",
+   "pretty": "    HSID: 1\n    LID: 2000000002\n    PGID: 1000001"
   },
   {
    "name": "notifymemberpermissionschange_notification",
-   "hex": "b299000082d0acf30ec25cad001fc27a640001",
-   "pretty": "    LID: 2000000002\n    PERM: 31\n    PGID: 1"
+   "hex": "b299000082d0acf30ec25cad001fc27a640081897a",
+   "pretty": "    LID: 2000000002\n    PERM: 31\n    PGID: 1000001"
   },
   {
    "name": "notifyjoincontrolschange_notification",
-   "hex": "bf096e0001c27a640001",
-   "pretty": "    OPEN: 1\n    PGID: 1"
+   "hex": "bf096e0001c27a640081897a",
+   "pretty": "    OPEN: 1\n    PGID: 1000001"
   },
   {
    "name": "notifydestroyplaygroup_notification",
-   "hex": "c27a640001ca58730000",
-   "pretty": "    PGID: 1\n    REAS: 0"
+   "hex": "c27a640081897aca58730000",
+   "pretty": "    PGID: 1000001\n    REAS: 0"
   },
   {
    "name": "sendmessage_reply",
@@ -343,8 +343,8 @@
   },
   {
    "name": "notifymessage_pvpinvite_notification",
-   "hex": "9ac8670000b67a640001ba1b650107706c6179657200c39b2403874d320500010480805807706c61796572008380580231008580580231008680580230009ac8670000cf48740000d219c00000d2993304000182d0acf30ed34e700882e00301d39c2500abb4d0f60200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
-   "pretty": "    FLAG: 0\n    MGID: 1\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        720896: 'player'\n        720899: '1'\n        720901: '1'\n        720902: '0'\n      FLAG: 0\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 2000000002\n      TTYP: \n        (30722, 1)\n      TYPE: 392826155\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
+   "hex": "9ac8670000b67a640001ba1b650107706c6179657200c39b2403874d320500010480805807706c61796572008380580831303030303031008580580231008680580230009ac8670000cf48740000d219c00000d2993304000182d0acf30ed34e700882e00301d39c2500abb4d0f60200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
+   "pretty": "    FLAG: 0\n    MGID: 1\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        720896: 'player'\n        720899: '1000001'\n        720901: '1'\n        720902: '0'\n      FLAG: 0\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 2000000002\n      TTYP: \n        (30722, 1)\n      TYPE: 392826155\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
   },
   {
    "name": "notifymessage_inviteanswer_notification",
@@ -353,8 +353,8 @@
   },
   {
    "name": "notifymessage_chat_notification",
-   "hex": "9ac8670000b67a640003ba1b650107706c6179657200c39b2403874d320500010382fc0706676c2068660083805802320089805806676c206866009ac8670006cf48740000d219c00000d2993304000101d34e70080601d39c25000200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
-   "pretty": "    FLAG: 0\n    MGID: 3\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        65282: 'gl hf'\n        720899: '2'\n        720905: 'gl hf'\n      FLAG: 6\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 1\n      TTYP: \n        (6, 1)\n      TYPE: 2\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
+   "hex": "9ac8670000b67a640003ba1b650107706c6179657200c39b2403874d320500010382fc0706676c2068660083805802320089805806676c206866009ac8670006cf48740000d219c00000d2993304000181897ad34e70080601d39c25000200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
+   "pretty": "    FLAG: 0\n    MGID: 3\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        65282: 'gl hf'\n        720899: '2'\n        720905: 'gl hf'\n      FLAG: 6\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 1000001\n      TTYP: \n        (6, 1)\n      TYPE: 2\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
   },
   {
    "name": "notifymessage_whisper_notification",
@@ -758,8 +758,8 @@
   },
   {
    "name": "notifymessage_joincode_party_notification",
-   "hex": "9ac8670000b67a640005ba1b650107706c6179657200c39b2403874d320500010480805807706c61796572008380580231008580580b31303030303030303030008680580230009ac8670000cf48740000d219c00000d2993304000182d0acf30ed34e700882e00301d39c2500abb4d0f60200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
-   "pretty": "    FLAG: 0\n    MGID: 5\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        720896: 'player'\n        720899: '1'\n        720901: '1000000000'\n        720902: '0'\n      FLAG: 0\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 2000000002\n      TTYP: \n        (30722, 1)\n      TYPE: 392826155\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
+   "hex": "9ac8670000b67a640005ba1b650107706c6179657200c39b2403874d320500010480805807706c61796572008380580831303030303031008580580b31303030303030303030008680580230009ac8670000cf48740000d219c00000d2993304000182d0acf30ed34e700882e00301d39c2500abb4d0f60200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
+   "pretty": "    FLAG: 0\n    MGID: 5\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        720896: 'player'\n        720899: '1000001'\n        720901: '1000000000'\n        720902: '0'\n      FLAG: 0\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 2000000002\n      TTYP: \n        (30722, 1)\n      TYPE: 392826155\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
   },
   {
    "name": "notifymessage_joincode_practice_notification",
@@ -783,18 +783,18 @@
   },
   {
    "name": "roomadded_notification",
-   "hex": "8e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350000c33de4010100cada640001",
-   "pretty": "    CAP: 50\n    CTID: 1\n    NAME: 'General'\n    POPU: 0\n    PSWD: ''\n    RMID: 1"
+   "hex": "8e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350000c33de4010100cada64000a",
+   "pretty": "    CAP: 50\n    CTID: 1\n    NAME: 'General'\n    POPU: 0\n    PSWD: ''\n    RMID: 10"
   },
   {
    "name": "roomadded_second_notification",
-   "hex": "8e1c0000328f4a640001ba1b6501124c6f6f6b696e6720666f722067726f757000c2fc350000c33de4010100cada640002",
-   "pretty": "    CAP: 50\n    CTID: 1\n    NAME: 'Looking for group'\n    POPU: 0\n    PSWD: ''\n    RMID: 2"
+   "hex": "8e1c0000328f4a640001ba1b6501124c6f6f6b696e6720666f722067726f757000c2fc350000c33de4010100cada64000b",
+   "pretty": "    CAP: 50\n    CTID: 1\n    NAME: 'Looking for group'\n    POPU: 0\n    PSWD: ''\n    RMID: 11"
   },
   {
    "name": "roomupdated_notification",
-   "hex": "8e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350002c33de4010100cada640001",
-   "pretty": "    CAP: 50\n    CTID: 1\n    NAME: 'General'\n    POPU: 2\n    PSWD: ''\n    RMID: 1"
+   "hex": "8e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350002c33de4010100cada64000a",
+   "pretty": "    CAP: 50\n    CTID: 1\n    NAME: 'General'\n    POPU: 2\n    PSWD: ''\n    RMID: 10"
   },
   {
    "name": "selectcategoryupdates_view_reply",
@@ -803,48 +803,48 @@
   },
   {
    "name": "joinroom_reply",
-   "hex": "8e4874038e1c2100328f4a640001925ce301125075626c6963206368617420726f6f6d7300929cf001075075626c6963009ac8670000ba1b6501077075626c696300db7a64000100b64874038baa640081d0acf30ecada64000100ca4874038e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350001c33de4010100cada64000100da487403929cf0010b4368617420726f6f6d7300ba1b650109616c6c526f6f6d7300db7a64000100da5cb30000",
-   "pretty": "    CDAT: \n      CAPA: 50\n      CTID: 1\n      DESC: 'Public chat rooms'\n      DISP: 'Public'\n      FLAG: 0\n      NAME: 'public'\n      VWID: 1\n    MDAT: \n      BZID: 2000000001\n      RMID: 1\n    RDAT: \n      CAP: 50\n      CTID: 1\n      NAME: 'General'\n      POPU: 1\n      PSWD: ''\n      RMID: 1\n    VDAT: \n      DISP: 'Chat rooms'\n      NAME: 'allRooms'\n      VWID: 1\n    VERS: 0"
+   "hex": "8e4874038e1c2100328f4a640001925ce301125075626c6963206368617420726f6f6d7300929cf001075075626c6963009ac8670000ba1b6501077075626c696300db7a64000100b64874038baa640081d0acf30ecada64000a00ca4874038e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350001c33de4010100cada64000a00da487403929cf0010b4368617420726f6f6d7300ba1b650109616c6c526f6f6d7300db7a64000100da5cb30000",
+   "pretty": "    CDAT: \n      CAPA: 50\n      CTID: 1\n      DESC: 'Public chat rooms'\n      DISP: 'Public'\n      FLAG: 0\n      NAME: 'public'\n      VWID: 1\n    MDAT: \n      BZID: 2000000001\n      RMID: 10\n    RDAT: \n      CAP: 50\n      CTID: 1\n      NAME: 'General'\n      POPU: 1\n      PSWD: ''\n      RMID: 10\n    VDAT: \n      DISP: 'Chat rooms'\n      NAME: 'allRooms'\n      VWID: 1\n    VERS: 0"
   },
   {
    "name": "joinroom_second_reply",
-   "hex": "8e4874038e1c2100328f4a640001925ce301125075626c6963206368617420726f6f6d7300929cf001075075626c6963009ac8670000ba1b6501077075626c696300db7a64000100b64874038baa640082d0acf30ecada64000100ca4874038e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350002c33de4010100cada64000100da487403929cf0010b4368617420726f6f6d7300ba1b650109616c6c526f6f6d7300db7a64000100da5cb30000",
-   "pretty": "    CDAT: \n      CAPA: 50\n      CTID: 1\n      DESC: 'Public chat rooms'\n      DISP: 'Public'\n      FLAG: 0\n      NAME: 'public'\n      VWID: 1\n    MDAT: \n      BZID: 2000000002\n      RMID: 1\n    RDAT: \n      CAP: 50\n      CTID: 1\n      NAME: 'General'\n      POPU: 2\n      PSWD: ''\n      RMID: 1\n    VDAT: \n      DISP: 'Chat rooms'\n      NAME: 'allRooms'\n      VWID: 1\n    VERS: 0"
+   "hex": "8e4874038e1c2100328f4a640001925ce301125075626c6963206368617420726f6f6d7300929cf001075075626c6963009ac8670000ba1b6501077075626c696300db7a64000100b64874038baa640082d0acf30ecada64000a00ca4874038e1c0000328f4a640001ba1b65010847656e6572616c00c2fc350002c33de4010100cada64000a00da487403929cf0010b4368617420726f6f6d7300ba1b650109616c6c526f6f6d7300db7a64000100da5cb30000",
+   "pretty": "    CDAT: \n      CAPA: 50\n      CTID: 1\n      DESC: 'Public chat rooms'\n      DISP: 'Public'\n      FLAG: 0\n      NAME: 'public'\n      VWID: 1\n    MDAT: \n      BZID: 2000000002\n      RMID: 10\n    RDAT: \n      CAP: 50\n      CTID: 1\n      NAME: 'General'\n      POPU: 2\n      PSWD: ''\n      RMID: 10\n    VDAT: \n      DISP: 'Chat rooms'\n      NAME: 'allRooms'\n      VWID: 1\n    VERS: 0"
   },
   {
    "name": "roommemberjoined_notification",
-   "hex": "8baa640081d0acf30ecada640001",
-   "pretty": "    BZID: 2000000001\n    RMID: 1"
+   "hex": "8baa640081d0acf30ecada64000a",
+   "pretty": "    BZID: 2000000001\n    RMID: 10"
   },
   {
    "name": "roommemberjoined_second_notification",
-   "hex": "8baa640082d0acf30ecada640001",
-   "pretty": "    BZID: 2000000002\n    RMID: 1"
+   "hex": "8baa640082d0acf30ecada64000a",
+   "pretty": "    BZID: 2000000002\n    RMID: 10"
   },
   {
    "name": "roommemberleft_notification",
-   "hex": "b62a640082d0acf30ecada640001",
-   "pretty": "    MBID: 2000000002\n    RMID: 1"
+   "hex": "b62a640082d0acf30ecada64000a",
+   "pretty": "    MBID: 2000000002\n    RMID: 10"
   },
   {
    "name": "leaveroom_reply",
-   "hex": "8f4a640001cada640001",
-   "pretty": "    CTID: 1\n    RMID: 1"
+   "hex": "8f4a640001cada64000a",
+   "pretty": "    CTID: 1\n    RMID: 10"
   },
   {
    "name": "roompopulationupdated_notification",
-   "hex": "c2fc2d050000010102",
-   "pretty": "    POPM: \n      1: 2"
+   "hex": "c2fc2d050000010a02",
+   "pretty": "    POPM: \n      10: 2"
   },
   {
    "name": "roomremoved_notification",
-   "hex": "cada640002",
-   "pretty": "    RMID: 2"
+   "hex": "cada64000b",
+   "pretty": "    RMID: 11"
   },
   {
    "name": "notifymessage_room_notification",
-   "hex": "9ac8670000b67a640009ba1b650107706c6179657200c39b2403874d320500010382fc070b68656c6c6f20726f6f6d008380580230008980580b68656c6c6f20726f6f6d009ac8670006cf48740000d219c00000d2993304000101d34e70081501d39c25000200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
-   "pretty": "    FLAG: 0\n    MGID: 9\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        65282: 'hello room'\n        720899: '0'\n        720905: 'hello room'\n      FLAG: 6\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 1\n      TTYP: \n        (21, 1)\n      TYPE: 2\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
+   "hex": "9ac8670000b67a640009ba1b650107706c6179657200c39b2403874d320500010382fc070b68656c6c6f20726f6f6d008380580230008980580b68656c6c6f20726f6f6d009ac8670006cf48740000d219c00000d299330400010ad34e70081501d39c25000200cf28e50982e0030181d0acf30ed29b650083b0b5ac0d",
+   "pretty": "    FLAG: 0\n    MGID: 9\n    NAME: 'player'\n    PYLD: \n      ATTR: \n        65282: 'hello room'\n        720899: '0'\n        720905: 'hello room'\n      FLAG: 6\n      STAT: 0\n      TAG: 0\n      TIDS: \n        - 10\n      TTYP: \n        (21, 1)\n      TYPE: 2\n    SRCE: \n      (30722, 1, 2000000001)\n    TIME: 1791405059"
   },
   {
    "name": "roomcategoryadded_open_notification",
@@ -853,18 +853,18 @@
   },
   {
    "name": "roomadded_open_notification",
-   "hex": "8e1c0000328f4a6400a80fba1b65010c4d617463686d616b696e6700c2fc350000c33de4010100cada640003",
-   "pretty": "    CAP: 50\n    CTID: 1000\n    NAME: 'Matchmaking'\n    POPU: 0\n    PSWD: ''\n    RMID: 3"
+   "hex": "8e1c0000328f4a6400a80fba1b65010c4d617463686d616b696e6700c2fc350000c33de4010100cada64000c",
+   "pretty": "    CAP: 50\n    CTID: 1000\n    NAME: 'Matchmaking'\n    POPU: 0\n    PSWD: ''\n    RMID: 12"
   },
   {
    "name": "joinroom_open_reply",
-   "hex": "8e4874038e1c2100328f4a6400a80f925ce301265075626c6963206368617420726f6f6d73206f70656e656420617420746865206c6f67696e00929cf001054f70656e009ac8670000ba1b6501056f70656e00db7a64000100b64874038baa640081d0acf30ecada64000300ca4874038e1c0000328f4a6400a80fba1b65010c4d617463686d616b696e6700c2fc350001c33de4010100cada64000300da487403929cf0010b4368617420726f6f6d7300ba1b650109616c6c526f6f6d7300db7a64000100da5cb30000",
-   "pretty": "    CDAT: \n      CAPA: 50\n      CTID: 1000\n      DESC: 'Public chat rooms opened at the login'\n      DISP: 'Open'\n      FLAG: 0\n      NAME: 'open'\n      VWID: 1\n    MDAT: \n      BZID: 2000000001\n      RMID: 3\n    RDAT: \n      CAP: 50\n      CTID: 1000\n      NAME: 'Matchmaking'\n      POPU: 1\n      PSWD: ''\n      RMID: 3\n    VDAT: \n      DISP: 'Chat rooms'\n      NAME: 'allRooms'\n      VWID: 1\n    VERS: 0"
+   "hex": "8e4874038e1c2100328f4a6400a80f925ce301265075626c6963206368617420726f6f6d73206f70656e656420617420746865206c6f67696e00929cf001054f70656e009ac8670000ba1b6501056f70656e00db7a64000100b64874038baa640081d0acf30ecada64000c00ca4874038e1c0000328f4a6400a80fba1b65010c4d617463686d616b696e6700c2fc350001c33de4010100cada64000c00da487403929cf0010b4368617420726f6f6d7300ba1b650109616c6c526f6f6d7300db7a64000100da5cb30000",
+   "pretty": "    CDAT: \n      CAPA: 50\n      CTID: 1000\n      DESC: 'Public chat rooms opened at the login'\n      DISP: 'Open'\n      FLAG: 0\n      NAME: 'open'\n      VWID: 1\n    MDAT: \n      BZID: 2000000001\n      RMID: 12\n    RDAT: \n      CAP: 50\n      CTID: 1000\n      NAME: 'Matchmaking'\n      POPU: 1\n      PSWD: ''\n      RMID: 12\n    VDAT: \n      DISP: 'Chat rooms'\n      NAME: 'allRooms'\n      VWID: 1\n    VERS: 0"
   },
   {
    "name": "leaveroom_open_reply",
-   "hex": "8f4a6400a80fcada640003",
-   "pretty": "    CTID: 1000\n    RMID: 3"
+   "hex": "8f4a6400a80fcada64000c",
+   "pretty": "    CTID: 1000\n    RMID: 12"
   },
   {
    "name": "region3_getusersettings_default_reply",
@@ -1025,8 +1025,8 @@
   },
   {
    "name": "startmatchmaking_party_request",
-   "hex": "874d3205010106144578706563746564506c61796572436f756e7400033130000a47616d65466c616773000231000c47616d654f776e6572496400093737333539343031000e47616d654f776e65724e616d650007706c61796572000947616d655479706500023100084c6576656c4964000230008b4c2c090601018f2a740386786d0300870b3203008f5cf4030092e9800392e98000a501009e5bc003d28b24010100009ee86d03cf58b301010000ba1d0003d28b2401010000c30b3203c3397409000000ca5c70000000c33c8003d28b24010f7370656369666963526567696f6e0000ca1bab03d28b24010100da1b35000100caccf4040302ba1b65011067616d6573506c6179656452756c6500d28b24010b6465636179506c75733000da1b35040101044e65770000ba1b65010c7072656d61646552756c6500d28b24010b6465636179506c75733000da1b3504010102320000cb3eb203c2387000bfff07c2da6e000000ce9ea503a73ce70000c238700001c23bb40001c2da6e0001d28b2401010000d2586d03c238700005c23bb40005c2da6e0001ce4a660000d28b2401127265717569726545786163744d6174636800d2990000beff07d2ccf4040002beff07beff0700d65900050103010b736b696c6c5f52756c65008f686c0000ba1b65010b736b696c6c5f52756c6500bf686c0000d28b24010b6465636179506c7573300000da986203d28b2401010000da9cb403d28b24010100da1b3500010000935c800080aea60a9e5bb400009ee86d010e706c6179657227732047616d65009f39740086149f6972011c312e302e3930332e3835342d524c2d50726f642d52656c6561736500a67baf0000b6f9250002bb4bf00001c21d34050101020c67616d6573506c6179656400044e6577000c7072656d61646553697a6500023200c2d8780000c2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000828080a001c2fcb4008b390000c329730001c638700000dafa700000",
-   "pretty": "    ATTR: \n      ExpectedPlayerCount: '10'\n      GameFlags: '1'\n      GameOwnerId: '77359401'\n      GameOwnerName: 'player'\n      GameType: '1'\n      LevelId: '0'\n    BTPL: \n      (6, 1, 1)\n    CRIT: \n      AGAM: {}\n      APLR: {}\n      CUST: {}\n      DNF: \n        DNF: 101\n      GEO: \n        THLD: ''\n      GNAM: \n        SUBS: ''\n      NAT: \n        THLD: ''\n      PPLR: \n        PSET: \n          (0, 0, 0)\n        REQP: 0\n      PSR: \n        THLD: 'specificRegion'\n      RANK: \n        THLD: ''\n        VALU: 1\n      RLST: \n        - \n          NAME: 'gamesPlayedRule'\n          THLD: 'decayPlus0'\n          VALU: \n            - 'New'\n        - \n          NAME: 'premadeRule'\n          THLD: 'decayPlus0'\n          VALU: \n            - '2'\n      RSZR: \n        PCAP: 65535\n        PMIN: 0\n      SIZE: \n        ISSG: 0\n        PCAP: 1\n        PCNT: 1\n        PMIN: 1\n        THLD: ''\n      TEAM: \n        PCAP: 5\n        PCNT: 5\n        PMIN: 1\n        SDIF: 0\n        THLD: 'requireExactMatch'\n        TID: 65534\n        TLST: \n          - 65534\n          - 65534\n      UED: \n        skill_Rule: \n          CVAL: 0\n          NAME: 'skill_Rule'\n          OVAL: 0\n          THLD: 'decayPlus0'\n      VIAB: \n        THLD: ''\n      VIRT: \n        THLD: ''\n        VALU: 1\n    DUR: 10800000\n    GENT: 0\n    GNAM: \"player's Game\"\n    GSET: 1286\n    GVER: '1.0.903.854-RL-Prod-Release'\n    IGNO: 0\n    MODE: 2\n    NTOP: 1\n    PATT: \n      gamesPlayed: 'New'\n      premadeSize: '2'\n    PMAX: 0\n    PNET: \n      <union member 2>\n        VALU: \n          EXIP: \n            IP: 2130706433\n            PORT: 3659\n          INIP: \n            IP: 167772162\n            PORT: 3659\n    PRES: 1\n    QCAP: 0\n    VOIP: 0"
+   "hex": "874d3205010106144578706563746564506c61796572436f756e7400033130000a47616d65466c616773000231000c47616d654f776e6572496400093737333539343031000e47616d654f776e65724e616d650007706c61796572000947616d655479706500023100084c6576656c4964000230008b4c2c09060181897a8f2a740386786d0300870b3203008f5cf4030092e9800392e98000a501009e5bc003d28b24010100009ee86d03cf58b301010000ba1d0003d28b2401010000c30b3203c3397409000000ca5c70000000c33c8003d28b24010f7370656369666963526567696f6e0000ca1bab03d28b24010100da1b35000100caccf4040302ba1b65011067616d6573506c6179656452756c6500d28b24010b6465636179506c75733000da1b35040101044e65770000ba1b65010c7072656d61646552756c6500d28b24010b6465636179506c75733000da1b3504010102320000cb3eb203c2387000bfff07c2da6e000000ce9ea503a73ce70000c238700001c23bb40001c2da6e0001d28b2401010000d2586d03c238700005c23bb40005c2da6e0001ce4a660000d28b2401127265717569726545786163744d6174636800d2990000beff07d2ccf4040002beff07beff0700d65900050103010b736b696c6c5f52756c65008f686c0000ba1b65010b736b696c6c5f52756c6500bf686c0000d28b24010b6465636179506c7573300000da986203d28b2401010000da9cb403d28b24010100da1b3500010000935c800080aea60a9e5bb400009ee86d010e706c6179657227732047616d65009f39740086149f6972011c312e302e3930332e3835342d524c2d50726f642d52656c6561736500a67baf0000b6f9250002bb4bf00001c21d34050101020c67616d6573506c6179656400044e6577000c7072656d61646553697a6500023200c2d8780000c2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000828080a001c2fcb4008b390000c329730001c638700000dafa700000",
+   "pretty": "    ATTR: \n      ExpectedPlayerCount: '10'\n      GameFlags: '1'\n      GameOwnerId: '77359401'\n      GameOwnerName: 'player'\n      GameType: '1'\n      LevelId: '0'\n    BTPL: \n      (6, 1, 1000001)\n    CRIT: \n      AGAM: {}\n      APLR: {}\n      CUST: {}\n      DNF: \n        DNF: 101\n      GEO: \n        THLD: ''\n      GNAM: \n        SUBS: ''\n      NAT: \n        THLD: ''\n      PPLR: \n        PSET: \n          (0, 0, 0)\n        REQP: 0\n      PSR: \n        THLD: 'specificRegion'\n      RANK: \n        THLD: ''\n        VALU: 1\n      RLST: \n        - \n          NAME: 'gamesPlayedRule'\n          THLD: 'decayPlus0'\n          VALU: \n            - 'New'\n        - \n          NAME: 'premadeRule'\n          THLD: 'decayPlus0'\n          VALU: \n            - '2'\n      RSZR: \n        PCAP: 65535\n        PMIN: 0\n      SIZE: \n        ISSG: 0\n        PCAP: 1\n        PCNT: 1\n        PMIN: 1\n        THLD: ''\n      TEAM: \n        PCAP: 5\n        PCNT: 5\n        PMIN: 1\n        SDIF: 0\n        THLD: 'requireExactMatch'\n        TID: 65534\n        TLST: \n          - 65534\n          - 65534\n      UED: \n        skill_Rule: \n          CVAL: 0\n          NAME: 'skill_Rule'\n          OVAL: 0\n          THLD: 'decayPlus0'\n      VIAB: \n        THLD: ''\n      VIRT: \n        THLD: ''\n        VALU: 1\n    DUR: 10800000\n    GENT: 0\n    GNAM: \"player's Game\"\n    GSET: 1286\n    GVER: '1.0.903.854-RL-Prod-Release'\n    IGNO: 0\n    MODE: 2\n    NTOP: 1\n    PATT: \n      gamesPlayed: 'New'\n      premadeSize: '2'\n    PMAX: 0\n    PNET: \n      <union member 2>\n        VALU: \n          EXIP: \n            IP: 2130706433\n            PORT: 3659\n          INIP: \n            IP: 167772162\n            PORT: 3659\n    PRES: 1\n    QCAP: 0\n    VOIP: 0"
   },
   {
    "name": "updatenetworkinfo_request",
@@ -1040,13 +1040,13 @@
   },
   {
    "name": "joinplaygroup_request",
-   "hex": "c27a640001c2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000828080a001c2fcb4008b390000d6b979010100d7397203869900000086cbe300009788a20200978a640000a640000000ba1b65010100bf2a67000000",
-   "pretty": "    PGID: 1\n    PNET: \n      <union member 2>\n        VALU: \n          EXIP: \n            IP: 2130706433\n            PORT: 3659\n          INIP: \n            IP: 167772162\n            PORT: 3659\n    UKEY: ''\n    USER: \n      AID: 0\n      ALOC: 0\n      EXBB: b''\n      EXID: 0\n      ID: 0\n      NAME: ''\n      ORIG: 0"
+   "hex": "c27a640081897ac2e9740602da1b3503978a7003a7000000818080f00fc2fcb4008b3900a6ea7003a7000000828080a001c2fcb4008b390000d6b979010100d7397203869900000086cbe300009788a20200978a640000a640000000ba1b65010100bf2a67000000",
+   "pretty": "    PGID: 1000001\n    PNET: \n      <union member 2>\n        VALU: \n          EXIP: \n            IP: 2130706433\n            PORT: 3659\n          INIP: \n            IP: 167772162\n            PORT: 3659\n    UKEY: ''\n    USER: \n      AID: 0\n      ALOC: 0\n      EXBB: b''\n      EXID: 0\n      ID: 0\n      NAME: ''\n      ORIG: 0"
   },
   {
    "name": "sendmessage_pvpinvite_request",
-   "hex": "874d320500010480805807706c61796572008380580231008580580231008680580230009ac8670000cf48740000d219c00000d2993304000182d0acf30ed34e700882e00301d39c2500abb4d0f602",
-   "pretty": "    ATTR: \n      720896: 'player'\n      720899: '1'\n      720901: '1'\n      720902: '0'\n    FLAG: 0\n    STAT: 0\n    TAG: 0\n    TIDS: \n      - 2000000002\n    TTYP: \n      (30722, 1)\n    TYPE: 392826155"
+   "hex": "874d320500010480805807706c61796572008380580831303030303031008580580231008680580230009ac8670000cf48740000d219c00000d2993304000182d0acf30ed34e700882e00301d39c2500abb4d0f602",
+   "pretty": "    ATTR: \n      720896: 'player'\n      720899: '1000001'\n      720901: '1'\n      720902: '0'\n    FLAG: 0\n    STAT: 0\n    TAG: 0\n    TIDS: \n      - 2000000002\n    TTYP: \n      (30722, 1)\n    TYPE: 392826155"
   },
   {
    "name": "sendmessage_inviteanswer_request",
@@ -1055,8 +1055,8 @@
   },
   {
    "name": "sendmessage_partychat_request",
-   "hex": "874d320500010382fc0706676c2068660083805802320089805806676c206866009ac8670006cf48740000d219c00000d2993304000101d34e70080601d39c250002",
-   "pretty": "    ATTR: \n      65282: 'gl hf'\n      720899: '2'\n      720905: 'gl hf'\n    FLAG: 6\n    STAT: 0\n    TAG: 0\n    TIDS: \n      - 1\n    TTYP: \n      (6, 1)\n    TYPE: 2"
+   "hex": "874d320500010382fc0706676c2068660083805802320089805806676c206866009ac8670006cf48740000d219c00000d2993304000181897ad34e70080601d39c250002",
+   "pretty": "    ATTR: \n      65282: 'gl hf'\n      720899: '2'\n      720905: 'gl hf'\n    FLAG: 6\n    STAT: 0\n    TAG: 0\n    TIDS: \n      - 1000001\n    TTYP: \n      (6, 1)\n    TYPE: 2"
   },
   {
    "name": "sendmessage_whisper_request",
@@ -1245,13 +1245,13 @@
   },
   {
    "name": "joinroom_request",
-   "hex": "8f4a640001a6ea640000a6edb40000c21cf3010100c3686c010100cada640001",
-   "pretty": "    CTID: 1\n    INID: 0\n    INVT: 0\n    PASS: ''\n    PVAL: ''\n    RMID: 1"
+   "hex": "8f4a640001a6ea640000a6edb40000c21cf3010100c3686c010100cada64000a",
+   "pretty": "    CTID: 1\n    INID: 0\n    INVT: 0\n    PASS: ''\n    PVAL: ''\n    RMID: 10"
   },
   {
    "name": "leaveroom_request",
-   "hex": "cada640001",
-   "pretty": "    RMID: 1"
+   "hex": "cada64000a",
+   "pretty": "    RMID: 10"
   },
   {
    "name": "togglejoinedroomnotifications_request",
@@ -1260,13 +1260,13 @@
   },
   {
    "name": "sendmessage_room_request",
-   "hex": "874d320500010382fc070b68656c6c6f20726f6f6d008380580230008980580b68656c6c6f20726f6f6d009ac8670006cf48740000d219c00000d2993304000101d34e70081501d39c250002",
-   "pretty": "    ATTR: \n      65282: 'hello room'\n      720899: '0'\n      720905: 'hello room'\n    FLAG: 6\n    STAT: 0\n    TAG: 0\n    TIDS: \n      - 1\n    TTYP: \n      (21, 1)\n    TYPE: 2"
+   "hex": "874d320500010382fc070b68656c6c6f20726f6f6d008380580230008980580b68656c6c6f20726f6f6d009ac8670006cf48740000d219c00000d299330400010ad34e70081501d39c250002",
+   "pretty": "    ATTR: \n      65282: 'hello room'\n      720899: '0'\n      720905: 'hello room'\n    FLAG: 6\n    STAT: 0\n    TAG: 0\n    TIDS: \n      - 10\n    TTYP: \n      (21, 1)\n    TYPE: 2"
   },
   {
    "name": "joinroom_open_request",
-   "hex": "8f4a6400a80fa6ea640000a6edb40000c21cf3010100c3686c010100cada640003",
-   "pretty": "    CTID: 1000\n    INID: 0\n    INVT: 0\n    PASS: ''\n    PVAL: ''\n    RMID: 3"
+   "hex": "8f4a6400a80fa6ea640000a6edb40000c21cf3010100c3686c010100cada64000c",
+   "pretty": "    CTID: 1000\n    INID: 0\n    INVT: 0\n    PASS: ''\n    PVAL: ''\n    RMID: 12"
   }
  ],
  "errors": [

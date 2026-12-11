@@ -21,6 +21,7 @@
     region       its game\Data\zz_MatchType.snap is current (the play screen's Preferred Region, PREF2)  -> installs it (setup_lane.py's step)
     party region its game\Data\zz_PVPLobby.snap is current (the party lobby's Preferred Region, PREF3b)  -> installs it (setup_lane.py's step)
     shop refund  its game\Data\zz_ItemShop.snap is current (the item shop's inline refund, REFUND2)  -> installs it (setup_lane.py's step)
+    paused line  its game\Data\zz_PauseLine.snap is current (the HUD's paused line, PAUSE2c)  -> installs it (setup_lane.py's step)
     drag option  its game\Data\zz_Options.snap is current (the Options menu's drag scroll check box, DRAGGRAB2a) -> installs it (setup_lane.py's step)
     drag config  its Config.package and Config_Ship.package define the option OptionDragGrab (DRAGGRAB2b) -> patch_config.py --drag-option-only
     collection   its game\Data\zz_CollectionItems.snap is current (the Collection's Items, COLLITEMS2; with server\data\content.json) -> installs it (setup_lane.py's step)
@@ -267,8 +268,8 @@ function Update-ExePatches([string]$copy, [string]$fix) {
     # rating); a copy patched before them is patched again (patch_client.py always starts from Dawngate.exe.orig)
     $exe = Join-Path $copy 'game\Dawngate.exe'
     $patcher = Join-Path $PSScriptRoot 'patch_client.py'
-    $label = 'client exe patches (map names, the profile box''s rating, the UI heaps'' locks, the UI''s numbers, the profile''s averages, the fade at the fog''s edge, the section .dgx, the drag grab, the Profile''s reload, skin and ward ownership)'
-    $want = @('preload=all', 'maptable=on', 'rating=on', 'heaplocks=on', 'numfmt=on', 'averages=on', 'fade=on', 'dgx=on', 'draggrab=on', 'profilereload=on', 'ownership=on')
+    $label = 'client exe patches (map names, the profile box''s rating, the UI heaps'' locks, the UI''s numbers, the profile''s averages, the fade at the fog''s edge, the section .dgx, the drag grab, the Profile''s reload, skin and ward ownership, the frame rate limit, the pause key, menu action and AFK hold)'
+    $want = @('preload=all', 'maptable=on', 'rating=on', 'heaplocks=on', 'numfmt=on', 'averages=on', 'fade=on', 'dgx=on', 'draggrab=on', 'optiontable=on', 'profilereload=on', 'ownership=on', 'fpscap=on', 'pausekey=on', 'pausemenu=on', 'afkhold=on', 'pauseline=on')
     $show = @(& $Python -I $patcher --show $exe)
     if (-not @($want | Where-Object { $show -notcontains $_ }).Count) { Ok $label; return }
     Write-Host "  install  $label (an older patch)" -ForegroundColor Yellow
@@ -424,6 +425,23 @@ try {
             if ($LASTEXITCODE -eq 0) { Ok "the shop's inline refund (game\Data\zz_ItemShop.snap)" }
             else { Missing "installing the shop's inline refund failed (is the game running from client\run_854?)" @(
                 '.venv\Scripts\python -I re\scripts\patch_login_movie.py --spec itemshop client\run_854\Dawngate\game\Data\HUD.snap client\run_854\Dawngate\game\Data\zz_ItemShop.snap') }
+        }
+    }
+    # PAUSE2c: the HUD's paused line (under the score bar while a match is paused, the countdown to the resume) comes from
+    # the added game\Data\zz_PauseLine.snap, byte for byte what setup_lane.py's pause_line_step makes from the copy's own
+    # HUD.snap (setup_all.py's step too)
+    if ((Test-Path $Python) -and (Test-Path (Join-Path $ClientDir 'game\Data\HUD.snap'))) {
+        $data = Join-Path $ClientDir 'game\Data'
+        $lineCode = "import sys; sys.path.insert(0, sys.argv[1]); import setup_lane; m = []; setup_lane.pause_line_step(sys.argv[2], sys.argv[3] == 'check', m); sys.exit(1 if m else 0)"
+        & $Python -I -c $lineCode $PSScriptRoot $data 'check'
+        if ($LASTEXITCODE -eq 0) { Ok "the paused line (game\Data\zz_PauseLine.snap)" }
+        else {
+            Write-Host "  install  the paused line (game\Data\zz_PauseLine.snap)" -ForegroundColor Yellow
+            & $Python -I -c $lineCode $PSScriptRoot $data 'install' | ForEach-Object { Write-Host "           $_" -ForegroundColor Gray }
+            & $Python -I -c $lineCode $PSScriptRoot $data 'check'
+            if ($LASTEXITCODE -eq 0) { Ok "the paused line (game\Data\zz_PauseLine.snap)" }
+            else { Missing "installing the paused line failed (is the game running from client\run_854?)" @(
+                '.venv\Scripts\python -I re\scripts\patch_login_movie.py --spec pauseline client\run_854\Dawngate\game\Data\HUD.snap client\run_854\Dawngate\game\Data\zz_PauseLine.snap') }
         }
     }
     # DRAGGRAB2a: the Options menu's grab-style drag scroll check box (one more of the gameplay tab's own, OptionDragGrab)

@@ -50,9 +50,15 @@ const (
 )
 
 // OptionsLines are the Options menu's gameplay tab's lines: the label of the check box client_ui/options/
-// DragGrabOption.as adds (OptionDragGrab, moviepatch.Options).
+// DragGrabOption.as adds (OptionDragGrab, moviepatch.Options) and of the frame rate limit's dropdown that
+// client_ui/options/FpsCapOption.as adds; and the in-match menu's pause button that client_ui/options/
+// PauseMenuButton.as adds (moviepatch.PauseMenu); and the HUD scale's dropdown that client_ui/options/HudScaleOption.as
+// adds.
 var OptionsLines = map[uint32]string{
 	0x5E70F001: "Grab-style drag scroll (middle mouse)",
+	0x5E70F002: "Frame Rate Limit",
+	0x5E70F003: "PAUSE / UNPAUSE",
+	0x5E70F004: "HUD Scale",
 }
 
 // HUDLines are the item shop's inline refund's lines (client_ui/itemshop/ShopRefund.as's LINE_*): the Sell button's
@@ -124,6 +130,12 @@ var LabsAlertsLines = map[uint32]string{
 	0x5E70E02D: "The enemy is one Binding from victory!",
 	0x5E70E02E: "Most Bindings when time runs out wins!",
 	0x5E70E02F: "Sudden death: next Binding or kill wins!",
+	// PAUSE2c: the HUD's paused line (client_ui/pauseline/PauseLine.as's LINE_*; ~n~ the countdown's seconds, filled
+	// by the class through the game's own token replacement)
+	0x5E70E030: "The game is paused",
+	0x5E70E031: "Paused by the Mortal team",
+	0x5E70E032: "Paused by the Spirit team",
+	0x5E70E033: "Resuming in ~n~",
 }
 
 // LobbyMapLine is the line CustomMatchLobbyUI falls back to (^FE_CustomGameLobby!0x0f2b57c5, after its resultName

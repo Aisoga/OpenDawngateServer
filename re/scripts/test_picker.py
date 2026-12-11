@@ -14,7 +14,8 @@ DAWNGATE_AFTERACTION_OUT), and its HUD.snap with the item shop's inline refund (
 TestBuildItemShop854 wrote with DAWNGATE_ITEMSHOP_OUT), and its code.snap with the Collection's Items
 (DAWNGATE_COLLECTION_GO naming the file TestBuildCollection854 wrote with DAWNGATE_COLLECTION_OUT, and the content
 beside it), and its Options.snap with the Options menu's drag scroll check box (DAWNGATE_OPTIONS_GO naming
-the file TestBuildOptions854 wrote with DAWNGATE_OPTIONS_OUT). --compile also checks that the committed ABC and tags are what the source compiles to (build_picker.py
+the file TestBuildOptions854 wrote with DAWNGATE_OPTIONS_OUT), and its HUD.snap with the paused line (DAWNGATE_PAUSELINE_GO
+naming the file TestBuildPauseLine854 wrote with DAWNGATE_PAUSELINE_OUT). --compile also checks that the committed ABC and tags are what the source compiles to (build_picker.py
 check; needs the Flex SDK and Java).
 
 Usage:
@@ -39,9 +40,9 @@ ITEMSHOP_SYNTH_SHA = "5094c226d16433e5616eaede8b29ea86fb503aa34bb508d9b2a017b9cc
 # the item list of the made-up content (server/testdata/collection/content.json), and a made-up code.snap (the synth
 # movie) with the tags b"OURTAGS" and that list through the collection spec, as collection_test.go pins them
 COLLECTION_LIST_SHA = "60ed944ce678df5c0caea1bf3ff28d8f8f6ebce6f392082d3158fd1c78a5f9ea"
-COLLECTION_SYNTH_SHA = "3012430dd923f121ed0bdf5c6e48320574eddac63f3e758c050bb05d74767474"
+COLLECTION_SYNTH_SHA = "68e53c192509ccf68e14e749060eb5d3a4e58196b1fdf2303cd128d2e7736f36"
 # the same with a second class's tags b"MORETAGS" after them (the lobby's ready check's Part), as collection_test.go
-COLLECTION_SYNTH_TWO_SHA = "3e149615ba7eed38a69713add060232cdb50275197b9cfbf03905db340fd5747"
+COLLECTION_SYNTH_TWO_SHA = "8fea70c7ab74d3149e578f16a77eee88f70479c171536739de4a7ede40423e13"
 # the role-vim tooltip's archive zz_RoleVim.snap (its settings saying "package 1"), as collection_test.go pins it
 ROLEVIM_ARCHIVE_SHA = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
 
@@ -214,7 +215,8 @@ def main(argv):
     ot = plm.tags_of(otags, 0, len(otags))
     check([c for c, *_ in ot] == [39, 82, 76, 70] and ot[-1][3] == len(otags),
           "options_tags.hex: DefineSprite, DoABC, SymbolClass, PlaceObject3")
-    check(plm._pairs(otags, ot[2][2], ot[2][3]) == [(2000, "DragGrabOption")], "its SymbolClass: 2000 -> DragGrabOption")
+    check(plm._pairs(otags, ot[2][2], ot[2][3]) == [(2000, "DragGrabOption"), (74, "OptPanelBody"), (77, "OptPanelBar")],
+          "its SymbolClass: 2000 -> DragGrabOption, the tab's panel body 74 and header bar 77 -> ours (OPTLAYOUT)")
     check(otags[ot[3][2]:ot[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2000, 2000) + b"\0",
           "its PlaceObject3: character 2000 at depth 2000, no name")
     # the game's save stores every root child whose String() holds "CheckBox" as a check box: never our class
@@ -232,6 +234,72 @@ def main(argv):
     check('NAME:String = "OptionDragGrab"' in src_as and 'KEY:String = "^Options!0x5e70f001"' in src_as and
           f'LABEL:String = "{label}"' in src_as,
           "the class's key, locale line and fallback are the setup's (patch_locale.OPTIONS_LINES)")
+    with open(os.path.join(REPO, "client_ui", "options", "FpsCapOption.as"), encoding="utf-8") as f:
+        fps_as = f.read()
+    check('KEY:String = "^Options!0x5e70f002"' in fps_as and
+          f'LABEL:String = "{patch_locale.OPTIONS_LINES[0x5E70F002]}"' in fps_as and "FpsCapOption.make(" in src_as,
+          "FPSCAP: the frame rate limit's key and fallback are the setup's; the drag scroll class makes it")
+    import patch_client  # noqa: E402
+    check('RATES:Array = [%s]' % ", ".join(str(patch_client.FPS_CHOICES[c]) for c in (1, 0, 2, 3, 4, 5)) in fps_as and
+          "CODES:Array = [1, 0, 2, 3, 4, 5]" in fps_as and
+          all(f'"OptionFpsCapBit{i}"' in fps_as for i in range(3)) and "CheckBox" not in "FpsCapOption",
+          "FPSCAP: the dropdown's rates and codes are the exe's table (patch_client.FPS_CHOICES by code)")
+    # HUDSCALE2: the HUD scale's dropdown, the same widget (OptionCodeDropdown.as) above the frame rate limit's
+    with open(os.path.join(REPO, "client_ui", "options", "HudScaleOption.as"), encoding="utf-8") as f:
+        hud_as = f.read()
+    import patch_config  # noqa: E402
+    check('KEY:String = "^Options!0x5e70f004"' in hud_as and
+          f'LABEL:String = "{patch_locale.OPTIONS_LINES[0x5E70F004]}"' in hud_as and "HudScaleOption.make(" in src_as,
+          "HUDSCALE2: the HUD scale's key and fallback are the setup's; the drag scroll class makes it")
+    check('ROWS:Array = ["Auto", "80 %", "90 %", "100 %", "110 %", "125 %", "150 %"]' in hud_as and
+          "CODES:Array = [0, 1, 2, 3, 4, 5, 6]" in hud_as and "FALLBACK:int = 0;" in hud_as and
+          all(f'"OptionHudScaleBit{i}"' in hud_as and f"OptionHudScaleBit{i}" in patch_config.GAME_OPTIONS and
+              b"OptionHudScaleBit%d" % i in patch_client.OPT_NAMES for i in range(3)) and
+          not any("CheckBox" in n for n in ("HudScaleOption", "OptionCodeDropdown", "hudScaleMenu")),
+          "HUDSCALE2: Auto first and the default (all bits off), the bits are the config's options and the exe table's")
+    # PAUSE2b: the in-match menu's pause button, the second movie of the same archive
+    check(len(op.also) == 1 and op.also[0].movie_path == "UI/Scaleform/Options/optionsMM.gfx",
+          "the options archive also holds the in-match menu (optionsMM.gfx)")
+    pm = op.also[0]
+    ptags = plm.spec_tags(pm)
+    pt = plm.tags_of(ptags, 0, len(ptags))
+    check([c for c, *_ in pt] == [39, 82, 76, 70] and pt[-1][3] == len(ptags),
+          "optionsmm_tags.hex: DefineSprite, DoABC, SymbolClass, PlaceObject3")
+    check(plm._pairs(ptags, pt[2][2], pt[2][3]) == [(2000, "PauseMenuButton")], "its SymbolClass: 2000 -> PauseMenuButton")
+    check(ptags[pt[3][2]:pt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2000, 2000) + b"\0",
+          "its PlaceObject3: character 2000 at depth 2000, no name")
+    check(plm.patch_movie(m, b"OURTAGS", pm) == out, "the menu's movie patches as the picker's (the same bytes)")
+    try:
+        plm.patch_movie(plm.patch_movie(m, ptags, pm), ptags, pm)
+        check(False, "refused: the pause button twice")
+    except plm.MovieError as e:
+        check("pause button already" in str(e), f"refused: the pause button twice ({e})")
+    with open(os.path.join(REPO, "client_ui", "options", "PauseMenuButton.as"), encoding="utf-8") as f:
+        pause_as = f.read()
+    check('KEY:String = "^Options!0x5e70f003"' in pause_as and
+          f'LABEL:String = "{patch_locale.OPTIONS_LINES[0x5E70F003]}"' in pause_as and
+          "ACTION:Number = 6;" in pause_as and '"OptionsMM.Closed", ACTION' in pause_as,
+          "PAUSE2b: the button's key and fallback are the setup's; it reports the action 6 (patch_client's pausemenu)")
+    with tempfile.TemporaryDirectory() as td:
+        two = os.path.join(td, "Options.snap")
+        with open(two, "wb") as f:
+            f.write(plm.pack_bytes([(op.movie_path, m), (pm.movie_path, m)]))
+        built = os.path.join(td, "zz_Options.snap")
+        with open(built, "wb") as f:
+            f.write(plm.build(two, spec=op))
+        back = snap.Snap(built)
+        check([e.name for e in back.entries] == [op.movie_path, pm.movie_path] and
+              back.read(back.entries[0]) == plm.patch_movie(m, otags, op) and
+              back.read(back.entries[1]) == plm.patch_movie(m, ptags, pm),
+              "the options archive: the gameplay tab's movie, then the menu's, each with its own class")
+        one = os.path.join(td, "One.snap")
+        with open(one, "wb") as f:
+            f.write(plm.pack_bytes([(op.movie_path, m)]))
+        try:
+            plm.build(one, spec=op)
+            check(False, "refused: an Options.snap without the menu's movie")
+        except plm.MovieError as e:
+            check(pm.movie_path in str(e), f"refused: an Options.snap without the menu's movie ({e})")
     game = game_dir()
     if game:
         osrc = os.path.join(game, "game", "Data", "Options.snap")
@@ -241,7 +309,27 @@ def main(argv):
         tmp.close()
         back = snap.Snap(tmp.name)
         oraw = back.read(back.entries[0])
+        mraw = back.read(back.entries[1])
         os.remove(tmp.name)
+        # PAUSEMENU-MASK: PanelCorner's CUT is the notch's first black column per row of the panel's own picture
+        src = snap.Snap(osrc)
+        dds = src.read(next(e for e in src.entries if e.name.endswith("optionsMM_I6.dds")))
+        dw = struct.unpack_from("<I", dds, 16)[0]
+
+        def grey(x, y):
+            v = struct.unpack_from("<I", dds, 128 + 4 * (y * dw + x))[0]
+            return ((v >> 16) & 255) + ((v >> 8) & 255) + (v & 255)
+        with open(os.path.join(REPO, "client_ui", "options", "PanelCorner.as"), encoding="utf-8") as f:
+            corner_as = f.read()
+        cut = [int(n) for n in corner_as.split("CUT:Array = [", 1)[1].split("]", 1)[0].replace("\n", " ").split(",")]
+        first = [next(x for x in range(380, 418) if grey(x, y) < 15) for y in range(3, 21)]
+        check(len(cut) == 21 and cut[3:] == first and cut[0] == cut[1] == cut[2] == cut[3] - 1 and
+              all(grey(x, y) < 15 for y in range(1, 3) for x in range(cut[0], 416)),
+              f"PanelCorner's cut follows the notch's black in the player's optionsMM_I6.dds (rows 3-20: {first})")
+        mids, mnames, mdepths, _ = plm.scan(zlib.decompress(mraw[8:]))
+        check(back.entries[1].name == pm.movie_path and "PauseMenuButton" in mnames and "maxis.OptionsMM" in mnames and
+              "OptMM_TaskButton" in mnames and 2000 in mids and 2000 in mdepths,
+              "the player's own in-match menu patched (the pause button)")
         ids, names, depths, _ = plm.scan(zlib.decompress(oraw[8:]))
         check(back.entries[0].name == op.movie_path and "DragGrabOption" in names and
               "Options_GameSettings_fla.MainTimeline" in names and "Options_GameSetCheckBox" in names and
@@ -250,6 +338,42 @@ def main(argv):
         if os.environ.get("DAWNGATE_OPTIONS_GO"):  # moviepatch's TestBuildOptions854 output
             with open(os.environ["DAWNGATE_OPTIONS_GO"], "rb") as f:
                 check(f.read() == obuilt, "the Go setup's zz_Options.snap is the same")
+
+    # the HUD's paused line (PAUSE2c): the same patcher with its spec
+    pl_ = plm.SPECS["pauseline"]
+    ptags = plm.read_tags(pl_.tags)
+    pt = plm.tags_of(ptags, 0, len(ptags))
+    check([c for c, *_ in pt] == [39, 82, 76, 70] and pt[-1][3] == len(ptags),
+          "pauseline_tags.hex: DefineSprite, DoABC, SymbolClass, PlaceObject3")
+    check(plm._pairs(ptags, pt[2][2], pt[2][3]) == [(2000, "PauseLine")], "its SymbolClass: 2000 -> PauseLine")
+    check(ptags[pt[3][2]:pt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2000, 2000) + b"\0",
+          "its PlaceObject3: character 2000 at depth 2000, no name")
+    check(plm.patch_movie(m, b"OURTAGS", pl_) == out, "the paused line's spec patches as the picker's (the same bytes)")
+    pabc = ptags[pt[1][2]:pt[1][3]]
+    import patch_client  # noqa: E402
+    import patch_locale  # noqa: E402
+    keys_ok = all(f"^LabsAlerts!0x{k:08x}".encode() in pabc and patch_locale.LABS_ALERTS_LINES[k].encode() in pabc
+                  for k in range(0x5E70E030, 0x5E70E034))
+    check(keys_ok and patch_client.PAUSE_LINE_NAME in pabc and b"Show" in pabc,
+          "the class's name (patch_client.PAUSE_LINE_NAME), Show, keys and fallbacks are the setup's")
+    check(not any(s in pabc for s in (b"Socket", b"ServerChannel", b"dgchannel.json", b"ChatManager", b"URLLoader")),
+          "the paused line holds no socket, channel, chat or loader")
+    game = game_dir()
+    if game:
+        built = plm.build(os.path.join(game, "game", "Data", "HUD.snap"), spec=pl_)
+        tmp = tempfile.NamedTemporaryFile(suffix=".snap", delete=False)
+        tmp.write(built)
+        tmp.close()
+        back = snap.Snap(tmp.name)
+        praw = back.read(back.entries[0])
+        os.remove(tmp.name)
+        ids, names, depths, _ = plm.scan(zlib.decompress(praw[8:]))
+        check(back.entries[0].name == pl_.movie_path and "PauseLine" in names and "maxis.HUDMessages" in names and
+              2000 in ids and 2000 in depths,
+              f"the player's own HUD alert movie patched ({len(built)} bytes, SHA-256 {sha(built)[:16]})")
+        if os.environ.get("DAWNGATE_PAUSELINE_GO"):  # moviepatch's TestBuildPauseLine854 output
+            with open(os.environ["DAWNGATE_PAUSELINE_GO"], "rb") as f:
+                check(f.read() == built, "the Go setup's zz_PauseLine.snap is the same")
 
     # the chat rooms opened by default: the same patcher with its spec
     cr = plm.SPECS["chatrooms"]
@@ -520,9 +644,10 @@ def main(argv):
     check([(p.class_name, p.char_id, p.depth) for p in parts] == [("CollectionItems", 2000, 2000), ("LobbyReady", 2001, 2001),
                                                                   ("LeaderboardRating", 2002, 2002),
                                                                   ("ProfileModes", 2003, 2003),
-                                                                  ("RoleVimTip", 2004, 2004)],
+                                                                  ("RoleVimTip", 2004, 2004),
+                                                                  ("HudScale", 2005, 2005)],
           "the collection spec's classes: CollectionItems 2000/2000, LobbyReady 2001/2001, LeaderboardRating 2002/2002, "
-          "ProfileModes 2003/2003, RoleVimTip 2004/2004")
+          "ProfileModes 2003/2003, RoleVimTip 2004/2004, HudScale 2005/2005")
     ltags = plm.read_tags(parts[1].tags)
     lt = plm.tags_of(ltags, 0, len(ltags))
     check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags) and
@@ -581,15 +706,32 @@ def main(argv):
     check(all(f"^HUD!0x{i:08x}".encode() in vtags and patch_locale.HUD_LINES[i].encode() in vtags
               for i in range(0x5E70C102, 0x5E70C10F)),
           "the role-vim class's texts: the locale step's HUD lines 0x5e70c102-0x5e70c10e, keys and English fallbacks")
-    check(cs.extra == ((plm.ROLEVIM_SETTINGS_PATH, b"dawngate-rolevim\t1\npackage\t0\nend\n"),) and
+    check(cs.extra[0] == (plm.ROLEVIM_SETTINGS_PATH, b"dawngate-rolevim\t1\npackage\t0\nend\n") and
           plm.ROLEVIM_SETTINGS_ON == b"dawngate-rolevim\t1\npackage\t1\nend\n",
           "the role-vim settings: package 0 in the front end's archive, package 1 in the step's")
     rv = plm.role_vim_archive()
     check(sha(rv) == ROLEVIM_ARCHIVE_SHA and plm.ROLEVIM_ARCHIVE.lower() > os.path.basename(cs.rel).lower(),
           f"zz_RoleVim.snap as collection_test.go pins it ({len(rv)} bytes), sorting after zz_CollectionItems.snap")
-    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags,
-          "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, the Profile's, then the "
-          "role-vim tooltip's")
+    # the HUD scale: the sixth class (character and depth 2005; HUDSCALE3), its settings "on 1" in the archive
+    htags = plm.read_tags(parts[5].tags)
+    ht = plm.tags_of(htags, 0, len(htags))
+    check([c for c, *_ in ht] == [39, 82, 76, 70] and ht[-1][3] == len(htags) and
+          plm._pairs(htags, ht[2][2], ht[2][3]) == [(2005, "HudScale")] and
+          htags[ht[3][2]:ht[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2005, 2005) + b"\0" and
+          htags[ht[1][2]:ht[1][2] + 13] == b"\x01\0\0\0hudscale\0" and
+          all(s in htags for s in (b"Options.GetGameSettings", b"Options.IsShown", b"OptionHudScaleBit0",
+                                   b"OptionHudScaleBit2", b"Collection/dghudscale.json", b"saveResolution",
+                                   b"currentStageResolution", b"mcRightSide", b"dgPauseLine", b"concatenatedMatrix")),
+          "hudscale_tags.hex: DefineSprite, DoABC, SymbolClass 2005 -> HudScale, PlaceObject3 at 2005")
+    check(all(w not in htags for w in (b"Socket", b"ServerChannel", b"Channel/dgchannel.json", b"ChatManager",
+                                       b"PositionOnScreen", b"setSize")),
+          "hudscale_tags.hex: no socket, UI channel or chat, no part's own layout call")
+    check(cs.extra[1] == (plm.HUDSCALE_SETTINGS_PATH, b"dawngate-hudscale\t1\non\t1\nend\n") and len(cs.extra) == 2 and
+          plm.HUDSCALE_SETTINGS_PATH == "UI/Scaleform/Collection/dghudscale.json",
+          "the HUD scale's settings in the front end's archive: on 1 (moviepatch.HudScaleSettings)")
+    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags,
+          "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, the Profile's, the "
+          "role-vim tooltip's, then the HUD scale's")
     if game and os.environ.get("DAWNGATE_COLLECTION_GO"):
         # moviepatch's TestBuildCollection854 output and the content it was made from (<file>.content.json)
         go_out = os.environ["DAWNGATE_COLLECTION_GO"]

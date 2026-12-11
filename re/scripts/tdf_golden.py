@@ -651,7 +651,10 @@ B7D_CASES = {
 # (d2f_run2); the server answers with playgroup 1, owned by the creator, then NotifyJoinPlaygroup. A second
 # player (persona 2000000002, "second") joining the same key gets the same playgroup, and the first member is
 # told with NotifyMemberJoinedPlaygroup; a member that disconnects goes with NotifyMemberRemoveFromPlaygroup.
-B11_KEY, B11_PGID = "GG-1", 1
+# CHATIDS: the server numbers its playgroups from PLAYGROUP_ID_BASE + 1 (playgroups.go PlaygroupIDBase), above every
+# chat room id, since the client's chat bar finds a window by its id alone.
+PLAYGROUP_ID_BASE = 1_000_000
+B11_KEY, B11_PGID = "GG-1", PLAYGROUP_ID_BASE + 1
 B11_SECOND_PID, B11_SECOND_NAME, B11_SECOND_UID = 2000000002, "second", 1000000002
 
 
@@ -771,14 +774,14 @@ def b10a_game_setup_party_member():
     with w.union("REAS", 4):
         with w.struct("VALU"):
             w.int("FIT", 0)
-            objid(w, "GRID", 6, 1, 1)
+            objid(w, "GRID", 6, 1, B11_PGID)
             w.int("MAXF", 0).int("MSID", 1).int("RPVC", 0).int("RSLT", 0).int("USID", B11_SECOND_PID)
     return bytes(w)
 
 
 def b10a_party_info(w):  # Blaze::Playgroups::PlaygroupInfo 0x01462028 of a PvP party (createPlaygroup JOIN 0)
     w.map("ATTR", STRING, STRING, []).int("ENBV", 0).int("HSID", 0).int("JOIN", 0).int("MLIM", 5)
-    w.string("NAME", B10A_PARTY_NAME).int("NTOP", 0).int("OWNR", B5_PID).int("PGID", 1).int("PRES", 0)
+    w.string("NAME", B10A_PARTY_NAME).int("NTOP", 0).int("OWNR", B5_PID).int("PGID", B11_PGID).int("PRES", 0)
     return w.string("UKEY", "").int("UPRS", 0).string("UUID", "").int("VOIP", 0)
 
 
@@ -812,20 +815,20 @@ B10A_CASES = {
     "notifyjoinplaygroup_party_notification": b10a_party_join,
     # Blaze::Playgroups::NotifyPlaygroupAttributesSet 0x012ED358: the leader's MatchmakingStatus (kGEMS 1)
     "notifyplaygroupattributesset_notification":
-        lambda: bytes(tdf.Writer().map("ATTR", STRING, STRING, [("MatchmakingStatus", "1|1|0")]).int("PGID", 1)),
+        lambda: bytes(tdf.Writer().map("ATTR", STRING, STRING, [("MatchmakingStatus", "1|1|0")]).int("PGID", B11_PGID)),
     # Blaze::Playgroups::NotifyMemberAttributesSet 0x012ED3A8: the guest's memberGEM
     "notifymemberattributesset_notification":
         lambda: bytes(tdf.Writer().map("ATTR", STRING, STRING, [("memberGEM", "0")]).int("EID", B11_SECOND_PID)
-                      .int("PGID", 1)),
+                      .int("PGID", B11_PGID)),
     # Blaze::Playgroups::NotifyLeaderChange 0x012ED2E0 and NotifyMemberPermissionsChange 0x012ED310: the guest leads
     "notifyleaderchange_notification":
-        lambda: bytes(tdf.Writer().int("HSID", 1).int("LID", B11_SECOND_PID).int("PGID", 1)),
+        lambda: bytes(tdf.Writer().int("HSID", 1).int("LID", B11_SECOND_PID).int("PGID", B11_PGID)),
     "notifymemberpermissionschange_notification":
-        lambda: bytes(tdf.Writer().int("LID", B11_SECOND_PID).int("PERM", 0x1F).int("PGID", 1)),
+        lambda: bytes(tdf.Writer().int("LID", B11_SECOND_PID).int("PERM", 0x1F).int("PGID", B11_PGID)),
     # Blaze::Playgroups::NotifyJoinControlsChange 0x01461FB8: PLAYGROUP_CLOSED (1)
-    "notifyjoincontrolschange_notification": lambda: bytes(tdf.Writer().int("OPEN", 1).int("PGID", 1)),
+    "notifyjoincontrolschange_notification": lambda: bytes(tdf.Writer().int("OPEN", 1).int("PGID", B11_PGID)),
     # Blaze::Playgroups::NotifyDestroyPlaygroup 0x01462110: REAS PLAYGROUP_DESTROY_REASON_DEFAULT (0)
-    "notifydestroyplaygroup_notification": lambda: bytes(tdf.Writer().int("PGID", 1).int("REAS", 0)),
+    "notifydestroyplaygroup_notification": lambda: bytes(tdf.Writer().int("PGID", B11_PGID).int("REAS", 0)),
 }
 
 
@@ -837,7 +840,7 @@ B10C_USER = (0x7802, 1)  # the user ObjectType (.data 0x0146221C)
 B10C_PLAYGROUP = (6, 1)
 B10C_TEXT = "gl hf"
 B10C_PVP_INVITE, B10C_PVP_ANSWER, B10C_CHAT, B10C_WHISPER = 0x176A0D2B, 0xA501C11E, 2, 3
-B10C_INVITE_ATTRS = [(0xB0000, B5_NAME), (0xB0003, "1"), (0xB0005, "1"), (0xB0006, "0")]
+B10C_INVITE_ATTRS = [(0xB0000, B5_NAME), (0xB0003, str(B11_PGID)), (0xB0005, "1"), (0xB0006, "0")]
 B10C_ANSWER_ATTRS = [(0xB0002, "T"), (0xB0005, "1")]
 B10C_CHAT_ATTRS = [(0xFF02, B10C_TEXT), (0xB0003, "2"), (0xB0009, B10C_TEXT)]  # 0xB0003: the channel kind (2 party)
 B10C_WHISPER_ATTRS = [(0xFF02, B10C_TEXT), (0xB0003, "0"), (0xB0004, "false"), (0xB0009, B10C_TEXT)]
@@ -875,7 +878,7 @@ B10C_CASES = {
         lambda: notify_message(2, B11_SECOND_NAME, B11_SECOND_PID, B10C_ANSWER_ATTRS, 0, [B5_PID], B10C_USER,
                                B10C_PVP_ANSWER),
     "notifymessage_chat_notification":
-        lambda: notify_message(3, B5_NAME, B5_PID, B10C_CHAT_ATTRS, 6, [1], B10C_PLAYGROUP, B10C_CHAT),
+        lambda: notify_message(3, B5_NAME, B5_PID, B10C_CHAT_ATTRS, 6, [B11_PGID], B10C_PLAYGROUP, B10C_CHAT),
     "notifymessage_whisper_notification":
         lambda: notify_message(4, B5_NAME, B5_PID, B10C_WHISPER_ATTRS, 7, [B11_SECOND_PID], B10C_USER, B10C_WHISPER),
     # Blaze::Util::FilterUserTextResponse 0x012FCD98: TLST of FilteredUserText 0x014632F8 {DIRT FILTER_RESULT_PASSED, UTXT}
@@ -1484,11 +1487,11 @@ def start_matchmaking_request(party=False):
     only in the persona (id 0x77359401 "player" instead of 0x77359404 "Player") and the dummy LAN address): the client's
     encoder leaves out every empty list and map (AGAM.GIDL, APLR.ALST/ASTS, CVAR, PPLR.PLST, SKLZ, ECRI, PLST, SIDL)
     but writes empty structs, empty strings and zeros; a fresh account (no DMAP game count, so 0) is gamesPlayed "New";
-    UED skill_Rule's CVAL/OVAL are 0. Region NA (specificRegion). With party=True the leader of PvP party 1 (BTPL,
+    UED skill_Rule's CVAL/OVAL are 0. Region NA (specificRegion). With party=True the leader of the first PvP party (BTPL,
     premadeSize 2; not seen live yet). The PNET is B8's with the dummy LAN address."""
     w = tdf.Writer()
     w.map("ATTR", STRING, STRING, B10A_ATTRS)
-    objid(w, "BTPL", 6, 1, 1) if party else objid(w, "BTPL", 0, 0, 0)
+    objid(w, "BTPL", 6, 1, B11_PGID) if party else objid(w, "BTPL", 0, 0, 0)
     with w.struct("CRIT"):
         with w.struct("AGAM"):
             pass
@@ -1569,7 +1572,7 @@ def create_party_request():
 def join_party_request():
     """Playgroups::joinPlaygroup from PVPPlaygroup_Join (0x0068D260): PGID from the invite, PNET the adapter's
     address, UKEY empty, USER at its defaults (JoinPlaygroupRequest 0x012ED238, UserIdentification 0x012F1C70)."""
-    w = tdf.Writer().int("PGID", 1)
+    w = tdf.Writer().int("PGID", B11_PGID)
     with w.union("PNET", 2):
         with w.struct("VALU"):
             ip_pair(w, B8_CLIENT, B8_CLIENT_LAN)
@@ -1845,7 +1848,7 @@ DISCORD3A_CASES = {
                                                  .int("MAX", 10).int("RSN", 6).int("SIZE", 1)),
     # redeemJoinCode's reply {ID, KIND, RSN}
     "redeemjoincode_reply": lambda: bytes(tdf.Writer().int("ID", 1).int("KIND", 1).int("RSN", 0)),
-    "notifymessage_joincode_party_notification": lambda: discord3a_invite(5, 0x176A0D2B, 0xB0003, 1),
+    "notifymessage_joincode_party_notification": lambda: discord3a_invite(5, 0x176A0D2B, 0xB0003, B11_PGID),
     "notifymessage_joincode_practice_notification": lambda: discord3a_invite(6, 0x237748AA, 0xB0004, 7),
     "notifymessage_joincode_custom_notification": lambda: discord3a_invite(7, 0x8FBFA37C, 0xB0004, 7),
 }
@@ -1884,13 +1887,14 @@ LBFIX_CASES = {
 # login), selectCategoryUpdates (VWID 0, then the view's VWID; RoomsAPI 0x00C96430), joinRoom, leaveRoom,
 # toggleJoinedRoomNotifications and selectPseudoRoomUpdates; everything else is pushed. A view whose NAME starts with
 # "allRooms" is the one the rooms manager subscribes to (0x00AAAD60). Made-up ids and names: view 1, category 1, rooms
-# 1 and 2. Classes: RoomViewData 0x012FF778, RoomCategoryData 0x012FF7D8, RoomData 0x012FF8C8, RoomMemberData
+# 10 and 11 (rooms.go FirstChatRoomID: the rooms start at 10, clear of the client's fixed chat window ids "1" and
+# "2"). Classes: RoomViewData 0x012FF778, RoomCategoryData 0x012FF7D8, RoomData 0x012FF8C8, RoomMemberData
 # 0x012FF9D0, JoinRoomResponse 0x012FFB70, LeaveRoomResponse 0x012FFBD0, RoomMemberRemoved 0x01300038,
 # RoomsPopulationUpdate 0x01300010, RoomRemoved 0x01300028, SelectCategoryUpdatesResponse 0x012FFAC0.
-ROOMS1_VIEW, ROOMS1_CATEGORY, ROOMS1_ROOM, ROOMS1_ROOM2 = 1, 1, 1, 2
+ROOMS1_VIEW, ROOMS1_CATEGORY, ROOMS1_ROOM, ROOMS1_ROOM2 = 1, 1, 10, 11
 # ROOMS3: the category of the rooms the client opens by itself (rooms.go AutoOpenCategoryID, AutoRooms.as
-# AUTO_CATEGORY_MIN) and the default's open room, Matchmaking (id 3)
-ROOMS3_CATEGORY, ROOMS3_ROOM, ROOMS3_NAME = 1000, 3, "Matchmaking"
+# AUTO_CATEGORY_MIN) and the default's open room, Matchmaking (id 12)
+ROOMS3_CATEGORY, ROOMS3_ROOM, ROOMS3_NAME = 1000, 12, "Matchmaking"
 ROOMS1_ROOM_OBJ = (0x15, 1)  # the room ObjectType (.data 0x01461144, copied to 0x01BEE294 by 0x01191F00)
 ROOMS1_TEXT = "hello room"
 ROOMS1_CHAT_ATTRS = [(0xFF02, ROOMS1_TEXT), (0xB0003, "0"), (0xB0009, ROOMS1_TEXT)]  # 0xB0003: channel kind 0 (room)
@@ -2073,7 +2077,7 @@ DECODE_CASES = {
     "joinplaygroup_request": join_party_request(),
     "sendmessage_pvpinvite_request": b10c_request(B10C_INVITE_ATTRS, 0, [B11_SECOND_PID], B10C_USER, B10C_PVP_INVITE),
     "sendmessage_inviteanswer_request": b10c_request(B10C_ANSWER_ATTRS, 0, [B5_PID], B10C_USER, B10C_PVP_ANSWER),
-    "sendmessage_partychat_request": b10c_request(B10C_CHAT_ATTRS, 6, [1], B10C_PLAYGROUP, B10C_CHAT),
+    "sendmessage_partychat_request": b10c_request(B10C_CHAT_ATTRS, 6, [B11_PGID], B10C_PLAYGROUP, B10C_CHAT),
     "sendmessage_whisper_request": b10c_request(B10C_WHISPER_ATTRS, 7, [B11_SECOND_PID], B10C_USER, B10C_WHISPER),
     "filterforprofanity_request": filter_for_profanity_request(),
     "lookupuser_request": lookup_user_request(),

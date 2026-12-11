@@ -213,3 +213,33 @@ func TestRulesKeys(t *testing.T) {
 		t.Errorf("an older file: %v", f)
 	}
 }
+
+// PAUSE1: Start-Server.ini's pause keys: in the template with dgserver's defaults, known, passed as dgserver's flags of
+// the same names, which dgserver accepts (and refuses a bad value); none from a file without them.
+func TestPauseKeys(t *testing.T) {
+	cfg, _, err := LoadOrCreate(filepath.Join(t.TempDir(), ServerConfigName), ServerConfigText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range pauseKeys {
+		if !slices.Contains(serverKeys, k) {
+			t.Errorf("%s isn't a known key", k)
+		}
+	}
+	f := PauseFlags(cfg)
+	if got := strings.Join(f, " "); got != "--pause=on --pause-per-team=3 --pause-other-after=60s --pause-max=5m --pause-countdown=3" {
+		t.Errorf("the template's flags: %s", got)
+	}
+	if code := dgserver.Run(append(f, "--print-ports"), dgserver.Hooks{}); code != 0 {
+		t.Errorf("the template's flags: exit %d", code)
+	}
+	if code := dgserver.Run(append(PauseFlags(Config{"pause": "off", "pause_max": "0"}), "--print-ports"), dgserver.Hooks{}); code != 0 {
+		t.Errorf("off: exit %d", code)
+	}
+	if code := dgserver.Run(append(PauseFlags(Config{"pause_countdown": "30"}), "--print-ports"), dgserver.Hooks{}); code != 2 {
+		t.Errorf("pause_countdown = 30: exit %d", code)
+	}
+	if f := PauseFlags(Config{"address": "127.0.0.1"}); len(f) != 0 {
+		t.Errorf("an older file: %v", f)
+	}
+}

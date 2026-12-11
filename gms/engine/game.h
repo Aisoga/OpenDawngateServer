@@ -63,6 +63,10 @@ using LuaTickFn = void(__thiscall*)(void* luaSim);           // GearsLua thread 
 inline LuaTickFn LuaTick = At<LuaTickFn>(0x00875CF0);
 using IsPausedFn = bool(__cdecl*)(void* sim);                // 0x008F9B80
 inline IsPausedFn IsPaused = At<IsPausedFn>(0x008F9B80);
+// PAUSE1: GameTimeManager_SetSimTimePaused (0x008F9AE0), the original server's own pause call: the game timer's +0x28;
+// while set, TimeTick keeps the clock and gives delta 0, and the first delta after it is one frame's
+using SetSimTimePausedFn = void(__cdecl*)(void* sim, bool paused);
+inline SetSimTimePausedFn SetSimTimePaused = At<SetSimTimePausedFn>(0x008F9AE0);
 using GetDtFn = float(__cdecl*)(void* sim);                  // 0x008F99C0, seconds
 inline GetDtFn GetDt = At<GetDtFn>(0x008F99C0);
 using LocomotionTickFn = void(__cdecl*)(int replay, int frame);  // 0x008A6CA0 (server branch when !IsClientGameSimulator)

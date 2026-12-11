@@ -22,9 +22,9 @@ import (
 // pins the same hashes (COLLECTION_LIST_SHA, COLLECTION_SYNTH_SHA).
 const (
 	collectionList  = "60ed944ce678df5c0caea1bf3ff28d8f8f6ebce6f392082d3158fd1c78a5f9ea"
-	collectionSynth = "3012430dd923f121ed0bdf5c6e48320574eddac63f3e758c050bb05d74767474"
+	collectionSynth = "68e53c192509ccf68e14e749060eb5d3a4e58196b1fdf2303cd128d2e7736f36"
 	// the same with a second class, tags "MORETAGS" as LobbyReady at 2001/2001
-	collectionSynthTwo = "3e149615ba7eed38a69713add060232cdb50275197b9cfbf03905db340fd5747"
+	collectionSynthTwo = "8fea70c7ab74d3149e578f16a77eee88f70479c171536739de4a7ede40423e13"
 )
 
 func madeUpContent(t *testing.T) *content.Content {
@@ -196,13 +196,18 @@ func TestCollectionTags(t *testing.T) {
 		t.Fatal(err)
 	}
 	arc, err := snap.Parse(out)
-	if err != nil || len(arc.Entries) != 4 || arc.Entries[0].Name != sp.MoviePath || arc.Entries[1].Name != ItemsPath ||
-		arc.Entries[2].Name != ChannelPath || arc.Entries[3].Name != RoleVimSettingsPath {
-		t.Fatalf("the archive: %v, %+v", err, arc)
+	if err != nil || len(arc.Entries) != 5 || arc.Entries[0].Name != sp.MoviePath || arc.Entries[1].Name != ItemsPath ||
+		arc.Entries[2].Name != ChannelPath || arc.Entries[3].Name != RoleVimSettingsPath ||
+		arc.Entries[4].Name != HudScaleSettingsPath {
+		t.Fatalf("the archive: %v, %d entries", err, len(arc.Entries))
 	}
 	// the role-vim tooltip's default settings: no script package (the role vim step's archive says otherwise)
 	if b, err := arc.Read(arc.Entries[3]); err != nil || string(b) != "dawngate-rolevim\t1\npackage\t0\nend\n" {
 		t.Errorf("the role-vim settings in the archive %q, %v", b, err)
+	}
+	// the HUD scale's settings: on
+	if b, err := arc.Read(arc.Entries[4]); err != nil || string(b) != "dawngate-hudscale\t1\non\t1\nend\n" {
+		t.Errorf("the HUD scale's settings in the archive %q, %v", b, err)
 	}
 	if b, err := arc.Read(arc.Entries[2]); err != nil || string(b) != "dawngate-channel\t1\nhost\t127.0.0.1\nport\t10039\nend\n" {
 		t.Errorf("the channel file in the archive %q, %v", b, err)
@@ -443,6 +448,53 @@ func TestRoleVimTags(t *testing.T) {
 	}
 }
 
+func TestHudScaleTags(t *testing.T) {
+	// DefineSprite 2005, DoABC "hudscale", SymbolClass 2005 -> HudScale, PlaceObject3 at depth 2005
+	p := Collection.More[4]
+	if p.Class != "HudScale" || p.CharID != 2005 || p.Depth != 2005 || !bytes.Equal(p.Tags, HudScaleTags) {
+		t.Fatalf("the sixth Part: %s %d/%d", p.Class, p.CharID, p.Depth)
+	}
+	tags, err := tagsOf(p.Tags, 0, len(p.Tags))
+	if err != nil || len(tags) != 4 || tags[3].end != len(p.Tags) {
+		t.Fatalf("hudscale_tags.hex: %d tags, %v", len(tags), err)
+	}
+	for i, code := range []int{39, 82, 76, 70} {
+		if tags[i].code != code {
+			t.Errorf("tag %d: code %d, want %d", i, tags[i].code, code)
+		}
+	}
+	if d := p.Tags[tags[1].start:tags[1].end]; !bytes.HasPrefix(d, []byte("\x01\x00\x00\x00hudscale\x00")) {
+		t.Errorf("DoABC %x…: not lazy and named hudscale", d[:16])
+	}
+	// the option it reads, the dialog it watches, its settings, the canvases and the globals it sets, the matrices
+	for _, s := range []string{"Options.GetGameSettings", "Options.IsShown", "OptionHudScaleBit0", "OptionHudScaleBit1",
+		"OptionHudScaleBit2", "Collection/dghudscale.json", "dawngate-hudscale", "res1920x1080", "saveResolution",
+		"currentStageResolution", "hud2", "hud3", "ShaperPanel", "mcRightSide", "dgPauseLine", "transform", "matrix",
+		"concatenatedMatrix", "RENDER", "EXIT_FRAME"} {
+		if !bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class lacks %q", s)
+		}
+	}
+	// no socket, no UI channel, no chat, and never a part's own layout call (a layout in every frame)
+	for _, s := range []string{"Socket", "ServerChannel", "Channel/dgchannel.json", "ChatManager", "XMLSocket",
+		"PositionOnScreen", "setSize"} {
+		if bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class holds %q", s)
+		}
+	}
+	ps, err := pairs(p.Tags, tags[2].start, tags[2].end)
+	if err != nil || len(ps) != 1 || ps[0] != (pair{2005, "HudScale"}) {
+		t.Errorf("SymbolClass %+v, %v: want 2005 -> HudScale", ps, err)
+	}
+	d := p.Tags[tags[3].start:tags[3].end]
+	if !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(2005, 2005), []byte{0})) {
+		t.Errorf("PlaceObject3 %x: not character 2005 at depth 2005 without a name", d)
+	}
+	if got := string(HudScaleSettings()); got != "dawngate-hudscale\t1\non\t1\nend\n" {
+		t.Errorf("the settings %q", got)
+	}
+}
+
 // roleVimArchive is zz_RoleVim.snap's SHA-256 (re/scripts/test_picker.py pins the same, ROLEVIM_ARCHIVE_SHA).
 const roleVimArchive = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
 
@@ -489,9 +541,10 @@ func TestBuildCollection854(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, err := snap.Parse(out)
-	if err != nil || len(a.Entries) != 4 || a.Entries[0].Name != sp.MoviePath || a.Entries[1].Name != ItemsPath ||
-		a.Entries[2].Name != ChannelPath || a.Entries[3].Name != RoleVimSettingsPath {
-		t.Fatalf("the archive: %v, %+v", err, a)
+	if err != nil || len(a.Entries) != 5 || a.Entries[0].Name != sp.MoviePath || a.Entries[1].Name != ItemsPath ||
+		a.Entries[2].Name != ChannelPath || a.Entries[3].Name != RoleVimSettingsPath ||
+		a.Entries[4].Name != HudScaleSettingsPath {
+		t.Fatalf("the archive: %v, %d entries", err, len(a.Entries))
 	}
 	movie, err := a.Read(a.Entries[0])
 	if err != nil {
@@ -501,7 +554,7 @@ func TestBuildCollection854(t *testing.T) {
 	if err != nil || !s.names["CollectionItems"] || !s.ids[2000] || !s.depths[2000] || !s.names["LobbyReady"] ||
 		!s.ids[2001] || !s.depths[2001] || !s.names["LeaderboardRating"] || !s.ids[2002] || !s.depths[2002] ||
 		!s.names["ProfileModes"] || !s.ids[2003] || !s.depths[2003] || !s.names["RoleVimTip"] || !s.ids[2004] ||
-		!s.depths[2004] {
+		!s.depths[2004] || !s.names["HudScale"] || !s.ids[2005] || !s.depths[2005] {
 		t.Errorf("the patched movie: %v", err)
 	}
 	// for a byte-for-byte comparison with the Python twin: the archive, and beside it the content it was made from

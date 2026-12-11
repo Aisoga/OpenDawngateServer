@@ -67,8 +67,11 @@ struct Stats {
   // its limit)
   unsigned takeovers = 0, moveDeferrals = 0, attackMoveDeferrals = 0, decideErrors = 0;
   unsigned queueLines = 0, queueLinesDropped = 0;
+  // PAUSE1: commands refused while the game is paused (moves, casts, stops; rank-ups; item transactions)
+  unsigned pausedActions = 0, pausedRankUps = 0, pausedItems = 0;
 };
 Stats g_st;
+bool g_pausedHold = false;  // PAUSE1: SetPausedHold
 unsigned g_logLines;
 
 bool LogBudget() {
@@ -1161,6 +1164,13 @@ bool OnClientMessage(void* sim, unsigned index, std::uint8_t wire, const std::ui
     }
     if (c.type < 12) ++g_st.byType[c.type];
     matchrec::OnAction(index, source, c);  // MATCHREC: every command as received
+    if (g_pausedHold && c.type != gms::kCmdPing) {  // PAUSE1: no input while paused; a ping still goes to the team
+      ++g_st.pausedActions;
+      if (g_st.pausedActions <= 40)
+        Log("commands: %s player %u: %s refused: the game is paused (PAUSE1)", source, index,
+            gms::DescribeActionCommand(c).c_str());
+      return true;
+    }
     const std::string what = gms::DescribeActionCommand(c);
     if (!g_installed || !havePlayer) {
       ++g_st.notConverted;
@@ -1279,6 +1289,13 @@ bool OnClientMessage(void* sim, unsigned index, std::uint8_t wire, const std::ui
     ++g_st.notConverted;
     Log("commands: %s player %u: %s; not converted (%s)", source, index, what.c_str(),
         g_opt.emotes ? "unknown type" : "[host] emotes = 0");
+    return true;
+  }
+  if (g_pausedHold && (wire == gms::kGmsAbilityRankUp || wire == gms::kGmsItemTransaction)) {  // PAUSE1
+    unsigned& count = wire == gms::kGmsAbilityRankUp ? g_st.pausedRankUps : g_st.pausedItems;
+    if (++count <= 20)
+      Log("commands: %s player %u: %s %s refused: the game is paused (PAUSE1)", source, index, gms::GmsName(wire),
+          gms::Hex(body, n).c_str());
     return true;
   }
   if (wire == gms::kGmsAbilityRankUp) {
@@ -1836,6 +1853,16 @@ void FormatStats(char* buf, std::size_t size) {
   shoprules::FormatStats(rules, sizeof rules);
   const std::size_t used2 = std::strlen(buf);
   if (used2 + 1 < size) std::snprintf(buf + used2, size - used2, "; %s", rules);
+  // PAUSE1: refused while paused
+  const std::size_t used3 = std::strlen(buf);
+  if (used3 + 1 < size)
+    std::snprintf(buf + used3, size - used3, "; refused while paused: actions %u, rank-ups %u, items %u",
+                  g_st.pausedActions, g_st.pausedRankUps, g_st.pausedItems);
+}
+
+void SetPausedHold(bool held) {
+  if (held != g_pausedHold) Log("commands: input %s (PAUSE1)", held ? "held: the game is paused" : "taken again");
+  g_pausedHold = held;
 }
 
 }  // namespace cmds

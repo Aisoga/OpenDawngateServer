@@ -29,9 +29,10 @@ var collectionTagsHex string
 // players on the teams, a mark on each tile, the host's START held until all are ready; the server's side is
 // blaze/ready.go), character and depth 2001, the Leaderboard's Rating column (client_ui/leaderboard,
 // LeaderboardRating), 2002, the Profile's game-type tabs (client_ui/profile, ProfileModes; blaze/profilemodes.go),
-// 2003, and the role's vim in the match HUD's role icon tooltip (client_ui/roletip, RoleVimTip: the front end's movie
+// 2003, the role's vim in the match HUD's role icon tooltip (client_ui/roletip, RoleVimTip: the front end's movie
 // also runs the match HUD), 2004, with its default settings (RoleVimSettingsPath: no script package; the setup's role
-// vim tooltip step adds the archive that says otherwise, RoleVimArchive). Another class of the front end's movie is one
+// vim tooltip step adds the archive that says otherwise, RoleVimArchive), and the HUD scale (client_ui/hudscale,
+// HudScale), 2005, with its settings (HudScaleSettingsPath). Another class of the front end's movie is one
 // more Part in More (the next free id and depth), with its tags file embedded here and the same Part in
 // re/scripts/patch_login_movie.py's SPECS["collection"].
 var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.snap",
@@ -40,8 +41,28 @@ var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.sn
 	More: []Part{{Class: "LobbyReady", CharID: 2001, Depth: 2001, Tags: LobbyTags},
 		{Class: "LeaderboardRating", CharID: 2002, Depth: 2002, Tags: LeaderboardTags},
 		{Class: "ProfileModes", CharID: 2003, Depth: 2003, Tags: ProfileTags},
-		{Class: "RoleVimTip", CharID: 2004, Depth: 2004, Tags: RoleVimTags}},
-	Extra: []snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(false)}}}
+		{Class: "RoleVimTip", CharID: 2004, Depth: 2004, Tags: RoleVimTags},
+		{Class: "HudScale", CharID: 2005, Depth: 2005, Tags: HudScaleTags}},
+	Extra: []snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(false)},
+		{Name: HudScaleSettingsPath, Data: HudScaleSettings()}}}
+
+// HudScaleTags are the HUD scale's four tags (client_ui/hudscale, HudScale: the Options menu's HUD Scale choice
+// applied to the match HUD, read through the game's Options.GetGameSettings): DefineSprite 2005, DoABC (the class),
+// SymbolClass 2005 -> HudScale, PlaceObject3 of 2005 at depth 2005 without an instance name.
+var HudScaleTags = mustHex(hudScaleTagsHex)
+
+//go:embed hudscale_tags.hex
+var hudScaleTagsHex string
+
+// HudScaleSettingsPath is the HUD scale's settings file, which client_ui/hudscale/HudScale.as reads as
+// Collection/dghudscale.json: "on 1" (a test archive may say "debug 1" or force a choice). The class asks for it at
+// every start, so zz_CollectionItems.snap always holds it (a missing file costs a FileDepot.cpp 138 assert).
+const HudScaleSettingsPath = "UI/Scaleform/Collection/dghudscale.json"
+
+// HudScaleSettings is the settings file the setup writes: the class on.
+func HudScaleSettings() []byte {
+	return []byte("dawngate-hudscale\t1\non\t1\nend\n")
+}
 
 // LobbyTags are the lobby's ready check's four tags: DefineSprite 2001, DoABC (the class), SymbolClass 2001 ->
 // LobbyReady, PlaceObject3 of 2001 at depth 2001 without an instance name.

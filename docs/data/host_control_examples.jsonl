@@ -133,3 +133,17 @@
 {"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall"]}
 {"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"pvp","seed":7919,"roster":[{"user":2000000001,"name":"alpha","index":0,"team":1,"noun":"","bot":false},{"user":2000000002,"name":"bravo","index":5,"team":2,"noun":"","bot":false}],"descriptors":1,"skinFallback":[{"name":"custom","pairs":[[659908534,1001462683],[453298078,1081716521]]}]}
 {"t":"helloVerdict","addr":"127.0.1.10:50123","user":2000000001,"ok":true,"skins":["custom"]}
+# PAUSE1: a host with the pause for custom and practice games names "pause" (last). Only such a host gets createGame's
+# "pause" (written last; "on" only when true, the four numbers always: pauses per team, the other team's wait, the
+# automatic resume (0 = never) and the countdown, in seconds; dgserver sends "on" false for a matchmade game or with
+# --pause=off), and only a host whose createGame had it sends pauseEvent (every field): what the pause did, which
+# dgserver turns into System chat lines (a refusal to the asking player only). Here: player 0 (team 1) pauses with 2
+# pauses left, player 5 of the other team is refused 18 s too early, player 1 resumes, the 3 s countdown's last step,
+# the resume after 41 s.
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause"]}
+{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"alpha","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"pause":{"on":true,"perTeam":3,"otherAfterS":60,"maxS":300,"countdownS":3}}
+{"t":"pauseEvent","kind":"paused","user":2000000001,"index":0,"team":1,"left":2,"seconds":60,"limit":300,"reason":"","atEnd":false}
+{"t":"pauseEvent","kind":"refused","user":2000000002,"index":5,"team":2,"left":3,"seconds":18,"limit":0,"reason":"tooEarly","atEnd":false}
+{"t":"pauseEvent","kind":"resuming","user":2000000003,"index":1,"team":1,"left":2,"seconds":3,"limit":0,"reason":"","atEnd":false}
+{"t":"pauseEvent","kind":"countdown","user":0,"index":-1,"team":1,"left":2,"seconds":1,"limit":0,"reason":"","atEnd":false}
+{"t":"pauseEvent","kind":"resumed","user":0,"index":-1,"team":1,"left":2,"seconds":41,"limit":0,"reason":"","atEnd":false}

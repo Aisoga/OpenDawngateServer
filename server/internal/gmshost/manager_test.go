@@ -72,7 +72,8 @@ func (r *recorder) Events() Events {
 			mt.Rewards(k.User, Rewards{LootBag: 0x6401D184, BaseRoll: 400,
 				Karma: &Karma{Points: 10 * votes, Party: k.Party, Team: k.Team, Enemy: k.Enemy}})
 		},
-		End: func(mt *Match, o Outcome) { r.add("end"); r.end <- o },
+		Pause: func(mt *Match, e PauseEvent) { r.add(fmt.Sprintf("pause %s %d %s", e.Kind, e.User, e.Reason)) }, // PAUSE1
+		End:   func(mt *Match, o Outcome) { r.add("end"); r.end <- o },
 	}
 }
 

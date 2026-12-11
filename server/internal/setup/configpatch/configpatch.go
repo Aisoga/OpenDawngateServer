@@ -18,7 +18,10 @@
 // patch is refused. Always, the option OptionDragGrab (the Options menu's grab-style drag scroll) is defined as
 // the game defines its own gameplay booleans: in Config_Ship.package's compiled options (the index gets it, two
 // added entries its settings, which set the bool app property the exe's drag cave reads; off is the default) and
-// with its Preferences.prop name in Config.package (dragGrabLines); it is inert without exepatch's drag grab.
+// with its Preferences.prop name in Config.package (dragGrabLines); it is inert without exepatch's drag grab. The
+// Options menu's frame rate limit adds three more of the same kind after it, OptionFpsCapBit0..2 (gameOptions; a
+// 3-bit code, all off = 100, read by exepatch's fpscap piece), and the HUD scale three more, OptionHudScaleBit0..2
+// (all off = Auto, read by the HUD's scaling class).
 // Changed and added entries are stored uncompressed (dbpf.RebuildAdd).
 //
 // Patch keeps patch_config.py's files: the first run saves <name>.package.orig beside each package, every
@@ -195,12 +198,15 @@ func Package(data []byte, name string, o Options) (Result, error) {
 				if out, err = addDragOptionIndex(in, where); err != nil {
 					return Result{}, err
 				}
-				res.Changes = append(res.Changes, fmt.Sprintf("%s OptionDragGrab: + option 0x%08x (2 settings)", where, dragGrabID))
-				for v := byte(0); v < 2; v++ {
-					a := dbpf.Added{Type: BinaryType, Group: optionSettingGroup + uint32(v), Instance: uint64(dragGrabID), Data: dragOptionSetting(v)}
-					added = append(added, a)
-					res.Changes = append(res.Changes, fmt.Sprintf("%s %08X-%08X-%016X OptionDragGrab: + setting %d (OptionDragGrab = %s)",
-						name, a.Type, a.Group, a.Instance, v, [2]string{"false", "true"}[v]))
+				for _, n := range gameOptions {
+					id := propID(n)
+					res.Changes = append(res.Changes, fmt.Sprintf("%s %s: + option 0x%08x (2 settings)", where, n, id))
+					for v := byte(0); v < 2; v++ {
+						a := dbpf.Added{Type: BinaryType, Group: optionSettingGroup + uint32(v), Instance: uint64(id), Data: optionSetting(id, v)}
+						added = append(added, a)
+						res.Changes = append(res.Changes, fmt.Sprintf("%s %08X-%08X-%016X %s: + setting %d (%s = %s)",
+							name, a.Type, a.Group, a.Instance, n, v, n, [2]string{"false", "true"}[v]))
+					}
 				}
 			}
 			if out != nil {
@@ -227,13 +233,30 @@ func Package(data []byte, name string, o Options) (Result, error) {
 // key the exe's drag cave reads) to false ($Off, setting 0, the default) and true. Config.package's text gets the
 // option's name in the player options stored in Preferences.prop, after the anchor line (the last line of the entry's
 // gameplay group in build 854). A setOption line for an option the compiled data lacks stops the config script
-// ("Configuration Script Failed", alert 2000).
-var dragGrabLines = []struct {
+// ("Configuration Script Failed", alert 2000). The frame rate limit's three options and the HUD scale's three
+// (OptionHudScaleBit0..2, all off = Auto) follow it in every place, in
+// gameOptions' order, each name line after the previous option's.
+var gameOptions = []string{"OptionDragGrab", "OptionFpsCapBit0", "OptionFpsCapBit1", "OptionFpsCapBit2",
+	"OptionHudScaleBit0", "OptionHudScaleBit1", "OptionHudScaleBit2"}
+
+// optionLine is one name line: the instance, the line it goes after, the line.
+type optionLine struct {
 	instance     uint64
 	anchor, line string
-}{
-	{0x2CB7250D, "property OptionShowAttackMoveRange", `property OptionDragGrab                         (hash("OptionDragGrab")) uint32`},
 }
+
+// dragGrabLines are gameOptions' name lines, in order.
+var dragGrabLines = func() []optionLine {
+	var out []optionLine
+	for i, n := range gameOptions {
+		anchor := "property OptionShowAttackMoveRange"
+		if i > 0 {
+			anchor = "property " + gameOptions[i-1] + " "
+		}
+		out = append(out, optionLine{0x2CB7250D, anchor, fmt.Sprintf(`property %-38s (hash("%s")) uint32`, n, n)})
+	}
+	return out
+}()
 
 const (
 	optionsGroup       = 0x40470000
@@ -246,14 +269,17 @@ const (
 var dragGrabID = propID("OptionDragGrab") // 0x14958012
 
 // dragOptionSetting is OptionDragGrab's setting value (0 off, 1 on): one bool property OptionDragGrab = value.
-func dragOptionSetting(value byte) []byte {
+func dragOptionSetting(value byte) []byte { return optionSetting(dragGrabID, value) }
+
+// optionSetting is a boolean option's setting value (0 off, 1 on): one bool property <the option> = value.
+func optionSetting(id uint32, value byte) []byte {
 	b := binary.BigEndian.AppendUint32(nil, 1)
-	b = binary.BigEndian.AppendUint32(b, dragGrabID)
+	b = binary.BigEndian.AppendUint32(b, id)
 	return append(b, 0, 1, 0, 0, value)
 }
 
-// addDragOptionIndex is the options index with OptionDragGrab appended (id, first setting 0, 2 settings); an index
-// that isn't build 854's form (three uint32 arrays of the same length) or has the option already is refused.
+// addDragOptionIndex is the options index with gameOptions appended (id, first setting 0, 2 settings each); an index
+// that isn't build 854's form (three uint32 arrays of the same length) or has one of them already is refused.
 func addDragOptionIndex(data []byte, where string) ([]byte, error) {
 	ps, err := parseProps(data)
 	if err != nil {
@@ -283,27 +309,34 @@ func addDragOptionIndex(data []byte, where string) ([]byte, error) {
 		return nil, refuse
 	}
 	for i := uint32(0); i < n; i++ {
-		if binary.BigEndian.Uint32(ids[8+4*i:]) == dragGrabID {
-			return nil, fmt.Errorf("configpatch: %s: OptionDragGrab is already an option; not patching an unknown config", where)
+		for _, name := range gameOptions {
+			if binary.BigEndian.Uint32(ids[8+4*i:]) == propID(name) {
+				return nil, fmt.Errorf("configpatch: %s: %s is already an option; not patching an unknown config", where, name)
+			}
 		}
 	}
 	for _, a := range []struct {
-		id, value uint32
-	}{{optionIDs, dragGrabID}, {optionFirst, 0}, {optionCount, 2}} {
+		id    uint32
+		value func(name string) uint32
+	}{{optionIDs, propID}, {optionFirst, func(string) uint32 { return 0 }}, {optionCount, func(string) uint32 { return 2 }}} {
 		p := byID[a.id]
-		raw := binary.BigEndian.AppendUint32(nil, n+1)
+		raw := binary.BigEndian.AppendUint32(nil, n+uint32(len(gameOptions)))
 		raw = binary.BigEndian.AppendUint32(raw, 4)
 		raw = append(raw, p.raw[8:]...)
-		p.raw = binary.BigEndian.AppendUint32(raw, a.value)
+		for _, name := range gameOptions {
+			raw = binary.BigEndian.AppendUint32(raw, a.value(name))
+		}
+		p.raw = raw
 	}
 	return serializeProps(ps), nil
 }
 
-// addDragGrab is patch_config.py's add_drag_grab: text with dragGrabLines' line for this entry after its anchor line
-// (a line that starts with the anchor after blanks; the new line takes the anchor's line end, \r\n when it has none);
-// other entries unchanged. An entry without exactly one anchor line is refused (not build 854's config).
+// addDragGrab is patch_config.py's add_drag_grab: text with dragGrabLines' lines for this entry, each after its anchor
+// line (a line that starts with the anchor after blanks; the new line takes the anchor's line end, \r\n when it has
+// none), in order; other entries unchanged. An entry without exactly one anchor line is refused (not build 854's
+// config).
 func addDragGrab(text string, instance uint64, res *Result, where string) (string, error) {
-	for _, d := range dragGrabLines {
+	for i, d := range dragGrabLines {
 		if d.instance != instance {
 			continue
 		}
@@ -318,8 +351,8 @@ func addDragGrab(text string, instance uint64, res *Result, where string) (strin
 		if hits[0][2] >= 0 {
 			add = d.line + text[hits[0][2]:hits[0][3]]
 		}
-		res.Changes = append(res.Changes, fmt.Sprintf("%s OptionDragGrab: + %s", where, d.line))
-		return text[:end] + add + text[end:], nil
+		res.Changes = append(res.Changes, fmt.Sprintf("%s %s: + %s", where, gameOptions[i], d.line))
+		text = text[:end] + add + text[end:]
 	}
 	return text, nil
 }

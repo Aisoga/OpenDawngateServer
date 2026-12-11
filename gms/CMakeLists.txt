@@ -161,6 +161,7 @@ if(RAKNET_FOUND)
     core/replication/skin_fallback.cpp # SKINFALL2: the default skin for a client that lacks a custom one
     core/postgame/postgame.cpp      # D8-live: the match end and the post-game (BF 00, C1 01-05, the rewards)
     core/surrender/surrender.cpp    # D8b-core: surrender (CA 00-04, the per-team vote)
+    core/pause/pause.cpp            # PAUSE1: the pause's rules (CD 00/01, the codes, the limits, the countdown)
     core/vision/vision.cpp          # D2g-fog-core: the fog-of-war vision model
     core/vision/fog.cpp             # D2g-fog-core: the per-player fog transitions, 93/94/95/A3
   )
@@ -211,6 +212,7 @@ if(RAKNET_FOUND)
     tests/test_vision.cpp       # D2g-fog-core: the vision model, hysteresis, terrain, the fog transitions
     tests/test_wells.cpp        # D9-core: the spirit wells (capture, locks, workers, well gold, the 8C mask)
     tests/test_surrender.cpp    # D8b-core: surrender's bytes and the vote; the karma tally is in test_postgame.cpp
+    tests/test_pause.cpp        # PAUSE1: the pause's bytes and rules (core/pause/pause.h)
     tests/test_shaper_select.cpp  # D3-core: script B's bytes, ShaperSelect's rules and timers (O1-O5)
     tests/test_bots.cpp         # D6b-shims: the bots' missions, lanes and fronts, team fill, shopping
     tests/test_guidebuild.cpp   # DESECBOT-2: a profile's own build with its choices (core/bots/guidebuild.h)

@@ -23,6 +23,9 @@
 // The label is the locale line ^Options!0x5e70f001 (the setup's locale package); where the copy lacks it, the English
 // text below.
 //
+// Once the box is made it also makes the frame rate limit's dropdown (FpsCapOption.as) and the HUD scale's
+// (HudScaleOption.as), both OptionCodeDropdown's, compiled with this class.
+//
 // Build: re/scripts/build_picker.py build options (the Apache Flex SDK's mxmlc).
 package {
     import flash.display.DisplayObjectContainer;
@@ -100,6 +103,8 @@ package {
             if (late) {
                 readValue();
             }
+            FpsCapOption.make(root, late); // the frame rate limit's dropdown beside the box (FpsCapOption.as)
+            HudScaleOption.make(root, late); // the HUD scale's dropdown above it (HudScaleOption.as)
             return true;
         }
 

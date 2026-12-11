@@ -76,6 +76,9 @@ std::vector<dggms::control::PlayerRewards> TakeRewards();
 // D8b (D8c's protocol): a matchmade game's karma votes for one player, once its post-game vote has closed; dgserver
 // answers with the karma-aware playerRewards. False without a channel.
 bool PlayerKarma(const dggms::control::PlayerKarma& m);
+// PAUSE1: what the pause did (dgserver's System chat lines); the caller sends it only when createGame carried pause
+// settings. False without a channel.
+bool PauseEvent(const dggms::control::PauseEvent& m);
 // finishGame, then phase postGame and the post-game timer (Poll exits when it is over).
 void Finish(int winnerTeam, unsigned long long durationMs, const char* reason);
 // H5: reportGMSError {code (messages.h kErr*), text, fatal} on the engine thread (the step guards: a step's exception,

@@ -16,11 +16,11 @@ import (
 	"dawngate/server/internal/tdf/tdfcheck"
 )
 
-// The B10c scenario of tdf_golden.py: "player" invites "second" to PvP party 1 (message 1), "second" accepts
+// The B10c scenario of tdf_golden.py: "player" invites "second" to PvP party 1000001 (message 1), "second" accepts
 // (message 2), "player" chats in the party (message 3, echo and filter) and whispers to "second" (message 4,
 // persistent).
 var (
-	b10cInviteAttrs = []MsgAttr{{MsgAttrSenderName, "player"}, {MsgAttrPlaygroupID, "1"}, {MsgAttrInviteID, "1"},
+	b10cInviteAttrs = []MsgAttr{{MsgAttrSenderName, "player"}, {MsgAttrPlaygroupID, strconv.Itoa(testPGID)}, {MsgAttrInviteID, "1"},
 		{MsgAttrInviteExtra, "0"}}
 	b10cChatAttrs    = []MsgAttr{{MsgAttrText, "gl hf"}, {MsgAttrPlaygroupID, "2"}, {MsgAttrTextUnfiltered, "gl hf"}}
 	b10cWhisperAttrs = []MsgAttr{{MsgAttrText, "gl hf"}, {MsgAttrPlaygroupID, "0"}, {MsgAttrGameID, "false"},
@@ -49,7 +49,7 @@ func b10cPayloads() []struct {
 			ClientMessage{Attrs: []MsgAttr{{MsgAttrInviteAnswer, "T"}, {MsgAttrInviteID, "1"}}, Targets: []int64{store.FirstPersonaID},
 				TargetType: ObjTypeUser, Type: MessageTypePvPInviteAnswer})},
 		{"notifymessage_chat_notification", "Blaze::Messaging::ServerMessage", b10cNote(3, "player", store.FirstPersonaID,
-			ClientMessage{Attrs: b10cChatAttrs, Flags: MessageFlagEcho | MessageFlagFilter, Targets: []int64{1},
+			ClientMessage{Attrs: b10cChatAttrs, Flags: MessageFlagEcho | MessageFlagFilter, Targets: []int64{testPGID},
 				TargetType: ObjTypePlaygroup, Type: MessageTypeChat})},
 		{"notifymessage_whisper_notification", "Blaze::Messaging::ServerMessage", b10cNote(4, "player", store.FirstPersonaID,
 			ClientMessage{Attrs: b10cWhisperAttrs, Flags: MessageFlagPersistent | MessageFlagEcho | MessageFlagFilter,
@@ -173,7 +173,7 @@ func TestInviteAndChatGolden(t *testing.T) {
 	log := ps.close()
 	for _, want := range []string{
 		"[blaze]    message 1 from 2000000001 \"player\" (PvP invite 0x176a0d2b, flags 0x0, to user [2000000002]): delivered to [2000000002], stored for []\n",
-		"[blaze]    message 3 from 2000000001 \"player\" (chat 0x2, flags 0x6, to playgroup [1]): delivered to [2000000001 2000000002], stored for []\n",
+		"[blaze]    message 3 from 2000000001 \"player\" (chat 0x2, flags 0x6, to playgroup [1000001]): delivered to [2000000001 2000000002], stored for []\n",
 		"[blaze]    message 4 from 2000000001 \"player\" (whisper 0x3, flags 0x7, to user [2000000002]): delivered to [2000000002 2000000001], stored for [2000000002]\n",
 		"[blaze]    profanity filter: 1 texts (\"gl hf\"), all passed\n",
 		"[blaze]    messages for 2000000002: 1 fetched\n",

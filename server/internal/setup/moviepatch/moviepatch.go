@@ -26,7 +26,8 @@
 // UI/Scaleform/CDN/swf/code/UIRuntime.gfx from game\Data\code.snap into game\Data\zz_CollectionItems.snap, with the
 // item list (ItemsPath, ItemList).
 // So does the Options menu's drag scroll check box (client_ui/options, options_tags.hex; options.go):
-// UI/Scaleform/Options/Options_GameSettings.gfx from game\Data\Options.snap into game\Data\zz_Options.snap.
+// UI/Scaleform/Options/Options_GameSettings.gfx from game\Data\Options.snap into game\Data\zz_Options.snap, which
+// also holds the menu a match's ESC opens with its pause button (optionsmm_tags.hex; a Spec's Also).
 // A Spec names one such movie (Picker, MatchOptions, ChatRooms, AfterAction, MatchType, PVPLobby, ItemShop, Options,
 // Collection).
 //
@@ -147,6 +148,26 @@ type Spec struct {
 	// More are further classes of ours in the same movie, their tags after the spec's own, each with its own character
 	// id and root depth (the front end's movie: the Collection's class, then the lobby's ready check; Collection)
 	More []Part
+	// Also are more movies of the same Source archive that the added archive holds too, each patched with its own
+	// classes, after the spec's own movie (the Options archive: the menu a match's ESC opens; Options)
+	Also []Movie
+}
+
+// Movie is one more movie of a spec's archive: its path in both archives and its classes (in the order their tags go
+// in).
+type Movie struct {
+	What, Path string
+	Parts      []Part
+}
+
+// spec is the movie as a Spec of its own, for PatchMovie's checks and splice.
+func (m Movie) spec() Spec {
+	sp := Spec{What: m.What, MoviePath: m.Path}
+	if len(m.Parts) > 0 {
+		p := m.Parts[0]
+		sp.Class, sp.CharID, sp.Depth, sp.Tags, sp.More = p.Class, p.CharID, p.Depth, p.Tags, m.Parts[1:]
+	}
+	return sp
 }
 
 // Part is one more class in a spec's movie: its name, character id, root depth and tags.
@@ -512,6 +533,13 @@ func (sp Spec) BuildMaps(source []byte, maps []Map) ([]byte, error) {
 			return nil, fmt.Errorf("%s: %w", sp.MoviePath, err)
 		}
 		files := []snap.File{{Name: sp.MoviePath, Data: movie}}
+		for _, m := range sp.Also {
+			more, err := m.build(a)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, snap.File{Name: m.Path, Data: more})
+		}
 		if sp.MapList {
 			files = append(files, snap.File{Name: MapListPath, Data: MapList(maps), Literals: true})
 		}
@@ -547,4 +575,23 @@ func (sp Spec) BuildMaps(source []byte, maps []Map) ([]byte, error) {
 		return snap.Pack(files), nil
 	}
 	return nil, fmt.Errorf("no %s in the archive", sp.MoviePath)
+}
+
+// build returns the movie of archive a patched with its classes.
+func (m Movie) build(a *snap.Archive) ([]byte, error) {
+	for _, e := range a.Entries {
+		if e.Name != m.Path {
+			continue
+		}
+		raw, err := a.Read(e)
+		if err != nil {
+			return nil, err
+		}
+		movie, err := m.spec().PatchMovie(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", m.Path, err)
+		}
+		return movie, nil
+	}
+	return nil, fmt.Errorf("no %s in the archive", m.Path)
 }

@@ -33,9 +33,17 @@ type dgxPiece struct {
 // piece that has shipped never moves or shrinks, so the addresses the game's code is patched to reach stay where they
 // are.
 var dgxLayout = []dgxPiece{
-	{"header", 0x000, 0x010},   // dgxMagic
-	{"draggrab", 0x010, 0x3F0}, // dragGrabCode (452 bytes: the cave, the spectator helper, eps2)
-	{"options", 0x400, 0x100},  // the gameplay options' table with a 13th entry, and its name (reserved)
+	{"header", 0x000, 0x010},    // dgxMagic
+	{"draggrab", 0x010, 0x3F0},  // dragGrabCode (452 bytes: the cave, the spectator helper, eps2)
+	{"options", 0x400, 0x100},   // the gameplay table of exes patched by an older setup (13 or 16 entries): reserved, zero bytes
+	{"unused500", 0x500, 0x080}, // a removed patch's room (the frame clock's whole milliseconds): reserved, zero bytes
+	{"fpscap", 0x580, 0x100},    // fpsCapCode (144 bytes: the frame rate limit's code and its 8-entry table)
+	{"framepace", 0x680, 0x110}, // framePaceCode (264 bytes: the fixed frame length's code, its margin at +0x104)
+	{"pausekey", 0x790, 0x060},  // pauseKeyCode (87 bytes: the Pause key)
+	{"pausemenu", 0x7F0, 0x060}, // pauseMenuCode (87 bytes: the ESC menu's action 6)
+	{"afkhold", 0x850, 0x040},   // afkHoldCode (43 bytes: no AFK kick while paused)
+	{"pauseline", 0x890, 0x140}, // pauseLineCode (293 bytes: the paused line)
+	{"options2", 0x9D0, 0x280},  // dragOptionsPiece (275 bytes: the gameplay options' table with 19 entries, then the names)
 }
 
 // dgxPieceAt returns a piece's VA and room.

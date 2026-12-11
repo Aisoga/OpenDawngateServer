@@ -2,6 +2,7 @@ package blaze
 
 import (
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 // testPlaygroup is game 1's chat playgroup as the server makes it from the client's createPlaygroup
 // (session d2f_run2), owned by the first persona; tdf_golden.py writes the same.
 func testPlaygroup() PlaygroupInfo {
-	return PlaygroupInfo{ID: 1, Name: "GG-1", Key: "GG-1", Attrs: []tdf.Pair{tdf.KV(PlaygroupKeyAttr, "GG-1")},
+	return PlaygroupInfo{ID: testPGID, Name: "GG-1", Key: "GG-1", Attrs: []tdf.Pair{tdf.KV(PlaygroupKeyAttr, "GG-1")},
 		MemberLimit: 15, Owner: store.FirstPersonaID}
 }
 
@@ -40,8 +41,8 @@ func TestB11RepliesMatchGolden(t *testing.T) {
 		{"createplaygroup_reply", JoinPlaygroupReply(testPlaygroup())},
 		{"notifyjoinplaygroup_notification", JoinPlaygroupNotification(testPlaygroup(),
 			[]PlaygroupMember{testMember()}, store.FirstPersonaID)},
-		{"notifymemberjoinedplaygroup_notification", MemberJoinedPlaygroupNotification(1, secondMember())},
-		{"notifymemberremovedfromplaygroup_notification", MemberRemovedFromPlaygroupNotification(1,
+		{"notifymemberjoinedplaygroup_notification", MemberJoinedPlaygroupNotification(testPGID, secondMember())},
+		{"notifymemberremovedfromplaygroup_notification", MemberRemovedFromPlaygroupNotification(testPGID,
 			store.FirstPersonaID+1, PlaygroupMemberRemoveDisconnected)},
 	} {
 		if got, want := hex.EncodeToString(c.got), g.WriterCase(t, c.name).Hex; got != want {
@@ -86,7 +87,7 @@ func TestChatPlaygroup(t *testing.T) {
 	ps.expect(6, 1, fire.Reply, 3, "createplaygroup_reply")
 	ps.expect(6, 0x33, fire.Notification, 0, "notifyjoinplaygroup_notification")
 	// the client's next step (0x00C8EDF5): finalizePlaygroupCreation with PGID and empty Xbox blobs
-	fin := tdf.NewWriter().Int("PGID", 1).Blob("XNNC", nil).Blob("XSES", nil).Bytes()
+	fin := tdf.NewWriter().Int("PGID", testPGID).Blob("XNNC", nil).Blob("XSES", nil).Bytes()
 	tdfcheck.Require(t, "Blaze::Playgroups::UpdatePlaygroupSessionRequest", fin)
 	ps.send(6, 9, 4, fin)
 	ps.expect(6, 9, fire.Reply, 4, "")
@@ -120,22 +121,22 @@ func TestChatPlaygroup(t *testing.T) {
 	<-two.done
 
 	// the game is over: the chat leaves (empty reply); the playgroup is gone
-	ps.send(6, 4, 5, tdf.NewWriter().Int("PGID", 1).Bytes())
+	ps.send(6, 4, 5, tdf.NewWriter().Int("PGID", testPGID).Bytes())
 	ps.expect(6, 4, fire.Reply, 5, "")
 	log := ps.close()
 	if n := ps.srv.groups.count(); n != 0 {
 		t.Errorf("%d playgroups left", n)
 	}
 	for _, want := range []string{
-		"[blaze]    playgroup 1 \"GG-1\" created by 2000000001 (1 members)\n",
-		"[blaze] -> createPlaygroup reply, 112 bytes:\n",
-		"[blaze] -> Playgroups::NotifyJoinPlaygroup notification, 191 bytes:\n",
-		"[blaze]    playgroup 1: creation finalized\n",
-		"[blaze]    playgroup 1 \"GG-1\" joined by 2000000002 (2 members)\n",
-		"[blaze]    playgroup 1 \"GG-1\" joined again by 2000000002 (2 members)\n",
-		"[blaze] -> Playgroups::NotifyMemberJoinedPlaygroup notification, 73 bytes:\n",
-		"[blaze]    playgroup 1: 2000000002 left (reason 1, 1 members stay)\n",
-		"[blaze]    playgroup 1: 2000000001 left (reason 0, 0 members stay)\n",
+		"[blaze]    playgroup 1000001 \"GG-1\" created by 2000000001 (1 members)\n",
+		"[blaze] -> createPlaygroup reply, 114 bytes:\n",
+		"[blaze] -> Playgroups::NotifyJoinPlaygroup notification, 193 bytes:\n",
+		"[blaze]    playgroup 1000001: creation finalized\n",
+		"[blaze]    playgroup 1000001 \"GG-1\" joined by 2000000002 (2 members)\n",
+		"[blaze]    playgroup 1000001 \"GG-1\" joined again by 2000000002 (2 members)\n",
+		"[blaze] -> Playgroups::NotifyMemberJoinedPlaygroup notification, 75 bytes:\n",
+		"[blaze]    playgroup 1000001: 2000000002 left (reason 1, 1 members stay)\n",
+		"[blaze]    playgroup 1000001: 2000000001 left (reason 0, 0 members stay)\n",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
@@ -168,5 +169,39 @@ func TestPlaygroupErrors(t *testing.T) {
 	ps.close()
 	if n := ps.srv.groups.count(); n != 0 {
 		t.Errorf("%d playgroups left after both connections closed", n)
+	}
+}
+
+// CHATIDS: the client's chat bar finds a window by its id alone, so no playgroup may share an id with a chat room
+// (nor with the System window "1", nor a persona: the whisper windows). Every room id ParseChatRooms can give, for
+// one to MaxChatRooms rooms, is below PlaygroupIDBase; the playgroups start above it.
+func TestPlaygroupIDsAboveRoomIDs(t *testing.T) {
+	var maxRoom int64
+	for n := 1; n <= MaxChatRooms; n++ {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = fmt.Sprintf("room%d:open", i)
+		}
+		rooms, err := ParseChatRooms(strings.Join(names, ","))
+		if err != nil || len(rooms) != n {
+			t.Fatalf("%d rooms: %d, %v", n, len(rooms), err)
+		}
+		for _, r := range rooms {
+			maxRoom = max(maxRoom, r.ID)
+		}
+	}
+	if maxRoom >= PlaygroupIDBase || maxRoom > FirstChatRoomIDWide+MaxChatRooms-1 {
+		t.Errorf("room ids up to %d, the playgroups' base %d", maxRoom, PlaygroupIDBase)
+	}
+	if PlaygroupIDBase+1<<20 >= store.FirstPersonaID || PlaygroupIDBase+1<<20 >= 1<<31 {
+		t.Errorf("base %d too close to the persona ids %d or 31 bits", PlaygroupIDBase, store.FirstPersonaID)
+	}
+	var p playgroups
+	first := p.createOrJoin(PlaygroupInfo{Name: "GG-1", Key: "GG-1", MemberLimit: 15}, true, testMember(), nil)
+	party := p.createOrJoin(PlaygroupInfo{Name: "party", MemberLimit: 5}, false, secondMember(), nil)
+	again := p.createOrJoin(PlaygroupInfo{Name: "GG-1", Key: "GG-1", MemberLimit: 15}, true, secondMember(), nil)
+	if first.err != 0 || party.err != 0 || first.info.ID != PlaygroupIDBase+1 || party.info.ID != PlaygroupIDBase+2 ||
+		again.info.ID != first.info.ID {
+		t.Errorf("ids %d %d %d (errors %#x %#x)", first.info.ID, party.info.ID, again.info.ID, first.err, party.err)
 	}
 }

@@ -150,10 +150,13 @@ The match host didn't confirm the start, so the server ended the game instead of
 ## During a match
 
 **The world freezes: nothing moves, and you can't attack or cast**
-The server notices a stuck match after about 10 seconds and ends it, and you are back in the main menu. Start a new match. The match's folder under `Dawngate-Data\logs\hosts\` then has `watchdog.txt` and `watchdog.dmp`. Please include them in a report.
+If a line under the score bar says the game is paused, it is: someone pressed Pause (the chat says who, and when the game runs again; see [Pausing](playing.md#controls)). Otherwise the server notices a stuck match after about 10 seconds and ends it, and you are back in the main menu. Start a new match. The match's folder under `Dawngate-Data\logs\hosts\` then has `watchdog.txt` and `watchdog.dmp`. Please include them in a report.
+
+**The Pause key does nothing**
+Only custom and practice matches can be paused, and spectators can't pause. In a matchmade game the chat answers that the game can't be paused; when your team has used its pauses, or the other team paused and it isn't your turn to resume yet, the chat says so too. A server can also turn pausing off.
 
 **You were logged out in the middle of a match**
-The game logs you out after five minutes without any input. Log in again.
+The game logs you out after five minutes without any input (never while the game is paused). Log in again.
 
 **The game crashed**
 A crash window may appear. Its report stays on your PC and is never sent. It's under `%LOCALAPPDATA%\CrashRpt\UnsentCrashReports\` and includes screenshots of your screens; delete it if you like. Start the game again, log in and click **Rejoin** to return to the match.

@@ -31,7 +31,8 @@ func TestConfigFiles(t *testing.T) {
 		t.Fatalf("LoadOrCreate: %v %v", created, err)
 	}
 	want := Config{"address": "127.0.0.1", "bind": "", "i_accept_the_risk": "no", "profile": "auto", "tunnel": "auto", "gateway_port": "42128",
-		"shaper_select": "on", "halloween": "off", "map": "SM_Map_v5", "custom_maps": "", "dedicated": "no", "signup": "open", "signups_per_address": "3", "log_days": "30", "web_port": "443", "web_domain": "",
+		"shaper_select": "on", "halloween": "off", "pause": "on", "pause_per_team": "3", "pause_other_after": "60s",
+		"pause_max": "5m", "pause_countdown": "3", "map": "SM_Map_v5", "custom_maps": "", "dedicated": "no", "signup": "open", "signups_per_address": "3", "log_days": "30", "web_port": "443", "web_domain": "",
 		"web_email": "", "web_proxy": "off", "client_package": "off", "folder": "Dawngate-Data",
 		"zip": "", GameSourcesKey: "", "server_flags": "",
 		"discord_webhook": "", "discord_webhook_queue": "", "discord_webhook_result": "", "discord_webhook_server": "", "discord_queue_ping": "",

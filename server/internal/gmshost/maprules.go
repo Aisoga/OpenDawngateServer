@@ -41,6 +41,11 @@ func (m *Manager) gameFor(mt *Match, who string) CreateGame {
 			"custom skin a client of the game lacks leaves every list", mt.ID, n, FeatureSkinFall)
 	}
 	g.SkinFallback = m.fallbackFor(mt)
+	if g.Pause != nil && !mt.Supports(FeaturePause) { // PAUSE1 (pause.go)
+		m.log.Logf(who, "match %d: the pause's settings left out of createGame: the host's hello lacks %q; its players "+
+			"can't pause", mt.ID, FeaturePause)
+		g.Pause = nil
+	}
 	if g.MapRules.Empty() {
 		g.MapRules = nil
 		return g

@@ -345,6 +345,7 @@ func (s *Server) forgetMapNotes(c *Conn) {
 	s.sys.mu.Lock()
 	delete(s.sys.mapNotes, c)
 	delete(s.sys.rulesNotes, c)
+	delete(s.sys.pauseNotes, c)
 	s.sys.mu.Unlock()
 }
 

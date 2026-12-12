@@ -51,6 +51,9 @@ type serverChoice struct {
 	bm     *Bookmarks
 	add    []listAdd
 	ini    Config // Start-Client.ini when its server is in add (onlyFirst): its gateway_pin
+	// defaultFirst: the default server (a listAdd with isDefault) is preselected until a login used a server of the
+	// list; false when this folder has a Start-Server.ini (This PC is the operator's own server then)
+	defaultFirst bool
 }
 
 // listAdd is a server Start-Client puts into the picker's list when it isn't there yet.
@@ -59,6 +62,7 @@ type listAdd struct {
 	why       string
 	preselect bool // the server Start-Client was started for: a login without a pick goes there
 	onlyFirst bool // only into an empty list (Start-Client.ini's server, migrated)
+	isDefault bool // the release's default server: only into an empty list, and only once (defserver.go)
 }
 
 // chooseServer decides between the picker and one server. With the picker (picker = auto or on and the tunnel, the
@@ -67,8 +71,10 @@ type listAdd struct {
 // Start-Client.ini's server) is added and preselected, and a Start-Server.ini next to Start-Client with another setup
 // folder adds its address. Without the picker (tunnel = off, picker = off) the one server comes from the address or
 // tag given, Start-Client.ini's server, this PC's Start-Server, the player's answer, 127.0.0.1, and Start-Client says
-// that the login screen shows no server list, and why.
-func chooseServer(o IO, in *bufio.Reader, clientIni string, l setup.Layout, ccfg, scfg Config, named, pickerSet, mode string, gwPort int) (serverChoice, error) {
+// that the login screen shows no server list, and why. def is the release's default server for this start
+// (defaultServerFor; "" for none): with the picker it goes into a new list once, before the servers named.
+func chooseServer(o IO, in *bufio.Reader, clientIni string, l setup.Layout, ccfg, scfg Config, named, pickerSet, mode string, gwPort int,
+	def string) (serverChoice, error) {
 	var c serverChoice
 	canPick := pickerSet != PickerOff && mode != TunnelOff
 	bm, err := LoadBookmarks(BookmarksPath(l))
@@ -157,6 +163,10 @@ func chooseServer(o IO, in *bufio.Reader, clientIni string, l setup.Layout, ccfg
 		if iniServer := ccfg["server"]; iniServer != "" && ValidServerAddress(iniServer) == nil {
 			c.add = append([]listAdd{{b: ownBookmark(iniServer, gwPort, scfg), why: "Start-Client.ini's server", onlyFirst: true}}, c.add...)
 			c.ini = ccfg
+		} else if def != "" && ValidServerAddress(def) == nil {
+			c.add = append([]listAdd{{b: Bookmark{Address: def, GatewayPort: DefaultServerPort},
+				why: "the project's public server, this release's default", isDefault: true}}, c.add...)
+			c.defaultFirst = scfg == nil
 		}
 		return c, nil
 	}
@@ -220,8 +230,28 @@ func pickerBookmarks(o IO, l setup.Layout, c serverChoice, pinFlag string, check
 	for _, b := range bm.List() {
 		empty = empty && b.Tag == ThisPCTag
 	}
-	preselect, iniAddr := "", ""
+	preselect, iniAddr, defAddr := "", "", ""
 	for _, a := range c.add {
+		if a.isDefault {
+			if c.defaultFirst && bm.DefaultOffered(a.b.Address) {
+				defAddr = a.b.Address // preselected below while no login used a server of the list
+			}
+			if !empty || bm.DefaultOffered(a.b.Address) {
+				continue // offered once, into a new list only
+			}
+			if _, err := add(a.b, a.why); err != nil {
+				return "", err
+			}
+			if !check {
+				if err := bm.MarkDefaultOffered(a.b.Address); err != nil {
+					return "", err
+				}
+			}
+			if c.defaultFirst {
+				defAddr = a.b.Address
+			}
+			continue
+		}
 		if a.onlyFirst {
 			iniAddr = a.b.Address
 		}
@@ -256,10 +286,12 @@ func pickerBookmarks(o IO, l setup.Layout, c serverChoice, pinFlag string, check
 			fmt.Fprintf(o.Out, "  picker   %s's tunnel key %s trusted (--gateway-pin)\n", b.Address, p.Fingerprint())
 		}
 	}
-	if last, ok := bm.Last(); preselect == "" && iniAddr != "" && (!ok || last.LastUsed == "") {
-		// the ini's server until the first login used a server of the list (a handed-out package: its server, also
-		// when the first start ended before a login), then the list's last one as for every list
-		if b, ok := bm.Find(iniAddr); ok && strings.EqualFold(b.Address, iniAddr) {
+	if last, ok := bm.Last(); preselect == "" && firstNonEmpty(iniAddr, defAddr) != "" && (!ok || last.LastUsed == "") {
+		// the ini's server (or else the default server) until the first login used a server of the list (a
+		// handed-out package: its server, also when the first start ended before a login), then the list's last one
+		// as for every list
+		first := firstNonEmpty(iniAddr, defAddr)
+		if b, ok := bm.Find(first); ok && strings.EqualFold(b.Address, first) {
 			preselect = b.Tag
 		}
 	}
@@ -280,6 +312,13 @@ func pickerBookmarks(o IO, l setup.Layout, c serverChoice, pinFlag string, check
 			name = " " + b.Name
 		}
 		fmt.Fprintf(o.Out, "           #%-6s %s%s\n", b.Tag, b.Gateway(), name)
+	}
+	selected, ok := bm.Find(preselect)
+	if preselect == "" {
+		selected, ok = bm.Last()
+	}
+	if ok && isDefaultServer(selected.Address) {
+		fmt.Fprintln(o.Out, defaultServerLine(selected.Address))
 	}
 	return preselect, nil
 }

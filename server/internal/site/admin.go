@@ -2,6 +2,7 @@ package site
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -185,6 +186,7 @@ func (s *Site) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /admin/accounts/status", s.adminAction(s.adminSetStatus))
 	m.HandleFunc("POST /admin/accounts/password", s.adminAction(s.adminResetPassword))
 	m.HandleFunc("POST /admin/accounts/delete", s.adminAction(s.adminDelete))
+	m.HandleFunc("POST /admin/accounts/publicname", s.adminAction(s.adminPublicName))
 	m.HandleFunc("POST /admin/accounts/skin", s.adminAction(s.adminSetSkin))
 	m.HandleFunc("GET /admin/accounts/inventory", s.adminPage(s.adminInventory))
 	m.HandleFunc("POST /admin/accounts/item", s.adminAction(s.adminItem))
@@ -535,6 +537,39 @@ func (s *Site) adminDelete(w http.ResponseWriter, r *http.Request, sess *adminSe
 	v.Done = fmt.Sprintf("Account %d %s is deleted: its login name, display names, password, settings, lists and items "+
 		"are gone; its match history stays without the name.", id, cred.Name) +
 		s.endSessions(id, fmt.Sprintf("%s deleted it on the admin page", actor(sess, r)))
+	show(http.StatusOK)
+}
+
+// adminPublicName sets an account's name on the public site (the player's opt-out, SITEACCOUNT): show on or off.
+func (s *Site) adminPublicName(w http.ResponseWriter, r *http.Request, sess *adminSession, v *view) {
+	q := r.PostFormValue("q")
+	show := func(status int) { s.showAccounts(w, r, sess, v, status, q) }
+	id, ok := formID(r, "id")
+	on := r.PostFormValue("show")
+	if !ok || (on != "on" && on != "off") {
+		s.refuseAction(w, r, sess, v, show, http.StatusBadRequest, "Choose an account and whether its name shows.")
+		return
+	}
+	sum, found, err := s.cfg.Store.Summary(id)
+	if err == nil && !found {
+		err = store.ErrNoAccount
+	}
+	if err == nil && sum.Status == store.StatusDeleted {
+		err = errors.New("the account is deleted")
+	}
+	if err == nil {
+		err = s.setPublicName(id, on == "on")
+	}
+	if err != nil {
+		s.refuseAction(w, r, sess, v, show, http.StatusBadRequest, "Not changed: "+err.Error()+".")
+		return
+	}
+	s.audit(w, r, actor(sess, r), "public name", accounts.AccountTarget(id, sum.Name), publicNameNote(on == "on"))
+	if on == "on" {
+		v.Done = fmt.Sprintf("Account %d %s: its display name shows on the public site.", id, sum.Name)
+	} else {
+		v.Done = fmt.Sprintf("Account %d %s: its display name is hidden on the public site (\"%s\").", id, sum.Name, HiddenName)
+	}
 	show(http.StatusOK)
 }
 

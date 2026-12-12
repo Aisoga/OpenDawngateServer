@@ -182,7 +182,9 @@ Start-Server.ini   address, bind, profile (auto/home/public: public = the tunnel
                    auto and on = the tunnel, off = a developers' option), gateway_port (42128), web_port
                    (443; 0 = no website),
                    web_domain, web_email, web_proxy (on: the website behind a reverse proxy such as nginx
-                   that serves port 443, on 127.0.0.1:web_port), folder (where Dawngate-Data goes), zip,
+                   that serves port 443, on 127.0.0.1:web_port), web_site_dir (a folder with your own
+                   site's files, served on the website), web_pages (off: the server's own pages for
+                   players left out, for your own site), folder (where Dawngate-Data goes), zip,
                    server_flags (more server
                    options, e.g.  --owned starter  or  --mm-team-size 1 --mm-fill-after 5s).
                    Start-Server.exe --configure asks the first start's questions again.

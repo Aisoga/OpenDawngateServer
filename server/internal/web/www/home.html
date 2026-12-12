@@ -8,88 +8,174 @@
   ~webContentUrlRootCommon~/home.html into an EAWebKit view (WebKit 535, 1440 x 633, transparent: the menu
   art shows through) and runs onLivingLoreVoteUpdate() and onRegionKillswitchEuUpdate() in it; it reloads
   the page itself when the web content version changes, and on every return to Home. The native object
-  Client (bound by the client) opens the menu's screens.
+  Client (bound by the client) opens the menu's screens and, for the link boxes, the player's own browser.
+
+  The layout is the 2014 home screen's: link boxes on the
+  left, entries like the news in the middle, one dark panel on the right, straight on the menu's art.
 
   The page polls home.json beside it every 10 s (the server's live data: the queue, the running matches,
   the open custom games, the last results) and updates itself in place. Its links to the match history
   (history.html: the recent games, and a stored result's match by #match=<id>) load that page into this
-  view; its Home links load this page again. Self-contained on purpose: no
-  scripts, styles or images from other hosts; the pictures and fonts are the client's own (game:// and
-  the font families the client registers), so in a normal browser they fall back to Arial and no art.
-  ES5 only: the view has no Function.prototype.bind and no flexbox. Text from the server (a custom
+  view; its Home links load this page again. Self-contained on purpose: no scripts, styles or images from other
+  hosts; the pictures and fonts are the client's own (game:// and the font families the client registers), so
+  in a normal browser they fall back to Arial and no art.
+  ES5 only: the view has no Function.prototype.bind, no flexbox and no calc(). Text from the server (a custom
   game's title) is always inserted as text, never as HTML.
+
+  The link boxes (LINKS below) leave the game: Client.openExternalBrowser opens the player's own browser, only
+  on a click, and only for the project's page or a Discord invite that passes INVITE, whatever the server sends.
+
+  Every size is in em of .wrap's 10 px, which grows and shrinks with the window (the @media rules).
 -->
 <style type="text/css">
+  /* == The shared style (HOMEUI): the 2014 front end's look for every page of ours in the client ==
+     Colours: accent #e84f37, hover #ff8a6b; titles #ffffff; text #a3a1a4; dim #8b898d; dark panels, hairlines #4b4a52;
+     team 1 #7fb2e5, team 2 #e58a7f. Type: MasonSansAlternate for titles, "Hybrid Medium" (the client's own body
+     font) for text. */
   html, body { margin: 0; padding: 0; background: transparent; }
-  body { color: #bcbcbc; font-family: FrizQuaReg, Arial, sans-serif; font-size: 15px; overflow-x: hidden; }
+  body { color: #a3a1a4; font-family: "Hybrid Medium", FrizQuaReg, Arial, sans-serif; overflow-x: hidden; }
   ::-webkit-scrollbar { width: 15px; }
   ::-webkit-scrollbar-track { background-color: #262626; }
   ::-webkit-scrollbar-thumb { background: -webkit-linear-gradient(left, #3d3d3d 0%, #333333 100%); border: 1px solid #262626; }
-  a { color: #b3814e; text-decoration: none; cursor: pointer; }
-  .wrap { width: 1120px; margin: 0 auto; padding: 12px 0 18px 0; }
-  .head { font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; color: #cfd4b3; letter-spacing: 2px; }
-  .label { font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; color: #b3814e; font-size: 14px; letter-spacing: 3px; }
-  .muted { color: #8c8f80; }
-  .panel { background: rgba(50, 50, 50, .85); border: 1px solid rgba(179, 129, 78, .28);
-           -webkit-box-shadow: 0 2px 10px rgba(0, 0, 0, .6); box-shadow: 0 2px 10px rgba(0, 0, 0, .6); }
-
-  /* Play now: one card, one button. The Dawngate itself stands behind the button. */
-  #play { position: relative; height: 150px; overflow: hidden;
-          background: rgba(22, 24, 24, .88) url(game://UI/XHTML/labs/images/picture1.png) no-repeat 640px -16px;
-          background-size: 520px 170px; }
-  #play .shade { position: absolute; left: 0; top: 0; width: 1120px; height: 150px;
-                 background: -webkit-linear-gradient(left, rgba(22, 24, 24, .96) 0%, rgba(22, 24, 24, .9) 48%, rgba(22, 24, 24, .15) 78%, rgba(22, 24, 24, .35) 100%); }
-  #play .label { position: absolute; left: 26px; top: 16px; }
-  #playTitle { position: absolute; left: 26px; top: 40px; width: 700px; font-size: 30px; white-space: nowrap;
-               overflow: hidden; text-overflow: ellipsis; }
-  #playLine { position: absolute; left: 26px; top: 84px; width: 700px; font-size: 18px; color: #cfd4b3; white-space: nowrap; }
-  #playNote { position: absolute; left: 26px; top: 112px; width: 700px; font-size: 14px; white-space: nowrap; }
-  #playBtn { position: absolute; left: 850px; top: 47px; width: 230px; height: 56px; line-height: 56px; text-align: center;
-             font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; font-size: 24px; letter-spacing: 5px; color: #fbeedd;
-             background: -webkit-linear-gradient(top, #e05a33 0%, #b93a1f 48%, #8f2513 100%);
-             border: 1px solid #f19a6d; -webkit-border-radius: 3px; border-radius: 3px;
-             -webkit-box-shadow: 0 0 14px rgba(232, 92, 50, .55), inset 0 1px 0 rgba(255, 220, 190, .35);
-             box-shadow: 0 0 14px rgba(232, 92, 50, .55), inset 0 1px 0 rgba(255, 220, 190, .35);
-             text-shadow: 0 1px 2px rgba(0, 0, 0, .7); cursor: pointer; }
-  #playBtn:hover { background: -webkit-linear-gradient(top, #f06a40 0%, #cc4526 48%, #a02c17 100%); }
-
-  /* The live strip. */
-  #live { margin-top: 10px; margin-bottom: 14px; height: 50px; }
-  #live .cell { float: left; width: 278px; height: 50px; border-left: 1px solid rgba(179, 129, 78, .22); }
-  #live .cell.first { border-left: 0; }
-  #live .num { display: block; margin: 5px 0 0 22px; font-family: MasonSansAlternate, Cinzel, Arial, sans-serif;
-               font-size: 22px; color: #8fd8cc; letter-spacing: 1px; text-shadow: 0 0 8px rgba(80, 200, 190, .35); }
-  #live .what { display: block; margin: 0 0 0 22px; font-size: 12px; color: #9a9d8d; letter-spacing: 1px; }
-
-  /* Lists. */
-  .section { margin-top: 4px; }
-  .section h2 { margin: 0 0 6px 0; font-weight: normal; font-size: 18px; }
-  .section h2 .more { float: right; font-family: FrizQuaReg, Arial, sans-serif; font-size: 13px; letter-spacing: 0; margin-top: 3px; }
-  .col { float: left; width: 549px; }
-  .col.right { margin-left: 22px; }
-  .clear { clear: both; }
-  table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  table.list td { height: 27px; padding: 0 10px; border-top: 1px solid rgba(255, 255, 255, .05); white-space: nowrap;
-                  overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
-  table.list tr.top td { border-top: 0; }
-  table.list th { height: 22px; padding: 0 10px; text-align: left; font-weight: normal; font-size: 12px; color: #8c8f80;
-                  letter-spacing: 1px; background: rgba(0, 0, 0, .25); }
-  table.list td.empty { color: #8c8f80; font-style: italic; }
+  a { color: #e84f37; text-decoration: none; cursor: pointer; }
+  a:hover { color: #ff8a6b; }
+  .mason { font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; font-weight: normal; letter-spacing: .06em; }
+  /* the guide's Mason Sans Bold isn't one of the view's fonts: a copy half a pixel aside thickens the Regular */
+  .strong { color: #ffffff; text-shadow: 0.6px 0 0 #ffffff, 0 1px 3px rgba(0, 0, 0, .9); }
   .t1 { color: #7fb2e5; }
   .t2 { color: #e58a7f; }
-  .live { color: #8fd8cc; }
-  .tag { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 11px; line-height: 16px; color: #9a9d8d;
-         border: 1px solid rgba(154, 157, 141, .45); -webkit-border-radius: 2px; border-radius: 2px; }
-  .rowwrap { padding: 6px 0 8px 0; }
+  .dim { color: #8b898d; }
+  .clear { clear: both; }
 
-  #notes p { margin: 0; padding: 8px 14px; font-size: 14px; line-height: 1.4; border-top: 1px solid rgba(255, 255, 255, .05); }
-  #notes p.top { border-top: 0; }
-  #goto { padding: 12px 14px; }
-  #goto a { display: inline-block; margin: 0 10px 0 0; padding: 6px 18px; font-family: MasonSansAlternate, Cinzel, Arial, sans-serif;
-            font-size: 15px; letter-spacing: 2px; color: #cfd4b3; border: 1px solid rgba(179, 129, 78, .6);
-            background: -webkit-linear-gradient(top, rgba(70, 64, 56, .9) 0%, rgba(38, 36, 33, .9) 100%); }
-  #goto a:hover { border-color: #b3814e; color: #ffffff; }
-  .foot { margin-top: 14px; font-size: 12px; color: #77796d; text-align: center; }
+  /* A section's heading: the accent colour over a bracket of hairlines. */
+  .sec { position: relative; height: 3.3em; margin: 0 0 .7em 0; }
+  .sec h2 { position: absolute; left: .75em; top: .15em; margin: 0; font-size: 2em; line-height: 1.2em; color: #e84f37;
+            letter-spacing: .1em; text-shadow: 0.5px 0 0 #e84f37, 0 1px 3px rgba(0, 0, 0, .9); }
+  .sec .more { position: absolute; right: 0; top: .55em; font-size: 1.5em; }
+  .sec i { position: absolute; display: block; background: #4b4a52; }
+  .sec .k1 { left: 0; top: .3em; width: 4px; height: 2.5em; background: -webkit-linear-gradient(top, rgba(75, 74, 82, 0) 0%, #4b4a52 60%); }
+  .sec .k2 { left: 6px; top: 1.2em; width: 2px; height: 1.6em; background: -webkit-linear-gradient(top, rgba(75, 74, 82, 0) 0%, #4b4a52 60%); }
+  .sec .k3 { left: 0; top: 2.8em; width: 1.6em; height: 2px; }
+  .sec .k4 { left: 1.5em; top: 2.55em; width: 12em; height: 2px; }
+  .sec .k5 { left: 1.5em; top: 2.8em; width: 16em; height: 1px; }
+  .sec .k6 { left: 1.1em; top: 3.05em; width: 9em; height: 1px; }
+
+  /* An entry, as the 2014 news: a small grey line, a white title, grey text, a link. */
+  .entry { margin: 0 0 1.35em 0; }
+  .entry .date { font-size: 1.4em; line-height: 1.25em; color: #a3a1a4; }
+  .entry .date b { font-weight: normal; color: #d9d7da; }
+  .entry .title { font-size: 2em; line-height: 1.25em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry .text { font-size: 1.55em; line-height: 1.3em; }
+  .entry .go { font-size: 1.55em; line-height: 1.35em; white-space: nowrap; }
+  .entry .text a { margin-left: .5em; white-space: nowrap; }
+  .tag { display: inline-block; margin-left: .6em; padding: 0 .4em; font-size: .78em; color: #a3a1a4; border: 1px solid #4b4a52; }
+
+  /* A dark panel with a parchment foot; four tilted strips are the parchment's torn edge. */
+  .panel { border: 1px solid #100c0a; -webkit-box-shadow: 0 0 0 1px rgba(105, 98, 98, .45), 0 3px 12px rgba(0, 0, 0, .7);
+           box-shadow: 0 0 0 1px rgba(105, 98, 98, .45), 0 3px 12px rgba(0, 0, 0, .7);
+           background-color: rgba(24, 17, 13, .95);
+           background-image: -webkit-gradient(radial, 50% 45%, 0, 50% 45%, 340, from(rgba(94, 76, 60, .55)), to(rgba(94, 76, 60, 0))),
+                             url(game://UI/XHTML/labs/images/background-generic.png);
+           background-size: 100% 100%, 100% 100%; }
+  .torn { position: relative; height: .9em; overflow: hidden; }
+  .torn i { position: absolute; display: block; height: 1.6em; background: #6f6151; border-top: 1px solid #a3937a; }
+  .torn .p1 { left: -2%; width: 34%; top: .3em; -webkit-transform: rotate(.5deg); }
+  .torn .p2 { left: 27%; width: 25%; top: .45em; -webkit-transform: rotate(-1.4deg); }
+  .torn .p3 { left: 49%; width: 22%; top: .2em; -webkit-transform: rotate(1.9deg); }
+  .torn .p4 { left: 68%; width: 36%; top: .4em; -webkit-transform: rotate(-.9deg); }
+  .parch { position: relative; color: #1b120c;
+           background-image: -webkit-linear-gradient(left, rgba(40, 28, 18, .25) 0%, rgba(40, 28, 18, 0) 12%, rgba(40, 28, 18, 0) 70%, rgba(40, 28, 18, .45) 100%),
+                             -webkit-linear-gradient(top, #6f6151 0%, #86775f 45%, #756650 100%); }
+  .dark { background: rgba(21, 12, 7, .95); color: #ffffff; }
+
+  /* A value over the branding guide's gradient: solid at the left, fading out on dark. */
+  .bar { position: relative; height: 3.8em; margin: 0 0 .6em 0; overflow: hidden; }
+  .bar .fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  /* number and label on one baseline: the client's Mason sits lower in its line than other engines' */
+  .bar .line { position: absolute; left: 0; top: 0; font-size: 1.5em; line-height: 2.53em; white-space: nowrap; color: #e6e1dd; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+  .bar .num { display: inline-block; width: 3.6em; margin-right: .09em; text-align: center; font-size: 1.6em; line-height: 1em; }
+  .ember .fill { background: -webkit-linear-gradient(left, rgba(255, 138, 20, .95) 0%, rgba(226, 62, 16, .85) 34%, rgba(160, 24, 8, 0) 100%); }
+  .dusk .fill { background: -webkit-linear-gradient(left, rgba(176, 92, 240, .95) 0%, rgba(98, 38, 186, .85) 34%, rgba(52, 14, 128, 0) 100%); }
+
+  /* == This page == */
+  .wrap { font-size: 10px; max-width: 160em; margin: 0 auto; padding: 1em 1.2em 1.2em 1.2em; }
+  .left { float: left; width: 24.5%; }
+  .mid { float: left; width: 46.5%; margin-left: 1.6%; }
+  .right { float: right; width: 25.5%; }
+  @media (max-width: 1360px) { .wrap { font-size: 9px; } }
+  @media (max-width: 1180px) { .wrap { font-size: 8px; } }
+  @media (min-width: 1580px) { .wrap { font-size: 11.5px; } }
+  @media (min-width: 1840px) { .wrap { font-size: 13px; } }
+  @media (min-width: 2400px) { .wrap { font-size: 17px; } }
+
+  /* The link boxes: a picture, a title and a line on a dark band, the arrow. */
+  .box { display: block; position: relative; height: 16.2em; margin: 0 0 1.3em 0; overflow: hidden; border: 1px solid #0a090b;
+         -webkit-box-shadow: 0 0 0 1px rgba(110, 108, 118, .5), 0 2px 8px rgba(0, 0, 0, .6);
+         box-shadow: 0 0 0 1px rgba(110, 108, 118, .5), 0 2px 8px rgba(0, 0, 0, .6); background: #1c1a1e; }
+  .box:hover { border-color: #e84f37; }
+  .box .art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  .box .band { position: absolute; left: 0; right: 0; bottom: 0; height: 5.2em; background: -webkit-linear-gradient(top, rgba(8, 6, 8, .35) 0%, rgba(8, 6, 8, .82) 14%, rgba(8, 6, 8, .78) 100%); }
+  .box .btitle { position: absolute; left: .4em; right: 2.2em; bottom: 1.2em; font-size: 1.95em; line-height: 1.2em; text-align: center; white-space: nowrap; }
+  .box .bcap { position: absolute; left: .5em; right: 2.8em; bottom: .3em; font-size: 1.5em; line-height: 1.3em; text-align: center; color: #e9e7ea; white-space: nowrap;
+               text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+  .github .art { background: -webkit-linear-gradient(top, rgba(58, 53, 62, .15) 0%, rgba(40, 36, 42, .55) 60%, rgba(16, 14, 17, .9) 100%),
+                             url(game://UI/XHTML/labs/images/picture1.png) no-repeat 50% 0, -webkit-linear-gradient(top, #39343d 0%, #1f1c22 100%);
+                 background-size: 100% 100%, 42em 13.7em, 100% 100%; }
+  .discord .art { background: -webkit-gradient(radial, 50% 35%, 20, 50% 35%, 150, from(rgba(22, 12, 44, .8)), to(rgba(22, 12, 44, 0))),
+                              url(game://UI/XHTML/labs/images/ui_help_shaperRotation.png) no-repeat 50% 40%, -webkit-linear-gradient(top, #2b2140 0%, #2b2140 100%);
+                  background-size: 100% 100%, 44em auto, 100% 100%; }
+
+  /* The arrow: a chevron, a smaller one inside it and the line through both. */
+  .arrow { position: absolute; right: 1.1em; bottom: 1.5em; width: 2.8em; height: 2.4em; }
+  .arrow i { position: absolute; display: block; }
+  .arrow .a1 { right: .55em; top: .35em; width: 1.6em; height: 1.6em; border: solid #f0402f; border-width: 3px 3px 0 0; -webkit-transform: rotate(45deg); }
+  .arrow .a2 { right: 1.2em; top: .68em; width: .95em; height: .95em; border: solid #f0402f; border-width: 2px 2px 0 0; -webkit-transform: rotate(45deg); }
+  .arrow .a3 { right: .3em; top: 1.13em; width: 2em; height: 2px; background: #f0402f; }
+
+  /* The marks, drawn from boxes: a cat's head and a game pad's face. */
+  .mark { position: absolute; left: 50%; top: 1.7em; width: 8em; height: 8em; margin-left: -4em; }
+  .mark i { position: absolute; display: block; }
+  .cat { overflow: hidden; background: #c4b5a3; -webkit-border-radius: 4em; border-radius: 4em; }
+  .cat .head { left: 1.3em; top: 1.75em; width: 5.4em; height: 3.9em; background: #1d1a1f; -webkit-border-radius: 2.3em 2.3em 2em 2em; border-radius: 2.3em 2.3em 2em 2em; }
+  .cat .e1, .cat .e2 { top: 1em; width: 0; height: 0; border-style: solid; border-color: transparent transparent #1d1a1f transparent; }
+  .cat .e1 { left: 1.35em; border-width: 0 1.7em 2.2em .2em; }
+  .cat .e2 { right: 1.35em; border-width: 0 .2em 2.2em 1.7em; }
+  .cat .body { left: 2.75em; top: 5.3em; width: 2.5em; height: 4em; background: #1d1a1f; -webkit-border-radius: .9em .9em 0 0; border-radius: .9em .9em 0 0; }
+  .cat .tail { left: .95em; top: 5.1em; width: 2.2em; height: 1.4em; border: solid #1d1a1f; border-width: 0 0 .5em .45em; -webkit-border-radius: 0 0 0 1.2em; border-radius: 0 0 0 1.2em; }
+  .pad { width: 8.8em; height: 6.8em; margin-left: -4.4em; top: 2.1em; }
+  .pad i { background: #e4dbd0; }
+  .pad .face { left: 0; top: 0; width: 8.8em; height: 5.5em; -webkit-border-radius: 2.9em 2.9em 2.2em 2.2em; border-radius: 2.9em 2.9em 2.2em 2.2em; }
+  .pad .l1, .pad .l2 { top: 3.4em; width: 2.1em; height: 2.9em; -webkit-border-radius: .5em .5em 1.1em 1.1em; border-radius: .5em .5em 1.1em 1.1em; }
+  .pad .l1 { left: .75em; -webkit-transform: rotate(-32deg); }
+  .pad .l2 { right: .75em; -webkit-transform: rotate(32deg); }
+  .pad .y1, .pad .y2 { top: 2.1em; width: 1.55em; height: 1.8em; background: #33244f; -webkit-border-radius: .9em; border-radius: .9em; }
+  .pad .y1 { left: 2em; }
+  .pad .y2 { right: 2em; }
+
+  /* The row under the boxes. */
+  .rule { height: 1px; margin: .2em 0 1.2em 0; background: #57565f; }
+  .goto { padding-left: .4em; }
+  .goto a { display: inline-block; margin: 0 1em 0 0; font-size: 1.5em; line-height: 1.55em; color: #8b898d; white-space: nowrap; }
+  .goto a:hover { color: #ffffff; }
+
+  /* The middle. */
+  #playBtn { font-size: 1.15em; }
+  .half { float: left; width: 48%; }
+  .half.r { float: right; }
+  .lists { margin-bottom: 1em; }
+
+  /* The right. */
+  .ptitle { padding: .45em 0 .32em 0; font-size: 2.1em; text-align: center; }
+  .psub { margin: 0 auto; width: 22em; font-size: 1.4em; line-height: 1.2em; text-align: center; color: #ab9885; }
+  .bars { margin: 1.5em 1.6em 1.4em 1.6em; }
+  #notesSection { margin: 0 1.8em 1.2em 1.8em; border-top: 1px solid rgba(150, 125, 100, .35); }
+  #notesSection .ntitle { padding: .45em 0 .3em 0; font-size: 1.6em; text-align: center; }
+  #notes p { margin: .2em 0 .35em 0; font-size: 1.4em; line-height: 1.25em; text-align: center; color: #c9bba9; }
+  .pmore { padding: 0 0 1em 0; font-size: 1.45em; text-align: center; color: #d8cec3; }
+  .parch .ver { position: absolute; left: 1.1em; top: .75em; font-size: 1.35em; line-height: 1.35em; }
+  .parch { height: 5em; }
+  .parch .rel { position: absolute; right: .5em; top: .4em; width: 8.6em; height: 2.7em; padding: 0 .6em; font-size: 1.5em; line-height: 1.35em; overflow: hidden; }
+  #liveRelease { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 <script type="text/javascript">
   // Calls a function of the client's native Client object; null if there is none (e.g. in a browser).
@@ -119,7 +205,7 @@
   var SEP = " " + String.fromCharCode(183) + " ";  // a middle dot, kept out of the ASCII source
   var data = null;       // the last home.json
   var gotAt = 0;         // when it came (ms, our clock): its times count from here
-  var playContent = 5;   // what the Play now button opens
+  var playContent = 5;   // what the Play now link opens
   var tickers = [];      // {el, base, dir, fmt}: a time that changes every second
   var polls = 0;
   var lastLists = "";
@@ -183,13 +269,74 @@
 
   function list(v) { return v && v.length ? v : []; }
 
+  function emptied(id) {
+    var n = el(id);
+    while (n.firstChild) { n.removeChild(n.firstChild); }
+    return n;
+  }
+
+  // ---- The link boxes -------------------------------------------------------------------------------
+  // They open in the player's own browser, never in this view. A third box: one more line in LINKS and the two
+  // CSS rules of its class (.art, its picture); mark names the <i> parts of a drawn mark. to is its address for a
+  // home.json, "" for no box.
+  // The {{...}} are filled in from package project (webcontent.go HomePage).
+  var GITHUB = "{{project.Page}}";
+  var DISCORD = "{{project.DiscordInvite}}";   // the community's, for a server that names none
+  // A server may name its own Discord (home.json's server.discord): an invite of Discord's own, nothing else.
+  var INVITE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]{2,32}$/;
+
+  var LINKS = [
+    { cls: "github", mark: ["cat", "head", "e1", "e2", "body", "tail"], title: "The Project on GitHub",
+      text: "Open source: guides and releases", to: function (d) { return GITHUB; } },
+    { cls: "discord", mark: ["pad", "l1", "l2", "face", "y1", "y2"], title: "Join the Discord",
+      text: "Find other players to play with", to: discordInvite }
+  ];
+  var lastLinks = null;
+
+  // No answer yet: no box (it comes with the first). No field (an older server): the community's.
+  function discordInvite(d) {
+    if (!d || !d.server) { return ""; }
+    if (d.server.discord == null) { return DISCORD; }
+    return typeof d.server.discord == "string" && INVITE.test(d.server.discord) ? d.server.discord : "";
+  }
+
+  // The one way out of the game: the project's page or a Discord invite, checked again here, on the player's click.
+  function openLink(url) {
+    if (url === GITHUB || INVITE.test(url)) { clientCall("openExternalBrowser", url); }
+    return false;
+  }
+
+  function renderLinks(d) {
+    var urls = [];
+    for (var i = 0; i < LINKS.length; i++) { urls.push(LINKS[i].to(d)); }
+    if (urls.join(" ") === lastLinks) { return; }
+    lastLinks = urls.join(" ");
+    var box = emptied("links");
+    for (var k = 0; k < LINKS.length; k++) { if (urls[k]) { box.appendChild(linkBox(LINKS[k], urls[k])); } }
+  }
+
+  function linkBox(l, url) {
+    var a = make("a", "box " + l.cls), art = make("div", "art"), mark = make("div", "mark " + l.mark[0]);
+    for (var i = 1; i < l.mark.length; i++) { mark.appendChild(make("i", l.mark[i])); }
+    art.appendChild(mark);
+    a.appendChild(art);
+    var band = make("div", "band"), arrow = make("div", "arrow");
+    band.appendChild(make("div", "btitle mason strong", l.title));
+    band.appendChild(make("div", "bcap", l.text));
+    for (var k = 1; k <= 3; k++) { arrow.appendChild(make("i", "a" + k)); }
+    band.appendChild(arrow);
+    a.appendChild(band);
+    a.onclick = function () { return openLink(url); };
+    return a;
+  }
+
   // ---- Play now -------------------------------------------------------------------------------------
   function startsText(sec) { return sec <= 0 ? "starting now" : "starts in " + clock(sec); }
 
   function renderPlay(d) {
     var q = d ? d.queue : null;
     var title = el("playTitle"), line = el("playLine"), note = el("playNote"), btn = el("playBtn");
-    var lineText = "", noteText = "", ticking = null;
+    var lineText = "", noteText = "", what = "Versus", ticking = null;
     var lobby = null, games = d ? list(d.customGames) : [];
     for (var i = 0; i < games.length; i++) {
       var g = games[i];
@@ -211,27 +358,28 @@
         lineText = "waiting for players" + fill;
       }
       noteText = "Join them: PLAY, then QUEUE SOLO on the Versus tab.";
-      setText(btn, "PLAY");
+      setText(btn, "Play >");
       playContent = 5;
     } else if (lobby) {
+      what = "Custom game";
       setText(title, lobby.title || "Custom game");
-      lineText = "Custom game" + SEP + lobby.map + SEP + lobby.players + " of " + lobby.seats + " seats taken";
+      lineText = lobby.map + SEP + lobby.players + " of " + lobby.seats + " seats taken";
       noteText = lobby.bots ? "Bots fill the empty seats when it starts." : "Open to join now.";
-      setText(btn, "BROWSE GAMES");
+      setText(btn, "Browse games >");
       playContent = 9;
     } else {
       setText(title, "Quiet right now");
-      lineText = "Start a practice match against bots: PLAY, then Practice.";
+      if (q) { lineText = "nobody is in the queue"; }
+      noteText = "Start a practice match against bots: PLAY, then Practice.";
       if (q && q.botsFill) {
-        noteText = "Or queue for PvP: if no one joins within " + clock(q.fillAfterSec) + ", bots fill the empty seats.";
+        noteText += " Or queue for PvP: if no one joins within " + clock(q.fillAfterSec) + ", bots fill the empty seats.";
       } else if (q) {
-        noteText = "Or queue for PvP and wait for other players.";
+        noteText += " Or queue for PvP and wait for other players.";
       }
-      setText(btn, "PLAY");
+      setText(btn, "Play >");
       playContent = 5;
     }
-    btn.style.fontSize = playContent == 9 ? "19px" : "24px";
-    btn.style.letterSpacing = playContent == 9 ? "3px" : "5px";
+    setText("playWhat", lineText || ticking ? what + SEP : what);
     if (ticking) {
       var fillText = ticking.fill;
       var t = { el: line, base: ticking.base, at: gotAt || now(), dir: -1, play: true,
@@ -246,14 +394,18 @@
 
   function playClicked() { return show(playContent); }
 
-  // ---- The live strip -------------------------------------------------------------------------------
+  // ---- The server's panel ---------------------------------------------------------------------------
   function renderLive(d) {
-    var o = d ? d.online : null;
+    var o = d ? d.online : null, q = d ? d.queue : null;
     setText("liveOnline", o ? o.players : "-");
+    setText("liveOnlineWhat", o && o.players == 1 ? "player online" : "players online");
     setText("liveInMatches", o ? o.inMatches : "-");
     setText("liveMatches", o ? o.matches : "-");
-    setText("liveRelease", d && d.server && d.server.release ? d.server.release : "-");
     setText("liveMatchesWhat", o && o.matches == 1 ? "match running" : "matches running");
+    setText("liveQueue", q ? q.players : "-");
+    setText("liveQueueWhat", q ? "of " + q.capacity + " in the PvP queue" : "in the PvP queue");
+    el("queueBar").style.display = d && !q ? "none" : "block";
+    setText("liveRelease", d && d.server && d.server.release ? d.server.release : "-");
   }
 
   // ---- Happening now and Just finished --------------------------------------------------------------
@@ -264,59 +416,67 @@
     return bots > 0 ? plural(bots, "bot", "bots") : "nobody";
   }
 
-  function emptyRow(tbody, cols, text) {
-    var tr = make("tr", "top"), td = make("td", "empty", text);
-    td.colSpan = cols;
-    tr.appendChild(td);
-    tbody.appendChild(tr);
+  // An entry of three lines: {date: the grey line (a node, or text), title, tags, text: a node or text}.
+  function entry(date, title, text) {
+    var e = make("div", "entry");
+    var d = make("div", "date");
+    d.appendChild(date);
+    e.appendChild(d);
+    e.appendChild(title);
+    e.appendChild(text);
+    return e;
   }
 
-  function fillBody(id) {
-    var tb = el(id);
-    while (tb.firstChild) { tb.removeChild(tb.firstChild); }
-    return tb;
-  }
-
-  function renderMatches(d) {
-    var tb = fillBody("matchRows"), ms = d ? list(d.matches) : [];
-    if (!ms.length) { emptyRow(tb, 3, d ? "No matches running." : "-"); }
-    for (var i = 0; i < ms.length && i < 4; i++) {
-      var m = ms[i], tr = make("tr", i == 0 ? "top" : "");
-      tr.appendChild(make("td", "", m.kind + SEP + m.map));
-      var sides = make("td", "");
-      sides.appendChild(make("span", "t1", sideText(m.teams[0].humans, m.teams[0].bots)));
-      sides.appendChild(make("span", "muted", "  vs  "));
-      sides.appendChild(make("span", "t2", sideText(m.teams[1].humans, m.teams[1].bots)));
-      tr.appendChild(sides);
-      var when = make("td", "live");
-      when.style.textAlign = "right";
-      tr.appendChild(when);
-      if (m.state == "playing") {
-        addTicker(when, m.elapsedSec, 1, clock);
-      } else {
-        setText(when, m.state == "starting" ? "starting" : "ending");
-      }
-      tb.appendChild(tr);
+  function matchEntry(m) {
+    var date = make("span"), text = make("div", "text");
+    if (m.state == "playing") {
+      date.appendChild(document.createTextNode("Playing now" + SEP));
+      var when = make("b");
+      date.appendChild(when);
+      addTicker(when, m.elapsedSec, 1, clock);
+    } else {
+      setText(date, m.state == "starting" ? "Starting" : "Ending");
     }
-    setText("matchMore", ms.length > 4 ? "+" + (ms.length - 4) + " more" : "");
+    text.appendChild(document.createTextNode(m.map + SEP));
+    text.appendChild(make("span", "t1", sideText(m.teams[0].humans, m.teams[0].bots)));
+    text.appendChild(document.createTextNode(" vs "));
+    text.appendChild(make("span", "t2", sideText(m.teams[1].humans, m.teams[1].bots)));
+    return entry(date, make("div", "title mason strong", m.kind), text);
   }
 
-  function renderCustom(d) {
-    var tb = fillBody("customRows"), gs = d ? list(d.customGames) : [];
-    if (!gs.length) { emptyRow(tb, 3, d ? "No open custom games." : "-"); }
-    for (var i = 0; i < gs.length && i < 4; i++) {
-      var g = gs[i], tr = make("tr", i == 0 ? "top" : ""), name = make("td", "");
-      name.appendChild(document.createTextNode(g.title || "Custom game"));
-      if (g.private) { name.appendChild(make("span", "tag", "password")); }
-      if (g.bots) { name.appendChild(make("span", "tag", "bots")); }
-      tr.appendChild(name);
-      tr.appendChild(make("td", "muted", g.map));
-      var seats = make("td", "", g.players + " / " + g.seats);
-      seats.style.textAlign = "right";
-      tr.appendChild(seats);
-      tb.appendChild(tr);
+  function customEntry(g) {
+    var date = make("span"), text = make("div", "text", g.map);
+    date.appendChild(document.createTextNode("Open game" + SEP));
+    date.appendChild(make("b", "", g.players + " / " + g.seats));
+    if (g.private) { text.appendChild(make("span", "tag", "password")); }
+    if (g.bots) { text.appendChild(make("span", "tag", "bots")); }
+    return entry(date, make("div", "title mason strong", g.title || "Custom game"), text);
+  }
+
+  function renderNow(d) {
+    var box = emptied("nowRows"), ms = d ? list(d.matches) : [], gs = d ? list(d.customGames) : [], cells = [];
+    for (var i = 0; i < ms.length && i < 4; i++) { cells.push(matchEntry(ms[i])); }
+    for (var k = 0; k < gs.length && k < 4; k++) { cells.push(customEntry(gs[k])); }
+    for (var c = 0; c < cells.length; c++) {
+      var half = make("div", c % 2 ? "half r" : "half");
+      half.appendChild(cells[c]);
+      box.appendChild(half);
+      if (c % 2) { box.appendChild(make("div", "clear")); }
     }
-    setText("customMore", gs.length > 4 ? "+" + (gs.length - 4) + " more" : "");
+    box.appendChild(make("div", "clear"));
+    if (!cells.length) {
+      box.appendChild(quietLine(d ? "No matches running. No open custom games." : "-"));
+    }
+    var more = [];
+    if (ms.length > 4) { more.push("+" + plural(ms.length - 4, "more match", "more matches")); }
+    if (gs.length > 4) { more.push("+" + plural(gs.length - 4, "more custom game", "more custom games")); }
+    if (more.length) { box.appendChild(quietLine(more.join(SEP))); }
+  }
+
+  function quietLine(text) {
+    var e = make("div", "entry");
+    e.appendChild(make("div", "text", text));
+    return e;
   }
 
   function shapersText(side) {
@@ -344,34 +504,32 @@
     return "Team " + r.winner + " won" + why;
   }
 
-  function renderResults(d) {
-    var tb = fillBody("resultRows"), rs = d ? list(d.results) : [];
-    if (!rs.length) { emptyRow(tb, 6, d ? "No match has finished since the server started." : "-"); }
-    for (var i = 0; i < rs.length && i < 5; i++) {
-      var r = rs[i], tr = make("tr", i == 0 ? "top" : "");
-      if (r.matchId > 0) {
-        // A stored match: its stats on the history page (0 = not stored, no link).
-        var mc = make("td", ""), ml = make("a", "", r.kind + SEP + r.map);
-        ml.onclick = (function (id) { return function () { return openHistory("#match=" + id); }; })(r.matchId);
-        mc.appendChild(ml);
-        tr.appendChild(mc);
-      } else {
-        tr.appendChild(make("td", "", r.kind + SEP + r.map));
-      }
-      tr.appendChild(make("td", r.winner == 1 ? "t1" : r.winner == 2 ? "t2" : "muted", resultText(r)));
-      tr.appendChild(make("td", "", clock(r.durationSec)));
-      tr.appendChild(make("td", "t1", shapersText(r.teams[0])));
-      tr.appendChild(make("td", "t2", shapersText(r.teams[1])));
-      var when = make("td", "muted");
-      when.style.textAlign = "right";
-      tr.appendChild(when);
-      addTicker(when, r.endedAgoSec, 1, ago);
-      tb.appendChild(tr);
+  function resultEntry(r) {
+    var date = make("span"), when = make("span"), text = make("div", "text");
+    date.appendChild(when);
+    addTicker(when, r.endedAgoSec, 1, ago);
+    date.appendChild(document.createTextNode(SEP + r.kind + SEP + r.map + SEP + clock(r.durationSec)));
+    text.appendChild(make("span", "t1", shapersText(r.teams[0])));
+    text.appendChild(document.createTextNode(" vs "));
+    text.appendChild(make("span", "t2", shapersText(r.teams[1])));
+    if (r.matchId > 0) {
+      // A stored match: its stats on the history page (0 = not stored, no link).
+      var ml = make("a", "", "Read More >");
+      ml.onclick = (function (id) { return function () { return openHistory("#match=" + id); }; })(r.matchId);
+      text.appendChild(document.createTextNode(" "));
+      text.appendChild(ml);
     }
+    return entry(date, make("div", "title mason strong", resultText(r)), text);
+  }
+
+  function renderResults(d) {
+    var box = emptied("resultRows"), rs = d ? list(d.results) : [];
+    if (!rs.length) { box.appendChild(quietLine(d ? "No match has finished since the server started." : "-")); }
+    for (var i = 0; i < rs.length && i < 5; i++) { box.appendChild(resultEntry(rs[i])); }
   }
 
   function renderNotes(d) {
-    var box = el("notes"), s = d ? d.server : null, notes = [];
+    var box = emptied("notes"), s = d ? d.server : null, notes = [];
     if (s && s.halloween) {
       notes.push("Halloween on this server: candles, pumpkins and tombs decorate the Dawngate.");
     }
@@ -383,8 +541,7 @@
         notes.push(maps[i] + " is open in custom games: choose it under Map: in CREATE GAME.");
       }
     }
-    while (box.firstChild) { box.removeChild(box.firstChild); }
-    for (var j = 0; j < notes.length; j++) { box.appendChild(make("p", j == 0 ? "top" : "", notes[j])); }
+    for (var j = 0; j < notes.length; j++) { box.appendChild(make("p", "", notes[j])); }
     el("notesSection").style.display = notes.length ? "block" : "none";
   }
 
@@ -400,13 +557,13 @@
     var kept = [];
     for (var k = 0; k < tickers.length; k++) { if (tickers[k].play) { kept.push(tickers[k]); } }
     tickers = kept;
-    renderMatches(d);
-    renderCustom(d);
+    renderNow(d);
     renderResults(d);
     renderNotes(d);
   }
 
   function render(d) {
+    renderLinks(d);
     renderPlay(d);
     renderLive(d);
     renderLists(d);
@@ -460,69 +617,60 @@
 </head>
 <body>
 <div class="wrap">
-  <div id="play" class="panel">
-    <div class="shade"></div>
-    <div class="label">PLAY NOW</div>
-    <div id="playTitle" class="head">Dawngate</div>
-    <div id="playLine"></div>
-    <div id="playNote" class="muted"></div>
-    <a id="playBtn" onclick="return playClicked();">PLAY</a>
-  </div>
-
-  <div id="live" class="panel">
-    <div class="cell first"><span id="liveOnline" class="num">-</span><span class="what">players online</span></div>
-    <div class="cell"><span id="liveInMatches" class="num">-</span><span class="what">in matches</span></div>
-    <div class="cell"><span id="liveMatches" class="num">-</span><span id="liveMatchesWhat" class="what">matches running</span></div>
-    <div class="cell"><span id="liveRelease" class="num">-</span><span class="what">server release</span></div>
-  </div>
-
-  <div class="section">
-    <h2 class="head">HAPPENING NOW</h2>
-    <div class="col">
-      <table class="list panel">
-        <colgroup><col style="width: 232px"><col><col style="width: 82px"></colgroup>
-        <thead><tr><th>MATCHES</th><th>TEAM 1 VS TEAM 2</th><th style="text-align: right"><span id="matchMore"></span></th></tr></thead>
-        <tbody id="matchRows"></tbody>
-      </table>
-    </div>
-    <div class="col right">
-      <table class="list panel">
-        <colgroup><col><col style="width: 140px"><col style="width: 82px"></colgroup>
-        <thead><tr><th>OPEN CUSTOM GAMES <a onclick="return show(9);">browse</a></th><th>MAP</th><th style="text-align: right"><span id="customMore"></span></th></tr></thead>
-        <tbody id="customRows"></tbody>
-      </table>
-    </div>
-    <div class="clear"></div>
-  </div>
-
-  <div class="section" style="margin-top: 14px">
-    <h2 class="head">JUST FINISHED <a class="more" onclick="return openHistory('');">Recent games</a></h2>
-    <table class="list panel">
-      <colgroup><col style="width: 250px"><col style="width: 232px"><col style="width: 70px"><col><col><col style="width: 100px"></colgroup>
-      <thead><tr><th>MATCH</th><th>RESULT</th><th>LENGTH</th><th>TEAM 1</th><th>TEAM 2</th><th></th></tr></thead>
-      <tbody id="resultRows"></tbody>
-    </table>
-  </div>
-
-  <div id="notesSection" class="section" style="margin-top: 14px; display: none">
-    <h2 class="head">SERVER NOTES</h2>
-    <div id="notes" class="panel"></div>
-  </div>
-
-  <div class="section" style="margin-top: 14px">
-    <h2 class="head">GO TO</h2>
-    <div id="goto" class="panel">
+  <div class="left">
+    <div id="links"></div>
+    <div class="rule"></div>
+    <div class="goto">
       <a onclick="return show(12);">Collection</a>
-      <a onclick="return show(10);">Profile</a>
       <a onclick="return show(11);">Leaderboard</a>
       <a onclick="return show(0);">Lore</a>
+      <a onclick="return show(10);">Profile</a>
       <a onclick="return show(2);">Help</a>
       <a onclick="return openHistory('');">Recent games</a>
     </div>
   </div>
 
-  <p class="foot">A restored community server: not run by Waystone Games or Electronic Arts.
-     &middot; client <span id="build">?</span> &middot; web content <span id="webver">?</span></p>
+  <div class="mid">
+    <div class="sec"><i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i><i class="k5"></i><i class="k6"></i>
+      <h2 class="mason">Play now</h2></div>
+    <div class="entry">
+      <div class="date"><span id="playWhat"></span><b id="playLine"></b></div>
+      <div id="playTitle" class="title mason strong">Dawngate</div>
+      <div id="playNote" class="text"></div>
+      <div class="go"><a id="playBtn" onclick="return playClicked();">Play &gt;</a></div>
+    </div>
+
+    <div class="sec"><i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i><i class="k5"></i><i class="k6"></i>
+      <h2 class="mason">Happening now</h2><a class="more" onclick="return show(9);">Browse games &gt;</a></div>
+    <div id="nowRows" class="lists"></div>
+
+    <div class="sec"><i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i><i class="k5"></i><i class="k6"></i>
+      <h2 class="mason">Just finished</h2><a class="more" onclick="return openHistory('');">Recent games &gt;</a></div>
+    <div id="resultRows" class="lists"></div>
+  </div>
+
+  <div class="right">
+    <div class="panel">
+      <div class="ptitle mason strong">Community Server</div>
+      <div class="psub">A restored Dawngate server: not run by Waystone Games or Electronic Arts.</div>
+      <div class="bars">
+        <div class="bar ember"><div class="fill"></div><div class="line"><span id="liveOnline" class="num mason strong">-</span><span id="liveOnlineWhat">players online</span></div></div>
+        <div class="bar ember"><div class="fill"></div><div class="line"><span id="liveInMatches" class="num mason strong">-</span><span>in matches</span></div></div>
+        <div class="bar dusk"><div class="fill"></div><div class="line"><span id="liveMatches" class="num mason strong">-</span><span id="liveMatchesWhat">matches running</span></div></div>
+        <div id="queueBar" class="bar dusk"><div class="fill"></div><div class="line"><span id="liveQueue" class="num mason strong">-</span><span id="liveQueueWhat">in the PvP queue</span></div></div>
+      </div>
+      <div id="notesSection" style="display: none">
+        <div class="ntitle mason strong">Server Notes</div>
+        <div id="notes"></div>
+      </div>
+      <div class="torn"><i class="p1"></i><i class="p2"></i><i class="p3"></i><i class="p4"></i></div>
+      <div class="parch">
+        <div class="ver">client <span id="build">?</span><br>web content <span id="webver">?</span></div>
+        <div class="rel dark">Server release<span id="liveRelease">-</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="clear"></div>
 </div>
 </body>
 </html>

@@ -115,6 +115,53 @@ func TestOpenPerAddress(t *testing.T) {
 	}
 }
 
+// SITEREH: a proxied request (Hold) counts toward the address's open connections, shared with Admit's, but takes no
+// token of the new-connection rate; an exempt address is never held.
+func TestHold(t *testing.T) {
+	cfg := Default()
+	cfg.Accept = Rate{PerSec: 1, Burst: 3}
+	cfg.OpenPerAddr = 2
+	l, _ := testLimiter(cfg)
+	for i := 0; i < 50; i++ { // far over the rate's burst, one at a time
+		rel, ok, why := l.Hold("10.0.0.1")
+		if !ok {
+			t.Fatalf("request %d refused: %s", i, why)
+		}
+		rel()
+	}
+	if _, ok, _ := l.Admit("10.0.0.1"); !ok {
+		t.Fatal("the requests used up the connection rate")
+	}
+	r1, _, _ := l.Hold("10.0.0.1") // with the connection above: 2 open
+	if _, ok, why := l.Hold("10.0.0.1"); ok || why != "2 requests open from 10.0.0.1" {
+		t.Fatalf("3rd open: %v %q", ok, why)
+	}
+	r1()
+	if rel, ok, _ := l.Hold("10.0.0.1"); !ok {
+		t.Fatal("after a release: refused")
+	} else {
+		rel()
+	}
+	if r := l.TakeReport(); r != "refused: open 1 (1 addresses)" {
+		t.Fatalf("report %q", r)
+	}
+	l.Exempt("10.0.0.9")
+	for i := 0; i < 5; i++ {
+		if _, ok, _ := l.Hold("10.0.0.9"); !ok {
+			t.Fatal("an exempt address held")
+		}
+	}
+	if l.Open("10.0.0.9") != 0 {
+		t.Fatal("an exempt address counted")
+	}
+	var nl *Limiter
+	if rel, ok, _ := nl.Hold("x"); !ok {
+		t.Fatal("nil limiter refused")
+	} else {
+		rel()
+	}
+}
+
 // UDP datagrams and bytes per address.
 func TestPackets(t *testing.T) {
 	cfg := Default()

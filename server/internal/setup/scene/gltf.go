@@ -494,7 +494,7 @@ func (x *Exporter) TextureBytes(name string, raw []byte) (string, error) {
 	if _, err := os.Stat(out); err == nil {
 		return file, nil
 	}
-	w, h, rgba, err := dds.Decode(raw)
+	w, h, rgba, err := dds.DecodeAny(raw)
 	if err != nil {
 		return "", err
 	}

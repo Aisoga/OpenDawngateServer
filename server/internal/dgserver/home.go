@@ -7,7 +7,10 @@ package dgserver
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,6 +119,9 @@ type homeResult struct {
 type homeResultSide struct {
 	Shapers []string `json:"shapers"` // the humans' shapers by name ("" = unknown)
 	Bots    int      `json:"bots"`
+	// BotShapers are the bots' shapers by name, by seat (SITEDATA2; "" = unknown), at least Bots of them: a field of
+	// its own, so home.html, which counts Shapers as the humans, stays as it is
+	BotShapers []string `json:"botShapers"`
 }
 
 type homeServer struct {
@@ -123,6 +129,9 @@ type homeServer struct {
 	Map        string   `json:"map"` // the map of matchmade and practice games
 	Halloween  bool     `json:"halloween"`
 	CustomMaps []string `json:"customMaps"` // the maps a custom game may pick besides The Dawngate
+	// Discord is the page's Discord box (--discord-invite): left out for the community's invite, which the page itself
+	// holds (as for a server from before it), an invite address, or "" for no box
+	Discord *string `json:"discord,omitempty"`
 }
 
 // homeSource is what home.json is made of (homeSourceOf: the Blaze server's; the tests' fakes).
@@ -139,6 +148,7 @@ type homeSource struct {
 	release, level string
 	customLevels   []string
 	halloween      bool
+	discord        *string // homeServer.Discord
 }
 
 // homeSourceOf reads bz. Its settings (Level, CustomLevels, Halloween, Release) are taken now: they don't change
@@ -220,7 +230,8 @@ func homeStatus(src homeSource) func() homeData {
 				hr.Winner = r.WinnerTeam
 			}
 			for t := range hr.Teams {
-				hr.Teams[t] = homeResultSide{Shapers: append([]string{}, r.Teams[t].Shapers...), Bots: r.Teams[t].Bots}
+				hr.Teams[t] = homeResultSide{Shapers: append([]string{}, r.Teams[t].Shapers...), Bots: r.Teams[t].Bots,
+					BotShapers: append([]string{}, r.Teams[t].BotShapers...)}
 			}
 			d.Results = append(d.Results, hr)
 		}
@@ -229,12 +240,32 @@ func homeStatus(src homeSource) func() homeData {
 			level = blaze.HostedLevel
 		}
 		d.Server = homeServer{Release: src.release, Map: blaze.LevelDisplay(level), Halloween: src.halloween,
-			CustomMaps: []string{}}
+			CustomMaps: []string{}, Discord: src.discord}
 		for _, l := range blaze.OfferedLevels(src.level, src.customLevels) {
 			d.Server.CustomMaps = append(d.Server.CustomMaps, blaze.LevelDisplay(l.Name))
 		}
 		return d
 	}
+}
+
+// discordInvite is an invite link of Discord's own, the only address the home page's Discord box opens (the page checks
+// the same pattern: home.html's INVITE).
+var discordInvite = regexp.MustCompile(`^https://(discord\.gg|discord\.com/invite)/[A-Za-z0-9-]{2,32}$`)
+
+// parseDiscordInvite reads --discord-invite: "community" (or empty) is nil, the community's invite in the page; "off"
+// is "", no box; else an invite link.
+func parseDiscordInvite(v string) (*string, error) {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "" || strings.EqualFold(v, "community"):
+		return nil, nil
+	case strings.EqualFold(v, "off"):
+		none := ""
+		return &none, nil
+	case discordInvite.MatchString(v):
+		return &v, nil
+	}
+	return nil, fmt.Errorf("%q: use community, off or an invite link like https://discord.gg/abc123", v)
 }
 
 func secs(d time.Duration) int { return int(d / time.Second) }

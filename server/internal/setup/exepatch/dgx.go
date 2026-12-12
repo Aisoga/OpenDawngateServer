@@ -44,6 +44,7 @@ var dgxLayout = []dgxPiece{
 	{"afkhold", 0x850, 0x040},   // afkHoldCode (43 bytes: no AFK kick while paused)
 	{"pauseline", 0x890, 0x140}, // pauseLineCode (293 bytes: the paused line)
 	{"options2", 0x9D0, 0x280},  // dragOptionsPiece (275 bytes: the gameplay options' table with 19 entries, then the names)
+	{"monitor", 0xC50, 0x200},   // monitorCode (448 bytes: the match's window on the game window's monitor)
 }
 
 // dgxPieceAt returns a piece's VA and room.

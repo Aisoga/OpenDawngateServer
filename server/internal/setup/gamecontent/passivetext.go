@@ -94,20 +94,23 @@ func ranked(v luac.Value, rank int) luac.Value {
 	return t.Get(float64(min(max(rank, 1), n)))
 }
 
-// tokenValue is a token's text: the named script's TranslateToken for it (at the passive's rank), else the script's
-// field of that name; unknownMark when it needs a match.
-func tokenValue(sc *scripts, script, token string, precision, rank int) string {
-	return scriptToken(sc, sc.get(script), token, precision, rank)
+// scriptToken is a token's text: the script's TranslateToken for it (at the rank), else the script's field of that
+// name; unknownMark when it needs a match (or s is nil).
+func scriptToken(sc *scripts, s *luac.Script, token string, precision, rank int) string {
+	return scriptTokenWith(sc, s, token, precision, rank, nil)
 }
 
-// scriptToken is tokenValue for a script already found (nil: unknownMark).
-func scriptToken(_ *scripts, s *luac.Script, token string, precision, rank int) string {
+// scriptTokenWith is scriptToken with more of the handler's context set by with (nil: none).
+func scriptTokenWith(_ *scripts, s *luac.Script, token string, precision, rank int, with func(*luac.Table)) string {
 	if s == nil {
 		return unknownMark
 	}
 	p := luac.NewTable()
 	p.Set("token", token)
 	p.Set("rank", float64(rank))
+	if with != nil {
+		with(p)
+	}
 	// the context fills the modifier's duration at the rank (`p.translatedToken = p.duration`) [inferred]
 	if d := ranked(s.Field("duration"), rank); d != nil {
 		p.Set("duration", d)
@@ -132,29 +135,55 @@ func passiveText(sc *scripts, main *luac.Script, rank int, loc *assetdata.Locale
 	if m := fontLead.FindStringIndex(raw); m != nil {
 		raw = strings.TrimLeft(raw[m[1]:], " ")
 	}
-	raw = tokenRe.ReplaceAllStringFunc(raw, func(tok string) string {
+	rankText := ""
+	if rank >= 1 && rank <= 3 { // "Consume ~rankText~": the rank in Roman numerals [assumed]
+		rankText = []string{"I", "II", "III"}[rank-1]
+	}
+	raw = fillTokens(sc, main, raw, rankText, func(s *luac.Script, token string, prec int) string {
+		return scriptToken(sc, s, token, prec, rank)
+	})
+	return textRuns(raw)
+}
+
+// tokenScript is the script a token's path names ("rankUpText0x….ability.token": the last part before the token;
+// "" when the token names none).
+func tokenScript(path string) string {
+	script := strings.TrimSuffix(path, ".")
+	if i := strings.LastIndexByte(script, '.'); i >= 0 {
+		script = script[i+1:]
+	}
+	return script
+}
+
+// fillTokens replaces a description's "~[precisionN.]<script>.<token>~" tokens by value(script, token, precision),
+// for the script the token names, else the text's own (main); rankText (when not "") stands for "~rankText~".
+func fillTokens(sc *scripts, main *luac.Script, raw, rankText string, value func(*luac.Script, string, int) string) string {
+	return tokenRe.ReplaceAllStringFunc(raw, func(tok string) string {
 		m := tokenRe.FindStringSubmatch(tok)
 		prec, _ := strconv.Atoi(m[1])
-		script := strings.TrimSuffix(m[2], ".")
-		if i := strings.LastIndexByte(script, '.'); i >= 0 { // "rankUpText0x….ability.token": the last two parts
-			script = script[i+1:]
-		}
+		script := tokenScript(m[2])
 		if script == "" {
-			if m[3] == "rankText" && rank >= 1 && rank <= 3 { // "Consume ~rankText~": the rank in Roman numerals [assumed]
-				return []string{"I", "II", "III"}[rank-1]
+			if m[3] == "rankText" && rankText != "" {
+				return rankText
 			}
 			// a token without a script names the text's own script (the spells' "~damage~", the potions'
 			// "~totalHealing~"; ITEMSHOP) [inferred]
-			return scriptToken(sc, main, m[3], prec, rank)
+			return value(main, m[3], prec)
 		}
-		if sc.get(script) == nil {
+		s := sc.get(script)
+		if s == nil {
 			// a script the game doesn't have: the text's own (Will's Void names
-			// modifier_Item_Legendary_StackingMRShieldFlat, which build 854 lacks; its own script has the tokens)
-			// [inferred]
-			return scriptToken(sc, main, m[3], prec, rank)
+			// modifier_Item_Legendary_StackingMRShieldFlat, which build 854 lacks; its own script has the tokens;
+			// an ability's "~rankUpText0x….damage~" names a Locale label, not a script) [inferred]
+			s = main
 		}
-		return tokenValue(sc, script, m[3], prec, rank)
+		return value(s, m[3], prec)
 	})
+}
+
+// textRuns is a filled description as plain text and coloured runs: the lines holding a value only a match knows
+// (or starting with "Current ") left out, no empty lines at either end and at most one between paragraphs.
+func textRuns(raw string) (string, []content.TextPart) {
 	// a value of an attribute followed by the attribute's word: "0.6% of maximum Health</font> Health per second" (the
 	// Vim Flask's text names the number's unit, which the scaled value already says)
 	for _, name := range attrNames {

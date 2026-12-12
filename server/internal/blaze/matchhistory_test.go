@@ -2,6 +2,7 @@ package blaze
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -191,8 +192,29 @@ func TestHostedGameStoresMatch(t *testing.T) {
 		}
 		m, _, _ := ts.s.Store.Match(ms[0].ID)
 		// the home page's ring carries the stored id (home.json's matchId)
-		if rr := ts.s.RecentResults(); len(rr) != 1 || rr[0].MatchID != ms[0].ID || ms[0].ID == 0 {
-			t.Errorf("%s: the ring %+v, stored id %d", c.name, rr, ms[0].ID)
+		rr := ts.s.RecentResults()
+		if len(rr) != 1 || rr[0].MatchID != ms[0].ID || ms[0].ID == 0 {
+			t.Fatalf("%s: the ring %+v, stored id %d", c.name, rr, ms[0].ID)
+		}
+		// SITEDATA2: after a restart the same result from the store (the bots: the seats the host reported, the fresh
+		// one pads them to the fill rule's count)
+		restarted := &Server{Store: ts.s.Store, Content: ts.s.Content}
+		if n, err := restarted.LoadRecentResults(); n != 1 || err != nil {
+			t.Fatalf("%s: loaded %d: %v", c.name, n, err)
+		}
+		fresh, old := rr[0], restarted.RecentResults()[0]
+		wantBots := `[["" "" "" ""] ["" "" "" "" ""]] [[""] [""]]` // a noun the fixture's content doesn't know
+		if !c.stats {
+			wantBots = `[["" "" "" ""] ["" "" "" "" ""]] [[] []]`
+		}
+		if fmt.Sprintf("%+v %v %v", old.Teams[0].Shapers, old.Teams[1].Shapers, old.MatchID) !=
+			fmt.Sprintf("%+v %v %v", fresh.Teams[0].Shapers, fresh.Teams[1].Shapers, fresh.MatchID) ||
+			old.GameID != fresh.GameID || old.Mode != fresh.Mode || old.Kind != fresh.Kind || old.Level != fresh.Level ||
+			old.WinnerTeam != fresh.WinnerTeam || old.Reason != fresh.Reason || old.Duration != fresh.Duration ||
+			old.At.Sub(fresh.At).Abs() > time.Second ||
+			fmt.Sprintf("[%q %q] [%q %q]", fresh.Teams[0].BotShapers, fresh.Teams[1].BotShapers, old.Teams[0].BotShapers,
+				old.Teams[1].BotShapers) != wantBots {
+			t.Errorf("%s: after a restart\n got %+v\nwant %+v", c.name, old, fresh)
 		}
 		p := m.Seats[0]
 		if m.GameID != 1 || m.Kind != "pvp" || m.Winner != 1 || m.DurationMs != 754000 || p.Seat != 0 || p.Name != "alpha" ||

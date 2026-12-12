@@ -84,7 +84,7 @@ func webDownload(p *clientpkg.Package) *web.Download {
 
 // siteDownload is the package on the website.
 func siteDownload(p *clientpkg.Package) *site.Download {
-	return &site.Download{Path: p.Path(), File: p.FileName(), Handler: p, State: p.State}
+	return &site.Download{Path: p.Path(), File: p.FileName(), Handler: p, State: p.State, Info: p.Info}
 }
 
 // startClientPackage gives the package its ini once the gateway runs (its key, its port) and starts the first build;

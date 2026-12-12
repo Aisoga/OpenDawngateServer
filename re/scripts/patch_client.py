@@ -211,6 +211,24 @@ Patches (each checks the original bytes first):
            select's skin page (0x0051E35B) and ward carousel (0x0051B680) call Collection_IsOwned(asset) in place of
            854's dead "client data exists" test. All in place (ownership_sites()); the Shaper Gallery's details
            (0x0050E7AF) stay as shipped.
+  skinrow  Since COLLBASE (--skin-row off leaves it out): the Collection's details list a shaper's default skin first in
+           its row of skins. CollectionUI_GetShaperOverviewData (0x0041E5C0) drops every skin without a store offer, and
+           takes the default's from Collection_IsOwned's second result, which 854 fills for perks and gems only, so the
+           default never had one. The 29 bytes at 0x0041F342 (right after that call): movzx eax,al (owned, as a shaper
+           always is, stands for the offer: an owned entry's offer is only tested against null); add esp,0xc;
+           mov edi,[esp+0x7c]; jmp to the offer's store; nops. The match host's copy leaves it out.
+  monitor  Since MONITORSEL, with .dgx (--monitor off leaves it out; --dgx off too): the match's window goes to the monitor
+           the game's window is on, not to the primary one. As shipped a Borderless Window is placed at (0, 0) with the
+           size of D3D adapter 0's monitor, the windowed front end is centred in the primary's work area, and exclusive
+           Fullscreen runs on the device's adapter (0, the primary). Five sites call .dgx's monitor piece (0x01C84C50):
+           the render manager's monitor size (0x00996300, slot +0x2C) answers the size of the window's monitor
+           (MonitorFromWindow, MONITOR_DEFAULTTOPRIMARY) and keeps its rectangle (.tls slack 0x01C000F0); the borderless
+           SetWindowPos (0x007658C8, HWND_TOP only) takes that rectangle's top left; the windowed centring
+           (0x007656CF, SPI_GETWORKAREA) takes the window's monitor's work area when the window fits in it; and the
+           display-mode chooser's Fullscreen getter (0x0096B0D5) answers no while the window is on another monitor than
+           the device's adapter's, whose Borderless getter (0x0096B0ED) then answers yes, so Fullscreen there is a
+           borderless window on that monitor. Every failure falls back to the shipped call. The match host's copy
+           leaves it out. The assembly is monitor_code()'s docstring.
 
 Profiles (roadmap A5, docs/RUNNING_THE_CLIENT.md "Playing across machines (A5)"):
   local    (default) everything above; redirector host 127.0.0.1 (or a loopback address given as [host]
@@ -461,6 +479,15 @@ def ownership_sites():
              + _call(va + 4, COLLECTION_IS_OWNED) + bytes.fromhex("83c408" "8ac8" "58" "90"))  # add esp,8; mov cl,al; pop eax
     out.append((va, OWNERSHIP_WARDS_ORIG, wards, "shaper select's ward carousel (owned)"))
     return out
+# COLLBASE: the default skin in the Collection's row of skins (CollectionUI_GetShaperOverviewData)
+SKIN_ROW_SITE = 0x0041F342
+SKIN_ROW_ORIG = bytes.fromhex(
+    "8b44241c"    # mov eax,[esp+0x1c]: Collection_IsOwned's second result, the offer (null for a shaper)
+    "83c40c"      # add esp,0xc
+    "3bc3" "7504" "33c0" "eb02" "8b00"  # eax = eax ? its key : 0
+    "8b7c247c"    # mov edi,[esp+0x7c]: the store
+    "50" "8bcf" "e8d18f6900")           # call EcommerceManager_FindOfferByKey: eax = the offer, null for key 0
+SKIN_ROW_NEW = bytes.fromhex("0fb6c0" "83c40c" "8b7c247c" "eb11") + b"\x90" * 17  # movzx eax,al; ...; jmp 0x0041F35F
 # AVGPREC: the profile's averages, in StatsManager_OnShaperHistoryStatsResult with the games in st(0)
 AVERAGES_BLOCK = 0x00AA63C8
 # as shipped: 1 / games, the seconds' integer division and the list's head, then each total times the reciprocal
@@ -757,6 +784,7 @@ DGX_LAYOUT = (
     ("afkhold", 0x850, 0x040),     # PAUSE2: afk_hold_code() (no AFK kick while paused; 43 bytes)
     ("pauseline", 0x890, 0x140),   # PAUSE2c: pause_line_code() (the paused line; 293 bytes)
     ("options2", 0x9D0, 0x280),    # HUDSCALE2: drag_options_piece() (the 19-entry gameplay table, then the names; 275 bytes)
+    ("monitor", 0xC50, 0x200),     # MONITORSEL: monitor_code() (five entries: size, place, work area, two mode getters)
 )
 SECURITY_DIR = 4                   # IMAGE_DIRECTORY_ENTRY_SECURITY: EA's Authenticode certificate, at the file's end
 
@@ -1551,6 +1579,162 @@ def pause_patches():
             ("pauseline", pause_line_code(), pause_line_sites(), "ClientFeedback_Update's paused test"))
 
 
+# --- MONITORSEL: the match's window on the monitor the game's window is on
+# As shipped every way out of the windowed front end lands on the primary monitor: a Borderless Window is moved to
+# (0, 0) (EACanvas' fullscreen setter 0x007657A0, SetWindowPos(HWND_TOP, 0, 0, w, h)) with the size of D3D adapter 0's
+# monitor (the render manager's slot +0x2C, 0x00996300 -> 0x00996230: GetAdapterMonitor + GetMonitorInfoA, asked by
+# the display-mode chooser 0x0096B080 with the app property 0x038D0A08, absent = adapter 0), exclusive Fullscreen
+# resets the device made on adapter 0 (0x01BD00F0's first field; a Reset can't change it), and the way back centres
+# the window in the primary's work area (EACanvas 0x00765640, SystemParametersInfoA(SPI_GETWORKAREA)).
+MON_SIZE_SITE = 0x00996300                # the render manager's slot +0x2C (thiscall (adapter, &w, &h), ret 0xC)
+MON_SIZE_ORIG = bytes.fromhex("8b44240c" "8b4c2408")  # mov eax,[esp+0xc]; mov ecx,[esp+8]: replaced by jmp + nops
+MON_SIZE_GETTER = 0x00996230              # cdecl (adapter, &w, &h): the adapter's monitor size, as shipped
+MON_PLACE_SITE = 0x007658C8               # EACanvas' fullscreen setter: call [SetWindowPos] (x, y = 0, 0)
+MON_PLACE_ORIG = bytes.fromhex("ff1598c71a01")
+MON_WORK_SITE = 0x007656CF                # EACanvas' window placement, centred: call [SystemParametersInfoA]
+MON_WORK_ORIG = bytes.fromhex("ff15a4c81a01")
+MON_FULL_SITE = 0x0096B0D5                # the display-mode chooser: call 0x0096A360 (the Fullscreen option)
+MON_FULL_ORIG = bytes.fromhex("e886f2ffff")
+MON_FULL_GETTER = 0x0096A360
+MON_BORDERLESS_SITE = 0x0096B0ED          # the display-mode chooser: call 0x0096A2E0 (the Borderless Window option)
+MON_BORDERLESS_ORIG = bytes.fromhex("e8eef1ffff")
+MON_BORDERLESS_GETTER = 0x0096A2E0
+MON_STATE = 0x01C000F0                    # .tls slack: RECT, the monitor the last size answer came from
+MON_FLAG = 0x01C00100                     # .tls slack: byte, 1 = this mode change's Fullscreen made borderless
+MON_WINDOW = 0x01BCBCA8                   # g_RwWindowHandle: the game's window (the D3D device's)
+MON_D3D = 0x01BCE0E0                      # g_RwD3D9: IDirect3D9*
+MON_ADAPTER = 0x01BD00F0                  # the device's video mode; its first field is the adapter it was made on
+IAT_MONITOR_FROM_WINDOW = 0x011AC848
+IAT_MONITOR_FROM_POINT = 0x011AC7BC
+IAT_GET_MONITOR_INFO = 0x011AC7C0
+IAT_SET_WINDOW_POS = 0x011AC798
+IAT_SYSTEM_PARAMETERS_INFO = 0x011AC8A4
+MON_ENTRIES = ("size", "place", "work", "full", "borderless")
+
+
+def _asm(va, items):
+    """A two-pass assembler for hand-written pieces: items are bytes, a label (str), (cc, label) for a rel8 jump
+    (cc: "jz", "jnz", "jl", "jmp") or ("call", va) / ("jmp32", va) for a rel32 one. Returns (bytes, {label: va})."""
+    short = {"jz": 0x74, "jnz": 0x75, "jl": 0x7C, "jmp": 0xEB}
+    labels = {}
+    for final in (False, True):
+        out = bytearray()
+        for it in items:
+            if isinstance(it, str):
+                labels[it] = va + len(out)
+            elif isinstance(it, (bytes, bytearray)):
+                out += it
+            elif it[0] in short:
+                rel = labels.get(it[1], va + len(out) + 2) - (va + len(out) + 2) if final else 0
+                if final and not -128 <= rel <= 127:
+                    raise PatchError(f"_asm: {it} is out of a short jump's range")
+                out += bytes([short[it[0]], rel & 0xFF])
+            else:
+                out += (b"\xe8" if it[0] == "call" else b"\xe9") + rel32(va + len(out) + 5, it[1])
+    return bytes(out), labels
+
+
+def _u32(v):
+    return struct.pack("<I", v)
+
+
+def monitor_code():
+    """The monitor piece of .dgx: five entries (MON_ENTRIES, monitor_entries() has their VAs). Each falls back to the
+    shipped call when anything fails. As assembled here:
+
+      size:  (the render manager's slot +0x2C, jumped to from its first bytes; thiscall (adapter, &w, &h), ret 0xC)
+             mov eax,[MON_WINDOW] ; test ; jz orig
+             push 1 (MONITOR_DEFAULTTOPRIMARY) ; push eax ; call [MonitorFromWindow] ; test ; jz orig
+             sub esp,0x28 ; mov [esp],0x28 (MONITORINFO.cbSize) ; push esp ; push eax ; call [GetMonitorInfoA]
+             test ; jz fail
+             MON_STATE = rcMonitor ; *w = right - left ; *h = bottom - top ; add esp,0x28 ; ret 0xC
+       fail: add esp,0x28
+       orig: the shipped body: push the three arguments ; call 0x00996230 ; add esp,0xC ; ret 0xC
+      place: (EACanvas' fullscreen setter's call [SetWindowPos]; stdcall, 7 arguments)
+             cmp [esp+8],0 (hWndInsertAfter: HWND_TOP = Borderless; HWND_TOPMOST = exclusive) ; jnz go
+             MON_STATE's width and height = cx, cy ? else go
+             push 0 (MONITOR_DEFAULTTONULL) ; push top ; push left ; call [MonitorFromPoint] ; test ; jz go
+             X = MON_STATE.left ; Y = MON_STATE.top
+         go: jmp [SetWindowPos]
+      work:  (EACanvas' centred placement's call [SystemParametersInfoA]; esi = the canvas, edi/ebx = the window's
+             width and height)
+             cmp [esp+4],0x30 (SPI_GETWORKAREA) ; jnz orig ; mov eax,[esi+0x8C] (its window) ; test ; jz orig
+             MonitorFromWindow(eax, MONITOR_DEFAULTTOPRIMARY) ; GetMonitorInfoA as above
+             rcWork's width < edi or height < ebx: fail (the shipped primary's work area)
+             *pvParam = rcWork ; add esp,0x28 ; mov eax,1 ; ret 0x10
+       fail: add esp,0x28
+       orig: jmp [SystemParametersInfoA]
+      full:  (the display-mode chooser's call of the Fullscreen option)
+             mov byte [MON_FLAG],0 ; call 0x0096A360 ; test al,al ; jz done
+             push ebx ; ebx = MonitorFromWindow([MON_WINDOW], MONITOR_DEFAULTTOPRIMARY) (no window, no monitor: keep)
+             eax = [MON_D3D] ; test ; jz keep
+             GetAdapterMonitor(eax, [MON_ADAPTER]) (vtable +0x3C) ; test ; jz keep ; cmp eax,ebx ; jz keep
+             mov byte [MON_FLAG],1 ; pop ebx ; xor al,al ; ret     (Fullscreen elsewhere: not exclusive ...)
+       keep: pop ebx ; mov al,1 ; ret
+       done: ret
+      borderless: call 0x0096A2E0 ; or al,[MON_FLAG] ; ret         (... but a Borderless Window there)"""
+    va, room = dgx_piece("monitor")
+    info = (bytes.fromhex("83ec28" "c7042428000000" "54" "50") + b"\xff\x15" + _u32(IAT_GET_MONITOR_INFO)
+            + bytes.fromhex("85c0"))
+    from_window = bytes.fromhex("6a01" "50") + b"\xff\x15" + _u32(IAT_MONITOR_FROM_WINDOW) + bytes.fromhex("85c0")
+    items = [
+        "size", b"\xa1" + _u32(MON_WINDOW), bytes.fromhex("85c0"), ("jz", "size_orig"),
+        from_window, ("jz", "size_orig"), info, ("jz", "size_fail"),
+        bytes.fromhex("8b442404") + b"\xa3" + _u32(MON_STATE),                # left
+        bytes.fromhex("8b4c240c") + b"\x89\x0d" + _u32(MON_STATE + 8),        # right
+        bytes.fromhex("2bc8"),                                                 # ecx = width
+        bytes.fromhex("8b442408") + b"\xa3" + _u32(MON_STATE + 4),            # top
+        bytes.fromhex("8b542410") + b"\x89\x15" + _u32(MON_STATE + 12),       # bottom
+        bytes.fromhex("2bd0" "83c428" "8b442408" "8908" "8b44240c" "8910" "c20c00"),
+        "size_fail", bytes.fromhex("83c428"),
+        "size_orig", bytes.fromhex("8b44240c" "8b4c2408" "8b542404" "50" "51" "52"), ("call", MON_SIZE_GETTER),
+        bytes.fromhex("83c40c" "c20c00"),
+        "place", bytes.fromhex("837c240800"), ("jnz", "place_go"),
+        b"\xa1" + _u32(MON_STATE + 8) + b"\x2b\x05" + _u32(MON_STATE) + bytes.fromhex("3b442414"), ("jnz", "place_go"),
+        b"\xa1" + _u32(MON_STATE + 12) + b"\x2b\x05" + _u32(MON_STATE + 4) + bytes.fromhex("3b442418"),
+        ("jnz", "place_go"),
+        bytes.fromhex("6a00") + b"\xff\x35" + _u32(MON_STATE + 4) + b"\xff\x35" + _u32(MON_STATE)
+        + b"\xff\x15" + _u32(IAT_MONITOR_FROM_POINT) + bytes.fromhex("85c0"), ("jz", "place_go"),
+        b"\xa1" + _u32(MON_STATE) + bytes.fromhex("8944240c") + b"\xa1" + _u32(MON_STATE + 4) + bytes.fromhex("89442410"),
+        "place_go", b"\xff\x25" + _u32(IAT_SET_WINDOW_POS),
+        "work", bytes.fromhex("837c240430"), ("jnz", "work_orig"),
+        bytes.fromhex("8b868c000000" "85c0"), ("jz", "work_orig"),
+        from_window, ("jz", "work_orig"), info, ("jz", "work_fail"),
+        bytes.fromhex("8b44241c" "2b442414" "3bc7"), ("jl", "work_fail"),
+        bytes.fromhex("8b442420" "2b442418" "3bc3"), ("jl", "work_fail"),
+        bytes.fromhex("8b542434" "8b442414" "8902" "8b442418" "894204" "8b44241c" "894208" "8b442420" "89420c"
+                      "83c428" "b801000000" "c21000"),
+        "work_fail", bytes.fromhex("83c428"),
+        "work_orig", b"\xff\x25" + _u32(IAT_SYSTEM_PARAMETERS_INFO),
+        "full", b"\xc6\x05" + _u32(MON_FLAG) + b"\x00", ("call", MON_FULL_GETTER), bytes.fromhex("84c0"),
+        ("jz", "full_done"),
+        bytes.fromhex("53") + b"\x8b\x1d" + _u32(MON_WINDOW) + bytes.fromhex("85db"), ("jz", "full_keep"),
+        bytes.fromhex("6a01" "53") + b"\xff\x15" + _u32(IAT_MONITOR_FROM_WINDOW) + bytes.fromhex("8bd8" "85db"),
+        ("jz", "full_keep"),
+        b"\xa1" + _u32(MON_D3D) + bytes.fromhex("85c0"), ("jz", "full_keep"),
+        b"\xff\x35" + _u32(MON_ADAPTER) + bytes.fromhex("50" "8b00" "ff503c" "85c0"), ("jz", "full_keep"),
+        bytes.fromhex("3bc3"), ("jz", "full_keep"),
+        b"\xc6\x05" + _u32(MON_FLAG) + bytes.fromhex("01" "5b" "32c0" "c3"),
+        "full_keep", bytes.fromhex("5b" "b001" "c3"),
+        "full_done", bytes.fromhex("c3"),
+        "borderless", ("call", MON_BORDERLESS_GETTER), b"\x0a\x05" + _u32(MON_FLAG) + b"\xc3",
+    ]
+    code, labels = _asm(va, items)
+    if len(code) > room:
+        raise PatchError(f"monitor: {len(code)} bytes don't fit the piece's {room}")
+    return code, {name: labels[name] for name in MON_ENTRIES}
+
+
+def monitor_sites():
+    """(VA, original bytes, patched bytes) of the five sites, in MON_ENTRIES' order."""
+    _code, entry = monitor_code()
+    return ((MON_SIZE_SITE, MON_SIZE_ORIG, b"\xe9" + rel32(MON_SIZE_SITE + 5, entry["size"]) + b"\x90\x90\x90"),
+            (MON_PLACE_SITE, MON_PLACE_ORIG, b"\xe8" + rel32(MON_PLACE_SITE + 5, entry["place"]) + b"\x90"),
+            (MON_WORK_SITE, MON_WORK_ORIG, b"\xe8" + rel32(MON_WORK_SITE + 5, entry["work"]) + b"\x90"),
+            (MON_FULL_SITE, MON_FULL_ORIG, b"\xe8" + rel32(MON_FULL_SITE + 5, entry["full"])),
+            (MON_BORDERLESS_SITE, MON_BORDERLESS_ORIG, b"\xe8" + rel32(MON_BORDERLESS_SITE + 5, entry["borderless"])))
+
+
 def lan_address(text, what):
     """The IPv4 address of a server on another machine: not loopback, wildcard, multicast or reserved. A public
     address is accepted too (the operator's own risk, docs/hosting.md)."""
@@ -1610,9 +1794,10 @@ def check_data_suffix(suffix):
 def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, client_bind=None, data_suffix=None,
                 laa=True, preload=True, maptable=True, rating=True, heaplocks=True, numfmt=True, averages=True,
                 fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True, fpscap=True, pausekey=True,
-                pausemenu=True, afkhold=True, pauseline=True):
+                pausemenu=True, afkhold=True, pauseline=True, skinrow=True, monitor=True):
     """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab, fpscap, pausekey,
-    pausemenu, afkhold and pauseline need dgx (without the section they are left out: their caves live there)."""
+    pausemenu, afkhold, pauseline and monitor need dgx (without the section they are left out: their caves live
+    there)."""
     pause_on = {"pausekey": pausekey, "pausemenu": pausemenu, "afkhold": afkhold, "pauseline": pauseline}
     server, cave_address = resolve_profile(profile, host, server_host, client_bind)
     check_data_suffix(data_suffix)
@@ -1852,6 +2037,21 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
             for va, _want, new in sites:
                 data[off(va):off(va) + len(new)] = new
             summary += "; " + pause_what[name].format(piece_va)
+    # --- MONITORSEL: the match's window on the monitor the game's window is on
+    for va, want, _new in monitor_sites():
+        expect(va, want, "a display-mode site (MONITORSEL)")
+    if dgx and monitor:
+        if not (DRAG_STATE + DRAG_STATE_ROOM <= MON_STATE and MON_FLAG + 1 <= PAUSE_LINE_STATE):
+            raise PatchError("the monitor piece's state doesn't fit into .tls's slack")
+        expect(MON_STATE, bytes(MON_FLAG + 1 - MON_STATE), "unused slack after the drag grab's state")
+        vsize_at = tls.get_file_offset() + 8      # map .tls's slack (VirtualSize = SizeOfRawData)
+        data[vsize_at:vsize_at + 4] = TLS_RAW.to_bytes(4, "little")
+        piece_va = dgx_place(data, "monitor", monitor_code()[0])
+        for va, _want, new in monitor_sites():
+            data[off(va):off(va) + len(new)] = new
+        summary += (f"; the match's window on the monitor the game's window is on: Borderless there, Fullscreen "
+                    f"borderless there when it isn't the device's monitor, back to windowed there (cave at "
+                    f"{piece_va:#010x})")
     if dgx:
         summary += f"; an executable section .dgx at {DGX_VA:#010x} ({DGX_SIZE} bytes) for later patches"
     # --- PROFILE2: the Profile loads the same player again when asked (its mode tabs)
@@ -1867,6 +2067,11 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
         for va, _want, new, _what in sites:
             data[off(va):off(va) + len(new)] = new
         summary += "; skins and wards owned by the inventory (the Collection's locks, shaper select), shapers always"
+    # --- COLLBASE: a shaper's default skin in the Collection's row of skins
+    expect(SKIN_ROW_SITE, SKIN_ROW_ORIG, "the Collection's default skin")
+    if skinrow:
+        data[off(SKIN_ROW_SITE):off(SKIN_ROW_SITE) + len(SKIN_ROW_NEW)] = SKIN_ROW_NEW
+        summary += "; the Collection's row of skins shows a shaper's default skin too"
     return bytes(data), summary
 
 
@@ -1992,6 +2197,17 @@ def describe(data):
             out[name] = "on"
         else:
             out[name] = "unknown"
+    out["skinrow"] = {SKIN_ROW_NEW: "on", SKIN_ROW_ORIG: "as-shipped"}.get(
+        at(SKIN_ROW_SITE, len(SKIN_ROW_ORIG)), "unknown")
+    sites, code = monitor_sites(), monitor_code()[0]  # MONITORSEL
+    got = tuple(at(va, len(want)) for va, want, _new in sites)
+    if got == tuple(want for _va, want, _new in sites):
+        out["monitor"] = "as-shipped"
+    elif (out["dgx"] == "on" and got == tuple(new for _va, _want, new in sites)
+          and at(dgx_piece("monitor")[0], len(code)) == code):
+        out["monitor"] = "on"
+    else:
+        out["monitor"] = "unknown"
     return out
 
 
@@ -2055,10 +2271,16 @@ def main(argv):
     ap.add_argument("--pause-line", choices=("on", "off"), default=None,
                     help="PAUSE2c: the HUD's paused line (the pause state passed to the alert movie's PauseLine class "
                          "when it changes); needs .dgx; on with --dgx on")
+    ap.add_argument("--skin-row", choices=("on", "off"), default="on",
+                    help="COLLBASE: the Collection's row of skins shows a shaper's default skin too; on by default")
+    ap.add_argument("--monitor", choices=("on", "off"), default=None,
+                    help="MONITORSEL: the match's window goes to the monitor the game's window is on (Borderless Window "
+                         "there; Fullscreen too, borderless, when that isn't the device's monitor; back to windowed "
+                         "there); needs .dgx; on with --dgx on")
     args = ap.parse_args(argv[1:])
     for flag, value in (("--drag-grab", args.drag_grab), ("--fps-cap", args.fps_cap), ("--pause-key", args.pause_key),
                         ("--pause-menu", args.pause_menu), ("--afk-hold", args.afk_hold),
-                        ("--pause-line", args.pause_line)):
+                        ("--pause-line", args.pause_line), ("--monitor", args.monitor)):
         if value == "on" and args.dgx == "off":
             sys.exit(f"{flag} on needs the section .dgx (--dgx on)")
     exe = os.path.abspath(args.exe)
@@ -2089,7 +2311,8 @@ def main(argv):
                                     ownership=args.ownership == "on",
                                     fpscap=args.fps_cap != "off", pausekey=args.pause_key != "off",
                                     pausemenu=args.pause_menu != "off", afkhold=args.afk_hold != "off",
-                                    pauseline=args.pause_line != "off")
+                                    pauseline=args.pause_line != "off", skinrow=args.skin_row == "on",
+                                    monitor=args.monitor != "off")
     except PatchError as e:
         sys.exit(str(e))
     with open(exe, "wb") as f:

@@ -30,9 +30,11 @@ const ClientConfigName = "Start-Client.ini"
 // ClientConfigText is the head of Start-Client.ini when Start-Client.exe writes it.
 const ClientConfigText = `; Start-Client.ini: the options of Start-Client.exe. Lines that start with ; are comments.
 
-; The server to play on: its address, e.g. 192.168.1.20 (with the server picker below it goes into a new list).
-; Empty: the server picker's list, with "This PC" first (the server on this PC: Start-Client runs it itself, or uses
-; Start-Server.exe's when that runs on the same folder). "Start-Client.exe <address>" adds and preselects a server.
+; The server to play on: its address, e.g. 192.168.1.20 (with the server picker below it goes into a new list and is
+; selected until you log in somewhere). Empty (the default): the server picker's list, with "This PC" first (the
+; server on this PC: Start-Client runs it itself, or uses Start-Server.exe's when that runs on the same folder); a new
+; list gets the project's public server opendawngate.com once, selected (REMOVE it in the list if you don't want it).
+; "Start-Client.exe <address>" adds and selects a server; SERVER on the login screen adds and removes them.
 server =
 
 ; The folder for the game copy (1.5 GB): relative to this program's folder, or a full path. Empty: Start-Server.ini's
@@ -133,7 +135,8 @@ func RunClient(args []string, o IO) int {
 	fs := flag.NewFlagSet("Start-Client", flag.ContinueOnError)
 	fs.SetOutput(o.Out)
 	serverFlag := fs.String("server", "", "the server: its address, or the tag or name of a server in the picker's list (also the first "+
-		"argument; default: Start-Client.ini, then the picker's list, then this PC's Start-Server)")
+		"argument; default: Start-Client.ini, then the picker's list (a new list gets "+DefaultServer+", the project's public server), "+
+		"then this PC's Start-Server)")
 	caFile := fs.String("ca", "", "--tunnel off: the server's ca_modulus.bin, when its operator handed it out (instead of fetching it)")
 	trust := fs.Bool("trust", false, "trust a new server key without asking, with --picker off or --tunnel off (scripts and tests; players confirm the fingerprint)")
 	setupOnly := fs.Bool("setup-only", false, "set up the player copy for the server, then exit without starting the game")
@@ -278,7 +281,8 @@ func RunClient(args []string, o IO) int {
 	if named == "" && len(positional) > 0 {
 		named = positional[0]
 	}
-	choice, err := chooseServer(o, in, clientIni, l, ccfg, scfg, named, pickerSet, mode, gwPort)
+	choice, err := chooseServer(o, in, clientIni, l, ccfg, scfg, named, pickerSet, mode, gwPort,
+		defaultServerFor(ccfg, *lane != "" || *park))
 	if err != nil {
 		return o.fail("%v", err)
 	}

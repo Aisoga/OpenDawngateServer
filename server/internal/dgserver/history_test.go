@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -312,12 +313,112 @@ func TestHistoryWatched(t *testing.T) {
 	}
 }
 
-// PROFILE1: games.json's type= filter and the Unrated rule. The fixture's matches 1 (practice), 2 (PvP), 3 (a custom
+// RECENTGAMES: no stored game is missing. Every kind, end, ruleset and rating state a match can be stored with, a player
+// seated in some of them and only watching the others: paged to the end, All games lists every stored match once, newest
+// first; each player's My games exactly those with a seat of theirs (won, lost, left, unrated or not), each with the
+// seat marked as theirs; and the type tabs together hold what All Modes holds.
+func TestHistoryNoGameMissing(t *testing.T) {
+	s, ps := historyFixture(t)
+	seats := [][]int64{{ps[0]}, {ps[0], ps[1]}, {ps[1]}, {ps[2], ps[0]}, {0}} // ps[2]: a deleted account; 0: bots alone
+	at := historyNow.Add(-40 * time.Minute)                                   // every match at the same time: only the id orders them
+	n := 0
+	for _, kind := range []string{"pvp", "custom", "practiceGroup", "practice", "aKindOfTomorrow"} {
+		for _, reason := range []string{"guardian", "surrender", "left", "kills", "time", "aReasonOfTomorrow"} {
+			for _, rules := range []string{"", `{"pick":"draft"}`, `{"pick":"random"}`, "not JSON"} {
+				for _, unrated := range []bool{false, true} {
+					m := store.Match{GameID: int64(n%7 + 1), Kind: kind, Mode: kind, Level: "SM_Map_v5", Winner: n % 3,
+						Reason: reason, Rules: rules, Unrated: unrated, Started: at, Ended: at, DurationMs: int64(n%2) * 60000}
+					if n%4 == 0 {
+						m.MapRules = `{"kills":20,"from":"lobby"}`
+					}
+					for i, p := range seats[n%len(seats)] {
+						m.Seats = append(m.Seats, store.MatchSeat{Seat: i, PersonaID: p, UserID: p, Bot: p == 0, Team: i%2 + 1,
+							Left: reason == "left"})
+					}
+					if _, err := s.InsertMatch(m); err != nil {
+						t.Fatal(err)
+					}
+					n++
+				}
+			}
+		}
+	}
+	h := newHistory(s, nil, true, func() time.Time { return historyNow }, func(string, string, ...any) {})
+	list := func(query string) (out []historyMatch) {
+		for before := int64(0); ; {
+			code, got := ask(h, web.HistoryGames, query+"&n=10&before="+itoa(uint32(before)))
+			var d historyGames
+			if err := json.Unmarshal([]byte(got), &d); err != nil || code != 200 {
+				t.Fatalf("%s: %d %v", query, code, err)
+			}
+			out = append(out, d.Matches...)
+			if !d.More {
+				return out
+			}
+			before = d.NextBefore
+		}
+	}
+	all := list("player=all&me=Alpha")
+	if len(all) != n+3 { // and the fixture's three
+		t.Fatalf("All games lists %d of %d stored matches", len(all), n+3)
+	}
+	for i, m := range all {
+		if m.ID != int64(n+3-i) {
+			t.Fatalf("All games: match %d at place %d", m.ID, i)
+		}
+	}
+	for i, name := range []string{"Alpha", "Bravo"} {
+		mine := map[int64]historyMatch{}
+		for _, m := range list("player=" + name + "&me=" + name) {
+			mine[m.ID] = m
+		}
+		played, unrated := 0, 0
+		for _, m := range all {
+			full, _, err := s.Match(m.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seated := slices.ContainsFunc(full.Seats, func(st store.MatchSeat) bool { return st.PersonaID == ps[i] })
+			got, listed := mine[m.ID]
+			if seated != listed {
+				t.Errorf("match %d (%s, %s, unrated %v): %s has a seat %v, in My games %v", m.ID, m.Kind, m.Reason, m.Unrated, name,
+					seated, listed)
+			}
+			if !seated {
+				continue
+			}
+			played++
+			if full.Unrated != got.Unrated {
+				t.Errorf("match %d: unrated %v, listed as %v", m.ID, full.Unrated, got.Unrated)
+			}
+			if got.Unrated {
+				unrated++
+			}
+			if !slices.ContainsFunc(got.Seats, func(hs historySeat) bool { return hs.You }) {
+				t.Errorf("match %d: no seat marked as %s's", m.ID, name)
+			}
+		}
+		if played == 0 || unrated == 0 || len(mine) != played {
+			t.Errorf("%s: %d games in My games, %d with a seat, %d unrated", name, len(mine), played, unrated)
+		}
+		types := 0
+		for typ := range historyTypes {
+			if typ != historyTypeAll {
+				types += len(list("player=" + name + "&type=" + typ))
+			}
+		}
+		if types != played {
+			t.Errorf("%s: the type tabs hold %d games, All Modes %d", name, types, played)
+		}
+	}
+}
+
+// PROFILE1: games.json's type= filter, and RECENTGAMES' Unrated rule. The fixture's matches 1 (practice), 2 (PvP), 3 (a custom
 // game without rules: Bravo's) and five more of Alpha's: 4 a practice group, 5 a custom game with the draft preset,
 // 6 a custom game with other rules, 7 a custom game its admin made Unrated (draft rules), 8 a custom game without
 // rules, 9 a second draft game. Every type lists its games newest first, practice includes the practice group, a
-// custom game without rules is standard, the Unrated game is in no list but with unrated=1, and paging through a
-// filter gives full pages with the right more and nextBefore.
+// custom game without rules is standard, the Unrated game is in My games and All games like any other (unrated=0 alone
+// leaves it out), and paging through a filter gives full pages with the right more and nextBefore.
 func TestHistoryTypes(t *testing.T) {
 	s, ps := historyFixture(t)
 	draft, other := `{"pick":"draft"}`, `{"pick":"random","shop":"onDeath"}`
@@ -356,17 +457,21 @@ func TestHistoryTypes(t *testing.T) {
 		query string
 		want  []int64
 	}{
-		{"player=Alpha", []int64{9, 8, 6, 5, 4, 2, 1}},
-		{"player=Alpha&type=all", []int64{9, 8, 6, 5, 4, 2, 1}},
-		{"player=Alpha&type=", []int64{9, 8, 6, 5, 4, 2, 1}},
+		{"player=Alpha", []int64{9, 8, 7, 6, 5, 4, 2, 1}},
+		{"player=Alpha&type=all", []int64{9, 8, 7, 6, 5, 4, 2, 1}},
+		{"player=Alpha&type=", []int64{9, 8, 7, 6, 5, 4, 2, 1}},
 		{"player=Alpha&type=practice", []int64{4, 1}},
 		{"player=Alpha&type=standard", []int64{8, 2}},
-		{"player=Alpha&type=Draft", []int64{9, 5}},
+		{"player=Alpha&type=Draft", []int64{9, 7, 5}},
 		{"player=Alpha&type=custom", []int64{6}},
 		{"player=Alpha&unrated=1", []int64{9, 8, 7, 6, 5, 4, 2, 1}},
+		{"player=Alpha&unrated=0", []int64{9, 8, 6, 5, 4, 2, 1}},
 		{"player=Alpha&type=draft&unrated=1", []int64{9, 7, 5}},
 		{"player=Alpha&type=draft&unrated=0", []int64{9, 5}},
-		{"", []int64{9, 8, 6, 5, 4, 3, 2, 1}},
+		{"", []int64{9, 8, 7, 6, 5, 4, 3, 2, 1}},
+		{"player=all", []int64{9, 8, 7, 6, 5, 4, 3, 2, 1}},
+		{"unrated=0", []int64{9, 8, 6, 5, 4, 3, 2, 1}},
+		{"type=draft", []int64{9, 7, 5}},
 		{"type=standard", []int64{8, 3, 2}},
 		{"player=Bravo&type=standard", []int64{3, 2}},
 		{"player=Bravo&type=draft", nil},
@@ -375,11 +480,11 @@ func TestHistoryTypes(t *testing.T) {
 			t.Errorf("%s: %d %v, want %v", c.query, code, got, c.want)
 		}
 	}
-	_, types, _, _ := ids("unrated=1")
+	_, types, _, _ := ids("")
 	if want := []string{"draft", "standard", "draft", "custom", "draft", "practice", "standard", "standard", "practice"}; !reflect.DeepEqual(types, want) {
 		t.Errorf("the types %v, want %v", types, want)
 	}
-	if _, got := ask(h, web.HistoryGames, "player=Alpha&type=draft&unrated=1"); !strings.Contains(got, `"id":7,`) ||
+	if _, got := ask(h, web.HistoryGames, "player=Alpha&type=draft"); !strings.Contains(got, `"id":7,`) ||
 		strings.Count(got, `"unrated":true`) != 1 {
 		t.Errorf("the Unrated game is marked: %s", got)
 	}
@@ -397,9 +502,10 @@ func TestHistoryTypes(t *testing.T) {
 		{"player=Alpha&type=standard&n=1&before=8", []int64{2}, false, 0},
 		{"type=standard&n=2", []int64{8, 3}, true, 3},
 		{"type=standard&n=2&before=3", []int64{2}, false, 0},
-		{"player=Alpha&n=3", []int64{9, 8, 6}, true, 6},
-		{"player=Alpha&n=3&before=6", []int64{5, 4, 2}, true, 2},
-		{"player=Alpha&n=3&before=2", []int64{1}, false, 0},
+		{"player=Alpha&n=3", []int64{9, 8, 7}, true, 7},
+		{"player=Alpha&n=3&before=7", []int64{6, 5, 4}, true, 4},
+		{"player=Alpha&n=3&before=4", []int64{2, 1}, false, 0},
+		{"player=Alpha&type=draft&n=2", []int64{9, 7}, true, 7},
 		{"player=Alpha&type=practice&n=2", []int64{4, 1}, false, 0},
 	} {
 		got, _, d, code := ids(c.query)

@@ -23,7 +23,7 @@ import (
 // doesn't exist, and given the password, default historySeedPassword, when it has none: SEEDPW, a login refuses an
 // account without one), up to three made-up players ("Kestrel", "Marrow", ...; accounts <name>@seed.invalid without a
 // password, never logged in) and bots. The kinds cycle through historySeedKinds: PvP, practice, a practice group's
-// and custom games with each game type's rules, one of them made Unrated by its admin (PROFILE1's filter and rule). Every fifth match carries
+// and custom games with each game type's rules, one of them made Unrated by its admin. Every fifth match carries
 // only the basics (no detailed stats, no sources, no timeline), as a host without match stats leaves it; the others
 // carry every key of the stats catalogue, damage and heal sources with the content's item, spell and spirit stone
 // ids, and a timeline. The numbers are random (a fixed seed per match), not a game's. A store that already holds a

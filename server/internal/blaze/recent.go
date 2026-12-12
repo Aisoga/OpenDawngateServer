@@ -2,14 +2,17 @@ package blaze
 
 // HOME1: what the client's home page shows of the server (dgserver's home.json, internal/dgserver/home.go): the last
 // finished matches and the open custom lobbies, both without player names (the website's rule). The results live in
-// memory only: a restart forgets them.
+// memory; since SITEDATA2 a start fills them from the stored match history (LoadRecentResults), so they survive a
+// restart wherever the server keeps a history.
 
 import (
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/store"
 )
 
 // RecentResultsKept is how many finished matches RecentResults remembers.
@@ -44,6 +47,10 @@ type RecentTeam struct {
 	// human the host reported no result for.
 	Shapers []string
 	Bots    int
+	// BotShapers are its bots' shapers by title (SITEDATA2), in seat order, from the seats the host reported
+	// (seatStats); "" for a bot the host reported no shaper for, so there are at least Bots of them (more only when the
+	// host reported more bot seats than the fill rule counts).
+	BotShapers []string
 }
 
 // recentResults is a ring of the last RecentResultsKept results.
@@ -61,8 +68,9 @@ func (r *recentResults) add(x RecentResult) {
 	r.list = append(r.list, x)
 }
 
-// recentResultOf drops the names of r and resolves its shapers.
-func recentResultOf(r matchResult, c *content.Content) RecentResult {
+// recentResultOf drops the names of r and resolves its shapers; the bots' shapers come from seats, the match record's
+// seats (historyRecord: the bots the host sent a seatStats for).
+func recentResultOf(r matchResult, seats []store.MatchSeat, c *content.Content) RecentResult {
 	x := RecentResult{GameID: r.GameID, Mode: r.Mode, Kind: r.Kind, Level: r.Level, WinnerTeam: r.WinnerTeam,
 		Reason: r.Reason, Duration: r.Duration, At: r.At}
 	if mapEndReason(r.Reason) && r.KillsKnown {
@@ -86,7 +94,116 @@ func recentResultOf(r matchResult, c *content.Content) RecentResult {
 		}
 		x.Teams[p.Team-1].Shapers = append(x.Teams[p.Team-1].Shapers, name)
 	}
+	x.Teams = botShapersOf(x.Teams, seats, c)
 	return x
+}
+
+// botShapersOf sets each team's BotShapers from the bot seats (by seat), padded with "" up to the team's Bots.
+func botShapersOf(teams [2]RecentTeam, seats []store.MatchSeat, c *content.Content) [2]RecentTeam {
+	for t := range teams {
+		teams[t].BotShapers = []string{}
+	}
+	for _, st := range seatOrder(seats) {
+		if st.Bot && (st.Team == 1 || st.Team == 2) {
+			teams[st.Team-1].BotShapers = append(teams[st.Team-1].BotShapers, shaperTitle(st.Noun, c))
+		}
+	}
+	for t := range teams {
+		for len(teams[t].BotShapers) < teams[t].Bots {
+			teams[t].BotShapers = append(teams[t].BotShapers, "")
+		}
+	}
+	return teams
+}
+
+// seatOrder is seats sorted by seat (a copy).
+func seatOrder(seats []store.MatchSeat) []store.MatchSeat {
+	out := append([]store.MatchSeat(nil), seats...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Seat < out[j].Seat })
+	return out
+}
+
+// RecentResultOfMatch is a stored match as the home page's results show it (SITEDATA2): what recentResultOf makes of
+// the same match when it ends, read back from the history. The humans are its seats that aren't bots, by seat ("" for
+// a shaper the store doesn't know); the bots are its bot seats, so a match stored by a host that sent no seatStats has
+// none [assumed: every host since M18 sends them]. A map's own victory gives the teams' kills as the sum of their
+// seats' kills (teamKillsLocked's sum) and the Binding race's score as MapRules.Destroyed.
+func RecentResultOfMatch(m store.Match, c *content.Content) RecentResult {
+	x := RecentResult{GameID: m.GameID, MatchID: m.ID, Mode: m.Mode, Kind: kindOfMatch(m.Kind), Level: m.Level,
+		WinnerTeam: m.Winner, Reason: m.Reason, Duration: time.Duration(m.DurationMs) * time.Millisecond, At: m.Ended}
+	var kills [2]int64
+	for t := range x.Teams {
+		x.Teams[t].Shapers = []string{}
+	}
+	for _, st := range seatOrder(m.Seats) {
+		if st.Team != 1 && st.Team != 2 {
+			continue
+		}
+		kills[st.Team-1] += st.Kills
+		if st.Bot {
+			x.Teams[st.Team-1].Bots++
+		} else {
+			x.Teams[st.Team-1].Shapers = append(x.Teams[st.Team-1].Shapers, shaperTitle(st.Noun, c))
+		}
+	}
+	x.Teams = botShapersOf(x.Teams, m.Seats, c)
+	if mapEndReason(m.Reason) {
+		x.Kills = &kills
+		if mr, err := store.ParseMapRules(m.MapRules); err == nil && mr.Destroyed != nil {
+			b := *mr.Destroyed
+			x.Bindings = &b
+		}
+	}
+	return x
+}
+
+// kindOfMatch is a stored match's kind (store.Match.Kind, matchKind's) as resultKind names it.
+func kindOfMatch(kind string) string {
+	switch kind {
+	case matchKindPvP:
+		return kindPvP
+	case matchKindCustom:
+		return kindCustom
+	case matchKindPracticeGroup:
+		return kindPracticeGroup
+	}
+	return kindPractice
+}
+
+// LoadRecentResults fills the home page's results from the stored match history (SITEDATA2): the newest
+// RecentResultsKept stored matches that ended with a result (not a game its players left, LeftGameReason: that one
+// never reaches the ring), behind any result the ring already holds (a match that ended since the start), and none
+// twice. Called once at the start, after the history's own setup; it returns how many it added. Without a store it
+// adds none.
+func (s *Server) LoadRecentResults() (int, error) {
+	if s.Store == nil {
+		return 0, nil
+	}
+	ms, err := s.Store.MatchesWhere(0, 0, RecentResultsKept, func(m store.Match) bool { return m.Reason != LeftGameReason })
+	if err != nil {
+		return 0, err
+	}
+	s.recent.mu.Lock()
+	defer s.recent.mu.Unlock()
+	have := map[int64]bool{}
+	for _, x := range s.recent.list {
+		if x.MatchID != 0 {
+			have[x.MatchID] = true
+		}
+	}
+	var old []RecentResult // oldest first, as the ring keeps them
+	for i := len(ms) - 1; i >= 0; i-- {
+		if !have[ms[i].ID] {
+			old = append(old, RecentResultOfMatch(ms[i], s.Content))
+		}
+	}
+	list := append(old, s.recent.list...)
+	if len(list) > RecentResultsKept {
+		list = list[len(list)-RecentResultsKept:]
+	}
+	added := len(list) - len(s.recent.list)
+	s.recent.list = list
+	return max(added, 0), nil
 }
 
 // RecentResults are the last finished matches with a host (at most RecentResultsKept, every mode), newest first.
@@ -97,6 +214,7 @@ func (s *Server) RecentResults() []RecentResult {
 	for i, x := range s.recent.list {
 		for t := range x.Teams {
 			x.Teams[t].Shapers = append([]string{}, x.Teams[t].Shapers...)
+			x.Teams[t].BotShapers = append([]string{}, x.Teams[t].BotShapers...)
 		}
 		out[len(out)-1-i] = x
 	}

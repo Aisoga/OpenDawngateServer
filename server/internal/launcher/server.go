@@ -219,6 +219,17 @@ web_email =
 ;        isn't used.
 web_proxy = off
 
+; Your own website (needs web_port): a folder of static files the server serves at every address its own pages and
+; endpoints leave free: / is index.html, /x is the file x, x.html or x/index.html, a miss gets the folder's 404.html.
+; Relative to this program's folder, or a full path; empty: none. The folder is read at each request, so you can
+; switch to a new version of your site by pointing a link at another folder, without a restart.
+web_site_dir =
+
+; The server's own pages for players on the website (/, /signup, /password, /account/..., /status, /privacy, /terms,
+; /download): on (the default), or off when your own site in web_site_dir has them. /status.json, /api, /admin,
+; /issues and the client package's file stay either way.
+web_pages = on
+
 ; A ready game client for your players (needs the tunnel):
 ;   off  none (the default)
 ;   on   the server hands out the release of its own version for Windows with a Start-Client.ini that preselects this
@@ -324,6 +335,10 @@ discord_names = on
 discord_result_modes = pvp,custom
 discord_result_style = text
 
+; The Discord box on the game's home page, which opens an invite in the player's browser: community (the project's own
+; Discord), off (no box), or an invite link of yours (https://discord.gg/...).
+discord_invite = community
+
 ; Regions: host machines in other regions run this server's matches near their players (the hosting guide, "Host
 ; machines in other regions"). Each player picks a Preferred Region on the play screen: a custom game runs in its
 ; creator's, practice in its player's, a practice group and a PvP match in the one most of its players prefer (a tie:
@@ -366,10 +381,10 @@ var oldServerTunnelComments = [][]string{
 var manifest *archive.Manifest
 
 var serverKeys = []string{"address", "bind", RiskAckKey, "profile", "tunnel", "gateway_port", "shaper_select", "dedicated", "signup",
-	"signups_per_address", "log_days", "web_port", "web_domain", "web_email", "web_proxy", "folder", "zip", "server_flags",
+	"signups_per_address", "log_days", "web_port", "web_domain", "web_email", "web_proxy", "web_site_dir", "web_pages", "folder", "zip", "server_flags",
 	"wine", ClientPackageKey, "discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server", "discord_queue_ping",
 	"discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit", "discord_result_modes",
-	"discord_result_style", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
+	"discord_result_style", "discord_invite", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
 	"pause_countdown", "map", "custom_maps",
 	"match_record", "rating_leaderboard", "show_rating", "issues", "rule_presets", "default_rules"}
 
@@ -546,6 +561,13 @@ func RunServer(args []string, o IO) int {
 	web, err := ReadWebsite(cfg)
 	if err != nil {
 		return o.fail("%s: %v", path, err)
+	}
+	if web.SiteDir != "" && web.Port != 0 { // the operator's own site: relative to this program's folder
+		web.SiteDir = Resolve(o.ExeDir, web.SiteDir)
+		if fi, err := os.Stat(web.SiteDir); err != nil || !fi.IsDir() {
+			return o.fail("%s: web_site_dir = %s: there is no folder %s (the folder of your site's files, with its "+
+				"index.html; relative to this program's folder, or a full path)", path, cfg["web_site_dir"], web.SiteDir)
+		}
 	}
 	// the skin economy: on unless economy = off; store.ini beside the program only when it exists (economy.go)
 	storeFile, err := StoreFile(o.ExeDir)
@@ -959,6 +981,12 @@ type Website struct {
 	Port          int
 	Domain, Email string
 	Proxy         bool
+
+	// SiteDir is web_site_dir, the operator's own site (a folder of static files; "" = none; relative to the
+	// program's folder: Start-Server resolves it); PagesOff is web_pages = off (the server's own pages for players
+	// left out, default on).
+	SiteDir  string
+	PagesOff bool
 }
 
 // ProxyBind is where the website listens behind a reverse proxy (dgserver's default --web-bind).
@@ -988,6 +1016,11 @@ func ReadWebsite(cfg Config) (Website, error) {
 		return w, err
 	}
 	w.Proxy = proxy
+	pages, err := cfg.Bool("web_pages", true)
+	if err != nil {
+		return w, err
+	}
+	w.PagesOff, w.SiteDir = !pages, strings.TrimSpace(cfg["web_site_dir"])
 	if w.Proxy && w.Port != 0 { // web_port = 0 turns the website off, the proxy mode with it
 		if w.Domain == "" {
 			return w, fmt.Errorf("web_proxy = on needs web_domain: the domain name your reverse proxy serves the website on")
@@ -1006,6 +1039,12 @@ func ReadWebsite(cfg Config) (Website, error) {
 // Flags are dgserver's flags for the website (before server_flags, which may override them).
 func (w Website) Flags() []string {
 	f := []string{"--web-port", strconv.Itoa(w.Port)}
+	if w.Port != 0 && w.SiteDir != "" {
+		f = append(f, "--web-site-dir", w.SiteDir)
+	}
+	if w.Port != 0 && w.PagesOff {
+		f = append(f, "--web-pages", "off")
+	}
 	if w.Proxy && w.Port != 0 { // the proxy holds the certificate: no e-mail for Let's Encrypt
 		return append(f, "--web-domain", w.Domain, "--web-proxy")
 	}

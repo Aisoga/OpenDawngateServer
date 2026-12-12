@@ -123,7 +123,7 @@ func (hg *hostedGame) postResult(f gmshost.FinishGame, rec historyRecord, matchI
 		}
 	}
 	hg.mu.Unlock()
-	x := recentResultOf(r, hg.s.Content)
+	x := recentResultOf(r, rec.Seats, hg.s.Content)
 	x.MatchID = matchID
 	if mapEndReason(r.Reason) && (r.WinnerTeam == 1 || r.WinnerTeam == 2) { // WINBIND-B: a map rule's words, logged
 		hg.s.Log.Logf("blaze", "   game %d: result %q", hg.game.ID,

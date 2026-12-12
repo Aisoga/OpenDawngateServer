@@ -66,25 +66,23 @@ func TestWebsiteProxy(t *testing.T) {
 		h.Get("Location") != "https://play.example.org/signup" {
 		t.Errorf("redirect: %d %s", code, h.Get("Location"))
 	}
-	// the per-address connection rule (30 at once, then one a second) counts each player's address, not the proxy's
-	refused := 0
+	// the per-address connection rule's rate (30 new connections at once, then one a second) isn't applied per
+	// request behind the proxy (SITEREH: a page and its files are some 40 requests at once); its cap on open
+	// connections is, by the player's address (site.TestProxyConnLimits, limits.TestHold)
 	for i := 0; i < 40; i++ {
-		if code, _ := get("http://"+listen+"/status", "198.51.100.4"); code == http.StatusTooManyRequests {
-			refused++
+		if code, _ := get("http://"+listen+"/status", "198.51.100.4"); code != 200 {
+			t.Fatalf("request %d of one address: %d", i, code)
 		}
 	}
-	if refused == 0 {
-		t.Error("no request of one address refused")
-	}
 	if code, _ := get("http://"+listen+"/status", "192.0.2.77"); code != 200 {
-		t.Errorf("another address refused too: %d", code)
+		t.Errorf("another address: %d", code)
 	}
 	in.stop()
 	in = &instance{log: in.log}
 	b, _ := os.ReadFile(in.log.Path)
 	l := string(b)
 	for _, want := range []string{"website on https://play.example.org/ behind a reverse proxy (--web-proxy): plain HTTP on " + listen,
-		"[web] 203.0.113.9 GET /status -> 200", "[web] 198.51.100.4 GET /status -> 429: refused: limits:",
+		"[web] 203.0.113.9 GET /status -> 200", "[web] 198.51.100.4 GET /status -> 200",
 		"[web] 192.0.2.77 GET /status -> 200"} {
 		if !strings.Contains(l, want) {
 			t.Errorf("log lacks %q", want)

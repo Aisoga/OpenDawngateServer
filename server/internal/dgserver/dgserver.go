@@ -114,6 +114,7 @@ type config struct {
 	mapsNotes            []string            // MAPED2b: the start-up lines about the maps folder (addFolderMaps)
 	mapTrust             blaze.MapTrust      // MAPGUARD: the clients without the tunnel that may play MM_Map_v3 (--trust-maps)
 	tunnelRelease        string              // MAPGUARD: --tunnel-client's release name in its session hello (--tunnel-release, a test aid)
+	discordInvite        *string             // HOMEUI: the home page's Discord box (--discord-invite; home.go parseDiscordInvite)
 	halloween            bool                // HOLIDAY1: the map's Halloween decoration in every hosted match (--halloween)
 	pause                blaze.PauseSettings // PAUSE1: the pause in custom and practice games (--pause and its settings)
 	issues               bool                // M22: the issue tracker's pages for players on the website (--issues)
@@ -866,7 +867,9 @@ func start(cfg config) (*instance, error) {
 	if cfg.skinServe.served != nil { // SKINDIST1: the skins it hands out (skindist.go)
 		httpSrv.Skins = cfg.skinServe.served
 	}
-	httpSrv.Home = newHomeCache(homeStatus(homeSourceOf(bz)), bz.Now).JSON // HOME1: the home page's live data (home.go)
+	home := homeSourceOf(bz)
+	home.discord = cfg.discordInvite
+	httpSrv.Home = newHomeCache(homeStatus(home), bz.Now).JSON // HOME1: the home page's live data (home.go)
 	if cfg.testHomeJSON != "" {
 		httpSrv.Home = testHomeFile(cfg.testHomeJSON, httpSrv.Home)
 		log.Logf("stub", "TEST: home.json answered from %s, read at every request (--test-home-json, a test aid)", cfg.testHomeJSON)
@@ -874,8 +877,9 @@ func start(cfg config) (*instance, error) {
 	httpSrv.ItemIcons = itemIconsWeb(bz.Content, cfg.contentFile()) // the history page's item icons (itemicons.go)
 	log.Logf("stub", "%s", itemIconsNote(httpSrv.ItemIcons, bz.Content))
 	// MHIST2: the match history's JSON (history.go)
+	var hist *history
 	if bz.Store != nil {
-		hist := newHistory(bz.Store, bz.Content, cfg.historyNames, bz.Now, log.Logf)
+		hist = newHistory(bz.Store, bz.Content, cfg.historyNames, bz.Now, log.Logf)
 		hist.watched = bz.WatchedMatch                             // SPECSTATS: a spectator's review opens the match it watched
 		hist.economy, hist.loggedInAt = cfg.economy, bz.LoggedInAt // ECON9: the asking player's own earnings
 		httpSrv.History = hist.Serve
@@ -885,6 +889,12 @@ func start(cfg config) (*instance, error) {
 			} else {
 				log.Logf("stub", "TEST: match history: %s (--test-history-seed, a test aid)", note)
 			}
+		}
+		// SITEDATA2: the home page's results from the stored history, so a start shows the last games at once
+		if n, err := bz.LoadRecentResults(); err != nil {
+			log.Logf("stub", "home page: the last results from the match history FAILED (none until a match ends): %v", err)
+		} else {
+			log.Logf("stub", "home page (SITEDATA2): %d result(s) from the match history", n)
 		}
 	}
 	log.Logf("stub", "match history (MHIST2): games.json and game.json beside the home page, player names %s (--match-history-names)",
@@ -929,6 +939,7 @@ func start(cfg config) (*instance, error) {
 	if pkg != nil {
 		httpSrv.Download, cfg.web.download = webDownload(pkg), siteDownload(pkg)
 	}
+	cfg.web.public = newSiteData(bz, homeStatus(home), hist) // SITEDATA: the website's public JSON (sitedata.go)
 	log.Logf("stub", "issue tracker (M22): %s", syncIssues(cfg, st, bz.Now()))
 	if cfg.web.port > 0 { // the website, before the HTTP port serves (its redirects)
 		if in.website, err = startWebsite(cfg, log, st, in.limits, websiteStatus(bz, in.hosts), websiteAdmin(bz),
@@ -1478,6 +1489,7 @@ func Run(args []string, h Hooks) int {
 	fs.StringVar(&cfg.broadcastFile, "broadcast-file", "", `the operator's broadcast messages, one per line, read every 2 s and sent to everyone logged in when they change (B14; default <data>\broadcast.txt, "" = none)`)
 	fs.Int64Var(&cfg.broadcastFlags, "broadcast-flags", blaze.DefaultBroadcastFlags, "display flags of the broadcast messages: 4 the main menu's marquee and shaper select, 2 a System chat line (also in a match), 1 the main menu chat's notifications; added up")
 	chatRooms := fs.String("chat-rooms", blaze.DefaultChatRooms, `the Social panel's public chat rooms, comma-separated in the Rooms tab's order: a name, optionally :<capacity> (2-1000, default 50), :queue (the room where the server posts the PvP queue's news) and :open (the client joins it by itself at every login, as a minimised tab; ROOMS3); "none" = no rooms`)
+	discordInvite := fs.String("discord-invite", "community", "the Discord box on the game's home page: community (the project's Discord), off (no box) or an invite link of yours (https://discord.gg/...)")
 	halloween := fs.String("halloween", "off", `the map's Halloween decoration (candles, pumpkins, jack-o'-lanterns) in every match with a match host: on or off; players see it with a player copy set up by this release (its zz_Halloween.snap)`)
 	pauseFlag := fs.String("pause", "on", `a player in a custom or practice game may pause it (the game's own pause, a System chat line tells who paused and when it resumes): on or off; a matchmade game is never paused`)
 	pauseDef := blaze.DefaultPause()
@@ -1537,6 +1549,8 @@ func Run(args []string, h Hooks) int {
 	fs.StringVar(&cfg.web.acmeURL, "web-acme-url", "", "--web-domain: the ACME directory (default Let's Encrypt; "+site.LetsEncryptStagingURL+" for a first try)")
 	fs.BoolVar(&cfg.web.proxy, "web-proxy", false, "serve the website behind a reverse proxy (nginx, for example) that holds --web-domain's HTTPS certificate: plain HTTP on --web-bind:--web-port only, no certificate of its own; the links and redirects point at https://<web-domain>/, and the players' addresses come from the proxy's X-Forwarded-For or X-Real-IP (trusted from a loopback peer only)")
 	fs.StringVar(&cfg.web.bind, "web-bind", "", "--web-proxy: the loopback address the website listens on (default "+DefaultWebProxyBind+"; never a network address)")
+	fs.StringVar(&cfg.web.siteDir, "web-site-dir", "", "your own site on the website: a folder of static files served at every address the server's own routes leave free (/ = index.html, /x = x, x.html or x/index.html, misses = 404.html); read per request, so a link to the folder can be switched to another release while the server runs; empty = none")
+	webPages := fs.String("web-pages", "on", "the server's own pages for players on the website (/, /signup, /password, /account/..., /status, /privacy, /terms, /download): on, or off for your own site in --web-site-dir (/status.json, /api, /admin, /issues and the client package's file stay)")
 	fs.BoolVar(&cfg.clientPackage.on, "client-package", false, "hand out the game client for this server at /dawngate/download/OpenDawngate-<name>.zip "+
 		"(the HTTP port and the website, with a Download page): the Windows release of this server's version, fetched from "+
 		"GitHub once into <data>\\client-package, with a Start-Client.ini that preselects this server (--public-host) and "+
@@ -1678,6 +1692,12 @@ func Run(args []string, h Hooks) int {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
 	}
+	invite, inviteErr := parseDiscordInvite(*discordInvite)
+	if inviteErr != nil {
+		fmt.Fprintln(os.Stderr, "dgserver: --discord-invite:", inviteErr)
+		return 2
+	}
+	cfg.discordInvite = invite
 	halloweenOn, halloweenErr := discordhook.ParseOnOff(*halloween)
 	if halloweenErr != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --halloween:", halloweenErr)
@@ -1778,6 +1798,16 @@ func Run(args []string, h Hooks) int {
 		return 2
 	}
 	if err := checkWebProxy(&cfg.web); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	}
+	if on, err := discordhook.ParseOnOff(*webPages); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver: --web-pages:", err)
+		return 2
+	} else {
+		cfg.web.pagesOff = !on
+	}
+	if err := checkWebSite(&cfg.web); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
 	}

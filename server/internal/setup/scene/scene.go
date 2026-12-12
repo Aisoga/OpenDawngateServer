@@ -41,6 +41,23 @@ type Object struct {
 	At        string     `json:"at,omitempty"` // "spawns": the object stands at the mean of its team's spawns
 	Hidden    bool       `json:"hidden,omitempty"`
 	Parts     []Part     `json:"parts,omitempty"`
+	Water     *Water     `json:"water,omitempty"` // a level's water marker: its plane
+}
+
+// Water is a water marker's plane (its waterData): a rectangle of Size × the marker's scale metres, centred on the
+// marker and turned by its rotDegrees about z, cut by the mask's alpha (a .dds of the copy; "" for none), drawn in
+// the game's water shader [data: SM_Map_v5_D_Water, _D_VFX]. The tints are the shader's inputs as the marker gives
+// them; how the game mixes them isn't known.
+type Water struct {
+	Size       [2]float64 `json:"size"` // metres, the marker's scale applied
+	Rot        float64    `json:"rot"`  // degrees about z
+	Mask       string     `json:"mask,omitempty"`
+	Type       string     `json:"type,omitempty"` // mWaterType
+	Enabled    bool       `json:"enabled"`
+	Diffuse    [3]float64 `json:"diffuseTint"`
+	DepthFog   [3]float64 `json:"depthFogColor"`
+	Specular   [3]float64 `json:"specularTint"`
+	DepthFogAt float64    `json:"depthFog"` // depth_fog
 }
 
 // Part is one model drawn for an object, at the object's position plus Offset.
@@ -125,6 +142,47 @@ type Marker struct {
 	Pos, Rot              [3]float64
 	Scale                 float64
 	Visible               bool
+	Water                 *Water // the marker's waterData, nil for none
+}
+
+// waterOf reads a marker's waterData (nil when it has none); the size is scaled by the marker's scale.
+func waterOf(o *assetdata.Object, rot [3]float64, scale float64) *Water {
+	v, ok := o.Get("waterData")
+	wd, _ := v.(*assetdata.Object)
+	if !ok || wd == nil {
+		return nil
+	}
+	w := &Water{Rot: rot[2], Enabled: true}
+	if v, ok := wd.Get("size"); ok {
+		s := vec3(v)
+		w.Size = [2]float64{s[0] * scale, s[1] * scale}
+	}
+	if v, ok := wd.Get("mask"); ok {
+		if s, _ := v.(string); s != "" {
+			w.Mask = depot.Key(s)
+		}
+	}
+	if v, ok := wd.Get("mWaterType"); ok {
+		w.Type, _ = v.(string)
+	}
+	if v, ok := wd.Get("enable"); ok {
+		if b, ok := v.(bool); ok {
+			w.Enabled = b
+		}
+	}
+	if v, ok := wd.Get("diffuseTint"); ok {
+		w.Diffuse = vec3(v)
+	}
+	if v, ok := wd.Get("depthFogColor"); ok {
+		w.DepthFog = vec3(v)
+	}
+	if v, ok := wd.Get("specularTint"); ok {
+		w.Specular = vec3(v)
+	}
+	if v, ok := wd.Get("depth_fog"); ok {
+		w.DepthFogAt, _ = v.(float64)
+	}
+	return w
 }
 
 func vec3(v any) [3]float64 {
@@ -196,6 +254,7 @@ func (a *Assets) Markers(level string) ([]Marker, error) {
 					mk.Visible = false
 				}
 			}
+			mk.Water = waterOf(o, mk.Rot, mk.Scale)
 			out = append(out, mk)
 		}
 	}
@@ -227,7 +286,7 @@ func (a *Assets) LevelScene(level string) (*Scene, error) {
 	}
 	for _, m := range ms {
 		o := Object{Kind: "marker", Name: m.Name, Noun: strings.TrimSuffix(m.Noun, ".Noun"), Markerset: m.Markerset,
-			Pos: m.Pos, Hidden: !m.Visible}
+			Pos: m.Pos, Hidden: !m.Visible, Water: m.Water}
 		if p := a.part(m.Noun, [3]float64{}, m.Rot, m.Scale); p != nil {
 			o.Parts = []Part{*p}
 		}

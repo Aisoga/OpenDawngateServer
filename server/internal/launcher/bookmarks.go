@@ -57,6 +57,9 @@ const (
 type bookmarksJSON struct {
 	Servers        []Bookmark `json:"servers"`
 	ThisPCLastUsed string     `json:"this_pc_last_used,omitempty"`
+	// DefaultServer is the release's default server once Start-Client has put it into this list (DefaultServer in
+	// defserver.go): it is offered once, so a player who removes it doesn't get it back.
+	DefaultServer string `json:"default_server,omitempty"`
 }
 
 // Bookmarks is the list in memory and its file; safe for concurrent use. Every change is written at once.
@@ -68,6 +71,8 @@ type Bookmarks struct {
 	// (kept in the file also while there is no entry)
 	thisPC     *Bookmark
 	thisPCUsed string
+	// defaultOffered is the default server once offered to this list (the file's default_server)
+	defaultOffered string
 }
 
 // Errors of the bookmark list.
@@ -97,6 +102,7 @@ func LoadBookmarks(path string) (*Bookmarks, error) {
 		}
 		b.thisPCUsed = f.ThisPCLastUsed
 	}
+	b.defaultOffered = strings.TrimSpace(f.DefaultServer)
 	for _, bm := range f.Servers {
 		if bm, err = checkBookmark(bm); err != nil {
 			return nil, fmt.Errorf("%s: %v (fix or delete the file)", path, err)
@@ -354,6 +360,26 @@ func (b *Bookmarks) Used(tag string, t time.Time) error {
 	return ErrNoBookmark
 }
 
+// DefaultOffered says whether the default server address was put into this list before (DefaultServer).
+func (b *Bookmarks) DefaultOffered(address string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.defaultOffered != "" && strings.EqualFold(b.defaultOffered, address)
+}
+
+// MarkDefaultOffered records that the default server address was put into this list (written at once).
+func (b *Bookmarks) MarkDefaultOffered(address string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	old := b.defaultOffered
+	b.defaultOffered = address
+	if err := b.save(); err != nil {
+		b.defaultOffered = old
+		return err
+	}
+	return nil
+}
+
 // save writes the file (b.mu held): a temporary file renamed over the old one, so a crash leaves one or the other.
 func (b *Bookmarks) save() error {
 	if err := os.MkdirAll(filepath.Dir(b.path), 0o755); err != nil {
@@ -363,7 +389,7 @@ func (b *Bookmarks) save() error {
 	if list == nil {
 		list = []Bookmark{}
 	}
-	raw, err := json.MarshalIndent(bookmarksJSON{Servers: list, ThisPCLastUsed: b.thisPCUsed}, "", "  ")
+	raw, err := json.MarshalIndent(bookmarksJSON{Servers: list, ThisPCLastUsed: b.thisPCUsed, DefaultServer: b.defaultOffered}, "", "  ")
 	if err != nil {
 		return err
 	}

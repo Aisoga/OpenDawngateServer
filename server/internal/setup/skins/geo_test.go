@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"image"
 	"math"
+	"reflect"
+	"strings"
 	"testing"
 
 	"dawngate/server/internal/setup/bmdl"
@@ -179,5 +181,39 @@ func TestPosesGame(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestPoseAnimGame: PoseAnim (one file at given times, any folder of the hero) gives ModelPoses' frames for the same
+// file and times, and reads a skin folder's own animation (The Nine's select idle) on that skin's model.
+func TestPoseAnimGame(t *testing.T) {
+	raw, err := gameArchive(t)("ShadowAssassin.snap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const model = "Heroes/ShadowAssassin/default/models/Shadow_Assassin.bmdl"
+	ps, err := ModelPoses(raw, model, 4, []string{"_select_idle1"})
+	if err != nil || len(ps.Animations) == 0 {
+		t.Fatalf("%v", err)
+	}
+	a := ps.Animations[0]
+	var times []float64
+	for _, f := range a.Frames {
+		times = append(times, f.Time)
+	}
+	one, err := PoseAnim(raw, model, strings.ToUpper(a.File), times)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(one.Animations[0].Frames, a.Frames) || one.Animations[0].Length != a.Length {
+		t.Fatal("PoseAnim differs from ModelPoses")
+	}
+	own, err := PoseAnim(raw, "Heroes/ShadowAssassin/thenine/models/shadowassassin_thenine.bmdl",
+		"Heroes/ShadowAssassin/thenine/animations/ShadowAssassin_thenine_select_idle1.banim", []float64{0, 0.5})
+	if err != nil || len(own.Animations[0].Frames) != 2 || len(own.Animations[0].Frames[1].Bones) != len(own.Bones) {
+		t.Fatalf("the skin's own animation: %v", err)
+	}
+	if _, err := PoseAnim(raw, model, "Heroes/ShadowAssassin/shared/animations/none.banim", times); err == nil {
+		t.Fatal("a missing file was read")
 	}
 }

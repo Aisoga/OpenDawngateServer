@@ -33,6 +33,11 @@
 // lays itself out (a new view on a front-end canvas), and when the choice changes: the Options dialog closing in a
 // match re-reads the choice (Options.GetGameSettings), so a change takes effect without a restart.
 //
+// The minimap's clicks (MINIMAPSCALE): the game takes minimap clicks (the camera jump and drag, right click to move,
+// pings) in a screen rectangle the minimap reports to it (Minimap.PositionChanged, Minimap.SizeChanged), not in the
+// picture; the minimap's own report misses the magnification, so the class reports the rectangle as drawn after each
+// of the game's minimap layouts and once a second while it is applied.
+//
 // When (HUDSCALE6): from the HUD's first drawn frame. The hud canvas's ADDED of the shaper panel starts it, and the
 // first application runs at the end of that frame (EXIT_FRAME, before the frame is drawn; the parts the game lays out
 // later in that frame are put right by their RENDER listeners); a part added later under a handled canvas is taken on
@@ -66,6 +71,7 @@ package {
     import flash.events.MouseEvent;
     import flash.external.ExternalInterface;
     import flash.geom.Matrix;
+    import flash.geom.Point;
     import flash.geom.Rectangle;
     import flash.net.URLLoader;
     import flash.net.URLRequest;
@@ -130,6 +136,8 @@ package {
         private static const SPELLBOOK_UP:Number = 464.0;
         private static const SPELLBOOK_M:Number = 194.0;
         private static const PAUSE_TOP:Number = 0.085;
+        // the minimap's picture: Minimap.RENDER_WIDTH / RENDER_HEIGHT, the size the game's Minimap.draw reports
+        private static const MINIMAP_RENDER:Number = 260.0;
         // the parts: "PART:<class>:<kind>:<ax>:<ay>:<gx>:<gy>"
         //   kind D: the game lays it out for the virtual screen (on a magnified canvas: magnified with it; elsewhere
         //           its matrix times c); P: the game lays it out for the real screen, the class rescales it about its
@@ -196,6 +204,10 @@ package {
         private var scanPending:Boolean = false;
         private var loaders:Array = [];        // the movies still loading (their COMPLETE brings a part)
         private var choiceWaits:int = 0;
+        // MINIMAPSCALE: the minimap's rectangle the game takes clicks in (it hit-tests the cursor itself)
+        private var mm:Object = null;           // the minimap's record while the class tells the game its rectangle
+        private var mmSends:int = 0;
+        private var mmLast:String = "";
 
         // (debug) the start's timeline: what came when, in ms and frames after the shaper panel was added
         private var tl:Array = null;
@@ -556,6 +568,7 @@ package {
                 lastCheck = now;
                 layTag = "e";
                 checkAll(true);
+                tellMinimap();
             }
             if (reportAt > 0 && now >= reportAt) {
                 reportAt = 0;
@@ -968,6 +981,9 @@ package {
         // a part the class handles from now on: listen to the game's layouts, take its matrix, put it right
         private function takeOn(p:Object):void {
             p.taken = true;
+            if (p.name == "Minimap") {
+                watchMinimap(p);
+            }
             if (p.kind == "D" && p.mag && !(F[p.name] < 1)) {
                 // magnified with its canvas, laid out by the game for the virtual screen (no cap): invalidate once
                 invalidatePart(p);
@@ -982,6 +998,65 @@ package {
                 invalidatePart(p);   // the game lays it out again for the virtual screen; onRender places it
             }
             place(p);
+        }
+
+        // MINIMAPSCALE. The game hit-tests minimap clicks itself: Minimap.draw tells it the map's screen rectangle
+        // (Minimap.PositionChanged: mcMinimap's origin through localToGlobal, Minimap.SizeChanged: 260 x the part's own
+        // scale), and the minimap renderer maps the real cursor inside that rectangle to the world (camera jump and
+        // drag, right click to move, pings, icon hover); Minimap.OnMouseDown/Up/Move are no-ops. The position takes
+        // our magnification with it, the size doesn't: so after each of the game's layouts (its RENDER, below the
+        // game's draw) and once a second the class tells the game the rectangle as it is drawn, 260 x the part's
+        // scale on the screen. Undone: the game's next draw (undo invalidates it) tells it its own again.
+        private function watchMinimap(p:Object):void {
+            if (mm == p) {
+                return;
+            }
+            unwatchMinimap();
+            mm = p;
+            p.o.addEventListener(Event.RENDER, onMinimapRender, false, -101, false);
+            tellMinimap();
+        }
+
+        private function unwatchMinimap():void {
+            if (mm != null) {
+                try {
+                    mm.o.removeEventListener(Event.RENDER, onMinimapRender);
+                } catch (e:Error) {
+                }
+            }
+            mm = null;
+        }
+
+        private function onMinimapRender(e:Event):void {
+            if (off || !applied) {
+                return;
+            }
+            try {
+                tellMinimap();
+            } catch (err:Error) {
+                fail("minimap", err);
+            }
+        }
+
+        private function tellMinimap():void {
+            if (mm == null || mm.o.stage == null) {
+                return;
+            }
+            var map:DisplayObject = Object(mm.o).mcMinimap as DisplayObject;
+            if (map == null || map.parent == null) {
+                return;
+            }
+            var at:Point = map.localToGlobal(new Point());
+            var s:Matrix = map.parent.transform.concatenatedMatrix;
+            var w:Number = MINIMAP_RENDER * s.a;
+            var h:Number = MINIMAP_RENDER * s.d;
+            if (!(w > 0) || !(h > 0) || !isFinite(at.x) || !isFinite(at.y)) {
+                return;
+            }
+            ExternalInterface.call("Minimap.PositionChanged", Number(at.x), Number(at.y));
+            ExternalInterface.call("Minimap.SizeChanged", Number(w), Number(h));
+            mmSends++;
+            mmLast = at.x.toFixed(1) + "," + at.y.toFixed(1) + " " + w.toFixed(1) + "x" + h.toFixed(1);
         }
 
         private function invalidatePart(p:Object):void {
@@ -1352,6 +1427,7 @@ package {
             }
             loaders = [];
             scanPending = false;
+            unwatchMinimap();
             if (!applied) {
                 for each (var p0:Object in parts) {
                     detach(p0);
@@ -1598,7 +1674,8 @@ package {
         private function counts():String {
             return "applies " + applies + ", game layouts " + eaLayouts + " (late " + lateFixes + "), chat " +
                 exitFixes + ", pause line " + pauseFixes + "; cost avg " + (costN > 0 ? (costSum / costN).toFixed(3) :
-                "-") + " ms max " + costMax + " ms over " + costN + " frames; apply " + applyMs + " ms";
+                "-") + " ms max " + costMax + " ms over " + costN + " frames; apply " + applyMs + " ms; minimap rect " +
+                mmSends + " sends, last " + (mmLast != "" ? mmLast : "-");
         }
 
         // every part's rectangle on the screen and its scale there
@@ -1616,6 +1693,9 @@ package {
             if (pause != null && pause.o.stage != null) {
                 var pm:Matrix = pause.o.transform.concatenatedMatrix;
                 out.push("PauseLine " + Math.round(pm.tx) + "," + Math.round(pm.ty) + " s" + pm.a.toFixed(3));
+            }
+            if (mmLast != "") {
+                out.push("MinimapRect " + mmLast + " (" + mmSends + ")");
             }
             return out.join("; ");
         }

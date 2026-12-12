@@ -91,6 +91,11 @@ type Account struct {
 	// EconEpoch is the economy reset the account has had (M36, ECON3; schema 14): 0 = none. ECON7's login-time reset
 	// runs for an account whose epoch is below the operator's economy_reset and then sets it.
 	EconEpoch int64 `json:"econEpoch,omitempty"`
+	// HideName is the player's opt-out of the public website (schema 15, accounts.public_name = 0): the site's public
+	// JSON shows the account's display name as a placeholder and never finds it by name. false (the default) = shown.
+	// Read with the account; changed only by SetPublicName (an Update never writes it, so a game's update that loaded
+	// the account before the change can't undo it).
+	HideName bool `json:"hideName,omitempty"`
 	// NewLedger are the ledger rows this change adds (ECON3, ledger.go): a fn of Update (UpdateGroup, UpdatePair,
 	// UpdateMany) appends them next to the balance or inventory change they record, and they are written in the same
 	// transaction (or nothing is). Never loaded (Ledger reads the stored rows); the copy an update returns carries them

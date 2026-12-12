@@ -96,6 +96,19 @@ func TestWriteArt(t *testing.T) {
 	if err != nil || a.Written != 5 {
 		t.Fatalf("WriteArt: %+v %v", a, err)
 	}
+	// the same icons in memory (Start-Client's history page); one whose texture is missing or broken is left out
+	mem, err := itemIcons(data, append(append([]content.MatchItem{}, c.MatchItems...), content.MatchItem{Name: "Gone", Icon: "UI/x.dds"}))
+	if err != nil || len(mem) != 2 {
+		t.Fatalf("itemIcons: %d %v", len(mem), err)
+	}
+	for name, b := range mem {
+		if have, _ := os.ReadFile(filepath.Join(content.IconDir(file), name)); !bytes.Equal(have, b) {
+			t.Errorf("%s in memory isn't WriteArt's", name)
+		}
+	}
+	if _, err := itemIcons(data, c.MatchItems[2:]); err == nil {
+		t.Error("no icon at all is no error")
+	}
 	icon := filepath.Join(content.IconDir(file), "Basic_Time.png")
 	if w, h := pngSize(t, icon); w != 64 || h != 64 {
 		t.Errorf("Basic_Time.png %d x %d", w, h)
@@ -176,6 +189,17 @@ func TestWriteArtGame(t *testing.T) {
 	}
 	if sizes[64] != 104 || sizes[32] != 2 {
 		t.Errorf("icon sizes %v", sizes)
+	}
+	t0 = time.Now()
+	mem, err := ItemIcons(dir)
+	t.Logf("ItemIcons: %d in %v", len(mem), time.Since(t0))
+	if err != nil || len(mem) != a.Icons {
+		t.Errorf("ItemIcons: %d, %v, want WriteArt's %d", len(mem), err, a.Icons)
+	}
+	for name, b := range mem {
+		if have, _ := os.ReadFile(filepath.Join(content.IconDir(file), name)); !bytes.Equal(have, b) {
+			t.Errorf("%s in memory isn't WriteArt's", name)
+		}
 	}
 	released := 0
 	for _, s := range c.Shapers {

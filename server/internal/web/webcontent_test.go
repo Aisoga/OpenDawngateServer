@@ -227,13 +227,37 @@ func TestHomePage(t *testing.T) {
 		`" won the kill race" + score`, `" won on time" + score`, `" won in sudden death"`,
 		// WINBIND-B: the Binding race's score (home.json's bindings)
 		`" won the Binding race" + bind`, `" won on time with more Bindings" + bind`,
+		// HOMEUI: the link boxes; a server may only name an invite of Discord's own
+		`d.server.discord == null`, homeInvite, homeOpenLink,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("home.html lacks %q", want)
 		}
 	}
-	checkPageRules(t, "home.html", page)
+	// The two addresses the page knows, each only as the constant that openLink checks; everything else goes by the
+	// rules (no address at all). Nothing navigates the view but history.html, and only openLink leaves the game.
+	rest := page
+	for _, a := range []string{`var GITHUB = "https://github.com/Aisoga/OpenDawngateServer";`, `var DISCORD = "https://discord.gg/Yhptg3QJUH";`} {
+		if strings.Count(rest, a) != 1 {
+			t.Errorf("home.html: %q must be there once", a)
+		}
+		rest = strings.Replace(rest, a, "", 1)
+	}
+	for what, n := range map[string]int{"openExternalBrowser\"": 1, "location": 1, "location.href = \"history.html\"": 1, "href=": 0, "window.open": 0, "<iframe": 0, "<form": 0,
+		".title = ": 0, " title=": 0} { // no tooltip on the link boxes (the user, 2026-12-11)
+		if got := strings.Count(page, what); got != n {
+			t.Errorf("home.html: %q %d times, want %d", what, got, n)
+		}
+	}
+	checkPageRules(t, "home.html", rest)
 }
+
+// The home page's way out of the game (HOMEUI): Client.openExternalBrowser, which hands the address to ShellExecute,
+// gets the project's page or a Discord invite, whatever home.json says.
+const (
+	homeInvite   = `var INVITE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]{2,32}$/;`
+	homeOpenLink = `if (url === GITHUB || INVITE.test(url)) { clientCall("openExternalBrowser", url); }`
+)
 
 // checkPageRules are the rules of every page the client's web view shows: self-contained (no other host, no
 // served fonts or style sheets; url() only the client's game:// pictures), ES5 without bind, no flexbox or unprefixed
@@ -310,22 +334,25 @@ func TestHistoryPage(t *testing.T) {
 	page := string(HistoryPage())
 	checkPageRules(t, "history.html", page)
 	for _, want := range []string{
+		// ICONLOAD: an icon that failed is asked again, a bounded number of times
+		"img.onerror = function () { picAnswered(e, false); };", "e.tries >= PIC_TRIES", "loadPic(pic, path);",
 		"<!DOCTYPE html>", `"games.json?player="`, `"game.json?id="`, `"&me=" + encodeURIComponent(ME)`,
 		`clientCall("getLocalPlayerName")`, "JSON.parse(", `param("embed") == "1"`, `param("latest") == "1"`,
 		`location.hash = "match=" + id`, `/match=(\d+)/`, "nextBefore", "LOAD MORE", `location.href = "home.html"`,
-		"&larr; Recent games", "Not recorded for this match.", "body.embed",
+		"&lt; Recent games", "Not recorded for this match.", "body.embed",
 		`name: "Overview"`, `name: "Damage"`, `name: "Healing"`, `name: "Vim & XP"`, `name: "Crowd control"`,
 		`name: "Vision & objectives"`, `name: "Timeline"`, "My games", "All games", `"Wins"`, `"Losses"`,
-		"function onLivingLoreVoteUpdate()", "d.watched > id", `"WATCHED MATCH"`,
+		"function onLivingLoreVoteUpdate()", "d.watched > id", `"Watched match"`,
 		"not run by Waystone Games or Electronic Arts",
 		// PROFILE1: the mode tabs in the user's order, All Modes the default, filtered by the server (type=); the
-		// review's latest match also an Unrated one
+		// review's latest match also an Unrated one; RECENTGAMES: the lists' too, also from a v0.26 server, marked
 		`[["practice", "Practice"], ["standard", "Standard"], ["draft", "Draft"], ["custom", "Custom"],
                    ["all", "All Modes"]]`, `type: "all"`, `"&type=" + L.type`, `<div id="modeTabs"></div>`,
-		`"&n=1&unrated=1"`,
+		`"&n=1&unrated=1"`, `"&unrated=1";`, `if (m.unrated || m.mapUnrated) { line.appendChild(make("span", "tag", "unrated")); }`,
+		"unratedBadge(m, head.firstChild)", "unratedBadge(m, line)",
 		// MAPRULES5: a map's own victory in words with its score, the map's rules as a badge on the row and the match
-		`t + " the kill race " + killScore(m)`, `t + " in sudden death"`, `m.mapRules + (m.mapUnrated ? SEP + "unrated" : "")`,
-		"head.lastChild.appendChild(badge)", "line.appendChild(badge)",
+		`t + " the kill race " + killScore(m)`, `t + " in sudden death"`, `if (m.mapRules) { line.appendChild(make("span", "tag", m.mapRules)); }`,
+		"mapBadge(m, cell(tr,", "mapBadge(m, line)",
 		// WINBIND-B: the Binding race's score (the head's bindings)
 		`t + " the Binding race" + (b ? " " + b : "")`, `t + " on time with more Bindings " + b`, `"the Binding race"`,
 		// ECON9: the player's own earnings in the match head (only the non-zero parts, only from the own seat's
@@ -417,9 +444,17 @@ func TestHistoryPage(t *testing.T) {
 	if titles := regexp.MustCompile(`\.title = `).FindAllStringIndex(page, -1); len(titles) != 1 || !strings.HasPrefix(page[titles[0][0]-1:], "b.title = clock(") {
 		t.Errorf("history.html: a title attribute besides the timeline bar's (%d)", len(titles))
 	}
-	check, use := strings.Index(page, sameOriginIconCheck), strings.Index(page, `"url(" + path + ")"`)
-	if strings.Count(page, "url(\" + ") != 1 || check < 0 || use < check || use-check > 120 {
-		t.Errorf("history.html: the icon's url() must come once, right after its check (check %d, url %d)", check, use)
+	// the one url() from data is showPic's, which only the icon loader calls: with a path it was given right after the
+	// check, or that path with a retry's number (ICONLOAD)
+	check, use := strings.Index(page, sameOriginIconCheck), strings.Index(page, "loadPic(pic, path);")
+	if strings.Count(page, "url(\" + ") != 1 || strings.Count(page, "loadPic(") != 2 || check < 0 || use < check || use-check > 120 {
+		t.Errorf("history.html: the icon's path must go to loadPic once, right after its check (check %d, loadPic %d)", check, use)
+	}
+	for want, n := range map[string]int{"showPic(": 3, "showPic(pic, e.at);": 1, "showPic(e.pics[i], e.at);": 1, ".at = ": 1,
+		`round[i].at = round[i].path + "?try=" + round[i].tries;`: 1, ".src = ": 1, "img.src = e.at;": 1, "at: path,": 1} {
+		if strings.Count(page, want) != n {
+			t.Errorf("history.html: %q %d times, want %d (an icon's URL only from its checked path)", want, strings.Count(page, want), n)
+		}
 	}
 	for _, kind := range []string{"Stun", "Root", "Slow", "Fear", "Silence", "Knockback", "Pin", "Suppression"} {
 		if !strings.Contains(page, kind+": \"") {

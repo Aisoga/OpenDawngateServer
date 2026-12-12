@@ -202,6 +202,19 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 }
 
+// TestLoadConditionAndModifier: a condition's and an nModifier script's table and name are read as an ability's.
+func TestLoadConditionAndModifier(t *testing.T) {
+	for _, c := range []struct{ src, name string }{
+		{"c_Test = nCondition.create()\nc_Test.range = 67\nnCondition.RegisterCondition(\"c_Test\", c_Test)\n", "c_Test"},
+		{"m_Test = nModifier.create()\nm_Test.range = 67\nnModifier.RegisterModifier(\"m_Test\")\n", "m_Test"},
+	} {
+		s, err := Load([]byte(c.src))
+		if err != nil || s.Name != c.name || s.Field("range") != 67.0 {
+			t.Errorf("%s: %v %+v", c.name, err, s)
+		}
+	}
+}
+
 func TestLoadSource(t *testing.T) {
 	s, err := Load([]byte("modifier_Src = nAbility.create()\nmodifier_Src.localizedName = nUtil.ToGUID(\"0x10\")\n" +
 		"modifier_Src.amount = 0.25\nmodifier_Src.kind = nActivationType.Unique\nmodifier_Src.label = \"x\"\n" +

@@ -16,7 +16,7 @@
   The stats are shown from whatever keys a seat carries: a group of keys none of the seats has says "not recorded
   for this match", a key in HIDDEN (playerFinish's bookkeeping, shown elsewhere; the dropped ward keys) is never a row, and a key the page
   has no label for is listed under Other stats with its own name. Same rules
-  as home.html: self-contained (the client's own game:// pictures and font families), ES5 (no bind, no flexbox),
+  and style as home.html: self-contained (the client's own game:// pictures and font families), ES5 (no bind, no flexbox),
   server text always as text nodes. The one picture from the server: an item's icon, itemicons/<item>.png beside the
   page, used only after the path passed ICON_PATH (on the released path Start-Client's front fetches it from the
   server and hands the game its own encoding of the picture). An item's tooltip (MITEMS4) is game.json's itemInfo,
@@ -27,150 +27,180 @@
   the answer says earnings but the seat has none yet, the page asks game.json again every few seconds for a short time.
 -->
 <style type="text/css">
+  /* == The shared style (HOMEUI): home.html's, the 2014 front end's look ==
+     Colours: accent #e84f37, hover #ff8a6b; titles #ffffff; text #a3a1a4; dim #8b898d; dark panels, hairlines #4b4a52;
+     team 1 #7fb2e5, team 2 #e58a7f. Type: MasonSansAlternate for titles, "Hybrid Medium" (the client's own body
+     font) for text. */
   html, body { margin: 0; padding: 0; background: transparent; }
-  body { color: #bcbcbc; font-family: FrizQuaReg, Arial, sans-serif; font-size: 15px; overflow-x: hidden; }
+  body { color: #bab8bb; font-family: "Hybrid Medium", FrizQuaReg, Arial, sans-serif; font-size: 15px; overflow-x: hidden; }
   ::-webkit-scrollbar { width: 15px; height: 15px; }
   ::-webkit-scrollbar-track { background-color: #262626; }
   ::-webkit-scrollbar-thumb { background: -webkit-linear-gradient(left, #3d3d3d 0%, #333333 100%); border: 1px solid #262626; }
-  a { color: #b3814e; text-decoration: none; cursor: pointer; }
-  a:hover { color: #d9a46a; }
-  .wrap { width: 1120px; margin: 0 auto; padding: 12px 0 18px 0; }
-  .head { font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; color: #cfd4b3; letter-spacing: 2px; font-weight: normal; }
-  .label { font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; color: #b3814e; font-size: 13px; letter-spacing: 2px; }
-  .muted { color: #8c8f80; }
+  a { color: #e84f37; text-decoration: none; cursor: pointer; }
+  a:hover { color: #ff8a6b; }
+  .wrap { max-width: 1416px; margin: 0 auto; padding: 10px 12px 16px 12px; }
+  .head { font-family: MasonSansAlternate, Cinzel, Arial, sans-serif; color: #ffffff; letter-spacing: .06em; font-weight: normal;
+          text-shadow: 0.5px 0 0 currentColor, 0 1px 3px rgba(0, 0, 0, .9); }
+  .muted { color: #8b898d; }
   .small { font-size: 12px; }
-  .panel { background: rgba(50, 50, 50, .85); border: 1px solid rgba(179, 129, 78, .28);
-           -webkit-box-shadow: 0 2px 10px rgba(0, 0, 0, .6); box-shadow: 0 2px 10px rgba(0, 0, 0, .6); }
+  #tabBody > .small { margin: -4px 0 14px 0; }
+  .panel { background-color: rgba(19, 15, 14, .86); border: 1px solid #100c0a;
+           -webkit-box-shadow: 0 0 0 1px rgba(105, 98, 98, .45), 0 3px 12px rgba(0, 0, 0, .6);
+           box-shadow: 0 0 0 1px rgba(105, 98, 98, .45), 0 3px 12px rgba(0, 0, 0, .6); }
   .t1 { color: #7fb2e5; }
   .t2 { color: #e58a7f; }
   .win { color: #8fd8cc; }
   .loss { color: #e58a7f; }
   .clear { clear: both; }
-  .tag { display: inline-block; margin-left: 6px; padding: 0 4px; font-size: 10px; line-height: 14px; color: #9a9d8d;
-         border: 1px solid rgba(154, 157, 141, .45); -webkit-border-radius: 2px; border-radius: 2px; vertical-align: 1px; }
-  .tag.you { color: #8fd8cc; border-color: rgba(143, 216, 204, .6); }
+  .tag { display: inline-block; margin-left: 6px; padding: 0 4px; font-size: 10px; line-height: 14px; color: #a3a1a4;
+         border: 1px solid #4b4a52; vertical-align: 1px; }
+  .tag.you { color: #ff8a6b; border-color: #e84f37; }
 
-  /* The bar at the top: the links back, the title, the choices. */
+  /* The bar at the top: the title over home.html's bracket of hairlines, the links back. */
   #top { height: 40px; position: relative; }
-  #top h1 { position: absolute; left: 0; top: 4px; margin: 0; font-size: 24px; }
-  #nav { position: absolute; right: 0; top: 9px; font-size: 14px; }
+  #top h1 { position: absolute; left: 9px; top: 1px; margin: 0; font-size: 22px; line-height: 26px; color: #e84f37; letter-spacing: .1em;
+            white-space: nowrap; }
+  #top i { position: absolute; display: block; background: #4b4a52; }
+  #top .k1 { left: 0; top: 3px; width: 4px; height: 27px; background: -webkit-linear-gradient(top, rgba(75, 74, 82, 0) 0%, #4b4a52 60%); }
+  #top .k2 { left: 6px; top: 13px; width: 2px; height: 17px; background: -webkit-linear-gradient(top, rgba(75, 74, 82, 0) 0%, #4b4a52 60%); }
+  #top .k3 { left: 0; top: 29px; width: 16px; height: 2px; }
+  #top .k4 { left: 15px; top: 27px; width: 170px; height: 2px; }
+  #top .k5 { left: 15px; top: 29px; width: 230px; height: 1px; }
+  #top .k6 { left: 11px; top: 32px; width: 130px; height: 1px; }
+  #nav { position: absolute; right: 0; top: 8px; font-size: 15px; }
   #nav a { display: inline-block; margin-left: 18px; text-align: right; }
   #backLink { width: 160px; }
   #homeLink { width: 70px; }
   .chips { display: inline-block; }
-  .chip { display: inline-block; height: 26px; line-height: 26px; padding: 0 12px; margin: 0 4px 0 0; font-size: 13px;
-          color: #bcbcbc; border: 1px solid rgba(179, 129, 78, .35); cursor: pointer;
-          background: -webkit-linear-gradient(top, rgba(70, 64, 56, .85) 0%, rgba(38, 36, 33, .85) 100%); }
-  .chip.on { color: #fbeedd; border-color: #b3814e;
-             background: -webkit-linear-gradient(top, rgba(150, 100, 55, .9) 0%, rgba(96, 62, 33, .9) 100%); }
-  .chip.off { color: #66685e; cursor: default; }
+  .chip { display: inline-block; height: 26px; line-height: 26px; padding: 0 12px; margin: 0 4px 0 0; font-size: 14px;
+          color: #a3a1a4; border: 1px solid #4b4a52; cursor: pointer; background: rgba(14, 12, 13, .8); }
+  .chip:hover { color: #ffffff; border-color: #8b898d; }
+  .chip.on { color: #ffffff; border-color: #e84f37;
+             background: -webkit-linear-gradient(top, rgba(214, 66, 26, .9) 0%, rgba(128, 24, 10, .9) 100%); }
+  .chip.off { color: #66646a; cursor: default; }
 
   /* Recent games. */
-  #bar { height: 34px; margin: 4px 0 8px 0; position: relative; }
+  #bar { height: 30px; margin: 0 0 7px 0; position: relative; }
   #bar .group { float: left; margin-right: 22px; }
-  #bar .what { font-size: 12px; color: #8c8f80; margin-right: 6px; letter-spacing: 1px; }
-  #shaperMenu { position: absolute; z-index: 50; top: 30px; width: 220px; max-height: 300px; overflow-y: auto; display: none; }
-  #shaperMenu a { display: block; padding: 4px 12px; color: #bcbcbc; font-size: 13px; }
-  #shaperMenu a:hover { background: rgba(179, 129, 78, .25); }
+  #bar .what { font-size: 13px; color: #8b898d; margin-right: 6px; letter-spacing: 1px; }
+  #shaperMenu { position: absolute; z-index: 50; top: 30px; width: 220px; max-height: 300px; overflow-y: auto; display: none;
+                background-color: rgba(19, 15, 14, .98); }
+  #shaperMenu a { display: block; padding: 4px 12px; color: #bab8bb; font-size: 14px; }
+  #shaperMenu a:hover { color: #ffffff; background: rgba(232, 79, 55, .3); }
   table.list { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  table.list th { height: 22px; padding: 0 10px; text-align: left; font-weight: normal; font-size: 12px; color: #8c8f80;
-                  letter-spacing: 1px; background: rgba(0, 0, 0, .25); white-space: nowrap; overflow: hidden; }
-  table.list td { height: 44px; padding: 0 10px; border-top: 1px solid rgba(255, 255, 255, .06); white-space: nowrap;
-                  overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  table.list th { height: 22px; padding: 0 10px; text-align: left; font-weight: normal; font-size: 12px; color: #8b898d;
+                  letter-spacing: 1px; background: rgba(0, 0, 0, .35); white-space: nowrap; overflow: hidden; }
+  table.list td { height: 42px; padding: 0 10px; border-top: 1px solid rgba(255, 255, 255, .07); white-space: nowrap;
+                  overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 18px; }
   table.list td.edge { padding: 0; }
-  table.list td .l2 { font-size: 12px; color: #8c8f80; overflow: hidden; text-overflow: ellipsis; }
-  table.list td .l1 { overflow: hidden; text-overflow: ellipsis; }
+  table.list td.muted { padding: 0 10px 0 0; color: #8b898d; text-overflow: clip; }
+  table.list td .l2 { font-size: 13px; line-height: 16px; color: #8b898d; overflow: hidden; text-overflow: ellipsis; }
+  table.list td .l1 { color: #e6e4e7; overflow: hidden; text-overflow: ellipsis; }
+  table.list td .l1.win { color: #8fd8cc; }
+  table.list td .l1.loss, table.list td .l1.t2 { color: #e58a7f; }
+  table.list td .l1.t1 { color: #7fb2e5; font-size: 13px; line-height: 16px; }
+  table.list td .l1.muted { color: #8b898d; }
   table.list td .l2.t2 { color: #e58a7f; }
   table.list tr.row { cursor: pointer; }
-  table.list tr.row:hover td { background: rgba(179, 129, 78, .12); }
-  table.list td.empty { color: #8c8f80; font-style: italic; height: 60px; text-align: center; white-space: normal; }
+  table.list tr.row:hover td { background: -webkit-linear-gradient(top, rgba(232, 79, 55, .12) 0%, rgba(232, 79, 55, .22) 100%); }
+  table.list td.empty { color: #8b898d; height: 60px; text-align: center; white-space: normal; }
   .edgeWin { background: #4fa89a; }
   .edgeLoss { background: #b0574c; }
-  .edgeNone { background: #55574f; }
+  .edgeNone { background: #55535a; }
   #listFoot { text-align: center; margin-top: 10px; min-height: 20px; }
   #moreBtn { display: inline-block; width: 220px; height: 32px; line-height: 32px; font-family: MasonSansAlternate, Cinzel, Arial, sans-serif;
-             font-size: 15px; letter-spacing: 3px; color: #cfd4b3; border: 1px solid rgba(179, 129, 78, .6); cursor: pointer;
-             background: -webkit-linear-gradient(top, rgba(70, 64, 56, .9) 0%, rgba(38, 36, 33, .9) 100%); }
-  #moreBtn:hover { border-color: #b3814e; color: #ffffff; }
-  #listNote { font-size: 13px; color: #8c8f80; margin-top: 6px; }
-  #bottomNav { text-align: right; margin-top: 14px; font-size: 14px; }
+             font-size: 15px; letter-spacing: 3px; color: #ffffff; border: 1px solid #4b4a52; cursor: pointer;
+             background: -webkit-linear-gradient(top, rgba(40, 37, 41, .95) 0%, rgba(16, 14, 16, .95) 100%); }
+  #moreBtn:hover { border-color: #e84f37; color: #ff8a6b; }
+  #listNote { font-size: 13px; color: #8b898d; margin-top: 6px; }
+  #bottomNav { text-align: right; margin-top: 14px; font-size: 15px; }
   #bottomNav a { display: inline-block; margin-left: 18px; }
 
-  /* A match. */
+  /* A match: its head is home.html's dark panel, the wings at the right. */
   #matchHead { padding: 10px 16px 10px 16px; position: relative; height: 54px; overflow: hidden;
-               background: rgba(22, 24, 24, .88) url(game://UI/XHTML/labs/images/picture1.png) no-repeat 700px -60px;
+               background: rgba(24, 17, 13, .95) url(game://UI/XHTML/labs/images/picture1.png) no-repeat 100% -60px;
                background-size: 420px 137px; }
   #matchHead .shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-                      background: -webkit-linear-gradient(left, rgba(22, 24, 24, .96) 0%, rgba(22, 24, 24, .9) 55%, rgba(22, 24, 24, .2) 85%, rgba(22, 24, 24, .5) 100%); }
-  #matchTitle { position: relative; font-size: 28px; white-space: nowrap; }
-  #matchTitle .earned { margin-left: 18px; font-family: FrizQuaReg, Arial, sans-serif; font-size: 16px; letter-spacing: 0; color: #d9a46a; }
-  #matchLine { position: relative; margin-top: 4px; font-size: 14px; color: #cfd4b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #tabs, #modeTabs { margin: 10px 0 0 0; height: 32px; border-bottom: 1px solid rgba(179, 129, 78, .45); }
-  #modeTabs { margin: 4px 0 6px 0; }
-  #tabs a, #modeTabs a { float: left; height: 31px; line-height: 31px; width: 150px; padding: 0; text-align: center; margin-right: 2px; overflow: hidden; white-space: nowrap; font-family: MasonSansAlternate, Cinzel, Arial, sans-serif;
-            font-size: 13px; letter-spacing: 1px; color: #9a9d8d; background: rgba(40, 40, 40, .8); border: 1px solid rgba(179, 129, 78, .2);
-            border-bottom: 0; }
-  #tabs a:hover, #modeTabs a:hover { color: #cfd4b3; }
-  #tabs a.on, #modeTabs a.on { color: #fbeedd; background: rgba(110, 76, 44, .9); border-color: rgba(179, 129, 78, .7); }
-  #tabs a { width: 145px; letter-spacing: 0; }   /* eight tabs in the 1120-px column: seven of 145 and Items' 70 (each 4 px more: borders, margin) */
-  #tabs a.narrow { width: 70px; }
+                      background: -webkit-linear-gradient(left, rgba(24, 17, 13, .6) 0%, rgba(24, 17, 13, .97) 30%, rgba(24, 17, 13, .9) 62%, rgba(24, 17, 13, .25) 88%, rgba(24, 17, 13, .55) 100%); }
+  #matchTitle { position: relative; font-size: 28px; line-height: 32px; white-space: nowrap; }
+  #matchTitle .earned { margin-left: 18px; font-family: "Hybrid Medium", FrizQuaReg, Arial, sans-serif; font-size: 16px; letter-spacing: 0; color: #f0a24a; }
+  #matchLine { position: relative; margin-top: 4px; font-size: 15px; line-height: 18px; color: #d9d7da; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tabs, #modeTabs { margin: 10px 0 0 0; height: 32px; border-bottom: 1px solid #4b4a52; }
+  #modeTabs { margin: 0 0 6px 0; }
+  #tabs a, #modeTabs a { float: left; height: 29px; line-height: 31px; width: 150px; padding: 0; text-align: center; margin-right: 4px; overflow: hidden; white-space: nowrap; font-family: MasonSansAlternate, Cinzel, Arial, sans-serif;
+            font-size: 14px; letter-spacing: 1px; color: #a3a1a4; border-bottom: 3px solid transparent; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+  #tabs a:hover, #modeTabs a:hover { color: #ffffff; border-bottom-color: #4b4a52; }
+  #tabs a.on, #modeTabs a.on { color: #ffffff; border-bottom-color: #e84f37;
+            background: -webkit-linear-gradient(top, rgba(232, 79, 55, 0) 20%, rgba(232, 79, 55, .4) 100%); }
+  #tabs a { width: 146px; letter-spacing: 0; }   /* eight tabs in a row, also in the review's panel (below): seven and Items' narrow one */
+  #tabs a.narrow { width: 74px; }
+  @media (max-width: 1180px) { #tabs a { width: 12.4%; margin-right: .3%; font-size: 12px; } #tabs a.narrow { width: 6.6%; } }
   #tabBody { padding-top: 10px; }
-  .sect { margin: 0 0 12px 0; }
-  .sect h2 { margin: 0 0 5px 0; font-size: 16px; }
-  .sect h2 .more { float: right; font-family: FrizQuaReg, Arial, sans-serif; font-size: 12px; letter-spacing: 0; margin-top: 3px; color: #8c8f80; }
-  .none { padding: 10px 14px; color: #8c8f80; font-style: italic; font-size: 14px; }
+  .sect { margin: 0 0 14px 0; }
+  .sect h2 { margin: 0 0 6px 0; font-size: 17px; line-height: 20px; padding: 0 2px 2px 9px; color: #e84f37; border-left: 4px solid #4b4a52;
+             background: -webkit-linear-gradient(left, #4b4a52 0%, rgba(75, 74, 82, 0) 45%) no-repeat 0 100%; background-size: 100% 1px; }
+  .sect h2.t1 { color: #7fb2e5; }
+  .sect h2.t2 { color: #e58a7f; }
+  .sect h2 .more { float: right; font-family: "Hybrid Medium", FrizQuaReg, Arial, sans-serif; font-size: 13px; letter-spacing: 0; color: #a3a1a4; }
+  .none { padding: 10px 14px; color: #8b898d; font-size: 14px; }
   table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  table.grid th { height: 34px; padding: 0 4px; font-weight: normal; font-size: 12px; text-align: right; vertical-align: bottom;
-                  background: rgba(0, 0, 0, .25); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  table.grid th .sub { display: block; font-size: 11px; color: #8c8f80; overflow: hidden; text-overflow: ellipsis; }
+  table.grid th { height: 34px; padding: 0 4px; font-weight: normal; font-size: 13px; text-align: right; vertical-align: bottom;
+                  background: rgba(0, 0, 0, .35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.score th { height: 24px; vertical-align: middle; font-size: 12px; color: #8b898d; letter-spacing: 1px; }
+  table.grid th .sub { display: block; font-size: 11px; color: #8b898d; overflow: hidden; text-overflow: ellipsis; }
   table.grid th.lab, table.grid td.lab { text-align: left; padding-left: 10px; }
-  table.grid td { height: 22px; padding: 0 4px; font-size: 13px; text-align: right; border-top: 1px solid rgba(255, 255, 255, .05);
+  table.grid td { height: 22px; padding: 0 4px; font-size: 14px; text-align: right; border-top: 1px solid rgba(255, 255, 255, .06);
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  table.grid td.lab { color: #cfd4b3; }
-  table.grid td.sub { color: #9a9d8d; padding-left: 22px; }
-  table.grid td.best { color: #fbeedd; font-weight: bold; }
-  table.grid td.dash { color: #55574f; }
-  table.grid .mine { background: rgba(143, 216, 204, .07); }
+  table.grid td.lab { color: #e6e4e7; }
+  table.grid td.lab.t1 { color: #7fb2e5; }
+  table.grid td.lab.t2 { color: #e58a7f; }
+  table.grid td.sub { color: #a3a1a4; padding-left: 22px; }
+  table.grid td.best { color: #ffffff; font-weight: bold; }
+  table.grid td.dash { color: #55535a; }
+  table.grid .mine { background: rgba(232, 79, 55, .12); }
+  table.grid tr.mine td { color: #ffffff; }
+  table.grid tr.mine td.t1 { color: #7fb2e5; }
+  table.grid tr.mine td.t2 { color: #e58a7f; }
   table.score td { height: 30px; }
   table.score td.name { text-align: left; }
   .split { height: 6px; margin-top: 2px; background: rgba(255, 255, 255, .06); overflow: hidden; }
   .split div { float: left; height: 6px; }
-  .phys { background: #c98a4e; }
-  .mag { background: #6f8fd6; }
-  .tru { background: #d8d8d0; }
+  .phys { background: #e2601f; }
+  .mag { background: #9a55e0; }
+  .tru { background: #d8d6da; }
   table.src { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  table.src td { height: 24px; padding: 0 10px; text-align: left; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, .05);
+  table.src td { height: 24px; padding: 0 10px; text-align: left; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, .06);
                  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  table.src td.lab { color: #cfd4b3; }
+  table.src td.lab { color: #e6e4e7; }
   body.embed table.src td { height: 20px; font-size: 12px; }
   table.src td.num { text-align: right; }
   .barbox { height: 12px; background: rgba(255, 255, 255, .05); }
-  .barbox div { height: 12px; background: -webkit-linear-gradient(left, #8f5a2e 0%, #c98a4e 100%); }
+  .barbox div { height: 12px; background: -webkit-linear-gradient(left, #ff8a14 0%, #e23e10 45%, #a01808 100%); }
   .barbox div.heal { background: -webkit-linear-gradient(left, #2f7f73 0%, #5fc0b0 100%); }
   #seatPick { margin: 0 0 8px 0; }
-  #seatPick .chip { padding: 0 8px; font-size: 12px; height: 22px; line-height: 22px; }
+  #seatPick .chip { padding: 0 8px; font-size: 13px; height: 22px; line-height: 22px; margin-bottom: 4px; }
 
   /* The timeline: graphs from divs. */
-  .graph { position: relative; height: 160px; margin: 4px 0 18px 0; background: rgba(0, 0, 0, .25); }
+  .graph { position: relative; height: 160px; margin: 4px 0 18px 0; }
   .graph .mid { position: absolute; left: 0; right: 0; top: 80px; height: 1px; background: rgba(255, 255, 255, .18); }
   .graph .b { position: absolute; }
   .graph .b1 { background: rgba(127, 178, 229, .8); }
   .graph .b2 { background: rgba(229, 138, 127, .8); }
-  .graph .ax { position: absolute; bottom: -16px; font-size: 11px; color: #8c8f80; }
-  .graph .yl { position: absolute; left: 4px; font-size: 11px; color: #8c8f80; }
+  .graph .ax { position: absolute; bottom: -16px; font-size: 11px; color: #8b898d; }
+  .graph .yl { position: absolute; left: 4px; font-size: 11px; color: #8b898d; }
   table.spark td { height: 26px; }
   .sparkbox { position: relative; height: 22px; }
   .sparkbox div { position: absolute; bottom: 0; }
   .s1 { background: rgba(127, 178, 229, .75); }
   .s2 { background: rgba(229, 138, 127, .75); }
   #events { max-height: 240px; overflow-y: auto; }
-  #events p { margin: 0; padding: 3px 12px; font-size: 13px; border-top: 1px solid rgba(255, 255, 255, .05); }
-  #events .when { display: inline-block; width: 52px; color: #8c8f80; }
+  #events p { margin: 0; padding: 3px 12px; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, .06); }
+  #events .when { display: inline-block; width: 52px; color: #8b898d; }
 
   /* Items: an item's icon from the server (itemicons/<item>.png) over its first letter, which shows without a file. */
   .ico { display: inline-block; position: relative; overflow: hidden; vertical-align: middle; margin-right: 2px;
-         text-align: center; font-size: 11px; color: #9a9d8d; background: rgba(0, 0, 0, .45);
-         border: 1px solid rgba(179, 129, 78, .35); -webkit-box-sizing: border-box; box-sizing: border-box; }
+         text-align: center; font-size: 11px; color: #a3a1a4; background: rgba(0, 0, 0, .45);
+         border: 1px solid #4b4a52; -webkit-box-sizing: border-box; box-sizing: border-box; }
   .ico.empty { background: rgba(0, 0, 0, .22); border-color: rgba(255, 255, 255, .08); }
   .ico .pic { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-repeat: no-repeat;
               -webkit-background-size: 100% 100%; background-size: 100% 100%; }
@@ -179,20 +209,21 @@
   .tiles { padding: 8px 10px 4px 10px; }
   .note { margin-top: 5px; }
   .tiles .grp { display: inline-block; vertical-align: top; margin-right: 22px; }
-  .tiles .what { font-size: 12px; color: #8c8f80; letter-spacing: 1px; margin-bottom: 4px; }
+  .tiles .what { font-size: 12px; color: #8b898d; letter-spacing: 1px; margin-bottom: 4px; }
   .tile { display: inline-block; vertical-align: top; width: 76px; margin: 0 4px 6px 0; text-align: center; }
-  .tile .nm { font-size: 11px; color: #cfd4b3; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .nm { font-size: 11px; color: #d9d7da; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   table.buys { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  table.buys td { height: 30px; padding: 0 10px; text-align: left; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, .05);
+  table.buys td { height: 30px; padding: 0 10px; text-align: left; font-size: 14px; border-top: 1px solid rgba(255, 255, 255, .06);
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  table.buys td.when { color: #8c8f80; text-align: right; }
+  table.buys td.nm { color: #e6e4e7; }
+  table.buys td.when { color: #8b898d; text-align: right; }
   table.buys td.ic { padding: 0 4px; text-overflow: clip; }
-  table.buys tr.sell td.nm { color: #9a9d8d; }
-  table.buys tr.undo td.nm { color: #9a9d8d; text-decoration: line-through; }
+  table.buys tr.sell td.nm { color: #8b898d; }
+  table.buys tr.undo td.nm { color: #8b898d; text-decoration: line-through; }
   table.buys td.sell { color: #e58a7f; }
   table.buys td.undo { color: #d9c27a; }
   body.embed table.buys td { height: 25px; font-size: 12px; }
-  table.buys tr.tipped td { background: rgba(179, 129, 78, .10); }
+  table.buys tr.tipped td { background: rgba(232, 79, 55, .12); }
 
   /* The item tooltip (MITEMS4): the in-match shop's hover tooltip (BuildItemShopItemTooltip in the HUD's tooltip box:
      black at 86 % with a #484848 edge, the name in its tier's colour, the cost in gold, the stat and passive lines at
@@ -217,29 +248,50 @@
   body.embed #itemTip .tn { font-size: 14px; }
 
   .msg { padding: 24px; text-align: center; font-size: 15px; }
-  .foot { margin-top: 14px; font-size: 12px; color: #77796d; text-align: center; }
+  .foot { margin-top: 14px; font-size: 12px; color: #6f6d72; text-align: center; }
 
   /* The After Action Review's panel (?embed=1): the same page, smaller. */
   body.embed { font-size: 13px; }
-  body.embed .wrap { width: auto; margin: 0; padding: 6px 12px 8px 10px; }
-  body.embed #top { height: 30px; }
-  body.embed #top h1 { font-size: 18px; top: 2px; }
+  body.embed .wrap { max-width: none; margin: 0; padding: 6px 12px 8px 10px; }
+  body.embed #top { height: 36px; }
+  body.embed #top h1 { font-size: 20px; top: 1px; }
   body.embed #nav { top: 5px; font-size: 13px; }
   body.embed #bar { height: 30px; margin: 0 0 4px 0; }
-  body.embed table.list td { height: 36px; font-size: 13px; }
+  body.embed table.list td { height: 36px; font-size: 14px; line-height: 16px; }
+  body.embed table.list td .l2, body.embed table.list td .l1.t1 { font-size: 12px; line-height: 15px; }
   body.embed #matchHead { height: 44px; padding: 6px 12px; }
-  body.embed #matchTitle { font-size: 22px; }
+  body.embed #matchTitle { font-size: 22px; line-height: 25px; }
   body.embed #matchLine { font-size: 13px; margin-top: 2px; }
   body.embed #tabs { margin-top: 6px; height: 28px; }
-  body.embed #tabs a { height: 27px; line-height: 27px; width: 134px; font-size: 12px; letter-spacing: 0; }
-  body.embed #tabs a.narrow { width: 60px; }
+  body.embed #tabs a { height: 25px; line-height: 27px; width: 12.7%; margin-right: .3%; font-size: 12px; letter-spacing: 0; }
+  body.embed #tabs a.narrow { width: 6.6%; }
   body.embed #modeTabs { margin: 0 0 4px 0; height: 28px; }
-  body.embed #modeTabs a { height: 27px; line-height: 27px; width: 142px; font-size: 12px; letter-spacing: 0; }
+  body.embed #modeTabs a { height: 25px; line-height: 27px; width: 142px; font-size: 13px; letter-spacing: 0; }
   body.embed #tabBody { padding-top: 6px; }
   body.embed table.grid td { height: 19px; font-size: 12px; }
   body.embed table.score td { height: 24px; }
-  body.embed .sect h2 { font-size: 14px; }
+  body.embed table.score th { letter-spacing: 0; }
+  body.embed .sect h2 { font-size: 15px; line-height: 17px; }
   body.embed .foot { display: none; }
+
+  /* A wide window: larger text, as home.html's. */
+  @media (min-width: 1580px) {
+    .wrap { max-width: 2080px; }
+    body, #nav, #bottomNav, .chip, #matchLine, table.grid td, table.src td, table.buys td, #events p { font-size: 17px; }
+    table.list td { height: 54px; font-size: 18px; line-height: 21px; }
+    table.list td .l2, table.list td .l1.t1 { font-size: 15px; line-height: 19px; }
+    table.list th, table.grid th, table.score th, .tiles .what { font-size: 14px; }
+    table.grid th .sub, .tile .nm, .small, .graph .ax, .graph .yl { font-size: 13px; }
+    table.grid td, table.src td { height: 28px; }
+    table.score td, table.buys td { height: 36px; }
+    table.score td { font-size: 15px; }
+    table.score th { font-size: 12px; }
+    #tabs a, #modeTabs a { font-size: 16px; width: 172px; }
+    #tabs a.narrow { width: 90px; }
+    .sect h2 { font-size: 20px; line-height: 24px; }
+    .sect h2 .more { font-size: 16px; }
+    .tile { width: 92px; }
+  }
 </style>
 <script type="text/javascript">
   // Calls a function of the client's native Client object; null if there is none (e.g. in a browser).
@@ -253,7 +305,6 @@
   }
 
   var SEP = " " + String.fromCharCode(183) + " ";   // a middle dot, kept out of the ASCII source
-  var LARR = String.fromCharCode(8592);              // the back arrow
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   // ---- The stats catalogue's labels (the match host's seat lines, gms/core/stats) ------------------------
@@ -565,20 +616,21 @@
     return t + (why ? " (" + why + ")" : "");
   }
 
-  // The map's own rules the match played, as a badge ("Race 20, Lv 6", and "unrated" when its victory kept a game
-  // unrated that would otherwise rate); null for none.
-  function mapBadge(m) {
-    if (!m.mapRules) { return null; }
-    return make("span", "tag", m.mapRules + (m.mapUnrated ? SEP + "unrated" : ""));
+  // The match's badges after a line's text: the map's own rules it played ("Race 20, Lv 6"), and "unrated" for a custom
+  // game its admin made Unrated and for a match whose map victory kept it unrated.
+  function mapBadge(m, line) {
+    if (m.mapRules) { line.appendChild(make("span", "tag", m.mapRules)); }
+  }
+  function unratedBadge(m, line) {
+    if (m.unrated || m.mapUnrated) { line.appendChild(make("span", "tag", "unrated")); }
   }
 
   // ---- Recent games -------------------------------------------------------------------------------------
   var L = { who: "me", matches: [], more: false, nextBefore: 0, loading: false, error: null, loaded: false,
-            serverTime: 0, gotAt: 0, type: "all", result: "all", shaper: "" };
+            serverTime: 0, gotAt: 0, type: "all", result: "all", shaper: "", request: 0 };
 
   // The mode tabs (the user's request of 2026-11-12): games.json's type= filters on the server, so every page is full.
-  // A custom game's type comes from its rules (none: Standard, the draft preset: Draft, any other: Custom); a custom
-  // game its admin made Unrated is in no list.
+  // A custom game's type comes from its rules (none: Standard, the draft preset: Draft, any other: Custom).
   var MODE_TABS = [["practice", "Practice"], ["standard", "Standard"], ["draft", "Draft"], ["custom", "Custom"],
                    ["all", "All Modes"]];
   var TYPE_NAMES = { standard: "Standard", draft: "Draft", custom: "Custom" };
@@ -591,10 +643,11 @@
     L.loading = true;
     renderList();
     var url = "games.json?player=" + encodeURIComponent(L.who == "me" ? ME : "all") + "&me=" + encodeURIComponent(ME) +
-              "&type=" + L.type + "&n=" + PAGE_N + (L.nextBefore ? "&before=" + L.nextBefore : "");
-    var who = L.who, typ = L.type, shownBefore = reset ? 0 : el("listRows").getElementsByTagName("tr").length;
+              "&type=" + L.type + "&n=" + PAGE_N + (L.nextBefore ? "&before=" + L.nextBefore : "") +
+              "&unrated=1";   // a server of v0.26 or older leaves a custom game its admin made Unrated out without it
+    var request = ++L.request, shownBefore = reset ? 0 : el("listRows").getElementsByTagName("tr").length;
     getJSON(url, function (d, err) {
-      if (who != L.who || typ != L.type) { return; }   // the choice changed meanwhile: its own request is under way
+      if (request != L.request) { return; }   // the choice changed meanwhile: its own request is under way
       L.loading = false;
       L.loaded = true;
       if (d) {
@@ -756,9 +809,8 @@
       var edge = make("td", "edge " + o.edge);
       tr.appendChild(edge);
       var head = cell(tr, "", o.text, o.cls, (m.kindName || m.kind) + (m.kind == "custom" && TYPE_NAMES[m.type] ? SEP + TYPE_NAMES[m.type] : ""));
-      var badge = mapBadge(m);
-      if (badge) { head.lastChild.appendChild(badge); }
-      cell(tr, "", m.map, "", clock(m.durationSec) + SEP + ago(L.serverTime - m.ended + age));
+      unratedBadge(m, head.firstChild);   // on the first lines: the second ones have no room left (cut with an ellipsis)
+      mapBadge(m, cell(tr, "", m.map, "", clock(m.durationSec) + SEP + ago(L.serverTime - m.ended + age)).firstChild);
       if (me) {
         cell(tr, "", shaperOf(me) + (me.roleName ? SEP + me.roleName : ""), "",
              me.kills + " / " + me.deaths + " / " + me.assists + (me.left ? SEP + "left the match" : ""));
@@ -912,8 +964,8 @@
     setText(line, (m.kindName || m.kind) + (m.rules ? " (Rules: " + m.rules + ")" : "") + SEP + m.map + SEP + clock(m.durationSec) +
             (m.winner ? SEP + winText(m) : why ? SEP + why : "") +
             SEP + dateText(m.ended) + " (" + ago(age) + ")");
-    var badge = mapBadge(m);
-    if (badge) { line.appendChild(badge); }
+    mapBadge(m, line);
+    unratedBadge(m, line);
     var tab = null;
     for (var i = 0; i < TABS.length; i++) { if (TABS[i].id == M.tab) { tab = TABS[i]; } }
     if (!tab) { tab = TABS[0]; M.tab = tab.id; }
@@ -1098,9 +1150,9 @@
                       k + " / " + d + " / " + a);
       s.firstChild.className = "head t" + team;
       var t = make("table", "grid score panel"), cg = make("colgroup", "");
-      var widths = EMBED ? [190, 150, 50, 100, 60, 80] : [230, 170, 60, 110, 70, 90];
+      var widths = narrow() ? [190, 180, 50, 100, 60, 80] : [240, 200, 60, 110, 70, 90];
       if (withItems) {   // narrower name columns, so the items and the four detail columns fit the review's panel too
-        widths = EMBED ? [150, 128, 50, 84, 46, 64] : [170, 150, 50, 90, 50, 70];
+        widths = narrow() ? [144, 140, 50, 84, 46, 64] : [190, 190, 50, 90, 50, 70];
       }
       for (i = 0; i < widths.length; i++) {
         var c = make("col", "");
@@ -1168,7 +1220,10 @@
   var SLOTS = 11, ITEM_SLOTS = 6, SPELL_SLOTS = 3;
   var BUY_KINDS = { buy: "", sell: "Sold", undo: "Undone (refunded)" };
 
-  function iconSize() { return EMBED ? 20 : 22; }
+  // The narrow columns: in the review's panel, and in a small window.
+  function narrow() { return EMBED || document.documentElement.clientWidth < 1120; }
+
+  function iconSize() { return narrow() ? 20 : 22; }
 
   // An item's box: its first letter, covered by its picture when the server has one; an empty slot without an item.
   // The item's name and details are its tooltip (tipOn), never a title attribute.
@@ -1183,10 +1238,74 @@
     var path = it.icon ? "itemicons/" + it.icon + ".png" : "";
     if (path && ICON_PATH.test(path)) {
       var pic = make("span", "pic");
-      pic.style.backgroundImage = "url(" + path + ")";
+      loadPic(pic, path);
       box.appendChild(pic);
     }
     return box;
+  }
+
+  // The icons' pictures (ICONLOAD): a full match asks for up to about a hundred at once, and a server that limits a
+  // player's new connections answers only the first ones. So each path is also asked through an Image, which tells
+  // when it fails (a style doesn't), and the failed ones are asked again a few at a time, the next few at once when
+  // all of the last came and after a pause when not. A path that failed PIC_TRIES times keeps its letter and isn't
+  // asked again.
+  var PIC_TRIES = 8, PIC_ROUND = 4, PIC_PAUSE = 4000;
+  var PICS = { all: {}, failed: [], out: 0, bad: true, timer: null };
+
+  function showPic(pic, path) { pic.style.backgroundImage = "url(" + path + ")"; }
+
+  function loadPic(pic, path) {
+    var e = PICS.all.hasOwnProperty(path) ? PICS.all[path] : null;
+    if (!e) { e = PICS.all[path] = { path: path, at: path, tries: 0, state: "new", pics: [], img: null, retry: false }; }
+    showPic(pic, e.at);
+    if (e.state == "ok" || e.state == "gone") { return; }
+    e.pics.push(pic);
+    if (e.state == "new") { askPic(e); }
+  }
+
+  function askPic(e) {
+    var img = new Image();
+    e.state = "asked";
+    e.tries++;
+    e.img = img;   // kept, so the picture stays in the view's memory for the next tab
+    img.onload = function () { picAnswered(e, true); };
+    img.onerror = function () { picAnswered(e, false); };
+    img.src = e.at;
+  }
+
+  function picAnswered(e, ok) {
+    if (e.state != "asked") { return; }
+    if (ok) {
+      e.state = "ok";
+      for (var i = 0; e.tries > 1 && i < e.pics.length; i++) { showPic(e.pics[i], e.at); }
+      e.pics = [];
+    } else if (e.tries >= PIC_TRIES) {
+      e.state = "gone";
+      e.pics = [];
+    } else {
+      e.state = "failed";
+      PICS.failed.push(e);
+    }
+    if (e.retry) {
+      e.retry = false;
+      PICS.out--;
+      if (!ok) { PICS.bad = true; }
+    }
+    if (!PICS.timer && PICS.out == 0 && PICS.failed.length) {
+      PICS.timer = setTimeout(retryPics, PICS.bad ? PIC_PAUSE : 50);
+    }
+  }
+
+  function retryPics() {
+    var round = PICS.failed.splice(0, PIC_ROUND), i;
+    PICS.timer = null;
+    PICS.out = round.length;
+    PICS.bad = false;
+    for (i = 0; i < round.length; i++) {
+      round[i].retry = true;
+      round[i].at = round[i].path + "?try=" + round[i].tries;   // another URL: the view may remember the failure
+      askPic(round[i]);
+    }
   }
 
   // ---- The item tooltip (MITEMS4) ------------------------------------------------------------------------------
@@ -1544,12 +1663,15 @@
     renderEvents(parent, m, tl);
   }
 
+  // The width the timeline's graphs have: the match view's (a scroll bar may take 15 of it).
+  function graphWidth() { return Math.max(600, (el("tabBody").clientWidth || (EMBED ? 1052 : 1120)) - 18); }
+
   function renderLead(parent, m, tl, sec) {
     var g = teamGold(m, tl), s = section(parent, "Vim lead", "team 1 above the line, team 2 below");
     if (!g[1] || !g[2]) { noneBox(s, "Not recorded for this match (the vim of one team is missing)."); return; }
     var n = sec.length, diff = [], top = 1, i;
     for (i = 0; i < n; i++) { diff.push((g[1][i] || 0) - (g[2][i] || 0)); top = Math.max(top, Math.abs(diff[i])); }
-    var box = make("div", "graph panel"), W = EMBED ? 1040 : 1110, w = Math.max(2, Math.floor((W - 60) / n));
+    var box = make("div", "graph panel"), W = graphWidth(), w = Math.max(2, Math.floor((W - 60) / n));
     box.appendChild(make("div", "mid", ""));
     for (i = 0; i < n; i++) {
       var h = Math.round(74 * Math.abs(diff[i]) / top), b = make("div", "b " + (diff[i] >= 0 ? "b1" : "b2"));
@@ -1604,7 +1726,7 @@
     var t = make("table", "grid spark panel"), cg = make("colgroup", ""), widths = [EMBED ? 190 : 230, 0, 90];
     for (i = 0; i < widths.length; i++) { var c = make("col", ""); if (widths[i]) { c.style.width = widths[i] + "px"; } cg.appendChild(c); }
     t.appendChild(cg);
-    var tb = make("tbody", ""), W = (EMBED ? 1040 : 1110) - widths[0] - widths[2] - 20, n = sec.length;
+    var tb = make("tbody", ""), W = graphWidth() - widths[0] - widths[2] - 20, n = sec.length;
     var w = Math.max(1, Math.floor(W / n));
     for (j = 0; j < rows.length; j++) {
       var r = rows[j], team = r.seat ? r.seat.team : 1, tr = make("tr", r.seat && r.seat.you ? "mine" : "");
@@ -1706,7 +1828,7 @@
     var id = matchFromHash();
     el("listView").style.display = id ? "none" : "block";
     el("matchView").style.display = id ? "block" : "none";
-    setText("pageTitle", id ? (id == WATCHED ? "WATCHED MATCH" : "MATCH") : "RECENT GAMES");
+    setText("pageTitle", id ? (id == WATCHED ? "Watched match" : "Match") : "Recent games");
     el("backLink").style.display = id ? "inline-block" : "none";
     bottomNav(!!id);
     window.scrollTo(0, 0);
@@ -1732,7 +1854,7 @@
   // ?latest=1: the player's newest match (everyone's newest without a player name); or the match the player last
   // watched as a spectator (the answer's "watched"), when that is newer: a spectator's review shows what it watched.
   function openLatest() {
-    // unrated=1: the review of a game its admin made Unrated opens that game (the lists leave such games out)
+    // unrated=1: the review of a game its admin made Unrated opens that game (as the lists', for a v0.26 server)
     getJSON("games.json?player=" + encodeURIComponent(ME || "all") + "&me=" + encodeURIComponent(ME) + "&n=1&unrated=1", function (d) {
       var ms = d ? list(d.matches) : [];
       var id = ms.length ? ms[0].id : 0;
@@ -1760,7 +1882,7 @@
     setText("build", clientCall("getBuildVersion") || "?");
     if ("onhashchange" in window) { window.onhashchange = route; } else { setInterval(route, 300); }
     if (param("latest") == "1" && !matchFromHash()) {
-      setText("pageTitle", "MATCH");
+      setText("pageTitle", "Match");
       el("listView").style.display = "none";
       el("matchView").style.display = "none";
       openLatest();
@@ -1773,9 +1895,10 @@
 <body>
 <div class="wrap">
   <div id="top">
-    <h1 id="pageTitle" class="head">RECENT GAMES</h1>
+    <i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i><i class="k5"></i><i class="k6"></i>
+    <h1 id="pageTitle" class="head">Recent games</h1>
     <div id="nav">
-      <a id="backLink" onclick="return showList();" style="display: none">&larr; Recent games</a>
+      <a id="backLink" onclick="return showList();" style="display: none">&lt; Recent games</a>
       <a id="homeLink" onclick="return goHome();">Home</a>
     </div>
   </div>
@@ -1784,7 +1907,7 @@
     <div id="modeTabs"></div>
     <div id="bar"></div>
     <table class="list panel">
-      <colgroup><col style="width: 5px"><col style="width: 14%"><col style="width: 19%"><col style="width: 20%"><col style="width: 15%"><col><col style="width: 30px"></colgroup>
+      <colgroup><col style="width: 5px"><col style="width: 15%"><col style="width: 18%"><col style="width: 20%"><col style="width: 15%"><col><col style="width: 30px"></colgroup>
       <thead><tr><th></th><th>RESULT</th><th>MATCH</th><th>YOU</th><th>CS, LEVEL, VIM</th><th>TEAM 1 / TEAM 2</th><th></th></tr></thead>
       <tbody id="listRows"></tbody>
     </table>
@@ -1803,7 +1926,7 @@
   <!-- The links again at the bottom: after Load more (or on a long tab) the top ones are scrolled away, and the
        client's Dawngate logo doesn't leave this page (seen in the live check). Not in the embed. -->
   <div id="bottomNav" style="display: none">
-    <a id="bottomBack" onclick="return showList();" style="display: none">&larr; Recent games</a>
+    <a id="bottomBack" onclick="return showList();" style="display: none">&lt; Recent games</a>
     <a id="bottomHome" onclick="return goHome();">Home</a>
   </div>
 

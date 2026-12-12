@@ -332,7 +332,7 @@ func (e *Env) call(fn Value, args []Value, depth int) ([]Value, error) {
 		return e.run(f.Proto, args, depth+1)
 	case Global:
 		switch f {
-		case "nAbility.create":
+		case "nAbility.create", "nModifier.create", "nCondition.create": // a script's table, whichever kind
 			return []Value{NewTable()}, nil
 		case "nUtil.ToGUID":
 			if s, ok := arg(0).(string); ok {
@@ -342,7 +342,7 @@ func (e *Env) call(fn Value, args []Value, depth int) ([]Value, error) {
 			if s, ok := arg(0).(string); ok {
 				return []Value{SPID(s)}, nil
 			}
-		case "nAbility.RegisterAbility":
+		case "nAbility.RegisterAbility", "nModifier.RegisterModifier", "nCondition.RegisterCondition":
 			if s, ok := arg(0).(string); ok {
 				e.Registered = append(e.Registered, s)
 			}

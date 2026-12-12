@@ -340,6 +340,38 @@ func ModelPoses(raw []byte, modelPath string, frames int, only []string) (*Poses
 	return out, nil
 }
 
+// PoseAnim samples one animation file (a .banim path in the hero archive raw, from any of the hero's folders, any
+// case) at the given times (seconds) on the skeleton of the model at modelPath: the same local TRS in the export's
+// glTF axes as ModelPoses, for a skin whose own animation state names a file outside the default's folders.
+func PoseAnim(raw []byte, modelPath, anim string, times []float64) (*Poses, error) {
+	hero, tree, _, err := readModel(raw, modelPath)
+	if err != nil {
+		return nil, err
+	}
+	rig, err := rigOf(tree)
+	if err != nil {
+		return nil, err
+	}
+	b, err := hero.read(anim)
+	if err != nil {
+		return nil, err
+	}
+	a, err := ReadAnim(b, anim)
+	if err != nil {
+		return nil, err
+	}
+	ap := AnimPoses{Name: a.Name, File: a.File, Length: a.Length}
+	for _, t := range times {
+		fp := FramePoses{Time: t}
+		for i := range rig.Names {
+			q, tr, sc := rig.local(i, a, t)
+			fp.Bones = append(fp.Bones, glTRS(q, tr, sc))
+		}
+		ap.Frames = append(ap.Frames, fp)
+	}
+	return &Poses{Bones: rig.Names, Parents: rig.Parent, Animations: []AnimPoses{ap}}, nil
+}
+
 func readAnims(hero *heroArchive, raw []byte, modelPath string, only []string) ([]*Anim, error) {
 	files, err := AnimFiles(raw, modelPath)
 	if err != nil {

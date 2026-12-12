@@ -17,6 +17,11 @@
 // privacy 1, public: Discord friends get a direct Join button). Presence then subscribes to ACTIVITY_JOIN after each
 // READY ({"cmd":"SUBSCRIBE","evt":"ACTIVITY_JOIN"}), and the app's DISPATCH ACTIVITY_JOIN {"secret"} (a friend clicked
 // Join on this player's profile, or on a Discord chat invite) goes to OnJoin.
+//
+// Links: every activity carries the project's own two (package project): the logo opens the project's page
+// (assets.large_url), the status lines the community's Discord (details_url, state_url). They are constants and not
+// in Activity, so nothing a game server says can put a link on the player's profile. Links and not buttons, as the
+// app refuses buttons beside a join secret. An app that refuses an activity with links gets it without them.
 package discord
 
 import (
@@ -30,6 +35,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"dawngate/server/internal/project"
 )
 
 // DefaultAppID is the Discord application id used when none is configured (Start-Client.ini discord_app_id): the
@@ -86,7 +93,9 @@ func (a *Activity) String() string {
 
 type activityJSON struct {
 	Details    string          `json:"details,omitempty"`
+	DetailsURL string          `json:"details_url,omitempty"`
 	State      string          `json:"state,omitempty"`
+	StateURL   string          `json:"state_url,omitempty"`
 	Timestamps *timestampsJSON `json:"timestamps,omitempty"`
 	Assets     *assetsJSON     `json:"assets,omitempty"`
 	Party      *partyJSON      `json:"party,omitempty"`
@@ -100,6 +109,7 @@ type timestampsJSON struct {
 type assetsJSON struct {
 	LargeImage string `json:"large_image,omitempty"`
 	LargeText  string `json:"large_text,omitempty"`
+	LargeURL   string `json:"large_url,omitempty"`
 }
 
 type partyJSON struct {
@@ -121,8 +131,14 @@ func (a *Activity) joinable() bool {
 		len(a.JoinSecret) <= MaxSecret && a.PartySize > 0 && a.PartyMax > a.PartySize
 }
 
-// JSON is the activity as SET_ACTIVITY's args.activity (nil: null, which clears it).
-func (a *Activity) JSON() any {
+// What a click on the status opens.
+const (
+	logoLink = project.Page          // the logo
+	textLink = project.DiscordInvite // the status lines
+)
+
+// JSON is the activity as SET_ACTIVITY's args.activity (nil: null, which clears it), with the links or without.
+func (a *Activity) JSON(links bool) any {
 	if a == nil {
 		return nil
 	}
@@ -145,6 +161,17 @@ func (a *Activity) JSON() any {
 	if a.joinable() {
 		j.Party.Privacy = 1
 		j.Secrets = &secretsJSON{Join: a.JoinSecret}
+	}
+	if links { // each only beside its own text or image
+		if j.Details != "" {
+			j.DetailsURL = textLink
+		}
+		if j.State != "" {
+			j.StateURL = textLink
+		}
+		if j.Assets != nil && j.Assets.LargeImage != "" {
+			j.Assets.LargeURL = logoLink
+		}
 	}
 	return j
 }
@@ -349,6 +376,8 @@ func (p *Presence) run() {
 	var lastSend time.Time // the last update's time
 	var nextDial time.Time // the next connect attempt (zero: now)
 	failing := false       // a connect failed (logged once until one succeeds)
+	links := true          // this connection's activities carry the links (until the app refuses one)
+	noLinks := false       // the last connection ended at an activity with links: the next one goes without
 	drop := func(why string) {
 		p.o.Logf("discord: the connection to the Discord app ended (%s); trying again every %s", why, p.o.Retry)
 		c.Close()
@@ -372,6 +401,7 @@ func (p *Presence) run() {
 				nextDial = now.Add(p.o.Retry)
 			} else {
 				c, failing = nc, false
+				links, noLinks = !noLinks, false
 				p.setConn(c)
 				p.o.Logf("discord: connected to the Discord app (%s)", name)
 				if p.o.OnJoin != nil {
@@ -386,9 +416,15 @@ func (p *Presence) run() {
 		}
 		if c != nil && dirty {
 			if wait := lastSend.Add(p.o.MinGap).Sub(now); wait <= 0 {
-				if err := p.send(c, want); err != nil {
+				refused, err := p.send(c, want, links)
+				switch {
+				case err != nil:
+					noLinks = links && want != nil // perhaps an app that can't take them
 					drop(err.Error())
-				} else {
+				case refused && links && want != nil: // an older app may not know the links' fields
+					p.o.Logf("discord: sending the activity again without links (until the next connection)")
+					links, lastSend = false, time.Now() // still dirty: sent again after MinGap
+				default:
 					sentVer, dirty, shown, lastSend = ver, false, want != nil, time.Now()
 					if want == nil {
 						p.o.Logf("discord: activity cleared")
@@ -412,7 +448,7 @@ func (p *Presence) run() {
 			t.Stop()
 			if c != nil {
 				if shown {
-					if err := p.send(c, nil); err == nil {
+					if _, err := p.send(c, nil, false); err == nil {
 						p.o.Logf("discord: activity cleared (the game ended)")
 					} else {
 						p.o.Logf("discord: the activity wasn't cleared: %v", err)
@@ -477,10 +513,11 @@ func (p *Presence) connect() (Conn, string, error) {
 	}
 }
 
-// send sends SET_ACTIVITY with a (nil: clear) and waits for its answer.
-func (p *Presence) send(c Conn, a *Activity) error {
-	_, err := p.command(c, map[string]any{"cmd": "SET_ACTIVITY", "args": map[string]any{"pid": p.o.Pid, "activity": a.JSON()}})
-	return err
+// send sends SET_ACTIVITY with a (nil: clear), with the links or without, and waits for its answer: refused when that
+// is an error.
+func (p *Presence) send(c Conn, a *Activity, links bool) (refused bool, err error) {
+	m, err := p.command(c, map[string]any{"cmd": "SET_ACTIVITY", "args": map[string]any{"pid": p.o.Pid, "activity": a.JSON(links)}})
+	return m.Evt != nil && *m.Evt == "ERROR", err
 }
 
 // subscribe asks the app for ACTIVITY_JOIN (a friend's Join); a refusal is logged and the connection kept.

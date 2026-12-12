@@ -425,3 +425,65 @@ func Decode(raw []byte) (w, h int, rgba []byte, err error) {
 	}
 	return w, h, px, nil
 }
+
+// DecodeAny is Decode plus every other uncompressed RGB, luminance or alpha format by its bit masks (decodeMasked).
+// Decode itself refuses those ("unsupported format"), which the skins' recolouring relies on (a grey mask stays as
+// shipped).
+func DecodeAny(raw []byte) (w, h int, rgba []byte, err error) {
+	if len(raw) >= Header && string(raw[:4]) == "DDS " {
+		le := binary.LittleEndian
+		h, w = int(le.Uint32(raw[12:])), int(le.Uint32(raw[16:]))
+		pfFlags, bitCount := le.Uint32(raw[0x50:]), le.Uint32(raw[0x58:])
+		if string(raw[0x54:0x58]) == "\x00\x00\x00\x00" && pfFlags&(0x40|0x20000|0x2) != 0 &&
+			!(pfFlags&0x40 != 0 && bitCount == 32) && bitCount%8 == 0 && bitCount >= 8 && bitCount <= 32 &&
+			w > 0 && h > 0 && w <= 1<<14 && h <= 1<<14 {
+			return decodeMasked(raw, w, h, pfFlags, int(bitCount))
+		}
+	}
+	return Decode(raw)
+}
+
+// decodeMasked reads an uncompressed level by its pixel format's bit masks (8 to 32 bits a pixel): RGB (flag 0x40),
+// luminance (0x20000, written to r, g and b) or alpha alone (0x2, colour white), each with alpha when its mask is
+// set (flag 0x1); a channel without a mask is 255. The water masks of the shipped levels are such files.
+func decodeMasked(raw []byte, w, h int, pfFlags uint32, bitCount int) (int, int, []byte, error) {
+	le := binary.LittleEndian
+	bpp := bitCount / 8
+	if len(raw) < Header+w*h*bpp {
+		return 0, 0, nil, fmt.Errorf("dds: the pixels are cut")
+	}
+	rm, gm, bm, am := le.Uint32(raw[0x5C:]), le.Uint32(raw[0x60:]), le.Uint32(raw[0x64:]), le.Uint32(raw[0x68:])
+	if pfFlags&0x1 == 0 && pfFlags&0x2 == 0 {
+		am = 0
+	}
+	if pfFlags&0x20000 != 0 {
+		gm, bm = rm, rm
+	}
+	if pfFlags&0x40 == 0 && pfFlags&0x20000 == 0 {
+		rm, gm, bm = 0, 0, 0
+	}
+	channel := func(v, m uint32) byte {
+		if m == 0 {
+			return 255
+		}
+		shift, bits := 0, 0
+		for m>>shift&1 == 0 {
+			shift++
+		}
+		for m>>(shift+bits)&1 == 1 {
+			bits++
+		}
+		x := (v & m) >> shift
+		return byte(x * 255 / (1<<bits - 1))
+	}
+	px := make([]byte, w*h*4)
+	src := raw[Header:]
+	for i := 0; i < w*h; i++ {
+		var v uint32
+		for k := 0; k < bpp; k++ {
+			v |= uint32(src[i*bpp+k]) << (8 * k)
+		}
+		px[4*i], px[4*i+1], px[4*i+2], px[4*i+3] = channel(v, rm), channel(v, gm), channel(v, bm), channel(v, am)
+	}
+	return w, h, px, nil
+}

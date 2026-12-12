@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -41,6 +42,47 @@ type websiteConfig struct {
 	bind          string // --web-bind: the proxy mode's loopback address ("" = DefaultWebProxyBind)
 	// download is the client package's page and file (--client-package; nil: none)
 	download *site.Download
+
+	// siteDir is the operator's own site, a folder of static files (--web-site-dir, made absolute; "" = none);
+	// pagesOff leaves out dgserver's own pages for players (--web-pages off).
+	siteDir  string
+	pagesOff bool
+
+	// public is the running server's data for the public JSON under /api/site/ (sitedata.go; nil: none)
+	public site.PublicData
+}
+
+// checkWebSite checks --web-site-dir (with a website): an existing folder (a link to one too), made absolute so the
+// requests find it whatever the working folder.
+func checkWebSite(wc *websiteConfig) error {
+	if wc.port == 0 || wc.siteDir == "" {
+		return nil // no website or no folder: nothing to check
+	}
+	abs, err := filepath.Abs(wc.siteDir)
+	if err != nil {
+		return fmt.Errorf("--web-site-dir %s: %w", wc.siteDir, err)
+	}
+	if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
+		return fmt.Errorf("--web-site-dir %s: not a folder (the folder of your site's files, index.html in it)", wc.siteDir)
+	}
+	wc.siteDir = abs
+	return nil
+}
+
+// siteNote is the start-up line's part about the site folder and the default pages.
+func (wc websiteConfig) siteNote() string {
+	s := ""
+	if wc.siteDir != "" {
+		s = "; the operator's site from " + wc.siteDir + " (read per request)"
+	}
+	switch {
+	case wc.pagesOff && wc.siteDir != "":
+		s += "; dgserver's own pages off (--web-pages off: /status.json, /api, /admin and the download stay; " +
+			"/issues goes to the site's /rules)"
+	case wc.pagesOff:
+		s += "; dgserver's own pages off (--web-pages off: /status.json, /api, /admin, /issues and the download stay)"
+	}
+	return s
 }
 
 // DefaultWebProxyBind is where the website listens behind a reverse proxy unless --web-bind names another loopback
@@ -174,8 +216,9 @@ func startWebsite(cfg config, lg *logging.Log, st *store.Store, lim *limits.Limi
 			strings.Join(cert.Leaf.DNSNames, ", ")+ipList(cert.Leaf.IPAddresses), made, where, fp)
 	}
 	sc := site.Config{Store: st, Policy: cfg.accounts, Status: status, Pages: dir, HSTS: wc.domain != "", Admin: admin,
-		EndSessions: endSessions, Download: wc.download, Issues: cfg.issues,
-		Log: func(format string, a ...any) { lg.Logf("web", format, a...) }}
+		EndSessions: endSessions, Download: wc.download, Issues: cfg.issues, SiteDir: wc.siteDir, PagesOff: wc.pagesOff,
+		Public: wc.public,
+		Log:    func(format string, a ...any) { lg.Logf("web", format, a...) }}
 	if lim != nil { // not a nil *Limiter in the interface: the site skips the calls without limits
 		sc.Limits = lim
 	}
@@ -203,6 +246,7 @@ func startWebsite(cfg config, lg *logging.Log, st *store.Store, lim *limits.Limi
 	}
 	ws.note = fmt.Sprintf("website (PH4) on %s (bound %s:%d): %s; %s; the HTTP port's /dawngate/<page> redirect there",
 		ws.url, cfg.bind, ln.Addr().(*net.TCPAddr).Port, certNote, pages)
+	ws.note += wc.siteNote()
 	if admin != nil {
 		ws.note += "; " + describeAdmin(st, ws.url)
 	}
@@ -224,6 +268,7 @@ func startProxiedWebsite(cfg config, lg *logging.Log, st *store.Store, lim *limi
 	ws := &website{url: webURL(wc.domain, 443)}
 	sc := site.Config{Store: st, Policy: cfg.accounts, Status: status, Pages: dir, HSTS: true, Admin: admin,
 		EndSessions: endSessions, Proxy: true, PublicURL: ws.url, Download: wc.download, Issues: cfg.issues,
+		SiteDir: wc.siteDir, PagesOff: wc.pagesOff, Public: wc.public,
 		Log: func(format string, a ...any) { lg.Logf("web", format, a...) }}
 	if lim != nil { // not a nil *Limiter in the interfaces: the site skips the calls without limits
 		sc.Limits, sc.Conns = lim, lim
@@ -252,6 +297,7 @@ func startProxiedWebsite(cfg config, lg *logging.Log, st *store.Store, lim *limi
 	ws.note = fmt.Sprintf("website on %s behind a reverse proxy (--web-proxy): plain HTTP on %s, no certificate of its "+
 		"own (the proxy holds %s's); the players' addresses from X-Forwarded-For/X-Real-IP of a loopback peer only, %s; "+
 		"%s; the HTTP port's /dawngate/<page> redirect there", ws.url, ws.proxyAddr, wc.domain, limitsNote, pages)
+	ws.note += wc.siteNote()
 	if admin != nil {
 		ws.note += "; " + describeAdmin(st, ws.url)
 	}

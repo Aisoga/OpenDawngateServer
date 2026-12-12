@@ -27,6 +27,12 @@ func (s *Server) ShownRating(h store.History) (int64, bool) {
 	return s.shownRating(r.Value, r.Games)
 }
 
+// ShownLeaderRating is ShownRating for a Leaderboard row (its Rating and RatedGames): the rule the in-game
+// Leaderboard's Rating column follows (markRatings), for the website's public leaderboard.
+func (s *Server) ShownLeaderRating(row store.LeaderRow) (int64, bool) {
+	return s.shownRating(float64(row.Rating), row.RatedGames)
+}
+
 // shownRating is ShownRating's rule for a rating and its rated games.
 func (s *Server) shownRating(value float64, games uint32) (int64, bool) {
 	if s == nil || !s.ShowRating {

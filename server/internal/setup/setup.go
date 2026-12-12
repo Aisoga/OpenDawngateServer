@@ -280,11 +280,11 @@ func ClientOptions(server string) (exepatch.Options, error) {
 // local CA; the host binds DGGMS_BIND itself, whatever the server's address). NoFpsCap: the host runs no client frame
 // loop (core-only), so it gets neither the Options menu's frame rate limit nor the fixed frame length.
 // NoPauseKey, NoPauseMenu, NoAFKHold, NoPauseLine: the pause's client side (the Pause key, the menu's action, the AFK
-// hold, the HUD's paused line) is a player's; the host's exe stays as it was. The drag grab and the Options menu's
+// hold, the HUD's paused line) is a player's, as is NoSkinRow's Collection; the host's exe stays as it was. The drag grab and the Options menu's
 // gameplay table (with the frame rate limit's and the HUD scale's options) stay in, as in every copy: inert in a host,
 // which never opens the Options menu; the HUD scale itself is the client's movie class, no exe piece.
 var hostOptions = exepatch.Options{Profile: exepatch.ProfileLocal, ServerHost: Local, NoFpsCap: true,
-	NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true}
+	NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true, NoSkinRow: true, NoMonitor: true}
 
 // ServerOptions are Server's.
 type ServerOptions struct {

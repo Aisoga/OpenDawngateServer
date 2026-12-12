@@ -10,7 +10,7 @@
 // POST passes a per-address rate (always on) and, when dgserver's limits are on (internal/limits), the same
 // per-address and per-account login backoff as the game's login for the forms that check a password. The
 // self-service keeps no login session: each self-service form names the account and is confirmed by its password
-// (only the admin page and the issue tracker have sessions). The request log has
+// (only the admin page, the issue tracker and the JSON account actions of siteaccount.go have sessions). The request log has
 // one line per request (address, method, path, status, what happened) and never a request body: the plain HTTP
 // logger (internal/web) hexdumps bodies, so the forms never go through it.
 //
@@ -51,11 +51,14 @@ type Limiter interface {
 	LoginDone(addr, account string, ok bool)
 }
 
-// ConnLimiter is dgserver's per-address connection rule (*limits.Limiter's Admit). Directly on the network the
-// listener applies it to each TCP connection; behind a reverse proxy every connection is the proxy's, so the site
-// asks it for each request with the player's address instead: a request counts as a connection while it runs.
+// ConnLimiter is dgserver's per-address connection rule as a reverse proxy's requests see it (*limits.Limiter's
+// Hold). Directly on the network the listener applies the whole rule (open connections and new ones a second) to each
+// TCP connection; behind a reverse proxy every connection is the proxy's, so the site asks it for each request with
+// the player's address instead: a request counts as an open connection while it runs. The rate of new connections
+// isn't applied per request: a browser sends many requests over one connection, the proxy one connection each, and
+// a page with its pictures, scripts and fonts (some 40 files) would run out of it at once (SITEREH found that live).
 type ConnLimiter interface {
-	Admit(addr string) (release func(), ok bool, why string)
+	Hold(addr string) (release func(), ok bool, why string)
 }
 
 // Status is what the public status page shows: no names.
@@ -69,9 +72,11 @@ type Config struct {
 	Store  *store.Store
 	Policy accounts.Policy
 	// Limits is dgserver's limiter (nil = limits off). FormRate is the site's own rate of POSTs per address,
-	// always on (zero = DefaultFormRate).
-	Limits   Limiter
-	FormRate Rate
+	// always on (zero = DefaultFormRate). RequestRate is the site's own rate of requests per address to its own
+	// routes, on with Limits (zero = DefaultRequestRate; requestRated says which requests count).
+	Limits      Limiter
+	FormRate    Rate
+	RequestRate Rate
 	// Status returns the live numbers (nil = none shown); Version is the server's version (Version()).
 	Status  func() Status
 	Version string
@@ -83,7 +88,8 @@ type Config struct {
 	// Proxy: the site runs behind a reverse proxy on a loopback address (proxy.go): a loopback peer's
 	// X-Forwarded-For, X-Real-IP and X-Forwarded-Proto are trusted, nobody else's. PublicURL is the address the proxy
 	// serves (https://<domain>/), where a request the proxy forwarded over plain HTTP is redirected. Conns, if set,
-	// is the per-address connection rule, asked per request with the player's address.
+	// is the per-address connection rule's cap on open connections, held by each request with the player's address
+	// (not by a file the site folder answers: folderFile).
 	Proxy     bool
 	PublicURL string
 	Conns     ConnLimiter
@@ -106,6 +112,17 @@ type Config struct {
 	// limits.API(), always on); APIRate is each token's request rate (zero = DefaultAPIRate).
 	APILimits Limiter
 	APIRate   Rate
+
+	// PagesOff leaves out dgserver's own pages for players (/, /signup, /password, /account/..., /status, /privacy,
+	// /terms, /download, /site.css; dgserver --web-pages off), for an operator whose own site has them. The endpoints
+	// stay: /status.json, /api/..., the client package's file, /admin and /issues.
+	PagesOff bool
+	// SiteDir is the operator's own site, a folder of static files served at every address no route of the site's
+	// own takes (sitedir.go; dgserver --web-site-dir; "" = none).
+	SiteDir string
+	// Public is the running server's data for the public JSON under /api/site/ (sitedata.go: home, games, leaderboard;
+	// nil = those answer 503, status and download still answer).
+	Public PublicData
 }
 
 // Download is the client package on the website.
@@ -114,6 +131,8 @@ type Download struct {
 	Handler    http.Handler // serves the file
 	// State is the tunnel key's fingerprint and why the server has no package ("" when it has one), for the page
 	State func() (fingerprint, unavailable string)
+	// Info is the release the package is made of and the file's size once built (0 before), for /api/site/download
+	Info func() (version string, size int64)
 }
 
 // PageDownload is the client package's page.
@@ -129,6 +148,13 @@ type Rate struct {
 // POST may run an argon2id check (19 MiB, about 30 ms).
 var DefaultFormRate = Rate{PerMinute: 10, Burst: 10}
 
+// DefaultRequestRate is the requests one address may send to the site's own routes (the public JSON under
+// /api/site/, /status.json, the account's and the rules' JSON, /admin, /issues): 300 at once, then ten a second. A page
+// of the operator's site asks one to three of them (a household or a LAN party behind one address loads pages at the
+// same time; the site's script waits out a short Retry-After once). Behind a reverse proxy it is the only rate on them
+// (the rate of new connections counts connections, and each request is a connection of the proxy's).
+var DefaultRequestRate = Rate{PerMinute: 600, Burst: 300}
+
 // Site is the website's handler.
 type Site struct {
 	cfg     Config
@@ -136,10 +162,14 @@ type Site struct {
 	key     []byte // the CSRF tokens' HMAC key (new at every start: an open form is then refused once, then works)
 	pages   map[string]*template.Template
 	forms   *buckets
+	reqs    *buckets // RequestRate's (nil with the limits off)
+	gz      *gzipCache
 	started time.Time
 	admin   *adminState  // nil without Config.Admin
-	players *playerState // the issue tracker's sessions; nil without Config.Issues
+	players *playerState // the players' sessions (siteaccount.go's login, the issue tracker's)
 	api     *apiState    // the tracker's API; nil without Config.Issues
+	// siteCache keeps the public JSON's answers for their max-age (sitedata.go)
+	siteCache *siteCache
 }
 
 //go:embed templates/*.html static/site.css
@@ -172,8 +202,14 @@ func New(cfg Config) (*Site, error) {
 	if cfg.Version == "" {
 		cfg.Version = Version()
 	}
+	if cfg.RequestRate.PerMinute <= 0 {
+		cfg.RequestRate = DefaultRequestRate
+	}
 	s := &Site{cfg: cfg, key: make([]byte, 32), pages: map[string]*template.Template{}, forms: newBuckets(cfg.FormRate),
-		started: cfg.Now()}
+		gz: newGzipCache(gzipCacheBytes), started: cfg.Now()}
+	if cfg.Limits != nil {
+		s.reqs = newBuckets(cfg.RequestRate)
+	}
 	if _, err := rand.Read(s.key); err != nil {
 		return nil, err
 	}
@@ -202,47 +238,69 @@ func New(cfg Config) (*Site, error) {
 		return nil, err
 	}
 	m := http.NewServeMux()
-	m.HandleFunc("GET /{$}", s.index)
-	m.HandleFunc("GET /"+PageSignup, s.signupForm)
-	m.HandleFunc("POST /"+PageSignup, s.signup)
-	m.HandleFunc("GET /"+PagePassword, s.passwordHelp)
-	m.HandleFunc("GET /account/password", s.changeForm)
-	m.HandleFunc("POST /account/password", s.change)
-	m.HandleFunc("GET /account/delete", s.deleteForm)
-	m.HandleFunc("POST /account/delete", s.delete)
-	m.HandleFunc("GET /account/data", s.dataForm)
-	m.HandleFunc("POST /account/data", s.data)
-	m.HandleFunc("GET /status", s.status)
+	page := func(pattern string, h http.HandlerFunc) { // dgserver's own pages for players (none with PagesOff)
+		if !cfg.PagesOff {
+			m.HandleFunc(pattern, h)
+		}
+	}
+	page("GET /{$}", s.index)
+	page("GET /"+PageSignup, s.signupForm)
+	page("POST /"+PageSignup, s.signup)
+	page("GET /"+PagePassword, s.passwordHelp)
+	page("GET /account/password", s.changeForm)
+	page("POST /account/password", s.change)
+	page("GET /account/delete", s.deleteForm)
+	page("POST /account/delete", s.delete)
+	page("GET /account/data", s.dataForm)
+	page("POST /account/data", s.data)
+	page("GET /account/privacy", s.privacyForm)
+	page("POST /account/privacy", s.privacyChange)
+	page("GET /status", s.status)
 	m.HandleFunc("GET /status.json", s.statusJSON)
-	m.HandleFunc("GET /"+PagePrivacy, s.operatorPage(PagePrivacy, "Privacy"))
-	m.HandleFunc("GET /"+PageTerms, s.operatorPage(PageTerms, "Terms of use"))
+	page("GET /"+PagePrivacy, s.operatorPage(PagePrivacy, "Privacy"))
+	page("GET /"+PageTerms, s.operatorPage(PageTerms, "Terms of use"))
 	if d := cfg.Download; d != nil {
-		m.HandleFunc("GET /"+PageDownload, s.downloadPage)
+		page("GET /"+PageDownload, s.downloadPage)
 		m.Handle("GET "+d.Path, d.Handler)
 	}
 	if cfg.Admin != nil {
 		s.admin = newAdminState(*cfg.Admin, cfg.Now)
 		s.adminRoutes(m)
 	}
+	s.players = newPlayerState() // the players' sessions: the JSON account actions' and the issue tracker's
 	if cfg.Issues {
-		s.players = newPlayerState()
 		s.issuesRoutes(m)
+		s.siteRulesRoutes(m) // the players' side as JSON under /api/site/rules (siterules.go)
 		s.api = newAPIState(cfg)
 		s.apiRoutes(m)
 		if cfg.Admin != nil {
 			s.adminIssuesRoutes(m)
 		}
 	}
-	m.HandleFunc("GET /site.css", func(w http.ResponseWriter, r *http.Request) {
+	s.siteDataRoutes(m)    // the public JSON under /api/site/ (sitedata.go)
+	s.siteAccountRoutes(m) // the players' account actions as JSON under /api/site/account/ (siteaccount.go)
+	style := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "max-age=3600")
 		w.Write(css)
-	})
-	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		s.render(w, r, http.StatusNotFound, "message", &view{Title: "Not found", Text: "There is no page here."})
-	})
+	}
+	page("GET /site.css", style)
+	m.HandleFunc("GET "+StylePath, style) // the pages' own link: the admin and issues pages keep it with PagesOff
+	if cfg.SiteDir != "" {
+		m.HandleFunc("/", s.siteFolder)
+	} else {
+		m.HandleFunc("/", s.notFound)
+	}
 	s.mux = m
 	return s, nil
+}
+
+// StylePath is the stylesheet of dgserver's own pages (also at /site.css while they are on).
+const StylePath = "/dawngate/site.css"
+
+// notFound is dgserver's own page for an address without one.
+func (s *Site) notFound(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusNotFound, "message", &view{Title: "Not found", Text: "There is no page here."})
 }
 
 // maxBody bounds a form's body (the fields are short; a longer body is refused before it is read).
@@ -253,6 +311,7 @@ type recorder struct {
 	http.ResponseWriter
 	status int
 	note   string
+	gzip   bool // the request accepts gzip (acceptsGzip): the JSON and the site folder's files may be sent compressed
 }
 
 func (r *recorder) WriteHeader(code int) {
@@ -285,23 +344,23 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 	}
 	limit := int64(maxBody)
-	if s.cfg.Issues && strings.HasPrefix(r.URL.Path, "/issues/") && strings.HasSuffix(r.URL.Path, "/claim") {
+	if s.cfg.Issues && (strings.HasPrefix(r.URL.Path, "/issues/") || strings.HasPrefix(r.URL.Path, rulesPrefix+"/")) &&
+		strings.HasSuffix(r.URL.Path, "/claim") {
 		limit = maxClaimBody // a claim's note may be 1,000 characters of 4 bytes each
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	rec := &recorder{ResponseWriter: w}
+	rec := &recorder{ResponseWriter: w, gzip: acceptsGzip(r)}
 	r, https := s.fromProxy(r)
+	folder := s.folderFile(r)
 	switch {
 	case !https && s.cfg.PublicURL != "":
 		rec.note = "plain HTTP at the proxy: redirected to HTTPS"
 		s.toHTTPS(rec, r)
-	case s.cfg.Proxy && s.cfg.Conns != nil:
-		release, ok, why := s.cfg.Conns.Admit(clientAddr(r))
+	case !folder && s.requestRefused(rec, r):
+	case s.cfg.Proxy && s.cfg.Conns != nil && !folder:
+		release, ok, why := s.cfg.Conns.Hold(clientAddr(r))
 		if !ok {
-			rec.note = "refused: limits: " + why
-			rec.Header().Set("Retry-After", "5")
-			http.Error(rec, "Too many requests from your address. Please wait a moment and try again.",
-				http.StatusTooManyRequests)
+			tooMany(rec, r, 5, "limits: "+why)
 			break
 		}
 		s.mux.ServeHTTP(rec, r)

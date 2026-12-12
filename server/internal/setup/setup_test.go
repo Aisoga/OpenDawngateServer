@@ -351,7 +351,7 @@ func TestClientForAnotherServer(t *testing.T) {
 	if d["redirector"] != "192.168.1.20" || d["bind"] != "as-shipped" || d["ca_sha256"] != certs.Fingerprint(set.CAModulus) ||
 		d["heaplocks"] != "on" || d["numfmt"] != "on" || d["averages"] != "on" || d["fade"] != "on" ||
 		d["profilereload"] != "on" || d["ownership"] != "on" || d["fpscap"] != "on" ||
-		d["pausekey"] != "on" || d["pausemenu"] != "on" || d["afkhold"] != "on" || d["pauseline"] != "on" {
+		d["pausekey"] != "on" || d["pausemenu"] != "on" || d["afkhold"] != "on" || d["pauseline"] != "on" || d["skinrow"] != "on" {
 		t.Errorf("client exe %v", d)
 	}
 	cfg, _ := os.ReadFile(filepath.Join(s.ClientCopy(), "game", "Data", "Config_Ship.package"))

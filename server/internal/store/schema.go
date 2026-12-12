@@ -373,6 +373,12 @@ ALTER TABLE accounts ADD COLUMN econ_epoch INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE match_seats ADD COLUMN earned_destiny INTEGER;
 ALTER TABLE match_seats ADD COLUMN earned_waypoints INTEGER;
 `},
+	// the player's opt-out of the public website (M37, SITEACCOUNT; Account.HideName, SetPublicName): 1 = the display
+	// name shows in the site's public JSON (the default, also for every account made before), 0 = a placeholder there
+	// and the account is never found by its name. The game's own pages are not changed by it.
+	{15, "the public name opt-out (SITEACCOUNT)", `
+ALTER TABLE accounts ADD COLUMN public_name INTEGER NOT NULL DEFAULT 1;
+`},
 }
 
 // SchemaVersion is the schema version this build writes (the last migration's).

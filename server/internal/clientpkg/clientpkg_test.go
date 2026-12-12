@@ -93,6 +93,9 @@ func TestPackage(t *testing.T) {
 	if p.FileName() != "OpenDawngate-play.example.org.zip" || p.Path() != "/dawngate/download/OpenDawngate-play.example.org.zip" {
 		t.Fatalf("name %q, path %q", p.FileName(), p.Path())
 	}
+	if v, size := p.Info(); v != "v0.7" || size != 0 { // not built yet
+		t.Errorf("Info before the build: %q %d", v, size)
+	}
 	p.Start(ini, "abababababababab")
 	file, err := p.Get(context.Background())
 	if err != nil {
@@ -100,6 +103,11 @@ func TestPackage(t *testing.T) {
 	}
 	if file != filepath.Join(dir, "v0.7", "OpenDawngate-play.example.org.zip") {
 		t.Errorf("file %s", file)
+	}
+	if st, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	} else if v, size := p.Info(); v != "v0.7" || size != st.Size() || size == 0 {
+		t.Errorf("Info: %q %d, the file has %d bytes", v, size, st.Size())
 	}
 	// the right tag: the release of v0.7, not the latest
 	if requests(f, "/releases/tags/v0.7") != 1 || requests(f, "/releases/latest") != 0 || requests(f, "/assets/v0.7.zip") != 1 {
@@ -274,6 +282,9 @@ func TestPackageDevBuild(t *testing.T) {
 	}
 	if fp, why := p.State(); fp != "ff" || !strings.Contains(why, "developer build") {
 		t.Errorf("State %q %q", fp, why)
+	}
+	if v, size := p.Info(); v != "dev-0123456789ab" || size != 0 {
+		t.Errorf("Info %q %d", v, size)
 	}
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p.Path(), nil))

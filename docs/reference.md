@@ -59,7 +59,9 @@ Settings, commands, ports and limits of the release's two programs. For explanat
 | `web_domain` | empty | Your domain name for the website, for a free Let's Encrypt certificate. Needs TCP 443 forwarded. |
 | `web_email` | empty | An e-mail address for Let's Encrypt (optional). |
 | `web_proxy` | `off` | `on` puts the website behind a reverse proxy such as nginx that already serves HTTPS on port 443: the website then listens on `127.0.0.1:<web_port>` over plain HTTP, for the proxy only, and has no certificate of its own. Needs `web_domain` and a `web_port` above 1023 (for example `8095`); `web_email` isn't used. See [The website behind nginx](hosting.md#the-website-behind-nginx). |
-| `issues` | `off` | `on` adds the issue tracker to the website: the pages *Check the rules* at `/issues`, where players log in with their game account and say whether the server's guesses about the original game look correct or wrong, with a note and up to three YouTube links (only the video ids and times are stored; the server never contacts YouTube). Needs `web_port`. |
+| `web_site_dir` | empty | Your own website: a folder of static files the server serves at every address its own pages and endpoints leave free (`/` = `index.html`; `/x` = the file `x`, `x.html` or `x/index.html`; a miss gets the folder's `404.html` with the status 404). Relative to the program's folder, or a full path; read at each request, so a link to the folder can be switched while the server runs. Never served: names starting with a dot, anything outside the folder, anything under `/api`, `/admin`, `/issues`, `/status.json` and `/dawngate`. See [Your own website](hosting.md#your-own-website). Needs `web_port`. |
+| `web_pages` | `on` | The server's own pages for players on the website (`/`, `/signup`, `/password`, `/account/...`, `/status`, `/privacy`, `/terms`, `/download`). `off` leaves them out for your own site in `web_site_dir`; `/status.json`, `/api/...`, `/admin`, `/issues` and the client package's file stay (with `web_site_dir`, `/issues` and `/issues/<id>` redirect to your `/rules` and `/rules/?id=<id>`). Without `web_site_dir` those addresses then answer 404. |
+| `issues` | `off` | `on` adds the issue tracker to the website: the pages *Check the rules* at `/issues`, where players log in with their game account and say whether the server's guesses about the original game look correct or wrong, with a note and up to three YouTube links (only the video ids and times are stored; the server never contacts YouTube), and the same as JSON for your own site under `/api/site/rules`. Needs `web_port`. |
 | `client_package` | `off` | `on` hands out the game client for your server: the Windows release of the server's own version, with a `Start-Client.ini` that preselects your server and trusts its key, at `/dawngate/download/OpenDawngate-<name>.zip` and on the website's **Download** page. The server downloads that release from github.com once and keeps it in `Dawngate-Data\data\client-package`. Needs the tunnel. See [Hand out a ready package](hosting.md#hand-out-a-ready-package). |
 | `folder` | `Dawngate-Data` | Where the game copies, certificates, accounts and logs go: relative to the program's folder, or a full path. |
 | `zip` | empty | Where `Dawngate.zip` is, if it's not next to the program or in your Downloads folder. Only needed for setup and repairs. Set, it turns the download off. |
@@ -83,6 +85,7 @@ Settings, commands, ports and limits of the release's two programs. For explanat
 | `discord_names` | `on` | `off` writes "a player" instead of player names in the posts. |
 | `discord_result_modes` | `pvp,custom` | The modes whose match results are posted, comma-separated: `pvp`, `custom`, `practice`, or `none`. A practice group's game against bots counts as `practice`. |
 | `discord_result_style` | `text` | How a match result is posted: `text` lists every player and bot with shaper, kills/deaths/assists, CS, vim and final items; `image` posts a picture of the scoreboard instead, drawn with the game's icons, portraits and fonts from the data folder (it shows the game's art in your channel; without that art the text is posted). |
+| `discord_invite` | `community` | The Discord box on the game's home page, which opens an invite in the player's browser: `community` (the project's own Discord), `off` (no box), or an invite link of yours (`https://discord.gg/…`). |
 | `online_count` | `on` | The main menu's status line and shaper select show how many players are online ("14 players online, 3 in a match") after the announcements. `off` turns it off. See [Announcements](hosting.md#announcements). |
 | `online_count_every` | `30s` | The players-online count updates at most this often (at least `1s`). A burst of logins and logouts makes one update. |
 | `chat_rooms` | `General, Looking for group, Matchmaking:queue:open` | The public chat rooms, comma-separated in the list's order: a name, optionally `:<capacity>` (2-1000, default 50), `:queue` (the room that gets the PvP queue's news, at most one) and `:open` (every player joins it by itself at each login, as a minimised tab; closed, it stays closed until the next login). `none` = no rooms. See [Chat rooms](hosting.md#chat-rooms). |
@@ -156,7 +159,7 @@ Start-Client.exe [<server address or tag>] [options]
 
 | Option | Effect |
 |---|---|
-| `<server>` or `--server <server>` | The server to play on: an address, or the tag or name of a server in the server list. It is added to the list if it's missing, and preselected on the login screen. Without it the login screen preselects the server used last, This PC when none was used yet. |
+| `<server>` or `--server <server>` | The server to play on: an address, or the tag or name of a server in the server list. It is added to the list if it's missing, and preselected on the login screen. Without it the login screen preselects the server used last; when none was used yet, the project's public server in a new list ([The server list](#the-server-list)), else This PC. |
 | `--picker auto\|on\|off` | The server list on the login screen. `auto` (the default) and `on` show it whenever the tunnel is used, which is for every server unless `--tunnel off`. `off` never: the game plays on one server through its tunnel, and that server has to use the game's own TCP ports (one with another `--blaze-port` or `--qos-port` is refused; the server list handles those). Your games follow your Preferred Region as with the server list: a match in another region (for example *NA (Virginia)*) goes through a second tunnel to that region's server. |
 | `--tunnel auto\|on\|off` | The encrypted tunnel. `auto` (the default) and `on` use it for every server. `off` (for a server with `tunnel = off`, an option for developers) plays on one server directly; a `Start-Server.ini` with `tunnel = off` in the same folder makes it the default. |
 | `--gateway-pin <64 hex digits>` | The server's key, if the operator handed it out (the server's window shows it): it is trusted without the confirmation, and the server list checks it. |
@@ -183,11 +186,11 @@ Start-Client.exe [<server address or tag>] [options]
 
 **The fetch at the start.** With the server list, each start (also `--setup-only`, never `--check` or `--editor`) first asks the server the login screen preselects (the one named on the command line, else the one you logged in to last; never This PC) for its skins and maps, when `skin_download` or `map_download` is on and you have confirmed that server's key: a probe of 2 seconds, a session of its own, at most 90 seconds for both downloads, then the setup again when something arrived. A server that doesn't answer, presents another key or runs another version is skipped with one line, and the game starts; the login's delivery stays as the fallback.
 
-`Start-Client.ini` has the keys `server` (empty: the server list), `folder`, `tunnel`, `gateway_port`, `picker` (`auto`, `on`, `off`), `local_trust` (`on`, `off`), `economy` (`on`, `off`, empty: as the folder's `Start-Server.ini`, else `on`), `update_check` (`on`, `off`), `discord` (`on`, `off`), `discord_join` (`on`, `off`), `discord_app_id`, `map_download` (`on`, `off`), `map_download_max_mb` (the largest map package taken, in MB; empty: 512) and `skin_download` (`on`, `off`). An older `Start-Client.ini` keeps working: its `server` becomes the first server of a new list, and its comments are updated. The option on the command line wins over the key.
+`Start-Client.ini` has the keys `server` (empty: the server list, which starts with the project's public server `opendawngate.com`), `folder`, `tunnel`, `gateway_port`, `picker` (`auto`, `on`, `off`), `local_trust` (`on`, `off`), `economy` (`on`, `off`, empty: as the folder's `Start-Server.ini`, else `on`), `update_check` (`on`, `off`), `discord` (`on`, `off`), `discord_join` (`on`, `off`), `discord_app_id`, `map_download` (`on`, `off`), `map_download_max_mb` (the largest map package taken, in MB; empty: 512) and `skin_download` (`on`, `off`). An older `Start-Client.ini` keeps working: its `server` becomes the first server of a new list, and its comments are updated. The option on the command line wins over the key.
 
 `gateway_pin = <64 hex digits>` in `Start-Client.ini` is the key of the ini's `server`, as its operator handed it out: it works as `--gateway-pin` does for that server (trusted without the confirmation), and the ini's server is preselected until a login has used a server of the list. A key that differs from one already trusted for that server is not taken: `Start-Client.exe` says so, and the server's key is checked against the trusted one (*KEY CHANGED* when it differs). A `gateway_pin` without `server`, or one that isn't 64 hex digits, stops `Start-Client.exe` with a message.
 
-**Discord status.** While the game runs, `Start-Client.exe` shows your friends on Discord what you do in Dawngate, through the Discord app on the same PC (its local connection; the app passes the status on to Discord, and nothing happens without the app; [privacy.md](privacy.md)). Your profile shows *Playing OpenDawngate* with the project's logo and the status below it, which shows only the state, the mode, a timer and your party's size, never a name or a server:
+**Discord status.** While the game runs, `Start-Client.exe` shows your friends on Discord what you do in Dawngate, through the Discord app on the same PC (its local connection; the app passes the status on to Discord, and nothing happens without the app; [privacy.md](privacy.md)). Your profile shows *Playing OpenDawngate* with the project's logo and the status below it, which shows only the state, the mode, a timer and your party's size, never a name or a server. The logo links to the project's page on GitHub and the status text to the community's Discord; both links are built in, so a server can't change them:
 
 | You are | The status |
 |---|---|
@@ -244,11 +247,14 @@ The servers on the login screen are kept in `Dawngate-Data\servers\bookmarks.jso
     { "tag": "a", "name": "Alex's server", "address": "203.0.113.5", "gateway_port": 42128, "last_used": "2026-10-15T12:00:00Z" },
     { "tag": "b", "name": "play.example.org", "address": "play.example.org", "gateway_port": 42128 }
   ],
-  "this_pc_last_used": "2026-10-15T13:00:00Z"
+  "this_pc_last_used": "2026-10-15T13:00:00Z",
+  "default_server": "opendawngate.com"
 }
 ```
 
-This PC isn't in `servers`: its address depends on which program runs it. `this_pc_last_used` is its last login, for the preselection.
+This PC isn't in `servers`: its address depends on which program runs it. `this_pc_last_used` is its last login, for the preselection. `default_server` says that the project's public server was put into this list once (the release's default, below): it isn't put in again, also after you remove it.
+
+**The public server.** A start with the server list puts the project's public server `opendawngate.com` (tunnel port 42128) into the list once, when the list has no server of yours yet (This PC doesn't count) and `Start-Client.ini` names no server (no file, or `server =` empty). It is selected on the login screen until a login has used a server of the list, then the list's last one is, as for every list; with a `Start-Server.ini` in the same folder, This PC stays selected. While it is the selected one, the `Start-Client` window says so in one line, with how to pick another. A `Start-Client.ini` with `server = <address>` (a server's ready package, or an address you set), a list with servers of yours, `--picker off` and `--tunnel off` get no public server. Nothing contacts it before the login screen shows (the start's fetch asks only servers whose key you trusted); the login screen's list then checks it as every server.
 
 | Field | Rule |
 |---|---|
@@ -459,6 +465,7 @@ These limits apply on public servers, or with `--limits on`.
 |---|---|
 | New connections per address | 1 a second, 30 at once |
 | Open connections per address | 24 |
+| The website's own requests per address | 300 at once, then 10 a second: its JSON (`/api/site/...`, `/status.json`), the account and admin pages. Files from `web_site_dir` and requests with an API token don't count. A refusal is `429` with `Retry-After` (JSON under `/api`). Behind a reverse proxy each request also counts as an open connection while it runs |
 | Tunnel sessions per address | 16 |
 | Tunnel traffic per address | 400 datagrams a second (bursts of 1,200), 256 KB/s |
 | Login attempts per address | 10 a minute |
@@ -543,3 +550,74 @@ is the request's. Behind a reverse proxy (`web_proxy = on`) a program on the sam
 address there, or every player's attempts count as one address. Without `web_proxy` the header is ignored and all
 checks count against the calling program's address together. No answer and no log line holds a login name, an e-mail
 address or anything of the password.
+
+## The website's public data
+
+The website also serves the server's live data as JSON under `https://<server address>/api/site/`, for pages of your
+own on the same site to read with `fetch()`. These requests need no login and no token, take `GET` (and `HEAD`) only
+and are always on while the website runs. Each answer may be cached for a few seconds
+(`Cache-Control: public, max-age=5` or `10`); the server keeps it that long too. A refusal is
+`{"error": "<text>"}` with its status (`400` for a bad or unknown parameter, `404`, `403`, `405`, `503` on a server
+without an account store). No answer holds a login name, an account number, an address or an e-mail address. Browsers
+on another site can't read the answers.
+
+| Request | What |
+|---|---|
+| `GET /api/site/home` | What the game's home page shows: players online, running matches, the queue, open custom games, the last results (each with its `matchId`; per team the humans' `shapers`, the number of `bots` and the bots' shapers in `botShapers`; right after a start they come from the stored match history), and `server` (`release`, `map`, `customMaps`, `discord`: the invite link, or `""` with `discord_invite = off`). |
+| `GET /api/site/games` | The match history, newest first. `?n=` (1 to 50, default 20), `?before=<match id>` (the answer's `nextBefore` for the next page; `more` says whether there is one), `?type=practice`, `standard`, `draft` or `custom`, `?player=<display name>`. Each match has its map, kind, winner, reason, times and its `seats` (name, bot, shaper, role, win, kills, deaths, assists, `cs`, gold, level). |
+| `GET /api/site/games/<id>` | One match: the seats with every statistic, damage and healing by source, the final items and the purchases (each item's name and icon name), the per-minute timeline and each item's tooltip (`itemInfo`). |
+| `GET /api/site/leaderboard` | The game's Leaderboard: `?type=standard` (default), `draft` or `custom` (only when ranking by rating), `?n=` (1 to 200, default 50), `?q=<part of a name>`. Each row has `rank`, `name`, `games`, `wins`, `losses`, `shaper` and, where players see ratings, `rating`; `ranking` says `rating` or `wins`, `minGames` the games a player needs. |
+| `GET /api/site/download` | The client package as the Download page shows it: `available`, `file`, `path`, `version`, `size` (0 until it is first built), `fingerprint`, or `unavailable` with the reason. |
+| `GET /api/site/status` | The same fields as `/status.json`. |
+
+With `match_history_names = off` the match history shows no human player's name (bots stay `Bot`) and refuses
+`?player=`. The leaderboard shows names either way, as the game's Leaderboard does.
+
+A player can hide their name from this data (on the account page of your site, through `privacy` below, or on the
+server's own page `/account/privacy`; you can set it on the admin page's account list too). Their rows stay, named
+`Hidden player`; `?player=` answers such a name as an unknown one and `?q=` doesn't find it. The game's own
+Leaderboard and match history still show the name.
+
+### Accounts
+
+Your site's pages can also let players sign up, log in and look after their account, under
+`https://<server address>/api/site/account/`. Each request is a `POST` with a JSON body and
+`Content-Type: application/json` (anything else is `415`), sent from your site itself (a request a browser marks as
+coming from another site is `403`). The answer is `{"ok": true, ...}`, or `{"ok": false, "error": "<text>",
+"fields": {"<field>": "<text>"}}` with the same texts and statuses as the server's own forms (`400`, `401` for a wrong
+login name or password, which never says which of the two, `403`, `429` with `Retry-After`). These requests count
+toward the same per-address rate as the forms, and the ones that check a password toward the login limits. Logging in
+sets the session cookie `__Host-dg_player` (at most 30 days; also the issue tracker's login), so call them with
+`credentials: 'same-origin'`.
+
+| Request | Body | What |
+|---|---|---|
+| `signup` | `name`, `display` (may be empty), `password`, `password2` (optional), `code` (an invite code, when the server asks for one) | Makes an account under the server's sign-up mode; answers `loginName` and `displayName`. Doesn't log in. |
+| `login` | `name`, `password` | Logs in; answers `loginName` and `displayName`. |
+| `logout` | `{}` | Logs out. |
+| `me` | `{}` (or `GET`) | The logged-in player: `loginName`, `displayName`, `publicName` (whether the name shows in the public data), `ratings` (per game type: `type`, `games`, `wins`, and `rating` where players see ratings) and `games` (the last 10, as `games` above, with the player's own name). Without a login `401 {"ok": false, ...}`. |
+| `password` | `name` (optional when logged in), `password`, `new`, `new2` (optional) | Changes the password. Every login of the account ends, on the website and in the game. |
+| `data` | `name` (optional when logged in), `password` | The account's data as JSON in `data`, and `file`, the name to save it as. |
+| `delete` | `name` (optional when logged in), `password`, `confirm: true` | Deletes the account, as the server's own form does. |
+| `privacy` | `publicName`: `true` or `false` | Shows or hides the player's name in the public data. Needs the login. |
+
+### Check the rules
+
+With the issue tracker on (`issues = on`), your site can show *Check the rules* itself, under
+`https://<server address>/api/site/rules`. Reading needs no login: anyone may read the list and the claims. With the
+login of the accounts requests above (sent from your site itself), the answers also carry the player's own stance and
+claim, and the player can make, change and delete it. Every answer starts with `ok`, `loggedIn`, `player`
+(`loginName`, `displayName`, or `null`), `filter` and `filters` (each `id`, `label` and `count`); refusals are
+`{"ok": false, "error": "<text>", "fields": {...}}` as above. A claim's author shows by display name, or as
+`Hidden player` when they hid their name (to everyone but themselves). Answers are never cached.
+
+| Request | What |
+|---|---|
+| `GET /api/site/rules` | The list: `?filter=` `needs-verification` (the default), `needs-video`, `disputed`, `leaning`, `closed` or `all` (anything else is `400`). `shown`, then `top` (the most important) and `areas` (each `name` and `rows`): each row `id`, `title`, `area`, `top`, `status`, `statusLabel`, `videos` and `own` (`correct`, `wrong`, or `""`). |
+| `GET /api/site/rules/<id>` | One issue in `issue`: the row's fields, `assumed`, `lookFor` (what to look for in a video), `open` (takes claims), `listed`, `verdict` (`note` and `at`, or `null`), `tally` (`correctWeight`, `wrongWeight`, `correctPct`, `wrongPct` in steps of 5, `correctClaims`, `wrongClaims`, `videos`), `claims` best evidence first (each `name`, `stance`, `note` as typed (show it as text), `videos` with `url`, `video`, `seconds`, `timestamp`, `weight`, `created`, `updated`, `edited`, `own`, `hidden`), `ownClaim` (or `null`), and `prev` and `next` within the filter. `?filter=` as for the list. An unknown id is `404`. |
+| `POST /api/site/rules/<id>/claim` | `{"stance": "correct" or "wrong", "note": "...", "links": [{"link": "<YouTube link>", "time": "1:23"}], "filter": "..."}`: makes or replaces the player's claim (a note of up to 1,000 characters, up to three links, each with an optional time that wins over the link's own). Needs the login (`401`); a refused field is named in `fields` (`stance`, `note`, `links`, `link1` to `link3`); a closed issue is `409`. Answers like `GET` with `done: "saved"`. |
+| `POST /api/site/rules/<id>/claim/delete` | `{}` or `{"filter": "..."}`: deletes the player's claim; `done: "deleted"`. A closed issue is `409`. |
+
+The `POST`s are JSON only and count toward the forms' per-address rate, as the accounts requests do. With
+`web_pages = off` and `web_site_dir`, the old addresses `/issues` and `/issues/<id>` redirect to your `/rules` and
+`/rules/?id=<id>`.

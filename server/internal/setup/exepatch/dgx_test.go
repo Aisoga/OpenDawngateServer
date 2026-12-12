@@ -13,9 +13,9 @@ import (
 // DRAGGRAB1 with the drag grab's piece in .dgx, since FPSCAP2 the frame rate limit's two pieces, since HUDSCALE2 the options2 piece and the table's loop inits) and the same without the section, so both patchers write the same
 // bytes; and .dgx's layout.
 const (
-	synthSHA256      = "5b3b2acd87132fd2576a0f24625ba2b3da840f89b4ad2a90e61f0991b8469c7d"
-	synthDgxSHA256   = "1d3454c994684cff6844564a8c243640df03f9b6b0fecd179044a266b0779216"
-	synthNoDgxSHA256 = "f64d9915f8129c7ad9dc0f7ed2d2ae29950553358e7bf33dc965758aa4759d21"
+	synthSHA256      = "5115640aa4e2954938bdba28ede3d68a0ebfb5ab47b0b9b543624b2f1672e4b0"
+	synthDgxSHA256   = "6ed1324ca167a384d4da6f769eb40824ea07475a9556676b6abac14148f0de14"
+	synthNoDgxSHA256 = "db262895a2869d432c5d9168dcaa1966085cf66976e483cf43bde4d79e92e1c3"
 	synthOpt         = 0x80 + 4 + 20
 	dgxHeaderAt      = synthOpt + 0xE0 + 5*40
 )
@@ -30,11 +30,11 @@ func TestDgxSynthetic(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the section's own checks without the drag grab's piece and sites (draggrab_test.go checks those)
-	p, summary, err := Patch(orig, modB, Options{NoDragGrab: true, NoProfileReload: true, NoOwnership: true, NoFpsCap: true, NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true})
+	p, summary, err := Patch(orig, modB, Options{NoDragGrab: true, NoProfileReload: true, NoOwnership: true, NoSkinRow: true, NoFpsCap: true, NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true, NoMonitor: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodgx, noSummary, err := Patch(orig, modB, Options{NoDgx: true, NoProfileReload: true, NoOwnership: true})
+	nodgx, noSummary, err := Patch(orig, modB, Options{NoDgx: true, NoProfileReload: true, NoOwnership: true, NoSkinRow: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,15 +96,15 @@ func TestDgxSynthetic(t *testing.T) {
 			t.Errorf("describe dgx %q, want unknown", d["dgx"])
 		}
 	}
-	if n := len(DescriptionKeys); strings.Join(DescriptionKeys[n-10:], " ") != "dgx draggrab optiontable profilereload ownership fpscap pausekey pausemenu afkhold pauseline" {
-		t.Error("dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold and pauseline are not the last keys")
+	if n := len(DescriptionKeys); strings.Join(DescriptionKeys[n-12:], " ") != "dgx draggrab optiontable profilereload ownership fpscap pausekey pausemenu afkhold pauseline skinrow monitor" {
+		t.Error("dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold, pauseline, skinrow and monitor are not the last keys")
 	}
 }
 
 func TestDgxLayout(t *testing.T) {
 	want := []dgxPiece{{"header", 0x000, 0x010}, {"draggrab", 0x010, 0x3F0}, {"options", 0x400, 0x100}, {"unused500", 0x500, 0x080}, {"fpscap", 0x580, 0x100}, {"framepace", 0x680, 0x110},
 		{"pausekey", 0x790, 0x060}, {"pausemenu", 0x7F0, 0x060}, {"afkhold", 0x850, 0x040}, {"pauseline", 0x890, 0x140},
-		{"options2", 0x9D0, 0x280}} // DGX_LAYOUT
+		{"options2", 0x9D0, 0x280}, {"monitor", 0xC50, 0x200}} // DGX_LAYOUT
 	if len(dgxLayout) != len(want) {
 		t.Fatalf("layout %v", dgxLayout)
 	}
@@ -123,6 +123,9 @@ func TestDgxLayout(t *testing.T) {
 	}
 	if va, room, err := dgxPieceAt("options2"); va != 0x01C849D0 || room != 0x280 || err != nil {
 		t.Errorf("options2: %#x %#x %v", va, room, err)
+	}
+	if va, room, err := dgxPieceAt("monitor"); va != 0x01C84C50 || room != 0x200 || err != nil {
+		t.Errorf("monitor: %#x %#x %v", va, room, err)
 	}
 	if !bytes.Equal(dgxMagic, []byte("DGX\x00\x01\x00\x00\x00")) {
 		t.Error("magic")
@@ -187,7 +190,7 @@ func TestDgxPatchFileUpgrade(t *testing.T) {
 		t.Fatal("write")
 	}
 	fo := FileOptions{BaseSHA256: sha256Hex(orig)}
-	if why, err := State(exe, modA, fo, nil); err != nil || why != "dgx as-shipped (want on); draggrab as-shipped (want on); optiontable as-shipped (want on); fpscap as-shipped (want on); pausekey as-shipped (want on); pausemenu as-shipped (want on); afkhold as-shipped (want on); pauseline as-shipped (want on)" {
+	if why, err := State(exe, modA, fo, nil); err != nil || why != "dgx as-shipped (want on); draggrab as-shipped (want on); optiontable as-shipped (want on); fpscap as-shipped (want on); pausekey as-shipped (want on); pausemenu as-shipped (want on); afkhold as-shipped (want on); pauseline as-shipped (want on); monitor as-shipped (want on)" {
 		t.Errorf("state of an older patch: %q %v", why, err)
 	}
 	if why, err := State(exe, modA, fo, HostKeys); err != nil || why != "" {

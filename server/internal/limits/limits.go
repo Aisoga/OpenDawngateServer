@@ -423,6 +423,19 @@ func pruneFailures(m map[string]*failures, b Backoff, now time.Time) {
 // Admit is a new TCP connection from addr (an IP, HostOf): ok, with release to call once when it closes; or refused
 // with why. A nil Limiter admits everything (release is a no-op).
 func (l *Limiter) Admit(addr string) (release func(), ok bool, why string) {
+	return l.admit(addr, true, "connections")
+}
+
+// Hold is a request from addr (an IP, HostOf) that a reverse proxy forwarded: it counts as one of the address's open
+// connections while it runs (the same cap as Admit's, released by release), but takes no token of the new-connection
+// rate. A browser sends many requests over one connection, while the proxy opens an upstream connection for each, so a
+// rate per request would refuse a player's ordinary page loads (a page and its files at once); directly on the network
+// the rate counts connections, never requests, too. A nil Limiter admits everything.
+func (l *Limiter) Hold(addr string) (release func(), ok bool, why string) {
+	return l.admit(addr, false, "requests")
+}
+
+func (l *Limiter) admit(addr string, rate bool, what string) (release func(), ok bool, why string) {
 	if l == nil {
 		return func() {}, true, ""
 	}
@@ -435,9 +448,9 @@ func (l *Limiter) Admit(addr string) (release func(), ok bool, why string) {
 	l.prune(now)
 	if l.cfg.OpenPerAddr > 0 && l.open[addr] >= l.cfg.OpenPerAddr {
 		l.refuse(KindOpen, addr)
-		return nil, false, fmt.Sprintf("%d connections open from %s", l.open[addr], addr)
+		return nil, false, fmt.Sprintf("%d %s open from %s", l.open[addr], what, addr)
 	}
-	if l.cfg.Accept.PerSec > 0 && !getBucket(l.accept, addr).take(l.cfg.Accept, now, 1) {
+	if rate && l.cfg.Accept.PerSec > 0 && !getBucket(l.accept, addr).take(l.cfg.Accept, now, 1) {
 		l.refuse(KindAccept, addr)
 		return nil, false, fmt.Sprintf("new connections from %s over %s", addr, l.cfg.Accept)
 	}

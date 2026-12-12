@@ -536,15 +536,16 @@ func load(q querier, userID int64) (*Account, error) {
 	var created, lastLogin string
 	var granted int64
 	var level, xp, avatar, ec, pc, cc, spentEC, spentPC, countEC, countPC uint32
-	var flags, userInfo int64
+	var flags, userInfo, publicName int64
 	err := q.QueryRow(`SELECT email, created, last_login, granted, level, xp, flags, avatar, ec, pc, cc, user_info,
 		first_win_day, spent_ec, spent_pc, count_ec, count_pc, ranked_games, ranked_wins, rating, rating_rd, rating_vol,
-		rated_games, rated_wins, econ_epoch FROM accounts WHERE user_id = ?`,
+		rated_games, rated_wins, econ_epoch, public_name FROM accounts WHERE user_id = ?`,
 		userID).Scan(
 		&a.Email, &created, &lastLogin, &granted, &level, &xp, &flags, &avatar, &ec, &pc, &cc, &userInfo,
 		&a.FirstWinDay, &spentEC, &spentPC, &countEC, &countPC, &a.History.Ranked.Games, &a.History.Ranked.Wins,
 		&a.History.Rating.Value, &a.History.Rating.RD, &a.History.Rating.Vol, &a.History.Rating.Games,
-		&a.History.Rating.Wins, &a.EconEpoch)
+		&a.History.Rating.Wins, &a.EconEpoch, &publicName)
+	a.HideName = publicName == 0
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoAccount
 	}

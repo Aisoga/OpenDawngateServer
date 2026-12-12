@@ -49,6 +49,34 @@ func TestHomeStatusEmpty(t *testing.T) {
 	}
 }
 
+// The home page's Discord box (--discord-invite): the community's invite (no field), off ("") or the operator's, which
+// must be one of Discord's own.
+func TestHomeDiscord(t *testing.T) {
+	for v, want := range map[string]string{
+		"": "", " community ": "", "off": `,"discord":""`, "https://discord.gg/abc-123": `,"discord":"https://discord.gg/abc-123"`,
+		"https://discord.com/invite/Dawn": `,"discord":"https://discord.com/invite/Dawn"`,
+	} {
+		src := emptyHomeSource()
+		var err error
+		if src.discord, err = parseDiscordInvite(v); err != nil {
+			t.Errorf("%q: %v", v, err)
+		}
+		if got := homeJSON(t, src); !strings.HasSuffix(got, `"customMaps":[]`+want+"}}") {
+			t.Errorf("%q: home.json %s", v, got)
+		}
+	}
+	for _, v := range []string{"http://discord.gg/abc", "https://discord.gg/", "https://discord.gg.evil.example/abc", "https://evil.example/discord.gg/abc",
+		"https://discord.gg@evil.example/abc", "https://discord.gg/abc/../x", "https://discord.gg/abc?x=1", "https://discord.gg/abc\nx",
+		"https://discord.com/channels/1", "file:///c:/x.exe", "discord.gg/abc", "on"} {
+		if d, err := parseDiscordInvite(v); err == nil {
+			t.Errorf("%q accepted: %v", v, *d)
+		}
+	}
+	if code := Run([]string{"--discord-invite=https://example.com/x", "--print-ports"}, Hooks{}); code != 2 {
+		t.Errorf("--discord-invite elsewhere than Discord: exit %d", code)
+	}
+}
+
 // A busy server: the PvP queue with its start, the running matches (a lobby left out), the open custom games (a
 // started one left out), the results; the players' names appear nowhere, a custom game's title does.
 func TestHomeStatus(t *testing.T) {
@@ -83,7 +111,8 @@ func TestHomeStatus(t *testing.T) {
 		return []blaze.RecentResult{
 			{GameID: 8, MatchID: 17, Mode: gmshost.ModePvP, Kind: "PvP match", Level: "SM_Map_v5", WinnerTeam: 2, Reason: "surrender",
 				Duration: 1501 * time.Second, At: homeNow.Add(-90 * time.Second),
-				Teams: [2]blaze.RecentTeam{{Shapers: []string{"Ember", ""}, Bots: 3}, {Shapers: []string{"Fenmore"}, Bots: 4}}},
+				Teams: [2]blaze.RecentTeam{{Shapers: []string{"Ember", ""}, Bots: 3, BotShapers: []string{"Kel", "", "Ember"}},
+					{Shapers: []string{"Fenmore"}, Bots: 4}}},
 			{GameID: 7, Mode: gmshost.ModePractice, Kind: "Practice match", Level: "MM_Map_v3", WinnerTeam: 0,
 				Duration: 60 * time.Second, At: homeNow.Add(-3600 * time.Second), Teams: [2]blaze.RecentTeam{{Bots: 4}, {Bots: 5}}},
 		}
@@ -99,9 +128,10 @@ func TestHomeStatus(t *testing.T) {
 		`"spectators":1,"bots":true,"private":false},` +
 		`{"title":"Locked","map":"The Dawngate","players":1,"seats":2,"spectators":0,"bots":false,"private":true}],` +
 		`"results":[{"matchId":17,"mode":"pvp","kind":"PvP match","map":"The Dawngate","winner":2,"reason":"surrender","durationSec":1501,` +
-		`"endedAgoSec":90,"teams":[{"shapers":["Ember",""],"bots":3},{"shapers":["Fenmore"],"bots":4}]},` +
+		`"endedAgoSec":90,"teams":[{"shapers":["Ember",""],"bots":3,"botShapers":["Kel","","Ember"]},` +
+		`{"shapers":["Fenmore"],"bots":4,"botShapers":[]}]},` +
 		`{"matchId":0,"mode":"practice","kind":"Practice match","map":"Anshavar Pass","winner":0,"reason":"","durationSec":60,` +
-		`"endedAgoSec":3600,"teams":[{"shapers":[],"bots":4},{"shapers":[],"bots":5}]}],` +
+		`"endedAgoSec":3600,"teams":[{"shapers":[],"bots":4,"botShapers":[]},{"shapers":[],"bots":5,"botShapers":[]}]}],` +
 		`"server":{"release":"v0.9.0","map":"The Dawngate","halloween":true,"customMaps":["Anshavar Pass"]}}`
 	got := homeJSON(t, src)
 	if got != want {
@@ -131,6 +161,47 @@ func TestHomeStatus(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("home.json lacks %s:\n%s", w, got)
 		}
+	}
+}
+
+// SITEDATA2: right after a start the results come from the stored history (the history fixture's three matches,
+// newest first), as a fresh result would show them: the kind's name, the map, the end as endedAgoSec, the humans'
+// shapers by seat (a deleted account's too) and the bots' in botShapers ("" for a bot whose shaper isn't known); no
+// name. The site's home carries the same.
+func TestHomeResultsAfterRestart(t *testing.T) {
+	s, ps := historyFixture(t)
+	bz := &blaze.Server{Store: s, Content: historyContent(t)}
+	if n, err := bz.LoadRecentResults(); n != 3 || err != nil {
+		t.Fatalf("loaded %d: %v", n, err)
+	}
+	src := emptyHomeSource()
+	src.now, src.results = func() time.Time { return historyNow }, bz.RecentResults
+	got := homeJSON(t, src)
+	want := `"results":[` +
+		`{"matchId":3,"mode":"custom","kind":"Custom game","map":"The Dawngate","winner":0,"reason":"","durationSec":300,` +
+		`"endedAgoSec":3300,"teams":[{"shapers":["Fenmore","Ember"],"bots":0,"botShapers":[]},` +
+		`{"shapers":[],"bots":1,"botShapers":["Ember"]}]},` +
+		`{"matchId":2,"mode":"pvp","kind":"PvP match","map":"Anshavar Pass","winner":2,"reason":"surrender","durationSec":1501,` +
+		`"endedAgoSec":5700,"teams":[{"shapers":["Ember"],"bots":0,"botShapers":[]},` +
+		`{"shapers":["Fenmore"],"bots":1,"botShapers":[""]}]},` +
+		`{"matchId":1,"mode":"practice","kind":"Practice match","map":"The Dawngate","winner":1,"reason":"guardian",` +
+		`"durationSec":1200,"endedAgoSec":16800,"teams":[{"shapers":["Ember"],"bots":0,"botShapers":[]},` +
+		`{"shapers":[],"bots":1,"botShapers":["Fenmore"]}]}],`
+	if !strings.Contains(got, want) {
+		t.Errorf("home.json after a restart\n got %s\nwant %s", got, want)
+	}
+	for _, name := range []string{"Alpha", "Bravo", "Charlie", "Deleted", "Hidden"} {
+		if strings.Contains(got, name) {
+			t.Errorf("a name in the results: %s", got)
+		}
+	}
+	// the website's /api/site/home: the same results
+	f := &siteFix{st: s, ps: ps}
+	d := &siteData{now: func() time.Time { return historyNow }, home: homeStatus(src)}
+	body := asJSON(t, d.Home(), nil)
+	noPrivate(t, "home after a restart", body, f)
+	if !strings.Contains(body, want) {
+		t.Errorf("site home after a restart: %s", body)
 	}
 }
 

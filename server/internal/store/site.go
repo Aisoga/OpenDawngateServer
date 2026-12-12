@@ -38,6 +38,35 @@ func (s *Store) DisplayNameTaken(name string) (bool, error) {
 	return personaTaken(s.db, name)
 }
 
+// SetPublicName sets the account's public-name opt-out (schema 15: on = the display name shows on the public website,
+// the default; off = Account.HideName). ErrNoAccount if there is no such account.
+func (s *Store) SetPublicName(userID int64, on bool) error {
+	v := 0
+	if on {
+		v = 1
+	}
+	return s.exec1(`UPDATE accounts SET public_name = ? WHERE user_id = ?`, v, userID)
+}
+
+// HiddenPersonas returns the persona ids of the accounts whose players opted out of the public website (public_name
+// 0): the site shows their names as a placeholder and never finds them by name. A deleted account isn't in it (its
+// persona is DeletedName, as every deleted account's). Few accounts opt out, so the set is read whole, once per answer.
+func (s *Store) HiddenPersonas() (map[int64]bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[int64]bool{}
+	err := each(s.db, func(r *sql.Rows) error {
+		var id int64
+		if err := r.Scan(&id); err != nil {
+			return err
+		}
+		out[id] = true
+		return nil
+	}, `SELECT persona_id FROM personas WHERE user_id IN (SELECT user_id FROM accounts WHERE public_name = 0 AND status != ?)`,
+		int(StatusDeleted))
+	return out, err
+}
+
 // DeleteAccount is a player's deletion of the own account (the website), in one transaction:
 //
 //   - the personal data goes: the login name (the account keeps "#deleted-u<user id>", so the name is free again),

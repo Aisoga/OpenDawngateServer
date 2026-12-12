@@ -14,13 +14,15 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"dawngate/server/internal/project"
 )
 
 // Repo is the project's public repository, whose releases Start-Client offers (built in; not a setting).
-const Repo = "Aisoga/OpenDawngateServer"
+const Repo = project.Repo
 
 // ReleasesPage is the page where a player finds every release (the hint after a failed update).
-const ReleasesPage = "https://github.com/" + Repo + "/releases/latest"
+const ReleasesPage = project.Page + "/releases/latest"
 
 // MaxZip bounds a release zip's download (today's are about 20 MB).
 const MaxZip = 512 << 20

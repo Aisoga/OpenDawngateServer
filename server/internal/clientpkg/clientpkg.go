@@ -149,6 +149,20 @@ func (p *Package) State() (fingerprint, unavailable string) {
 	return fp, p.Unavailable()
 }
 
+// Info is the release the package is made of (the server's version) and the file's size once built (0 before, or
+// while the built file is missing), for the website's public JSON.
+func (p *Package) Info() (version string, size int64) {
+	p.mu.Lock()
+	built := p.built
+	p.mu.Unlock()
+	if built != "" {
+		if st, err := os.Stat(built); err == nil {
+			size = st.Size()
+		}
+	}
+	return p.cfg.Version, size
+}
+
 // Start gives the package its Start-Client.ini and the fingerprint of the key it trusts (known once the tunnel's
 // gateway runs) and builds it in the background, so the first player doesn't wait and the log says early whether it
 // works. Requests before Start wait for it.

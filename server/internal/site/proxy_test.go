@@ -7,6 +7,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -298,7 +300,7 @@ type fakeConns struct {
 	max   int
 }
 
-func (c *fakeConns) Admit(addr string) (func(), bool, string) {
+func (c *fakeConns) Hold(addr string) (func(), bool, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.asked = append(c.asked, addr)
@@ -331,5 +333,42 @@ func TestProxyConnLimits(t *testing.T) {
 	}
 	if !strings.Contains(f.logText(), "198.51.100.4 GET /status -> 429: refused: limits: 1 connections open from 198.51.100.4") {
 		t.Errorf("log:\n%s", f.logText())
+	}
+}
+
+// SITEREH: behind the proxy a file of the operator's site folder holds none of the address's open connections (a
+// page loads some 40 at once, each over a proxy connection of its own); every other request still does.
+func TestProxyFolderFilesNotHeld(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"index.html": "home", "rules.html": "rules", "assets/app-1.js": "x",
+		"404.html": "missing"} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conns := &fakeConns{open: map[string]int{}, max: 0} // every held request refused
+	f := newProxyFixture(t, func(c *Config) { c.Conns, c.SiteDir, c.PagesOff, c.Issues = conns, dir, true, true })
+	c := newBrowser().c
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{"GET", "/", 200}, {"GET", "/rules", 200}, {"HEAD", "/assets/app-1.js", 200}, {"GET", "/assets/app-1.js", 200},
+		{"GET", "/nothing", 404}, // the folder's 404 page: no request of dgserver's
+		{"POST", "/", 429}, {"GET", "/status.json", 429}, {"GET", "/api/site/home", 429}, {"GET", "/admin", 429},
+		{"GET", "/issues", 429}, {"GET", "/dawngate/site.css", 429}, {"GET", "/api", 429},
+	} {
+		if code, _, _ := f.do(c, tc.method, tc.path, "203.0.113.9", nil); code != tc.want {
+			t.Errorf("%s %s: %d, want %d", tc.method, tc.path, code, tc.want)
+		}
+	}
+	conns.mu.Lock()
+	defer conns.mu.Unlock()
+	if len(conns.asked) != 7 {
+		t.Errorf("held %d requests, want the 7 of dgserver's own: %v", len(conns.asked), conns.asked)
 	}
 }

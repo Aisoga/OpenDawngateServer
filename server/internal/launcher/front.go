@@ -203,6 +203,9 @@ type Front struct {
 	lastStates string        // its servers' states, for the log
 	refresh    chan struct{} // asks refreshLoop for a new list now
 
+	iconMu sync.Mutex
+	icons  *ownIcons // the player copy's item icons (front_icons.go)
+
 	// AwayIdle ends an away session after this long without a datagram (front_away.go; 0: tunnel.DefaultFlowIdle)
 	AwayIdle time.Duration
 	// writeGame, when set, sends an away session's answers to the game instead of the front's listeners, and logWho
@@ -230,10 +233,12 @@ type frontSession struct {
 	awayDropped int
 
 	// icons are the history page's item icons from this server, re-encoded (front_icons.go), by file name; iconLines
-	// counts the lines about them (both under iconMu)
+	// counts the lines about them, iconPace paces the fetches (iconPaced: one had to wait; all under iconMu)
 	iconMu    sync.Mutex
 	icons     map[string]*iconEntry
 	iconLines int
+	iconPace  tokenBucket
+	iconPaced bool
 }
 
 func (s *frontSession) ports() (blaze, qos int) {
@@ -576,9 +581,12 @@ func (f *Front) serveHTTP(c net.Conn) {
 	}
 	// the game's crash and error reports (CrashRpt: a memory dump, the game's log and preferences, pictures of every
 	// screen) stay on this PC, and its web content is this Start-Client's own copy (front_scrub.go): the front answers them
-	// itself and passes only the pages' JSON to the server; the history page's item icons come from the server too, but
-	// as the front's own encoding of the picture (front_icons.go)
+	// itself and passes only the pages' JSON to the server; the history page's item icons come from the player copy, or
+	// from the server as the front's own encoding of the picture (front_icons.go)
 	fields := strings.Fields(string(first))
+	if len(fields) >= 2 && isHistoryPage(pathOf(fields[1])) {
+		f.ownIconSet() // read ahead of the page's icons
+	}
 	if len(fields) >= 2 && isItemIconRequest(pathOf(fields[1])) {
 		f.serveItemIcon(c, bufio.NewReader(rest))
 		return

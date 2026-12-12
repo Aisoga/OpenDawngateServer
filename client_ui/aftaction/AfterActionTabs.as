@@ -63,12 +63,15 @@ package {
         private static const BAR_H:Number = 34; // the tabs, the line under them and a gap: the panels start here
         private static const FONT:String = "$Body"; // the review's own text font
         private static const FONT_SIZE:int = 14;
-        private static const BRONZE:uint = 0xB3814E;
-        private static const LINE_ALPHA:Number = 0.45;
-        // per state: fill, fill alpha, border alpha, text colour (the history page's tab row)
-        private static const OFF:Array = [0x282828, 0.8, 0.2, 0x9A9D8D];
-        private static const OVER:Array = [0x282828, 0.8, 0.35, 0xCFD4B3];
-        private static const ON:Array = [0x6E4C2C, 0.9, 0.7, 0xFBEEDD];
+        private static const HAIRLINE:uint = 0x4B4A52;
+        private static const ACCENT:uint = 0xE84F37;
+        // per state: the stripe under the tab (colour, alpha), the glow above it (alpha at the stripe), the text's colour
+        // (the history page's tab row)
+        private static const OFF:Array = [HAIRLINE, 0, 0, 0xA3A1A4];
+        private static const OVER:Array = [HAIRLINE, 1, 0, 0xFFFFFF];
+        private static const ON:Array = [ACCENT, 1, 0.4, 0xFFFFFF];
+        private static const STRIPE_H:Number = 3;
+        private static const GLOW_STEPS:int = 12;
         private static const HOOK_FRAME:int = 12; // the scoreboard is placed and filled by then
         private static const GIVE_UP_FRAME:int = 600;
         private static const SCALE_CHECK_FRAMES:int = 15;
@@ -157,7 +160,7 @@ package {
             var bar:Sprite = new Sprite();
             bar.x = whole.x;
             bar.y = whole.y;
-            bar.graphics.beginFill(BRONZE, LINE_ALPHA);
+            bar.graphics.beginFill(HAIRLINE, 1);
             bar.graphics.drawRect(0, TAB_H, whole.width, 1);
             bar.graphics.endFill();
             addChild(bar);
@@ -207,20 +210,25 @@ package {
             resize();
         }
 
-        // each tab in its state's colours: a fill, a border on the top and the sides, the label
+        // each tab in its state's colours: a glow fading upwards in strips, the stripe under it, the label; the whole
+        // tab takes the mouse by a fill that doesn't show
         private function paint():void {
             for (var i:int = 0; i < tabs.length; i++) {
                 var st:Array = i == current ? ON : (i == hover ? OVER : OFF);
                 var t:Sprite = tabs[i];
                 var g:Graphics = t.graphics;
                 g.clear();
-                g.beginFill(st[0], st[1]);
-                g.drawRect(1, 1, TAB_W - 2, TAB_H - 1);
+                g.beginFill(0x000000, 0);
+                g.drawRect(0, 0, TAB_W, TAB_H);
                 g.endFill();
-                g.beginFill(BRONZE, st[2]);
-                g.drawRect(0, 0, TAB_W, 1);
-                g.drawRect(0, 1, 1, TAB_H - 1);
-                g.drawRect(TAB_W - 1, 1, 1, TAB_H - 1);
+                var strip:Number = (TAB_H - STRIPE_H) / (GLOW_STEPS + 3);
+                for (var k:int = 0; st[2] > 0 && k < GLOW_STEPS; k++) {
+                    g.beginFill(st[0], st[2] * (k + 1) / GLOW_STEPS);
+                    g.drawRect(0, (k + 3) * strip, TAB_W, strip);
+                    g.endFill();
+                }
+                g.beginFill(st[0], st[1]);
+                g.drawRect(0, TAB_H - STRIPE_H, TAB_W, STRIPE_H);
                 g.endFill();
                 var tf:TextField = t.getChildAt(0) as TextField;
                 tf.textColor = st[3];

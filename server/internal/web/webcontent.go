@@ -3,6 +3,9 @@ package web
 import (
 	"embed"
 	"io/fs"
+	"strings"
+
+	"dawngate/server/internal/project"
 )
 
 // The web content the client fetches after login (roadmap B6, docs/WEB_CONTENT.md). Once
@@ -66,7 +69,12 @@ func DynamicLoreSnap() []byte {
 // (getLocalPlayerName, requestMainMenuContent, ...). EAWebKit presumably opens it only if the host is
 // in Config_Pack.package's WebkitAllowedDomains (no session has requested it so far; patch_config.py
 // adds the host since B6, to be confirmed live in B6-live).
-func HomePage() []byte { return wwwFile("home.html") }
+//
+// The page's two fixed addresses are the project's (package project), filled in here.
+func HomePage() []byte {
+	return []byte(strings.NewReplacer("{{project.Page}}", project.Page, "{{project.DiscordInvite}}", project.DiscordInvite).
+		Replace(string(wwwFile("home.html"))))
+}
 
 // HistoryPage is our history.html beside home.html (<com>/history.html): the recent games and a match's stats from
 // games.json and game.json (history.go). The home page links to it (history.html, history.html#match=<id>) and

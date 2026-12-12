@@ -1,6 +1,7 @@
 package site
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -215,10 +216,11 @@ func apiIssueOf(d store.IssueDetail) APIIssue {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false) // JSON with nosniff: a note's <b> stays as typed
 	enc.Encode(v)
+	writeBody(w, status, buf.Bytes(), nil) // gzipped from gzipMin on, when the request accepts it (compress.go)
 }
 
 // APIError is every refusal's body.

@@ -103,7 +103,7 @@ type historyHead struct {
 	Rules string `json:"rules,omitempty"`
 	// Type is the game's type for the list's filter (PROFILE1, historyType): "practice", "standard", "draft", "custom"
 	Type string `json:"type"`
-	// Unrated: a custom game its admin made unrated (M30); such a game is in no list unless unrated=1 asks for it
+	// Unrated: a custom game its admin made unrated (M30); the page marks it (RECENTGAMES: it is in the lists)
 	Unrated bool `json:"unrated,omitempty"`
 	// MapRules are the map's own rules the match played in a few words ("Race 20 · Lv 6 · Tuned"; MAPRULES5), left out
 	// for none; MapUnrated: the map's victory (a kill race or a time limit) kept a game unrated that would otherwise
@@ -391,16 +391,11 @@ func (h *history) games(q url.Values, from net.Addr) (any, int, string, string) 
 	if !historyTypes[typ] {
 		return nil, http.StatusBadRequest, "badRequest", "type must be all, practice, standard, draft or custom"
 	}
-	unrated, ok := number(q, "unrated", 0)
+	unrated, ok := number(q, "unrated", 1)
 	if !ok || unrated > 1 {
 		return nil, http.StatusBadRequest, "badRequest", "unrated must be 0 or 1"
 	}
-	// PROFILE1 (the user's decision of 2026-11-12): a custom game its admin made Unrated is in no list (a game that
-	// simply wasn't rated, as with uneven teams or bots, is); unrated=1 keeps it (the page's ?latest=1: the review of
-	// an unrated game opens that game). The filter runs in the store's scan, so every page is full and more is right.
-	keep := func(m store.Match) bool {
-		return (unrated == 1 || !m.Unrated) && (typ == historyTypeAll || historyType(m) == typ)
-	}
+	keep := historyKeep(typ, unrated == 1)
 	me, own := h.me(q, from)
 	d := historyGames{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names, Matches: []historyMatch{},
 		Earnings: own != 0}
@@ -455,10 +450,29 @@ func (h *history) game(q url.Values, from net.Addr) (any, int, string, string) {
 	}
 	me, own := h.me(q, from)
 	d := historyGame{Version: historyVersion, ServerTime: h.now().Unix(), Names: h.names, Earnings: own != 0,
-		Match: historyMatchDetail{historyHead: h.head(m), Seats: []historySeatDetail{}, Timeline: m.Timeline,
-			ItemInfo: map[string]*historyItemInfo{}}}
-	if len(d.Match.Timeline) == 0 || !json.Valid(d.Match.Timeline) {
-		d.Match.Timeline = json.RawMessage("null")
+		Match: h.detail(m, me, own)}
+	return d, http.StatusOK, "", ""
+}
+
+// historyKeep is games.json's filter of a page's matches: the game type typ (historyTypes) and, without unrated, no
+// custom game its admin made Unrated. RECENTGAMES: every stored game is in the lists, also a custom game its admin made
+// Unrated ("unrated":true; the page marks it). unrated=0 leaves those out, and was the default up to v0.26, so the page
+// asks with unrated=1. The filter runs in the store's scan, so every page is full and more is right.
+func historyKeep(typ string, unrated bool) func(store.Match) bool {
+	return func(m store.Match) bool {
+		return (unrated || !m.Unrated) && (typ == historyTypeAll || historyType(m) == typ)
+	}
+}
+
+// detail is game.json's match: its head, every seat with the names rule (me, own as seat's), its statistics, sources,
+// items and purchases, the timeline (null when none or broken) and the items' tooltips. The site's games/{id}
+// (sitedata.go) takes it with me and own 0.
+func (h *history) detail(m store.Match, me, own int64) historyMatchDetail {
+	id := m.ID
+	d := historyMatchDetail{historyHead: h.head(m), Seats: []historySeatDetail{}, Timeline: m.Timeline,
+		ItemInfo: map[string]*historyItemInfo{}}
+	if len(d.Timeline) == 0 || !json.Valid(d.Timeline) {
+		d.Timeline = json.RawMessage("null")
 	}
 	for _, s := range m.Seats {
 		sd := historySeatDetail{historySeat: h.seat(s, me, own), Stats: map[string]int64{}, Sources: []historySource{},
@@ -478,14 +492,14 @@ func (h *history) game(q url.Values, from net.Addr) (any, int, string, string) {
 		}
 		h.seatItems(&sd, s, id)
 		for _, x := range sd.Items {
-			h.addItemInfo(d.Match.ItemInfo, x.ID)
+			h.addItemInfo(d.ItemInfo, x.ID)
 		}
 		for _, x := range sd.Purchases {
-			h.addItemInfo(d.Match.ItemInfo, x.ID)
+			h.addItemInfo(d.ItemInfo, x.ID)
 		}
-		d.Match.Seats = append(d.Match.Seats, sd)
+		d.Seats = append(d.Seats, sd)
 	}
-	return d, http.StatusOK, "", ""
+	return d
 }
 
 func (h *history) head(m store.Match) historyHead {

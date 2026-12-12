@@ -102,6 +102,7 @@ type AccountSummary struct {
 	Status    Status
 	Role      Role
 	HasHash   bool // a password is set (an account of the earlier builds may have none yet)
+	HideName  bool // the player hid the name on the public website (schema 15)
 	Level     int64
 	Created   time.Time
 	LastLogin time.Time
@@ -164,10 +165,12 @@ func (s *Store) Summary(userID int64) (AccountSummary, bool, error) {
 func summary(q querier, userID int64) (AccountSummary, error) {
 	a := AccountSummary{UserID: userID}
 	var hash, created, last string
-	if err := q.QueryRow(`SELECT email, password, status, role, level, created, last_login FROM accounts WHERE user_id = ?`,
-		userID).Scan(&a.Name, &hash, &a.Status, &a.Role, &a.Level, &created, &last); err != nil {
+	var public int64
+	if err := q.QueryRow(`SELECT email, password, status, role, level, created, last_login, public_name FROM accounts
+		WHERE user_id = ?`, userID).Scan(&a.Name, &hash, &a.Status, &a.Role, &a.Level, &created, &last, &public); err != nil {
 		return a, err
 	}
+	a.HideName = public == 0
 	a.HasHash = hash != "" && hash != LocalTrustHash
 	a.Created, _ = parseTime(created)
 	a.LastLogin, _ = parseTime(last)

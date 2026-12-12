@@ -50,11 +50,11 @@ func TestOwnershipSites(t *testing.T) {
 
 func TestOwnershipSynthetic(t *testing.T) {
 	orig := SyntheticExe()
-	on, summary, err := Patch(orig, modB, Options{})
+	on, summary, err := Patch(orig, modB, Options{NoSkinRow: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	off, offSummary, err := Patch(orig, modB, Options{NoOwnership: true})
+	off, offSummary, err := Patch(orig, modB, Options{NoOwnership: true, NoSkinRow: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,18 @@
+{{define "content"}}
+<p>This website's public data (the match history and the leaderboard that a page of this server's site may show) names
+players by their display names. You can hide yours there: your games and your place on the leaderboard stay, shown as
+"Hidden player", and nobody finds you by your name. The game itself (its leaderboard and match history) still shows
+your name to other players.</p>
+<form method="post" action="/account/privacy" autocomplete="off">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Login name
+<input name="name" value="{{.Name}}" required maxlength="64" autocomplete="username"></label>
+<label>Password
+<input type="password" name="password" required maxlength="{{.Rules.MaxPassword}}" autocomplete="current-password"{{if index .Fields "password"}} aria-invalid="true"{{end}}></label>
+{{with index .Fields "password"}}<p class="field-error">{{.}}</p>{{end}}
+<label class="check"><input type="radio" name="show" value="off" required> Hide my name on this website</label>
+<label class="check"><input type="radio" name="show" value="on"> Show my name on this website (the default)</label>
+{{with index .Fields "show"}}<p class="field-error">{{.}}</p>{{end}}
+<button type="submit">Save</button>
+</form>
+{{end}}

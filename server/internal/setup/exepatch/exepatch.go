@@ -62,6 +62,12 @@
 //     perks and gems owned), so the Collection shows their locks, prices and buy button, and shaper select's skin page
 //     and ward carousel lock what the account doesn't own; shapers stay always owned. In place: 11 type guards and two
 //     dead tests (ownership.go). On unless NoOwnership.
+//   - skinrow: the Collection's details list a shaper's default skin first in its row of skins; as shipped the row leaves
+//     it out, since it needs an offer and the default's is never looked up (skinrow.go). On unless NoSkinRow; the
+//     match host's copy leaves it out.
+//   - monitor: the match's window goes to the monitor the game's window is on: a Borderless Window there at that
+//     monitor's size, Fullscreen too (as a borderless window) when that isn't the device's adapter's monitor, and back
+//     to windowed centred there (monitor.go). On unless NoMonitor or NoDgx; the match host's copy leaves it out.
 //   - fpscap: the foreground's frame rate limit follows the Options menu's choice (60, 100, 120, 144, 165, 240; three
 //     booleans OptionFpsCapBit0..2, all off = 100) and holds each frame at a fixed length: the frame's call after the
 //     frame clock calls .dgx's fpscap piece, which every 32nd frame writes the choice into the app's foreground cap,
@@ -387,6 +393,12 @@ type Options struct {
 	NoAFKHold bool
 	// NoPauseLine leaves out the HUD's paused line (patch_client.py --pause-line off); the match host's copy sets it
 	NoPauseLine bool
+	// NoMonitor leaves the match's window on the primary monitor as shipped (patch_client.py --monitor off); the match
+	// host's copy sets it
+	NoMonitor bool
+	// NoSkinRow leaves out the default skin in the Collection's row of skins (patch_client.py --skin-row off); the match
+	// host's copy sets it
+	NoSkinRow bool
 }
 
 // Error is a refusal: the exe isn't the expected build, or the options don't fit the profile (patch_client.py's
@@ -924,6 +936,30 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 			summary += "; " + fmt.Sprintf(p.text, pieceVA)
 		}
 	}
+	// --- the match's window on the monitor the game's window is on
+	for _, s := range monitorSites() {
+		if err := expect(s.va, s.orig, "a display-mode site (MONITORSEL)"); err != nil {
+			return nil, "", err
+		}
+	}
+	if !o.NoDgx && !o.NoMonitor {
+		if !(dragState+dragStateRoom <= monitorState && monitorFlag+1 <= pauseLineState) {
+			return nil, "", fmt.Errorf("the monitor piece's state doesn't fit into .tls's slack")
+		}
+		if err := expect(monitorState, make([]byte, monitorFlag+1-monitorState), "unused slack after the drag grab's state"); err != nil {
+			return nil, "", err
+		}
+		binary.LittleEndian.PutUint32(data[tls.headerAt+8:], tlsRaw) // map .tls's slack (VirtualSize = SizeOfRawData)
+		pieceVA, err := dgxPlace(data, "monitor", monitorCode())
+		if err != nil {
+			return nil, "", err
+		}
+		for _, s := range monitorSites() {
+			write(s.va, s.new)
+		}
+		summary += fmt.Sprintf("; the match's window on the monitor the game's window is on: Borderless there, Fullscreen "+
+			"borderless there when it isn't the device's monitor, back to windowed there (cave at 0x%08x)", pieceVA)
+	}
 	if !o.NoDgx {
 		summary += fmt.Sprintf("; an executable section .dgx at 0x%08x (%d bytes) for later patches", dgxVA, dgxSize)
 	}
@@ -948,17 +984,25 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		}
 		summary += "; skins and wards owned by the inventory (the Collection's locks, shaper select), shapers always"
 	}
+	// --- a shaper's default skin in the Collection's row of skins
+	if err := expect(skinRowSite, skinRowOrig, "the Collection's default skin"); err != nil {
+		return nil, "", err
+	}
+	if !o.NoSkinRow {
+		write(skinRowSite, skinRowNew)
+		summary += "; the Collection's row of skins shows a shaper's default skin too"
+	}
 	return data, summary, nil
 }
 
 // Description is what an exe carries (patch_client.py's describe, --show), by key: redirector, bind, appdata,
 // documents, raknet_loopback, ca_sha256, ca_flag, laa, preload, maptable, rating, heaplocks, numfmt, averages, fade,
-// dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold, pauseline (DescriptionKeys, in
-// --show's order).
+// dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold, pauseline, skinrow,
+// monitor (DescriptionKeys, in --show's order).
 type Description map[string]string
 
 // DescriptionKeys are Description's keys in patch_client.py --show's order.
-var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline"}
+var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor"}
 
 // HostKeys are what a match host's copy must carry (setup_all.py's HOST_KEYS): its sockets are the harness's.
 var HostKeys = []string{"redirector", "appdata", "documents"}
@@ -1128,6 +1172,14 @@ func Describe(data []byte) (Description, error) {
 	for _, p := range pausePatches() {
 		out[p.name] = describePause(img, out["dgx"], p)
 	}
+	out["skinrow"] = "unknown"
+	switch site := at(skinRowSite, len(skinRowOrig)); {
+	case bytes.Equal(site, skinRowNew):
+		out["skinrow"] = "on"
+	case bytes.Equal(site, skinRowOrig):
+		out["skinrow"] = "as-shipped"
+	}
+	out["monitor"] = describePause(img, out["dgx"], pausePatch{name: "monitor", code: monitorCode(), sites: monitorSites()})
 	return out, nil
 }
 

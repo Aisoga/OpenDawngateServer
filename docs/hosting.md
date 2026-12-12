@@ -98,6 +98,8 @@ gateway_pin = <the whole key>
 
 Its first start puts your server into the player's server list, preselects it and trusts the key. A player who already trusted another key for your server keeps that one: the key in the file is not taken over it. The key is public; never hand out any file from `Dawngate-Data\certs`.
 
+Without such a file, a release's first start puts the project's public server `opendawngate.com` into a new server list and selects it; your players then pick your server with `Start-Client.exe <address>` or **ADD SERVER**, which selects yours from then on. A `Start-Client.ini` that names your server (this one, or the ready package's below) gets no public server: the list starts with yours.
+
 If you change the server's address later, the server makes new certificates and a new key for it (in `Dawngate-Data\certs\<new address>`), so players add the new address and confirm its key once.
 
 ## Hosting on the internet
@@ -149,7 +151,7 @@ The key is in `Dawngate-Data\certs\<address>\`. Keep it private, and keep it. If
 
 ### Hand out a ready package
 
-With `client_package = on` in `Start-Server.ini`, your server hands out the game client ready for your server: the Windows release of the server's own version, with a `Start-Client.ini` next to `Start-Client.exe` that names your address (and your tunnel port, if it isn't 42128) and trusts your server's key. A player downloads it from your website's **Download** page (`https://<your website>/download`), unzips it into a folder of its own, starts `Start-Client.exe` and logs in: your server is preselected, and there is no key to compare. The page also shows your key's fingerprint and the three steps. The package never contains the game: `Start-Client.exe` sets the game up from `Dawngate.zip` as usual.
+With `client_package = on` in `Start-Server.ini`, your server hands out the game client ready for your server: the Windows release of the server's own version, with a `Start-Client.ini` next to `Start-Client.exe` that names your address (and your tunnel port, if it isn't 42128) and trusts your server's key. A player downloads it from your website's **Download** page (`https://<your website>/download`), unzips it into a folder of its own, starts `Start-Client.exe` and logs in: your server is preselected (not the project's public server), and there is no key to compare. The page also shows your key's fingerprint and the three steps. The package never contains the game: `Start-Client.exe` sets the game up from `Dawngate.zip` as usual.
 
 - The file is `OpenDawngate-<name>.zip`, where `<name>` is your `web_domain`, else your address. It is always the release of the version your server runs, so it fits your server; `Start-Server.exe` names the page when it starts.
 - The server downloads that release from github.com once (from the project's releases page; the size and checksum GitHub gives and every file's checksum in the release's `BUILD.txt` are checked) and keeps the package in `Dawngate-Data\data\client-package\<version>\`. After an update of the server, the first start makes the package of the new version and deletes the old one. This download is the server's only outgoing connection besides the website's certificate, which is why the option is off by default.
@@ -291,8 +293,11 @@ name and the text.
 **The issue tracker** (`issues = on` in `Start-Server.ini`, off by default) adds the pages *Check the rules* at
 `https://<server address>/issues`. The server's rules are partly guesses about how the original game played; there
 players log in with their game account, read each guess and what to look for, and say whether it looks correct or
-wrong in a video of the original game: a note and up to three YouTube links with a time. Only logged-in players see
-the pages and the claims. The server stores a link's video id and time only and never contacts YouTube; the pages
+wrong in a video of the original game: a note and up to three YouTube links with a time. These pages need a login;
+the same list and claims are also public data for your own site (`/api/site/rules`, in the
+[reference](reference.md#check-the-rules)), readable by anyone, where a player who hid their name shows as
+*Hidden player*. With your own site and `web_pages = off`, `/issues` sends players to your page `/rules` instead,
+which builds *Check the rules* from that data. The server stores a link's video id and time only and never contacts YouTube; the pages
 show plain links, no embedded videos. A player's claims are part of their data download and are deleted with their
 account; mention them in your `privacy.html` if you have one (the default privacy text already does).
 
@@ -322,6 +327,39 @@ the [reference](reference.md#the-issue-trackers-api), the login check under
 [checking logins](reference.md#checking-logins).
 
 **Your own pages:** put HTML fragments named `privacy.html`, `terms.html` and `about.html` into `Dawngate-Data\data\site`, and the website shows them. A public server should have a privacy page that says who runs it and what it keeps.
+
+### Your own website
+
+The server can serve a whole site of your own beside its endpoints: a folder of static files (HTML, CSS, scripts,
+pictures), for example the output of a static site generator. In `Start-Server.ini`:
+
+```ini
+web_site_dir = D:\Sites\dawngate\current
+web_pages = off
+```
+
+- `web_site_dir` is the folder, relative to `Start-Server.exe`'s folder or a full path. The server answers every
+  address its own pages and endpoints leave free from it: `/` is `index.html`, `/news` is the file `news`, else
+  `news.html`, else `news/index.html`, and an address without a file gets your `404.html` with the status 404.
+- `web_pages = off` turns the server's own pages for players off (`/`, `/signup`, `/password`, `/account/...`,
+  `/status`, `/privacy`, `/terms`, `/download`), so your files take those addresses. The game's login screen links to
+  `/`, `/signup`, `/password`, `/terms` and `/privacy`: give your site a page at each (and `/download` if you hand out
+  a package). `/status.json`, `/api/...`, `/admin` and the package's file
+  `/dawngate/download/<file>.zip` stay as they are; with the issue tracker on, `/issues` and `/issues/<id>` redirect to
+  your `/rules` and `/rules/?id=<id>` (give your site that page); your folder never answers under `/api`, `/admin`, `/issues`,
+  `/status.json` or `/dawngate`.
+- **Updating your site without a restart:** the server reads the folder at each request. Keep each version of your
+  site in a folder of its own and point `web_site_dir` at a link (`current`) to the one in use; to switch, point the
+  link at another folder (on Windows a junction: `mklink /J current site-2`; on Linux `ln -sfn site-2 current`).
+- The rules your files get: only GET and HEAD; names starting with a dot (`.git`, `.env`) and anything outside the
+  folder are never served. Your pages may load scripts, styles, pictures, fonts, audio and video from your own site only (no inline
+  script, nothing from another site: the `Content-Security-Policy` is `default-src 'none'; script-src 'self';
+  style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; form-action 'self';
+  frame-ancestors 'none'; base-uri 'none'`). Files under `/assets/` are cached by browsers for a year, so give them a
+  new name whenever their content changes (most site generators put a hash into the name); every other file is
+  checked with the server at each visit.
+- Your pages can read the server's numbers from `/status.json`. The admin page and the issue tracker keep their own
+  look.
 
 ## Announcements
 
@@ -1288,6 +1326,8 @@ How this differs from the server's own website:
 - The server makes no certificate and never contacts Let's Encrypt; certbot renews nginx's certificate.
 - The server's website listens only on a loopback address. It refuses to listen anywhere else in this mode, so it is never reachable without nginx.
 - The server takes each player's address from the headers nginx sets (the last entry of `X-Forwarded-For`, or `X-Real-IP`), and only from connections that come from the machine itself. The limits, the sign-up limit per address and the logs use that address. Keep the four `proxy_set_header` lines: without them every player would seem to come from `127.0.0.1`.
+- The server compresses the website's text itself (gzip, for browsers that accept it), so nginx's default settings are enough: `gzip on` alone compresses only HTML, and nginx never compresses an answer twice. Browsers keep the site's hashed files for a year and check its pages at each visit, which costs a short `304` answer.
+- Requests larger than 1 MB get nginx's own `413` page (its `client_max_body_size`); the server's forms and JSON take far less.
 - The game itself doesn't go through nginx: players still need **TCP and UDP 42128** open ([Ports and the firewall on Linux](#ports-and-the-firewall-on-linux)). Ports 80 and 443 are nginx's, and are usually open already for your other sites.
 - The game's *Sign up now!* and *Forgot Password?* links lead to `https://<your domain>/` as before.
 

@@ -555,7 +555,7 @@ func TestMapRulesResultWords(t *testing.T) {
 	if d := msg.Embeds[0].Description; d != "Team 2 won the kill race 20–3 after 13:25" {
 		t.Errorf("the post: %q", d)
 	}
-	if x := recentResultOf(r, c); x.Kills == nil || *x.Kills != [2]int64{3, 20} {
+	if x := recentResultOf(r, nil, c); x.Kills == nil || *x.Kills != [2]int64{3, 20} {
 		t.Errorf("the home page's score: %+v", x.Kills)
 	}
 	// MAPRULES8 (maprules8_custom1g: "won the kill race 0–0"): the live host's seatStats of a human has no kills (only the

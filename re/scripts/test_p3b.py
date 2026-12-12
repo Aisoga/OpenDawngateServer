@@ -5,7 +5,7 @@ What setup_all.py would make for the same server address and the same CA (the CA
 references are computed with the Go setup's own ca_modulus.bin):
   client exe     patch_client.patch_bytes(untouched exe, CA, local or lan profile, the address)
   host exe       patch_client.patch_bytes(untouched exe, CA, "local", 127.0.0.1, fpscap=False,
-                 pausekey=False, pausemenu=False, afkhold=False)  (setup_all.py's host exe step)
+                 pausekey=False, pausemenu=False, afkhold=False, pauseline=False, skinrow=False, monitor=False)  (setup_all.py's host exe step)
   client config  patch_config.patched_package(untouched package, --host <address>) for the three packages
   host config    the same with --host 127.0.0.1
   host DLL       PhysXLoader.dll = the release's dgsim.dll, PhysXLoader_orig.dll = the game's loader, dgsim.ini =
@@ -203,7 +203,8 @@ def main(argv):
         exes.append(("host exe", host, "local", LOCAL, modulus, None, False))
     for name, copy, prof, srv_host, ca_mod, suffix, fpscap in exes:
         want, _ = patch_client.patch_bytes(orig_exe, ca_mod, prof, None, srv_host, None, suffix, fpscap=fpscap,
-                                           pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap)
+                                           pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap,
+                                           pauseline=fpscap, skinrow=fpscap, monitor=fpscap)
         got = read(j(copy, EXE))
         r.check(got == want, f"{name} = patch_client.py {prof} {srv_host}", f"{sha(got)[:16]} vs {sha(want)[:16]}")
         print(f"{name}: {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")

@@ -12,7 +12,10 @@
 <tr>
 <td>{{.UserID}}{{if eq .Role 1}} <b>admin</b>{{end}}{{if .Self}} (you){{end}}</td>
 <td>{{.Name}}{{if not .HasHash}} <span class="muted">(no password yet)</span>{{end}}</td>
-<td>{{.Displays}}</td>
+<td>{{.Displays}}{{if not .Deleted}}<br>{{if .HideName}}<span class="muted">hidden on the public site</span>{{end}}
+<form method="post" action="/admin/accounts/publicname">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}">
+{{if .HideName}}<input type="hidden" name="show" value="on"><button type="submit" class="small">Show the name</button>{{else}}<input type="hidden" name="show" value="off"><button type="submit" class="small">Hide the name</button>{{end}}</form>{{end}}</td>
 <td>{{.Status}}</td>
 <td>{{.Created}}<br>{{.LastLogin}}</td>
 <td>{{if $.Admin.Economy}}<a href="/admin/accounts/inventory?id={{.UserID}}">Inventory</a>
@@ -42,6 +45,8 @@ when it is an admin, or when the server makes the skin free for everyone{{if .Ad
 A grant or revoke counts from the account's next shaper select; a revoke also ends the saved choice of the skin.</p>{{end}}
 <p class="note">At most 50 accounts, newest first. A status change acts at the account's next login (a disabled or
 banned player's client shows the game's own refusal); a player logged in keeps its session until it logs out.
-Delete removes the personal data as the player's own deletion does; the match history stays without the name.</p>
+Delete removes the personal data as the player's own deletion does; the match history stays without the name.
+Hide the name sets the player's own choice for the website's public data (the match history and leaderboard a page of
+the site reads): the name shows as "Hidden player" and isn't found by a search; the game's own pages don't change.</p>
 {{else}}<p>No account matches.</p>{{end}}
 {{end}}

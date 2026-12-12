@@ -109,7 +109,7 @@ func TestPipeConn(t *testing.T) {
 	}
 	var s setActivity
 	json.Unmarshal(f.JSON, &s)
-	if s.Args.Pid != 7 || string(s.Args.Activity) != `{"details":"In the menu"}` {
+	if s.Args.Pid != 7 || string(s.Args.Activity) != `{"details":"In the menu","details_url":"https://discord.gg/Yhptg3QJUH"}` {
 		t.Errorf("%s", f.JSON)
 	}
 	WriteFrame(srv, OpFrame, map[string]any{"cmd": "SET_ACTIVITY", "evt": nil, "nonce": s.Nonce})

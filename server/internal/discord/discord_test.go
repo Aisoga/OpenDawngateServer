@@ -17,6 +17,7 @@ import (
 type fakeApp struct {
 	t      *testing.T
 	refuse bool
+	noURLs string // what an activity with links gets: "" taken, "error" an ERROR answer, "hang up" the connection's end
 	frames chan Frame
 	mu     sync.Mutex
 	conns  []net.Conn
@@ -70,6 +71,14 @@ func (a *fakeApp) serve(c net.Conn) {
 				Nonce string          `json:"nonce"`
 			}
 			json.Unmarshal(f.JSON, &m)
+			if a.noURLs != "" && strings.Contains(string(m.Args), "_url") {
+				if a.noURLs == "hang up" {
+					return
+				}
+				WriteFrame(c, OpFrame, map[string]any{"cmd": m.Cmd, "evt": "ERROR", "nonce": m.Nonce,
+					"data": map[string]any{"code": 4000, "message": `child "activity" fails because ["details_url" is not allowed]`}})
+				continue
+			}
 			WriteFrame(c, OpFrame, map[string]any{"cmd": m.Cmd, "data": m.Args, "evt": nil, "nonce": m.Nonce})
 		case OpPing:
 			writeRaw(c, OpPong, f.JSON)
@@ -161,8 +170,10 @@ func TestHandshakeAndActivity(t *testing.T) {
 	if s.Args.Pid != 4242 || s.Nonce == "" {
 		t.Errorf("pid %d nonce %q", s.Args.Pid, s.Nonce)
 	}
-	want := `{"details":"In match · PvP","state":"In a party","timestamps":{"start":1760000000},` +
-		`"assets":{"large_image":"logo","large_text":"Dawngate"},"party":{"size":[3,5]}}`
+	want := `{"details":"In match · PvP","details_url":"https://discord.gg/Yhptg3QJUH","state":"In a party",` +
+		`"state_url":"https://discord.gg/Yhptg3QJUH","timestamps":{"start":1760000000},` +
+		`"assets":{"large_image":"logo","large_text":"Dawngate","large_url":"https://github.com/Aisoga/OpenDawngateServer"},` +
+		`"party":{"size":[3,5]}}`
 	if string(s.Args.Activity) != want {
 		t.Errorf("activity\n got %s\nwant %s", s.Args.Activity, want)
 	}
@@ -180,11 +191,15 @@ func TestHandshakeAndActivity(t *testing.T) {
 
 func TestMinimalActivity(t *testing.T) {
 	a := &Activity{Details: "In the menu"}
-	b, _ := json.Marshal(a.JSON())
+	b, _ := json.Marshal(a.JSON(false))
 	if string(b) != `{"details":"In the menu"}` {
 		t.Errorf("%s", b)
 	}
-	if b, _ := json.Marshal((*Activity)(nil).JSON()); string(b) != "null" {
+	// a link only beside its own text
+	if b, _ := json.Marshal(a.JSON(true)); string(b) != `{"details":"In the menu","details_url":"https://discord.gg/Yhptg3QJUH"}` {
+		t.Errorf("with links: %s", b)
+	}
+	if b, _ := json.Marshal((*Activity)(nil).JSON(true)); string(b) != "null" {
 		t.Errorf("nil: %s", b)
 	}
 }
@@ -216,6 +231,71 @@ func TestPingPong(t *testing.T) {
 		t.Fatalf("PONG: %v op %d %s", err, f.Op, f.JSON)
 	}
 	go io.Copy(io.Discard, server) // the clear at Close
+}
+
+// An app that refuses the links' fields gets the activity again without them, MinGap later, and no links for the rest
+// of the connection; the Join secret stays. A new connection tries them again.
+func TestLinksRefused(t *testing.T) {
+	app := newFakeApp(t)
+	app.noURLs = "error"
+	var l logLines
+	o := fastOptions(app, &l)
+	o.MinGap = 100 * time.Millisecond
+	p := New(o)
+	defer p.Close()
+	set := func(want, not string) {
+		t.Helper()
+		f, ok := app.next(OpFrame, 2*time.Second)
+		if !ok {
+			t.Fatal("no SET_ACTIVITY")
+		}
+		if s := string(decodeSet(t, f).Args.Activity); !strings.Contains(s, want) || (not != "" && strings.Contains(s, not)) {
+			t.Fatalf("%s: want %s, not %s", s, want, not)
+		}
+	}
+	p.Set(&Activity{Details: "In the menu", LargeImage: "logo", PartySize: 1, PartyMax: 5, PartyID: "p1", JoinSecret: "s1"})
+	set(`"details_url"`, "")
+	refusedAt := time.Now()
+	set(`"secrets":{"join":"s1"}`, "_url")
+	if d := time.Since(refusedAt); d < o.MinGap/2 {
+		t.Errorf("sent again after %s", d)
+	}
+	p.Set(&Activity{Details: "In queue"})
+	set("In queue", "_url")
+	if f, ok := app.next(OpFrame, 300*time.Millisecond); ok {
+		t.Errorf("sent again: %s", f.JSON)
+	}
+	if !l.has("the app refused the activity (4000 child") || !l.has("without links") {
+		t.Errorf("log %q", l.lines)
+	}
+	app.quit()
+	set(`"details_url"`, "")
+	set("In queue", "_url")
+	time.Sleep(50 * time.Millisecond)
+	p.Close()
+	set("null", "In queue")
+}
+
+// An app that ends the connection at an activity with links gets it without them on the next connection.
+func TestLinksHangUp(t *testing.T) {
+	app := newFakeApp(t)
+	app.noURLs = "hang up"
+	var l logLines
+	p := New(fastOptions(app, &l))
+	defer p.Close()
+	p.Set(&Activity{Details: "In the menu"})
+	for i, links := range []bool{true, false} {
+		f, ok := app.next(OpFrame, 2*time.Second)
+		if !ok {
+			t.Fatal("no SET_ACTIVITY")
+		}
+		if got := strings.Contains(string(decodeSet(t, f).Args.Activity), "_url"); got != links {
+			t.Errorf("connection %d: links %v: %s", i+1, got, f.JSON)
+		}
+	}
+	if f, ok := app.next(OpFrame, 300*time.Millisecond); ok {
+		t.Errorf("sent again: %s", f.JSON)
+	}
 }
 
 func TestClearOnClose(t *testing.T) {
@@ -382,10 +462,17 @@ func TestPipeNames(t *testing.T) {
 
 func TestJoinActivityJSON(t *testing.T) {
 	a := &Activity{Details: "In the menu", State: "In a party", PartySize: 2, PartyMax: 5, PartyID: "p1", JoinSecret: "dg1/x/y/z"}
-	b, _ := json.Marshal(a.JSON())
+	b, _ := json.Marshal(a.JSON(false))
 	want := `{"details":"In the menu","state":"In a party","party":{"id":"p1","size":[2,5],"privacy":1},"secrets":{"join":"dg1/x/y/z"}}`
 	if string(b) != want {
 		t.Errorf("\n got %s\nwant %s", b, want)
+	}
+	// the links go together with the join secret (buttons couldn't)
+	b, _ = json.Marshal(a.JSON(true))
+	want = `{"details":"In the menu","details_url":"https://discord.gg/Yhptg3QJUH","state":"In a party",` +
+		`"state_url":"https://discord.gg/Yhptg3QJUH","party":{"id":"p1","size":[2,5],"privacy":1},"secrets":{"join":"dg1/x/y/z"}}`
+	if string(b) != want {
+		t.Errorf("with links\n got %s\nwant %s", b, want)
 	}
 	if !strings.HasSuffix(a.String(), ", joinable") {
 		t.Errorf("%s", a)
@@ -398,7 +485,7 @@ func TestJoinActivityJSON(t *testing.T) {
 		{Details: "x", PartySize: 2, PartyMax: 5, PartyID: "p1", JoinSecret: strings.Repeat("a", MaxSecret+1)},
 		{Details: "x", PartyID: "p1", JoinSecret: "s1"},
 	} {
-		b, _ := json.Marshal(c.JSON())
+		b, _ := json.Marshal(c.JSON(true))
 		if strings.Contains(string(b), "secrets") || strings.Contains(string(b), "privacy") {
 			t.Errorf("%+v: %s", c, b)
 		}

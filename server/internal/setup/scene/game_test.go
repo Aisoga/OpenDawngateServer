@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,21 @@ func TestGame(t *testing.T) {
 	}
 	if len(sm.Objects) != 7404 || drawn < 6700 || sm.Size < 500 {
 		t.Errorf("SM_Map_v5: %d objects, %d with a model, size %v", len(sm.Objects), drawn, sm.Size)
+	}
+	// the water markers' planes: SM_Map_v5 has 80 (_D_Water 70, _D_VFX 10); Water_Chasms.noun-12 is Chasm_wm_2's
+	// 57-m square at scale 0.88, turned 50.29 degrees
+	waters, chasm := 0, (*Water)(nil)
+	for _, o := range sm.Objects {
+		if o.Water != nil {
+			waters++
+			if o.Name == "Water_Chasms.noun-12" {
+				chasm = o.Water
+			}
+		}
+	}
+	if waters != 80 || chasm == nil || math.Abs(chasm.Size[0]-57*0.88) > 1e-3 || math.Abs(chasm.Rot-50.28893) > 1e-3 ||
+		chasm.Mask != "environments/anshavar/textures/chasm_wm_2.dds" || !chasm.Enabled || chasm.Type != "Water" {
+		t.Errorf("SM_Map_v5: %d water markers, Water_Chasms.noun-12 %+v", waters, chasm)
 	}
 	if n := as.Noun("GuardianMortal_v5.Noun"); n == nil || n.GraphicsScale != 2.1 || !strings.Contains(n.Model, "titan01") {
 		t.Errorf("GuardianMortal_v5: %+v", n)

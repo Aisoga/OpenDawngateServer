@@ -11,9 +11,13 @@ friends, recent players and blocked lists.</li>
 <li>Logs of the connections: your internet address, your login name and what the game asked for (no password), kept
 as long as the operator sets (30 days by default).</li>
 <li>For the cap on new accounts: how many accounts each internet address made today (no names).</li>
-{{if .Issues}}<li>Your claims on the issue tracker (<a href="/issues">Check the rules</a>): whether a guess looks correct or wrong, your note and the YouTube links (only the video ids and times), when you made and changed them. Every player logged into the tracker sees them with your display name. They are deleted with your account and are part of your data download.</li>{{end}}
+<li>What this website shows everyone: the server's match history (each game's players by display name, their shapers
+and scores) and its leaderboard, as the game shows them, for pages of this site to show. Never a login name or an
+internet address. You can <a href="/account/privacy">hide your name</a> there: your games and your place stay, shown as
+"Hidden player", and nobody finds you by your name; the game itself still shows your name to other players.</li>
+{{if .Issues}}<li>Your claims on the issue tracker (<a href="/issues">Check the rules</a>): whether a guess looks correct or wrong, your note and the YouTube links (only the video ids and times), when you made and changed them. Anyone who opens the tracker can read them, with your display name (shown as "Hidden player" to everyone but you if you hide your name on this website's public pages; players logged into the tracker's own pages see the name). They are deleted with your account and are part of your data download.</li>{{end}}
 </ul>
 <p>You can <a href="/account/data">download your data</a> or <a href="/account/delete">delete your account</a> on
-this site. The site sets one cookie, only to protect its forms{{if .Issues}}, and while you are logged into the issue tracker a second one that keeps you logged in (at most 30 days){{end}}; it has no tracking and no script.</p>
+this site. The site sets one cookie, only to protect its forms, and while you are logged in{{if .Issues}} (also into the issue tracker){{end}} a second one that keeps you logged in (at most 30 days); it has no tracking and no script.</p>
 {{end}}
 {{end}}

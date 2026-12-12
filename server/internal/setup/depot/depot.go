@@ -56,6 +56,13 @@ func OpenData(dir string) (*Depot, error) {
 	if len(names) == 0 {
 		return nil, fmt.Errorf("depot: no .snap archives in %s", dir)
 	}
+	return OpenArchives(dir, names...)
+}
+
+// OpenArchives mounts only the named archives of a Data folder (the indexes of all of build 854's take about a
+// second), for a reader that knows which archive holds its files.
+func OpenArchives(dir string, names ...string) (*Depot, error) {
+	names = append([]string(nil), names...)
 	sort.SliceStable(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
 	d := &Depot{entries: map[string]ref{}, files: map[int]*os.File{}}
 	for k, n := range names {

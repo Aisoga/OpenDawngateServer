@@ -7,8 +7,9 @@ import (
 	"strings"
 )
 
-// Script is an ability or modifier script after its main function ran: the name it registered
-// (nAbility.RegisterAbility) and the table it built under that name (its fields and handlers).
+// Script is an ability, modifier or condition script after its main function ran: the name it registered
+// (nAbility.RegisterAbility, nModifier.RegisterModifier, nCondition.RegisterCondition) and the table it built under
+// that name (its fields and handlers).
 type Script struct {
 	Name  string
 	Table *Table
@@ -52,7 +53,7 @@ func Load(data []byte) (*Script, error) {
 }
 
 var (
-	srcRegister = regexp.MustCompile(`nAbility\.RegisterAbility\(\s*"([^"]+)"\s*\)`)
+	srcRegister = regexp.MustCompile(`n(?:Ability\.RegisterAbility|Modifier\.RegisterModifier|Condition\.RegisterCondition)\(\s*"([^"]+)"\s*[,)]`)
 	srcField    = regexp.MustCompile(`(?m)^(\w+)\.(\w+)\s*=\s*(.+?)\s*$`)
 	srcGUID     = regexp.MustCompile(`^nUtil\.ToGUID\(\s*"([^"]*)"\s*\)$`)
 	srcSPID     = regexp.MustCompile(`^nUtil\.SPID\(\s*"([^"]*)"\s*\)$`)

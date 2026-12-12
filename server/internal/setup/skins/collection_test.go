@@ -1,6 +1,7 @@
 package skins
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -111,4 +112,73 @@ func names(fs []snap.File) []string {
 		out = append(out, f.Name)
 	}
 	return out
+}
+
+// The Collection's details row (exepatch's skinrow shows the list's first entry too): each of build 854's shapers,
+// the collection items of type shaper, has its default skin, the item's own Noun, first in its Noun's skin list,
+// fits the row with its shipped skins, and every skin of the list has the row's picture (purchaseIcon). Logs the
+// skins per shaper.
+func TestSkinRowEveryShaperGame(t *testing.T) {
+	g := newGame(t, testgame.Read(t, "AssetData.snap"))
+	const pre, post = "assetdata/binary/", ".collectionitem.bin"
+	lists := map[string][]string{}
+	for name := range g.byName {
+		if !strings.HasPrefix(name, pre) || !strings.HasSuffix(name, post) {
+			continue
+		}
+		_, item, _, err := g.parse("CollectionItem", strings.TrimSuffix(strings.TrimPrefix(name, pre), ".bin"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if member(item, "type") != `"shaper"` {
+			continue
+		}
+		p, _ := item.Get("parentAsset")
+		def, _ := p.(string)
+		_, noun, _, err := g.parse("Noun", def)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		p, _ = noun.Get("parentNoun")
+		parent, _ := p.(string)
+		_, shaper, _, err := g.parse("Noun", parent)
+		if err != nil {
+			t.Errorf("%s (%s): %v", name, def, err)
+			continue
+		}
+		raw, _ := shaper.Get("skin")
+		list, _ := raw.([]any)
+		var row []string
+		for _, el := range list {
+			row = append(row, fmt.Sprint(el))
+			_, n, _, err := g.parse("Noun", fmt.Sprint(el))
+			if err != nil {
+				t.Errorf("%s: %v", parent, err)
+				continue
+			}
+			raw, _ := n.Get("iconData")
+			icons, _ := raw.(*assetdata.Object)
+			if icons == nil {
+				t.Errorf("%s: %s has no iconData", parent, el)
+				continue
+			}
+			if icon := member(icons, "purchaseIcon"); !strings.Contains(icon, ".") {
+				t.Errorf("%s: %s has no row picture: %s", parent, el, icon)
+			}
+		}
+		if len(row) == 0 || !strings.EqualFold(row[0], def) {
+			t.Errorf("%s: skin list %v, want %s first", parent, row, def)
+		}
+		if len(row) > MaxShaperSkins {
+			t.Errorf("%s: %d skins", parent, len(row))
+		}
+		lists[parent] = row
+	}
+	if len(lists) != 42 {
+		t.Errorf("%d shapers, want 42", len(lists))
+	}
+	for p, r := range lists {
+		t.Logf("%d %s %v", len(r), p, r)
+	}
 }

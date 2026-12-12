@@ -149,6 +149,9 @@ type Claim struct {
 	Created    time.Time    `json:"created"`
 	Updated    time.Time    `json:"updated"`
 	Hidden     bool         `json:"hidden,omitempty"` // hidden by an admin: not shown, not counted
+	// NameHidden: the claim's player opted out of names on the public site (accounts.public_name = 0, SetPublicName);
+	// the public JSON shows a placeholder, the admin side and the API the name
+	NameHidden bool `json:"-"`
 }
 
 // Evidence is what the claim brings.
@@ -404,12 +407,13 @@ func (s *Store) ListIssues(f IssueFilter) ([]IssueRow, error) {
 // claimColumns reads a claim with its account's display name (c is issue_claims, i issues).
 const claimColumns = `c.id, c.issue_id, i.title, c.user_id,
 	COALESCE((SELECT name FROM personas p WHERE p.user_id = c.user_id ORDER BY pos LIMIT 1), ''),
-	c.stance, c.note, c.created, c.updated, c.hidden`
+	c.stance, c.note, c.created, c.updated, c.hidden,
+	COALESCE((SELECT public_name = 0 FROM accounts a WHERE a.user_id = c.user_id), 0)`
 
 func scanClaim(r interface{ Scan(...any) error }, c *Claim) error {
 	var created, updated string
 	if err := r.Scan(&c.ID, &c.IssueID, &c.IssueTitle, &c.UserID, &c.Persona, &c.Stance, &c.Note, &created, &updated,
-		&c.Hidden); err != nil {
+		&c.Hidden, &c.NameHidden); err != nil {
 		return err
 	}
 	c.Created, c.Updated = parseOptTime(created), parseOptTime(updated)

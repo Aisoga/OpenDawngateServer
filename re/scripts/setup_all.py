@@ -670,7 +670,7 @@ class Setup:
     def step_exe(self, step, copy, modulus_file, profile, server_host, client_bind=None, exact=True, fpscap=True):
         """fpscap=False for the match host's copy (FPSCAP, FPSCAP2: patch_client.py --fps-cap off, as the Go setup's
         host options: the host runs no client frame loop; PAUSE2: also --pause-key off --pause-menu off --afk-hold off,
-        PAUSE2c --pause-line off, the pause's client side)."""
+        PAUSE2c --pause-line off, the pause's client side; COLLBASE --skin-row off; MONITORSEL --monitor off)."""
         import patch_client as pc
         exe = os.path.join(copy, *EXE.split("/"))
         base = self.base_of(step, copy, EXE)
@@ -681,7 +681,7 @@ class Setup:
         try:
             want, _summary = pc.patch_bytes(read(base), read(modulus_file), profile, None, server_host, client_bind,
                                             fpscap=fpscap, pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap,
-                                            pauseline=fpscap)
+                                            pauseline=fpscap, skinrow=fpscap, monitor=fpscap)
         except pc.PatchError as e:
             return self.report(FAILED, step, str(e))
         want_d = pc.describe(want)
@@ -715,7 +715,7 @@ class Setup:
         cmd = [exe, modulus_file, "--profile", profile, "--server-host", server_host]
         if not fpscap:
             cmd += ["--fps-cap", "off", "--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off",
-                    "--pause-line", "off"]
+                    "--pause-line", "off", "--skin-row", "off", "--monitor", "off"]
         if client_bind:
             cmd += ["--client-bind", client_bind]
         if self.script("patch_client.py", *cmd) or (read(exe) != want):

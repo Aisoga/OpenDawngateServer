@@ -17,8 +17,10 @@ import (
 	"strings"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/setup/assetdata"
 	"dawngate/server/internal/setup/dds"
 	"dawngate/server/internal/setup/depot"
+	"dawngate/server/internal/setup/snap"
 )
 
 // Art says what the art beside a content file holds and what ArtCheck found out of date.
@@ -166,18 +168,11 @@ func WriteArt(gameDir, contentFile string, c *content.Content) (Art, error) {
 				return a, err
 			}
 		} else {
-			raw, err := d.Read(j.src)
+			b, err := texturePNG(d, j.src)
 			if err != nil {
-				return a, fmt.Errorf("gamecontent: %s: %w", j.src, err)
+				return a, err
 			}
-			w, h, rgba, err := dds.Decode(raw)
-			if err != nil {
-				return a, fmt.Errorf("gamecontent: %s: %w", j.src, err)
-			}
-			for w > content.ArtSize || h > content.ArtSize {
-				w, h, rgba = dds.Downsample(w, h, rgba)
-			}
-			if err := writePNG(j.dst, w, h, rgba); err != nil {
+			if err := writeFile(j.dst, b); err != nil {
 				return a, err
 			}
 		}
@@ -186,13 +181,83 @@ func WriteArt(gameDir, contentFile string, c *content.Content) (Art, error) {
 	return a, nil
 }
 
-// writePNG writes RGBA pixels (straight alpha, rows top to bottom) as a PNG.
-func writePNG(file string, w, h int, rgba []byte) error {
+// texturePNG is an archive's texture as a PNG of at most content.ArtSize on each side (straight alpha).
+func texturePNG(d *depot.Depot, src string) ([]byte, error) {
+	return TexturePNG(d, src, content.ArtSize)
+}
+
+// TexturePNG is an archive's texture as a PNG of at most maxSize on each side (halved until it fits; straight alpha).
+func TexturePNG(d *depot.Depot, src string, maxSize int) ([]byte, error) {
+	raw, err := d.Read(src)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %s: %w", src, err)
+	}
+	w, h, rgba, err := dds.Decode(raw)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %s: %w", src, err)
+	}
+	for (w > maxSize || h > maxSize) && w > 1 && h > 1 {
+		w, h, rgba = dds.Downsample(w, h, rgba)
+	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, &image.NRGBA{Pix: rgba, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}); err != nil {
-		return err
+		return nil, err
 	}
-	return writeFile(file, buf.Bytes())
+	return buf.Bytes(), nil
+}
+
+// ItemIcons are the match items' icons of a game folder (any form DataDir takes) as WriteArt writes them, in memory:
+// PNGs by content.IconFile name. Start-Client's front takes the history page's pictures from the player's own copy
+// with it (launcher/front_icons.go). It reads only AssetData.snap and UI_Icons.snap and closes both: the game may be
+// running, and the setup may write the copy later. An item whose texture isn't there or can't be read is left out;
+// an error means there is no icon at all.
+func ItemIcons(gameDir string) (map[string][]byte, error) {
+	data, err := DataDir(gameDir)
+	if err != nil {
+		return nil, err
+	}
+	arch, err := snap.Open(filepath.Join(data, AssetDataSnap))
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %w", err)
+	}
+	set, err := assetdata.FromSnap(arch)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %w", err)
+	}
+	ts, err := assetdata.Embedded()
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %w", err)
+	}
+	c, err := content.BuildFrom(Source(set, ts, nil)) // no Locale: the items' names and texture paths need none
+	if err != nil {
+		return nil, err
+	}
+	return itemIcons(data, c.MatchItems)
+}
+
+func itemIcons(data string, items []content.MatchItem) (map[string][]byte, error) {
+	d, err := depot.OpenArchives(data, UIIconsSnap)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %w", err)
+	}
+	defer d.Close()
+	out := map[string][]byte{}
+	last := fmt.Errorf("gamecontent: no match item's icon in %s", UIIconsSnap)
+	for _, it := range items {
+		if it.Icon == "" || !d.Has(it.Icon) {
+			continue
+		}
+		b, err := texturePNG(d, it.Icon)
+		if err != nil {
+			last = err
+			continue
+		}
+		out[content.IconFile(it.Name)] = b
+	}
+	if len(out) == 0 {
+		return nil, last
+	}
+	return out, nil
 }
 
 // writeFile writes a file through a temporary one beside it, so a reader never sees half of it.

@@ -24,12 +24,18 @@ import (
 // (limitLogin, loginDone) when dgserver's limits are on.
 //
 // Routes: GET/POST /issues/login, POST /issues/logout, GET /issues, GET /issues/{id}, POST /issues/{id}/claim,
-// POST /issues/{id}/claim/delete.
+// POST /issues/{id}/claim/delete. With the default pages off and a site folder only GET /issues and /issues/{id}
+// stay, as redirects to the operator's /rules (siterules.go, which has the same as JSON).
 
 // maxClaimBody bounds a claim's form: a note of MaxNote characters may take 4 bytes each, 12 once %-escaped.
 const maxClaimBody = 16 << 10
 
 func (s *Site) issuesRoutes(m *http.ServeMux) {
+	if s.cfg.PagesOff && s.cfg.SiteDir != "" { // the operator's site has the players' pages, on /api/site/rules
+		m.HandleFunc("GET /issues", s.issuesToRules)
+		m.HandleFunc("GET /issues/{id}", s.issuesToRules)
+		return
+	}
 	m.HandleFunc("GET /issues/login", s.issuesLoginForm)
 	m.HandleFunc("POST /issues/login", s.issuesLogin)
 	m.HandleFunc("POST /issues/logout", s.issuesLogout)
@@ -533,8 +539,21 @@ func (s *Site) issueClaim(w http.ResponseWriter, r *http.Request) {
 // readClaim reads a claim's form: the stance, the note (issues.CheckNote) and the links (issues.ParseLink); a
 // refused field has its error in form.Errors, and the form keeps what was typed.
 func readClaim(r *http.Request) (form claimForm, stance store.Stance, note string, videos []store.ClaimVideo) {
-	form = claimForm{Stance: r.PostFormValue("stance"), Note: r.PostFormValue("note"), Links: emptyLinks(),
-		Errors: map[string]string{}}
+	form = claimForm{Stance: r.PostFormValue("stance"), Note: r.PostFormValue("note"), Links: emptyLinks()}
+	for i := range form.Links {
+		l := &form.Links[i]
+		l.Link = r.PostFormValue(fmt.Sprintf("link%d", l.N))
+		l.Time = r.PostFormValue(fmt.Sprintf("time%d", l.N))
+	}
+	stance, note, videos = checkClaim(&form)
+	return form, stance, note, videos
+}
+
+// checkClaim checks a claim as typed (the form's and the JSON's one rule): the stance, the note (issues.CheckNote) and
+// each link with its time (issues.ParseLink; a time without a link is refused). The links are trimmed in the form; a
+// refused field has its error in form.Errors (stance, note, link1..3).
+func checkClaim(form *claimForm) (stance store.Stance, note string, videos []store.ClaimVideo) {
+	form.Errors = map[string]string{}
 	switch form.Stance {
 	case "correct":
 		stance = store.StanceCorrect
@@ -550,8 +569,7 @@ func readClaim(r *http.Request) (form claimForm, stance store.Stance, note strin
 	}
 	for i := range form.Links {
 		l := &form.Links[i]
-		l.Link = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("link%d", l.N)))
-		l.Time = strings.TrimSpace(r.PostFormValue(fmt.Sprintf("time%d", l.N)))
+		l.Link, l.Time = strings.TrimSpace(l.Link), strings.TrimSpace(l.Time)
 		switch {
 		case l.Link == "" && l.Time != "":
 			l.Err = "A time needs a link."
@@ -568,7 +586,7 @@ func readClaim(r *http.Request) (form claimForm, stance store.Stance, note strin
 			form.Errors[fmt.Sprintf("link%d", l.N)] = l.Err
 		}
 	}
-	return form, stance, note, videos
+	return stance, note, videos
 }
 
 func (s *Site) issueClaimDelete(w http.ResponseWriter, r *http.Request) {

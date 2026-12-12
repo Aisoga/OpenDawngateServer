@@ -196,7 +196,7 @@ def expected_exe(lane, root):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on"}
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on"}
     if os.path.exists(ca):
         with open(ca, "rb") as f:
             want["ca_sha256"] = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -212,14 +212,14 @@ def exe_state(exe, lane, root, keys=None, host=False):
     """[] if the exe is patched for the lane, else the differences (only `keys` if given). A host copy (host=True)
     carries everything but the frame rate limit (FPSCAP, FPSCAP2: patch_client.py --fps-cap off, as the Go
     setup's host options; the host runs no client frame loop) and the pause's client side (PAUSE2: --pause-key off
-    --pause-menu off --afk-hold off; PAUSE2c: --pause-line off)."""
+    --pause-menu off --afk-hold off; PAUSE2c: --pause-line off; COLLBASE: --skin-row off; MONITORSEL: --monitor off)."""
     if not os.path.exists(exe) or not os.path.exists(exe + ".orig"):
         return ["not patched (no .orig)"]
     with open(exe, "rb") as f:
         got = patch_client.describe(f.read())
     want = expected_exe(lane, root)
     if host:
-        for k in ("fpscap", "pausekey", "pausemenu", "afkhold", "pauseline"):
+        for k in ("fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor"):
             want[k] = "as-shipped"
     return [f"{k}={got.get(k)} (want {v})" for k, v in want.items()
             if got.get(k) != v and (keys is None or k in keys)]
@@ -587,7 +587,7 @@ def setup(lane, dll, with_host, check_only, root=None):
             if exe_state(hexe, lane, root, host_keys, host=True):  # made before the client copy's last patch
                 run([py, "-I", os.path.join(HERE, "patch_client.py"), hexe, os.path.join(certs, "ca_modulus.bin"),
                      cfg["address"], "--fps-cap", "off", "--pause-key", "off", "--pause-menu", "off",
-                     "--afk-hold", "off", "--pause-line", "off"] + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
+                     "--afk-hold", "off", "--pause-line", "off", "--skin-row", "off", "--monitor", "off"] + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
                 if exe_state(hexe, lane, root, host_keys, host=True):
                     sys.exit(f"{hexe} is still not patched for lane {lane}: {exe_state(hexe, lane, root, host_keys, host=True)}")
             if not config_patched(os.path.join(host, "game", "Data"), cfg["address"]):
@@ -632,7 +632,7 @@ def expected_extra(name, root):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on"}
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on"}
     sha = ca_sha(os.path.join(root, *lane["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -647,7 +647,7 @@ def expected_lan(address, root):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on"}
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on"}
     sha = ca_sha(os.path.join(root, *LAN["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha

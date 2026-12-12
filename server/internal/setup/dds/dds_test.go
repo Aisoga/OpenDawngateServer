@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -177,5 +178,48 @@ func TestArgbAnySize(t *testing.T) {
 	}
 	if _, err := Encode(256, 1, px, "dxt1", 1); err == nil {
 		t.Error("dxt1 256 x 1 taken")
+	}
+}
+
+// DecodeAny reads uncompressed files by their bit masks: an 8-bit luminance mask (the levels' water masks), an 8-bit alpha map and
+// 16-bit A4R4G4B4.
+func TestMasked(t *testing.T) {
+	head := func(w, h int, flags, bits uint32, masks [4]uint32) []byte {
+		b := make([]byte, Header)
+		copy(b, "DDS ")
+		le := binary.LittleEndian
+		le.PutUint32(b[4:], 124)
+		le.PutUint32(b[12:], uint32(h))
+		le.PutUint32(b[16:], uint32(w))
+		le.PutUint32(b[76:], 32)
+		le.PutUint32(b[80:], flags)
+		le.PutUint32(b[88:], bits)
+		for k, m := range masks {
+			le.PutUint32(b[92+4*k:], m)
+		}
+		return b
+	}
+	lum := append(head(2, 1, 0x20000, 8, [4]uint32{0xFF, 0, 0, 0}), 0, 200)
+	alpha := append(head(2, 1, 0x2, 8, [4]uint32{0, 0, 0, 0xFF}), 10, 255)
+	argb4 := append(head(1, 1, 0x41, 16, [4]uint32{0x0F00, 0x00F0, 0x000F, 0xF000}), 0x5F, 0x8F) // a 8, r F, g 5, b F
+	for _, c := range []struct {
+		name string
+		raw  []byte
+		want []byte
+	}{
+		{"luminance", lum, []byte{0, 0, 0, 255, 200, 200, 200, 255}},
+		{"alpha", alpha, []byte{255, 255, 255, 10, 255, 255, 255, 255}},
+		{"a4r4g4b4", argb4, []byte{255, 85, 255, 136}},
+	} {
+		_, _, px, err := DecodeAny(c.raw)
+		if err != nil || !bytes.Equal(px, c.want) {
+			t.Errorf("%s: %v, err %v, want %v", c.name, px, err, c.want)
+		}
+		if _, _, _, err := Decode(c.raw); err == nil || !strings.Contains(err.Error(), "unsupported format") {
+			t.Errorf("%s: Decode took it (%v); the skins' recolouring needs it refused", c.name, err)
+		}
+	}
+	if _, _, _, err := DecodeAny(lum[:len(lum)-1]); err == nil {
+		t.Error("a cut luminance file was decoded")
 	}
 }

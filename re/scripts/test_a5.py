@@ -81,10 +81,16 @@ OWNERSHIP_OUTPUT_SHA256 = "a15d593b64074980e2bb59998012d4cc3746606ec7f0899ef7573
 # (fpscap, framepace); the match host's copy (the Go setup's host options) is OWNERSHIP_OUTPUT
 # (CLOCKFIX_OUTPUT 3fae9afc..., OWNERSHIP_OUTPUT with the frame clock's fix, was the step between until FPSCAP2)
 FPSCAP_OUTPUT_SHA256 = "7466ab073581b6cb771ae5141c1bc6d49a5228a2cb0a5e36a03d630f88f84945"
-# PAUSE2, PAUSE2c: the default output, FPSCAP_OUTPUT with the pause's four patches (six sites, four pieces in .dgx;
-# 12eed573... before PAUSE2c)
-LOCAL_OUTPUT_SHA256 = "472176bedff5c8529ac44ea41318878c0c9f5f77ab6203ebbb216837206e0c08"
-NO_PAUSE = ["--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off", "--pause-line", "off"]  # PAUSE2, PAUSE2c
+# PAUSE2, PAUSE2c: FPSCAP_OUTPUT with the pause's four patches (six sites, four pieces in .dgx; 12eed573... before
+# PAUSE2c)
+PAUSE_OUTPUT_SHA256 = "472176bedff5c8529ac44ea41318878c0c9f5f77ab6203ebbb216837206e0c08"
+# COLLBASE: PAUSE_OUTPUT with the default skin in the Collection's row of skins (one site)
+SKINROW_OUTPUT_SHA256 = "ee752608a0c4330ee671e7aa006c8b50c2d5f4ae0b6b73824c26ede450637ae8"
+# MONITORSEL: the default output, SKINROW_OUTPUT with the monitor piece in .dgx and its five sites (.tls's VirtualSize
+# was already raised by MAPTABLE)
+LOCAL_OUTPUT_SHA256 = "8f4c99e4d832d24673194547dfaf074d12d772e53363f5672391b16b8224858a"
+NO_PAUSE = ["--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off", "--pause-line", "off",
+            "--skin-row", "off", "--monitor", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL
 RATING_SUMMARY = MAPTABLE_SUMMARY + "; the profile box shows the rating the server sends (rating cave at 0x011ab170)"
 EXE = None  # set in __main__
 
@@ -134,27 +140,29 @@ class PatchClientTest(unittest.TestCase):
         cls.vsize_at = pe.sections[0].get_file_offset() + 8
         cls.local, cls.local_summary = pc.patch_bytes(cls.orig, MODULUS)
         cls.a4, cls.a4_summary = pc.patch_bytes(cls.orig, MODULUS, laa=False, preload=False, maptable=False,
-                                                rating=False, heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
+                                                rating=False, heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.q3b, cls.q3b_summary = pc.patch_bytes(cls.orig, MODULUS, preload=False, maptable=False, rating=False,
-                                                  heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
+                                                  heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.sndbank, cls.sndbank_summary = pc.patch_bytes(cls.orig, MODULUS, maptable=False, rating=False,
-                                                          heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
+                                                          heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.maptable, cls.maptable_summary = pc.patch_bytes(cls.orig, MODULUS, rating=False, heaplocks=False,
-                                                            numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
+                                                            numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.rating, cls.rating_summary = pc.patch_bytes(cls.orig, MODULUS, heaplocks=False, numfmt=False, averages=False,
-                                                        fade=False, dgx=False, profilereload=False, ownership=False)
-        cls.heaplocks, cls.heaplocks_summary = pc.patch_bytes(cls.orig, MODULUS, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
-        cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, averages=False, fade=False, dgx=False, profilereload=False, ownership=False)
-        cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False)
-        cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False)
-        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False,
-                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
-        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False,
-                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
-        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
-        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False)
+                                                        fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.heaplocks, cls.heaplocks_summary = pc.patch_bytes(cls.orig, MODULUS, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False, skinrow=False,
+                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
+        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False, skinrow=False,
+                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
+        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
+        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
         cls.fpscap, cls.fpscap_summary = pc.patch_bytes(cls.orig, MODULUS, pausekey=False, pausemenu=False,
-                                                        afkhold=False, pauseline=False)
+                                                        afkhold=False, pauseline=False, skinrow=False, monitor=False)
+        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, monitor=False)
+        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, monitor=False)
 
     def at(self, data, va, n):
         return data[self.off(va):self.off(va) + n]
@@ -363,9 +371,51 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(self.profilereload_summary, self.draggrab_summary + "; the Profile loads its player again when asked "
                          "(its mode tabs)")
 
-    def test_local_default_is_fpscap_output_plus_pause(self):
-        # PAUSE2: the five sites and the three pieces in .dgx; nothing else changes
+    def test_local_default_is_skin_row_output_plus_monitor(self):
+        # MONITORSEL: the five sites and the monitor piece in .dgx; nothing else changes
         self.assertEqual(sha256(self.local), LOCAL_OUTPUT_SHA256)
+        code, entry = pc.monitor_code()
+        piece = 0x0110A800 + pc.dgx_piece("monitor")[0] - pc.DGX_VA
+        self.assertEqual(self.local[piece:piece + len(code)], code)
+        spans = [(piece, len(code))]
+        for va, orig, new in pc.monitor_sites():
+            self.assertEqual(self.at(self.orig, va, len(orig)), orig)
+            self.assertEqual(self.at(self.local, va, len(new)), new)
+            spans.append((self.off(va), len(new)))
+        for start, end in diff_ranges(self.skinrow, self.local):
+            self.assertTrue(any(s <= start and end <= s + n for s, n in spans), hex(start))
+        self.assertEqual([pc.describe(d)["monitor"] for d in (self.orig, self.skinrow, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.local_summary.replace(
+            "; the match's window on the monitor the game's window is on: Borderless there, Fullscreen borderless there "
+            "when it isn't the device's monitor, back to windowed there (cave at 0x01c84c50)", ""), self.skinrow_summary)
+
+    def test_skin_row_output_is_pause_output_plus_skin_row(self):
+        # COLLBASE: the 29 bytes after Collection_IsOwned's call in CollectionUI_GetShaperOverviewData, nothing else
+        self.local, self.local_summary = self.skinrow, self.skinrow_summary  # the checks below, as before MONITORSEL
+        self.assertEqual(sha256(self.local), SKINROW_OUTPUT_SHA256)
+        site, n = pc.SKIN_ROW_SITE, 29
+        self.assertEqual((len(pc.SKIN_ROW_ORIG), len(pc.SKIN_ROW_NEW)), (n, n))
+        self.assertEqual(self.at(self.orig, site, n), pc.SKIN_ROW_ORIG)
+        self.assertEqual(self.at(self.local, site, n), pc.SKIN_ROW_NEW)
+        for start, end in diff_ranges(self.pause, self.local):
+            self.assertTrue(self.off(site) <= start and end <= self.off(site) + n, hex(start))
+        # the jump lands on the store of the offer, mov [esp+0x10],eax
+        self.assertEqual(site + 12 + pc.SKIN_ROW_NEW[11], 0x0041F35F)
+        self.assertEqual(self.at(self.orig, 0x0041F35F, 4), bytes.fromhex("89442410"))
+        # an owned entry (cmp [esp+0x33],bl; jnz 0x0041F6C9) only tests the offer against null (mov eax,[esp+0x10];
+        # cmp eax,ebx; jz 0x0041FD05)
+        self.assertEqual(self.at(self.orig, 0x0041F3EE, 10), bytes.fromhex("385c2433" "0f85d1020000"))
+        self.assertEqual(self.at(self.orig, 0x0041F6FD, 12), bytes.fromhex("8b442410" "3bc3" "0f84fc050000"))
+        self.assertEqual([pc.describe(d)["skinrow"] for d in (self.orig, self.pause, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.local_summary, self.pause_summary + "; the Collection's row of skins shows a shaper's "
+                         "default skin too")
+
+    def test_pause_output_is_fpscap_output_plus_pause(self):
+        # PAUSE2: the five sites and the three pieces in .dgx; nothing else changes
+        self.local, self.local_summary = self.pause, self.pause_summary  # the checks below, as before COLLBASE
+        self.assertEqual(sha256(self.local), PAUSE_OUTPUT_SHA256)
         spans = []
         for name, code, sites, _what in pc.pause_patches():
             piece = 0x0110A800 + pc.dgx_piece(name)[0] - pc.DGX_VA
@@ -538,6 +588,8 @@ class PatchClientTest(unittest.TestCase):
         changed |= {(self.off(va), len(n)) for va, _o, n, _w in pc.FADE_SITES}  # since FADE1 the fade
         changed |= {(self.off(pc.PROFILE_RELOAD_SITE), 2)}  # since PROFILE2 the Profile's reload
         changed |= {(self.off(va), len(n)) for va, _o, n, _w in pc.ownership_sites()}  # since ECONC1 the ownership
+        changed |= {(self.off(pc.SKIN_ROW_SITE), len(pc.SKIN_ROW_NEW))}  # since COLLBASE the Collection's row of skins
+        changed |= {(self.off(va), len(n)) for va, _o, n in pc.monitor_sites()}  # since MONITORSEL the monitor's sites
         for start, end in diff_ranges(self.orig, lan):
             self.assertTrue(any(s <= start and end <= s + n for s, n in changed), hex(start))
         self.assertIn("sockets as shipped", summary)
@@ -601,7 +653,8 @@ class PatchClientTest(unittest.TestCase):
                    pc.MAP_RESUME, pc.NUMFMT_FORMAT, pc.NUMFMT_STEP, pc.NUMFMT_1E15, pc.AVERAGES_BLOCK,
                    pc.FADE_APPLY + 0xDF, pc.FADE_TARGET + 0x3D, pc.FADE_HOOK, pc.FADE_FRONT + 0x8C,
                    pc.FADE_PARAM, pc.DRAG_HOOK, pc.DRAG_SPEC_SITES[0][0], pc.DRAG_SPEC_SITES[1][0],
-                   pc.OWNERSHIP_GUARDS[0][0], pc.OWNERSHIP_GUARDS[-1][0], pc.OWNERSHIP_SKINS_SITE, pc.OWNERSHIP_WARDS_SITE):
+                   pc.OWNERSHIP_GUARDS[0][0], pc.OWNERSHIP_GUARDS[-1][0], pc.OWNERSHIP_SKINS_SITE, pc.OWNERSHIP_WARDS_SITE,
+                   pc.SKIN_ROW_SITE):
             bad = bytearray(self.orig)
             bad[self.off(va)] ^= 0xFF
             for profile, kw in [("local", {}), ("lan", {"server_host": "192.168.1.20"})]:
@@ -617,6 +670,8 @@ class PatchClientTest(unittest.TestCase):
                 f.write(MODULUS)
             pc.main(["patch_client.py", exe, mod])
             self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--monitor", "off"])
+            self.assertEqual(sha256(read(exe)), SKINROW_OUTPUT_SHA256)
             pc.main(["patch_client.py", exe, mod] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), FPSCAP_OUTPUT_SHA256)
             pc.main(["patch_client.py", exe, mod, "--fps-cap", "off"] + NO_PAUSE)
@@ -628,26 +683,26 @@ class PatchClientTest(unittest.TestCase):
             pc.main(["patch_client.py", exe, mod, "--fps-cap", "off", "--ownership", "off", "--profile-reload", "off", "--drag-grab", "off"] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), DGX_OUTPUT_SHA256)
             with self.assertRaises(SystemExit):  # the drag grab lives in .dgx
-                pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off"])
+                pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off"])
             self.assertEqual(sha256(read(exe)), FADE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off"])
             self.assertEqual(sha256(read(exe)), AVERAGES_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off"])
             self.assertEqual(sha256(read(exe)), NUMFMT_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off"])
             self.assertEqual(sha256(read(exe)), HEAPLOCKS_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off"])
             self.assertEqual(sha256(read(exe)), RATING_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--rating", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--rating", "off"])
             self.assertEqual(sha256(read(exe)), MAPTABLE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--maptable", "off",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--maptable", "off",
                      "--rating", "off"])
             self.assertEqual(sha256(read(exe)), SNDBANK_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--preload", "off",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--preload", "off",
                      "--maptable", "off", "--rating", "off"])
             self.assertEqual(sha256(read(exe)), Q3B_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--laa", "off", "--preload",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--laa", "off", "--preload",
                      "off", "--maptable", "off",
                      "--rating", "off"])
             self.assertEqual(sha256(read(exe)), A4_OUTPUT_SHA256)

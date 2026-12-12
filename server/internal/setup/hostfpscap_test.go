@@ -8,7 +8,7 @@ import (
 )
 
 // The match host's copy leaves out the frame rate limit and the fixed frame length (it runs no client frame loop) and
-// the pause's client side; the player's copy has them all.
+// the pause's client side and the Collection's row of skins; the player's copy has them all.
 func TestHostOptionsLeaveTheFrameRateLimit(t *testing.T) {
 	mod := bytes.Repeat([]byte{0x5A}, 128)
 	host, _, err := exepatch.Patch(exepatch.SyntheticExe(), mod, hostOptions)
@@ -26,7 +26,7 @@ func TestHostOptionsLeaveTheFrameRateLimit(t *testing.T) {
 	if h["draggrab"] != "on" || h["optiontable"] != "on" || h["fpscap"] != "as-shipped" || p["fpscap"] != "on" {
 		t.Errorf("host %v, player %v", h, p)
 	}
-	for _, k := range []string{"pausekey", "pausemenu", "afkhold", "pauseline"} {
+	for _, k := range []string{"pausekey", "pausemenu", "afkhold", "pauseline", "skinrow"} {
 		if h[k] != "as-shipped" || p[k] != "on" {
 			t.Errorf("%s: host %s, player %s", k, h[k], p[k])
 		}

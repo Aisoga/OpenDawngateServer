@@ -49,7 +49,7 @@ func TestDiscordFlags(t *testing.T) {
 		}
 	}
 	f := DiscordFlags(cfg)
-	want := "--discord-ping-cooldown=15m --discord-ping-min-wait=30s --discord-names=on --discord-queue-edit=on --discord-result-modes=pvp,custom --discord-result-style=text"
+	want := "--discord-ping-cooldown=15m --discord-ping-min-wait=30s --discord-names=on --discord-queue-edit=on --discord-result-modes=pvp,custom --discord-result-style=text --discord-invite=community"
 	if got := strings.Join(f, " "); got != want {
 		t.Errorf("the template's flags:\n got %s\nwant %s", got, want)
 	}

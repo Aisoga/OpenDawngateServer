@@ -47,6 +47,26 @@ func (s *Site) csrfToken(w http.ResponseWriter, r *http.Request) string {
 
 // csrfOK checks a POST: the cookie, the field and the browser's origin headers. why is the log's reason.
 func (s *Site) csrfOK(r *http.Request) (ok bool, why string) {
+	if ok, why := s.originOK(r); !ok {
+		return false, why
+	}
+	c, err := r.Cookie(CSRFCookie)
+	if err != nil {
+		return false, "no CSRF cookie"
+	}
+	want := s.tokenFor(c.Value)
+	got := r.PostFormValue(CSRFField)
+	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+		return false, "CSRF token mismatch"
+	}
+	return true, ""
+}
+
+// originOK checks the browser's origin headers where it sends them: Sec-Fetch-Site same-origin or none (a typed
+// address), and an Origin of this site (or, behind the proxy, of its public domain). The forms add the token to it
+// (csrfOK); the JSON account actions (siteaccount.go) add the JSON content type, which no page of another site can send
+// here without the CORS preflight that the site never answers.
+func (s *Site) originOK(r *http.Request) (ok bool, why string) {
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "", "same-origin", "none":
 	default:
@@ -57,15 +77,6 @@ func (s *Site) csrfOK(r *http.Request) (ok bool, why string) {
 		if err != nil || (u.Host != r.Host && (!s.cfg.Proxy || u.Host != s.publicHost())) {
 			return false, "Origin " + o
 		}
-	}
-	c, err := r.Cookie(CSRFCookie)
-	if err != nil {
-		return false, "no CSRF cookie"
-	}
-	want := s.tokenFor(c.Value)
-	got := r.PostFormValue(CSRFField)
-	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
-		return false, "CSRF token mismatch"
 	}
 	return true, ""
 }

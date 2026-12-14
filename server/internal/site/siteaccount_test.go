@@ -124,7 +124,8 @@ func TestAccountJSONOnly(t *testing.T) {
 		"signup": map[string]string{"name": "crosssite", "password": "dawngate1"}, "login": login, "logout": map[string]any{},
 		"me": map[string]any{}, "password": map[string]string{"name": "jsonly", "password": "dawngate1", "new": "dawngate2"},
 		"data": login, "delete": map[string]any{"name": "jsonly", "password": "dawngate1", "confirm": true},
-		"privacy": map[string]any{"publicName": false},
+		"privacy": map[string]any{"publicName": false}, "loadouts": map[string]any{},
+		"savepage": map[string]any{"id": 1, "version": 1, "name": "x", "shapes": []any{}},
 	}
 	for action := range accountActions {
 		// a form post: 415, with or without the forms' token

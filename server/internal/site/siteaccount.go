@@ -11,6 +11,10 @@ package site
 //	POST /api/site/account/data       {name?, password}                                  the account's export
 //	POST /api/site/account/delete     {name?, password, confirm: true}                   deletes the account
 //	POST /api/site/account/privacy    {publicName: bool}                                 the name on the public site
+//	GET  /api/site/account/loadouts   (or POST {})                                       the loadout editor's data
+//	POST /api/site/account/savepage   {id, version, name, shapes}                        stores one perk page
+//
+// (the last two: LOADWEB1, siteloadout.go)
 //
 // Every POST needs Content-Type: application/json (else 415) and passes the forms' origin check (originOK: a request a
 // browser marks as cross-site, or with another site's Origin, is 403); a page of another site can't send JSON here
@@ -59,7 +63,7 @@ const accountPrefix = sitePrefix + "account/"
 // accountActions are the actions and their methods (the 404 and 405 answers name them).
 var accountActions = map[string]string{
 	"signup": "POST", "login": "POST", "logout": "POST", "me": "GET, HEAD, POST", "password": "POST", "data": "POST",
-	"delete": "POST", "privacy": "POST",
+	"delete": "POST", "privacy": "POST", "loadouts": "GET, HEAD, POST", "savepage": "POST",
 }
 
 func (s *Site) siteAccountRoutes(m *http.ServeMux) {
@@ -72,6 +76,9 @@ func (s *Site) siteAccountRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST "+accountPrefix+"data", s.accountData)
 	m.HandleFunc("POST "+accountPrefix+"delete", s.accountDelete)
 	m.HandleFunc("POST "+accountPrefix+"privacy", s.accountPrivacy)
+	m.HandleFunc("GET "+accountPrefix+"loadouts", s.accountLoadouts)
+	m.HandleFunc("POST "+accountPrefix+"loadouts", s.accountLoadouts)
+	m.HandleFunc("POST "+accountPrefix+"savepage", s.accountSavePage)
 	m.HandleFunc(accountPrefix, func(w http.ResponseWriter, r *http.Request) {
 		if allow, known := accountActions[strings.TrimPrefix(r.URL.Path, accountPrefix)]; known {
 			w.Header().Set("Allow", allow)
@@ -79,7 +86,7 @@ func (s *Site) siteAccountRoutes(m *http.ServeMux) {
 			return
 		}
 		accountFail(w, http.StatusNotFound, "no such action: POST /api/site/account/signup, login, logout, me, password, "+
-			"data, delete, privacy", nil)
+			"data, delete, privacy, loadouts, savepage", nil)
 	})
 }
 

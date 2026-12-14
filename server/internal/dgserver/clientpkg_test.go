@@ -3,10 +3,13 @@ package dgserver
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -168,5 +171,66 @@ func TestClientPackageDevBuildAndFlags(t *testing.T) {
 			}
 			t.Errorf("want %q: %v", bad.want, err)
 		}
+	}
+}
+
+// SERVERNAME: the package's Start-Client.ini names --public-host as given, a name too (Start-Server.ini's address is
+// an IPv4 address; server_flags = --public-host <name> puts the name there), with the same tunnel key: the key lives
+// in --certs, which the name doesn't change. The name is resolved once at the start (its IPv4 address is what the
+// services hand out), so a name that doesn't resolve then stops the start.
+func TestClientPackageNamesPublicHost(t *testing.T) {
+	old := packageVersion
+	packageVersion = func() string { return "v0.7" }
+	defer func() { packageVersion = old }()
+	f := fakeGitHubRelease(t, "v0.7")
+	certs := testCerts(t)
+	lookup := func(_ context.Context, network, host string) ([]net.IP, error) {
+		if network != "ip4" || host != "play.example.invalid" {
+			return nil, fmt.Errorf("no such host %s (%s)", host, network)
+		}
+		return []net.IP{net.ParseIP("127.0.0.1")}, nil
+	}
+	iniOf := func(publicHost string) (string, string) {
+		t.Helper()
+		cfg := config{bind: "127.0.0.1", publicHost: publicHost, lookup: lookup, certs: certs, logDir: t.TempDir(),
+			dataDir: t.TempDir(), tunnel: TunnelOn, accounts: accounts.Policy{Mode: accounts.Open},
+			clientPackage: clientPackageConfig{on: true, name: "Test Server", source: f.URL}}
+		in, err := start(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.stop()
+		c := &http.Client{Timeout: 30 * time.Second}
+		code, body, _ := pkgGet(t, c, "http://127.0.0.1:"+strconv.Itoa(in.ports[3])+"/dawngate/download/OpenDawngate-Test-Server.zip")
+		if code != 200 {
+			t.Fatalf("the package: %d", code)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range zr.File {
+			if e.Name == "v0.7/Start-Client.ini" {
+				r, _ := e.Open()
+				b, _ := io.ReadAll(r)
+				r.Close()
+				return string(b), in.gateway.Identity.Pin.String()
+			}
+		}
+		t.Fatal("no Start-Client.ini in the package")
+		return "", ""
+	}
+	before, pin := iniOf("")
+	after, pin2 := iniOf("play.example.invalid")
+	if pin != pin2 {
+		t.Fatalf("the key changed with the name: %s %s", pin, pin2)
+	}
+	if !strings.Contains(before, "server = 127.0.0.1\r\n") || !strings.Contains(after, "server = play.example.invalid\r\n") ||
+		!strings.Contains(after, "gateway_pin = "+pin+"\r\n") {
+		t.Errorf("the ini by address:\n%s\nby name:\n%s", before, after)
+	}
+	if _, err := start(config{bind: "127.0.0.1", publicHost: "other.example.invalid", lookup: lookup, certs: certs,
+		logDir: t.TempDir(), tunnel: TunnelOn}); err == nil || !strings.Contains(err.Error(), "--public-host other.example.invalid") {
+		t.Errorf("a name that doesn't resolve: %v", err)
 	}
 }

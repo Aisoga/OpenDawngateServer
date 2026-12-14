@@ -271,6 +271,8 @@ func openData(cfg config) (*store.Store, *content.Content, string, error) {
 		info += " (no perk stats: perk pages give no stats in a match; rebuild it with --make-content)"
 	} else if !c.HasPictures() { // a file from before the draft board: the board shows the shapers' names only
 		info += " (no shaper pictures: a custom game's draft board shows names only; rebuild it with --make-content)"
+	} else if !c.HasPerkOutlines() { // LOADWEB1: a file from before it; the website's loadout editor only reads
+		info += " (no Spiritstone outlines: the website's loadout editor can't save pages; rebuild it with --make-content)"
 	}
 	return st, c, info, nil
 }
@@ -876,6 +878,11 @@ func start(cfg config) (*instance, error) {
 	}
 	httpSrv.ItemIcons = itemIconsWeb(bz.Content, cfg.contentFile()) // the history page's item icons (itemicons.go)
 	log.Logf("stub", "%s", itemIconsNote(httpSrv.ItemIcons, bz.Content))
+	cfg.web.loadoutArt = loadoutArtSite(bz.Content, cfg.contentFile()) // LOADWEB4: the loadout editor's pictures (loadoutart.go)
+	if cfg.web.loadoutArt != nil {
+		bz.LoadoutArt = cfg.web.loadoutArt.URL
+	}
+	log.Logf("stub", "%s", loadoutArtNote(cfg.web.loadoutArt, bz.Content))
 	// MHIST2: the match history's JSON (history.go)
 	var hist *history
 	if bz.Store != nil {
@@ -1009,8 +1016,8 @@ func start(cfg config) (*instance, error) {
 	if p.SpentElsewhere {
 		testNote = "; TEST: every purchase finds its balance spent elsewhere (--test-spent-elsewhere)"
 	}
-	log.Logf("stub", "%s; %s; new accounts: %s owned, EC %d, PC %d; FTUE done for all: %v; perk pages: %d%s", accounts, contentInfo,
-		p.Owned, p.StartEC, p.StartPC, p.FTUEDone, p.PerkPages, testNote)
+	log.Logf("stub", "%s; %s; new accounts: %s owned, EC %d, PC %d; FTUE done for all: %v; perk pages: %d%s%s", accounts, contentInfo,
+		p.Owned, p.StartEC, p.StartPC, p.FTUEDone, p.PerkPages, startPagesNote(p), testNote)
 	if cfg.income.Enabled { // ECON4 (income.go)
 		log.Logf("stub", "%s", describeIncome(cfg.income))
 		log.Logf("stub", "%s", describeSkinDrops(cfg.skinDropChance, cfg.income.PracticeFactor))
@@ -1428,6 +1435,7 @@ func Run(args []string, h Hooks) int {
 	resetPerGame := fs.Uint("economy-reset-gift-per-game", blaze.DefaultResetPerGame, "the reset's gift for each finished game the account has in the match history, practice games too (with --economy-reset)")
 	resetGamesCap := fs.Uint("economy-reset-gift-games-cap", blaze.DefaultResetGamesCap, "the most the reset's per-game gift pays (with --economy-reset)")
 	perkPages := fs.Uint("perk-pages", uint(cfg.policy.PerkPages), "the most perk pages an account can have (the loadout page's STCK; B7c)")
+	startPages := fs.Uint("start-pages", uint(cfg.policy.StartPages), "the perk pages every account has without buying one, given at login (ALLPAGES); 0 = all of them (--perk-pages), 1 = the original's single first page with more to buy in the store")
 	fs.BoolVar(&cfg.policy.SpentElsewhere, "test-spent-elsewhere", false, "test aid (B7c-live): every purchase finds its currency's balance spent elsewhere (set to 0) and is refused for insufficient funds")
 	cfg.mm = blaze.DefaultMatchmaking()
 	fs.IntVar(&cfg.mm.TeamSize, "mm-team-size", cfg.mm.TeamSize, "PvP matchmaking: players per team (1 = 1v1 ... 5 = 5v5)")
@@ -1582,6 +1590,11 @@ func Run(args []string, h Hooks) int {
 		return 2
 	}
 	cfg.policy.PerkPages = uint32(*perkPages)
+	if *startPages > *perkPages {
+		fmt.Fprintln(os.Stderr, "dgserver: --start-pages must be 0 (all) to --perk-pages")
+		return 2
+	}
+	cfg.policy.StartPages = uint32(*startPages)
 	cfg.income.DailyCap = uint32(min(*dailyCap, math.MaxUint32))
 	if notes, err := addFolderMaps(cfg.mapsDir); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --maps:", err)

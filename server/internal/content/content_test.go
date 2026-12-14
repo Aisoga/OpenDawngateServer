@@ -102,12 +102,12 @@ func TestBuildFromDump(t *testing.T) {
 	perks := []Perk{
 		{Name: "BlueGem", Kind: "gem", MaxOwnable: 16, Category: "blue",
 			Attributes: []PerkAttribute{{ID: "Haste", Op: "PercentChange", Value: 0.007}}},
-		{Name: "Lonely", Kind: "shape", MaxOwnable: 2, Category: "utility"},
+		{Name: "Lonely", Kind: "shape", MaxOwnable: 2, Category: "utility", Shape: "spark", BoardTexture: "test.dds"},
 		{Name: "RedGem", Kind: "gem", CatalogID: 0x10000007, MaxOwnable: 3, Category: "red",
 			Attributes: []PerkAttribute{{ID: "Power", Op: "Add", Value: 0.4}}},
 		{Name: "Spark", Kind: "shape", CatalogID: 0x10000006, MaxOwnable: 2, Category: "offense", Sockets: []string{"red", "any"},
 			Attributes: []PerkAttribute{{ID: "MaxHealth", Op: "Add", Value: 50}, {ID: "Power", Op: "PercentChange", Value: 0.05}},
-			Modifiers:  []string{"modifier_MediumPerk_BushSpeed"}},
+			Modifiers:  []string{"modifier_MediumPerk_BushSpeed"}, Shape: "spark", BoardTexture: "test.dds"},
 	}
 	if !reflect.DeepEqual(c.Perks, perks) {
 		t.Errorf("perks:\n got %+v\nwant %+v", c.Perks, perks)

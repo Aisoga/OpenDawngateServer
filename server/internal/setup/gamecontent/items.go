@@ -225,6 +225,9 @@ func resolveItems(c *content.Content, data string, loc *assetdata.Locale) error 
 			st.Parts = statParts(*st, loc)
 		}
 	}
+	if sc != nil { // the Spiritstones' and Sparks' passive lines (perktext.go)
+		resolvePerkPassives(c, sc, loc)
+	}
 	if sc != nil { // the passives' texts with their numbers (passivetext.go) and labels (statline.go)
 		for i := range c.MatchItems {
 			if it := &c.MatchItems[i]; it.Active != "" { // the spells' and consumables' actives, the same way

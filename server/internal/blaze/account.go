@@ -22,6 +22,11 @@ type Policy struct {
 	// PerkPages is the most perk pages an account can have (B7c, dgserver --perk-pages; the loadout
 	// page's GameItem.STCK); 0 = DefaultPerkPages.
 	PerkPages uint32
+	// StartPages is how many perk pages every account has without buying one (ALLPAGES, dgserver --start-pages):
+	// at login an account owns at least this many loadout-page items, so it has that many pages. 0 = all of them
+	// (the page limit, the default: nothing is left to buy); 1 is the original's single first page, more to be
+	// bought in the store. Never more than the page limit.
+	StartPages uint32
 	// SpentElsewhere is a test aid (B7c-live, dgserver --test-spent-elsewhere): right before a purchase
 	// is checked, the account's balance in the purchase's currency drops to 0, as if spent in another
 	// session after the client last fetched it. The client never sends an unaffordable purchase by

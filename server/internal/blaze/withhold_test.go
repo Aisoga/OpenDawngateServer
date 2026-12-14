@@ -105,6 +105,7 @@ func TestWithholdOlderAccount(t *testing.T) {
 	c := withheldContent(t)
 	var log strings.Builder
 	s := &Server{Content: c, Store: store.New(), Log: logging.New(&log), Policy: DefaultPolicy()}
+	s.Policy.StartPages = 1 // one page per loadout-page item owned, as before ALLPAGES (TestEnsurePagesAll has the default)
 	a, _, err := s.Store.Login("old@example.com", time.Unix(1_800_000_000, 0))
 	if err != nil {
 		t.Fatal(err)

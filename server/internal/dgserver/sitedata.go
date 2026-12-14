@@ -53,13 +53,15 @@ type siteData struct {
 	// hidden returns the personas whose players opted out of the public site (store.HiddenPersonas; nil without a
 	// store: nobody)
 	hidden func() (map[int64]bool, error)
+	// loadouts is the loadout editor's server (LOADWEB1, siteloadout.go; nil: the editor answers 503)
+	loadouts *blaze.Server
 }
 
 // newSiteData reads bz's settings now (they don't change while the server runs); hist is the history's reader (nil
 // without a store).
 func newSiteData(bz *blaze.Server, home func() homeData, hist *history) *siteData {
 	d := &siteData{now: bz.Now, home: home, hist: hist, byRating: bz.RatingLeaderboard, minGames: bz.LeaderboardMinGames,
-		shown: bz.ShownLeaderRating, c: bz.Content}
+		shown: bz.ShownLeaderRating, c: bz.Content, loadouts: bz}
 	if bz.Store != nil { // never a nil *Store in the interface
 		d.rank = bz.Store
 		d.hidden = bz.Store.HiddenPersonas

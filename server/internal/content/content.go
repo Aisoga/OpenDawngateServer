@@ -117,6 +117,9 @@ type Content struct {
 	// ItemShop is the shop's item set in its order (ItemSet ActiveItems_SM_Map_V5), by item name: the order the
 	// in-match shop lists the items of a column in (Life, Resilience, Will, Power, Time, Hunger).
 	ItemShop []string `json:"itemShop,omitempty"`
+	// SocketTextures is each socket colour's picture on the board (Socket.texture by Socket.type: "red", "green",
+	// "blue", "any"; LOADWEB4), an empty socket's look; nil in a file from before LOADWEB4.
+	SocketTextures map[string]string `json:"socketTextures,omitempty"`
 
 	byID     map[uint32]int
 	withheld map[uint32]bool // the catalogIDs in Withheld
@@ -180,6 +183,46 @@ type Perk struct {
 	// servers still read a newer file.
 	Attributes []PerkAttribute `json:"attributes,omitempty"`
 	Modifiers  []string        `json:"modifiers,omitempty"`
+	// Outline is a shape's outline (LOADWEB1, its Shape's convexShape): convex polygons, each its corners in cells of
+	// the shape's own unturned box (x the column, y the row, (0, 0) the box's top-left corner). SocketAt is each
+	// socket's position in the same cells (PerkShape.socket[i].position), in Sockets' order. Both are what the
+	// website's loadout editor draws a page with and what a web save's board check (board.go) places; a content file
+	// from before LOADWEB1 has neither (HasPerkOutlines), and the format name stayed (older servers read a newer file).
+	Outline  [][][2]float32 `json:"outline,omitempty"`
+	SocketAt [][2]float32   `json:"socketAt,omitempty"`
+	// ShortName and Description are the perk's CollectionItem's shortName and descriptionString texts (English;
+	// empty in a dump made without the Locale, and in a file from before LOADWEB1).
+	ShortName   string `json:"shortName,omitempty"`
+	Description string `json:"description,omitempty"`
+	// The perk screen's pictures (LOADWEB4), archive paths of textures: Icon is a shape's list picture
+	// (PerkShape.inventoryIcon, the Spiritstones list's thumbnail) or a gem's (Gem.texture, the Sparks list's icon);
+	// Shape and BoardTexture are a shape's Shape asset name and that Shape's texture (the stone's picture on the
+	// board, drawn over its unturned box and turned with it); Symbol is a gem's gemIcon (the glyph a socketed Spark
+	// shows on the board). The setup's art step writes them as PNGs (LoadoutArtDir); a file from before LOADWEB4 has
+	// none, and the format name stayed.
+	Icon         string `json:"icon,omitempty"`
+	Shape        string `json:"shape,omitempty"`
+	BoardTexture string `json:"boardTexture,omitempty"`
+	Symbol       string `json:"symbol,omitempty"`
+	// Passives are the lines the Loadouts screen shows for the perk's Modifiers (LOADWEB7), in their order: under
+	// a page's statistics and in the perk's tooltip. Only the game-folder build fills them (from the modifiers'
+	// scripts and the Locale); a dump-made file and a file from before LOADWEB7 have none, and the format name
+	// stayed (older servers read a newer file).
+	Passives []PerkPassive `json:"passives,omitempty"`
+}
+
+// PerkPassive is one passive modifier's line as the Loadouts screen shows it, e.g. "Unique Passive - Hoplite: You
+// gain bonus Power equal to 10% of your Armor.": Label the activation type's label ("Unique Passive", "Stackable
+// Passive" or "Passive"), Name the name the text starts with ("Hoplite"; "" when it starts with none), Sentence the
+// rest with its numbers filled in, Text the whole line as plain text (lines split by "\n") and Parts the whole line
+// in runs with the game's colours (the label "#9999FF", the name and some numbers "#FFFF99").
+type PerkPassive struct {
+	Modifier string     `json:"modifier"`
+	Label    string     `json:"label"`
+	Name     string     `json:"name,omitempty"`
+	Sentence string     `json:"sentence"`
+	Text     string     `json:"text"`
+	Parts    []TextPart `json:"parts"`
 }
 
 // PerkAttribute is one stat of a perk shape or gem: AssetData cPerkAttributeData {id, op, value}, with
@@ -268,6 +311,34 @@ func (c *Content) HasPerkStats() bool {
 		}
 	}
 	return false
+}
+
+// HasPerkOutlines reports whether the content knows the perk shapes' outlines (a file made since LOADWEB1): a shape
+// with an Outline. Without them the website's loadout editor can show pages but not check or save them.
+func (c *Content) HasPerkOutlines() bool {
+	if c == nil {
+		return false
+	}
+	for _, p := range c.Perks {
+		if p.Kind == KindShape && len(p.Outline) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// PerkListed reports whether the website's loadout editor lists the perk (blaze.WebLoadouts): a Spiritstone or a
+// Spark with a CollectionItem of its kind that isn't withheld. Its pictures (LOADWEB4) are written and served only
+// for these.
+func (c *Content) PerkListed(p Perk) bool {
+	if p.CatalogID == 0 {
+		return false
+	}
+	it, ok := c.Item(p.CatalogID) // a withheld item isn't in Items
+	if !ok {
+		return false
+	}
+	return p.Kind == KindShape && it.ItemType == ItemPerkShape || p.Kind == KindGem && it.ItemType == ItemPerkGem
 }
 
 // Kinds of Perk, and the socket type that takes a gem of any colour (Socket.type "any" = 4; the client's

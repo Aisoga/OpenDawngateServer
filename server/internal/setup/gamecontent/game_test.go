@@ -24,7 +24,12 @@ import (
 // COLLTEXT (2026-11-01) changed five item texts on purpose (Harmony, Will, the Vim Flask, Glory, Insight: whole
 // paragraphs no longer dropped; Wisdom's for the holder): passivetext.go.
 // The draft board (2026-11-09) added each shaper's two pictures (portrait, card: its default Noun's iconData).
-const contentSHA = "e9c0946aae8221805275ef8ac93c955132435eb71272959e9676f43db26b76c6"
+// LOADWEB1 (2026-12-13) added the perks' outlines, socket positions, short names and descriptions (the dump path gives
+// the same perks).
+// LOADWEB4 (2026-12-13) added the perk screen's texture paths (perks' icon, shape, boardTexture, symbol; the
+// sockets' socketTextures; the dump path gives the same perks and sockets).
+// LOADWEB7 (2026-12-13) added the perks' passive lines (Perk.Passives, from the modifiers' scripts: game folder only).
+const contentSHA = "08409c58734351e7b6ffe0d240804ea63cd9ff6475c6e753ca616b3abf746bef"
 
 func TestBuildMatchesPipeline(t *testing.T) {
 	dir := testgame.Dir(t)
@@ -73,9 +78,13 @@ func TestBuildMatchesDump(t *testing.T) {
 			g.MatchItems[i].Passives[j].Title, g.MatchItems[i].Passives[j].Text, g.MatchItems[i].Passives[j].Parts = "", "", nil
 			g.MatchItems[i].Passives[j].Kind = ""
 		}
+		g.MatchItems[i].ActiveInfo = nil       // the actives' texts (their scripts; missed here until LOADWEB7)
 		for j := range g.MatchItems[i].Stats { // the stat lines from the Locale (ITEMSHOP)
 			g.MatchItems[i].Stats[j].Parts = nil
 		}
+	}
+	for i := range g.Perks { // the perks' passive lines (the modifiers' scripts)
+		g.Perks[i].Passives = nil
 	}
 	for i := range g.ItemFilters {
 		g.ItemFilters[i].Title = ""

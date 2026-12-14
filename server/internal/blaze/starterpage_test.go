@@ -3,6 +3,8 @@ package blaze
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +251,7 @@ func TestEnsurePagesStarter(t *testing.T) {
 	starter, _ := StarterPage(c)
 	var log strings.Builder
 	s := &Server{Content: c, Store: store.New(), Log: logging.New(&log), Policy: DefaultPolicy()}
+	s.Policy.StartPages = 1 // one page per loadout-page item owned, as before ALLPAGES (TestEnsurePagesAll has the default)
 	newAccount := func(mail, policy string) store.Account {
 		t.Helper()
 		a, _, err := s.Store.Login(mail, time.Unix(1_800_000_000, 0))
@@ -364,5 +367,82 @@ func TestStarterPageRealContent(t *testing.T) {
 		if got[k] != v {
 			t.Errorf("%s: %d milli, want %d (all: %v)", k, got[k], v, got)
 		}
+	}
+}
+
+// ALLPAGES: by default every account has every perk page it can have. A new account starts with the page limit of
+// them (the first the starter page, the others empty) and owns as many loadout-page items, so none is left to buy;
+// an account from before, with a page it saved and one it bought, gets the missing ones at its next login and keeps
+// its own; a second login changes nothing; --start-pages gives fewer, and never takes one away.
+func TestEnsurePagesAll(t *testing.T) {
+	c := starterContent(t)
+	pageItem, ok := loadoutPageItem(c)
+	if !ok {
+		t.Fatal("the content has no loadout-page item")
+	}
+	var log strings.Builder
+	s := &Server{Content: c, Store: store.New(), Log: logging.New(&log), Policy: DefaultPolicy()}
+	login := func(mail string) store.Account {
+		t.Helper()
+		a, _, err := s.Store.Login(mail, time.Unix(1_800_000_000, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.grant(a)
+	}
+	for _, policy := range []string{content.OwnAll, content.OwnStarter} {
+		s.Policy.Owned = policy
+		a := s.ensurePages(login(policy + "@example.com"))
+		if len(a.PerkPages) != DefaultPerkPages || a.Items[pageItem] != DefaultPerkPages {
+			t.Fatalf("%s: %d pages, %d loadout-page items, want %d of each", policy, len(a.PerkPages), a.Items[pageItem], DefaultPerkPages)
+		}
+		for i, p := range a.PerkPages {
+			name, shapes := "Page "+strconv.Itoa(i+1), 0
+			if i == 0 {
+				name, shapes = "Starter", 4
+			}
+			if p.ID != uint32(i+1) || p.Name != name || len(p.Shapes) != shapes || p.Version != 1 {
+				t.Errorf("%s: page %d is %+v", policy, i+1, p)
+			}
+		}
+		if got, _ := s.Store.Account(a.UserID); !reflect.DeepEqual(got.PerkPages, a.PerkPages) {
+			t.Errorf("%s: the store has %+v", policy, got.PerkPages)
+		}
+		if again := s.ensurePages(a); !reflect.DeepEqual(again, a) {
+			t.Errorf("%s: a second login changed the account", policy)
+		}
+	}
+
+	// an account from before: its own page 1 (saved, renamed) and a bought, empty page 2
+	s.Policy.StartPages = 1
+	old := s.ensurePages(login("old@example.com"))
+	var err error
+	old, err = s.Store.Update(old.UserID, func(a *store.Account) {
+		a.Items[pageItem] = 2
+		a.AddPage()
+		a.PerkPages[0].Name, a.PerkPages[0].Version = "Mine", 5
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := old.PerkPages[0]
+	s.Policy.StartPages = 4 // fewer than the limit: four pages, six left to buy
+	if old = s.ensurePages(old); len(old.PerkPages) != 4 || old.Items[pageItem] != 4 {
+		t.Fatalf("--start-pages 4: %d pages, %d items", len(old.PerkPages), old.Items[pageItem])
+	}
+	s.Policy.StartPages = 0 // the default: all of them
+	old = s.ensurePages(old)
+	if len(old.PerkPages) != DefaultPerkPages || old.Items[pageItem] != DefaultPerkPages {
+		t.Fatalf("the older account: %d pages, %d items", len(old.PerkPages), old.Items[pageItem])
+	}
+	if !reflect.DeepEqual(old.PerkPages[0], mine) || old.PerkPages[1].Name != "Page 2" || old.PerkPages[9].ID != 10 || old.PerkPages[9].Name != "Page 10" {
+		t.Errorf("the older account's pages: %+v", old.PerkPages)
+	}
+	s.Policy.StartPages = 1 // fewer again: nothing is taken away
+	if kept := s.ensurePages(old); len(kept.PerkPages) != DefaultPerkPages || kept.Items[pageItem] != DefaultPerkPages {
+		t.Errorf("--start-pages 1 after all: %d pages, %d items", len(kept.PerkPages), kept.Items[pageItem])
+	}
+	if !strings.Contains(log.String(), "perk pages [3 4] created") || !strings.Contains(log.String(), "perk pages [5 6 7 8 9 10] created") {
+		t.Errorf("log:\n%s", log.String())
 	}
 }

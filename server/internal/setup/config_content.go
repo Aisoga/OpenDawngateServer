@@ -87,7 +87,7 @@ func (s *Setup) stepContent(game, what string) bool {
 	if err != nil {
 		return s.report(Failed, step, err.Error())
 	}
-	// the art beside the file (gamecontent.WriteArt: the item icons, the portraits, the fonts): current when every
+	// the art beside the file (gamecontent.WriteArt: the item icons, the portraits, the fonts, the loadout pictures): current when every
 	// file is there at its size
 	art, err := gamecontent.ArtCheck(game, file, c)
 	if err != nil {

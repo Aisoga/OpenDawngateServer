@@ -151,6 +151,11 @@ func BuildFrom(src Source) (*Content, error) {
 		}
 		return 0
 	}
+	texts := func(p *Perk, ref string) { // LOADWEB1: the CollectionItem's short name and description
+		if ci, ok := items[assetName(ref)]; ok {
+			p.ShortName, p.Description = ci.ShortName.Text, ci.DescriptionString.Text
+		}
+	}
 	for _, name := range sortedNames(perkShapes) {
 		ps := perkShapes[name]
 		p := Perk{Name: name, Kind: KindShape, CatalogID: itemOf(ps.CollectionItem), MaxOwnable: 1, Category: ps.SocketCategory}
@@ -163,18 +168,45 @@ func BuildFrom(src Source) (*Content, error) {
 				typ = d.Type
 			}
 			p.Sockets = append(p.Sockets, typ)
+			p.SocketAt = append(p.SocketAt, so.Position)
+		}
+		if sh, ok := shapes[assetName(ps.Shape)]; ok { // LOADWEB1: the outline, its convex polygons
+			for _, poly := range sh.ConvexShape {
+				if len(poly.Point) > 0 {
+					p.Outline = append(p.Outline, poly.Point)
+				}
+			}
+		}
+		if len(p.Outline) == 0 {
+			p.SocketAt = nil // positions without an outline draw nothing
+		}
+		p.Icon = ps.InventoryIcon // LOADWEB4: the pictures
+		if sh, ok := shapes[assetName(ps.Shape)]; ok && sh.Texture != "" {
+			p.Shape, p.BoardTexture = assetName(ps.Shape), sh.Texture
 		}
 		p.Attributes, p.Modifiers = perkStats(ps.Attribute, ps.Modifier)
+		texts(&p, ps.CollectionItem)
 		c.Perks = append(c.Perks, p)
 	}
 	for _, name := range sortedNames(gems) {
 		g := gems[name]
 		p := Perk{Name: name, Kind: KindGem, CatalogID: itemOf(g.CollectionItem), MaxOwnable: max(g.MaxOwnable, 1),
-			Category: g.Type}
+			Category: g.Type, Icon: g.Texture, Symbol: g.GemIcon}
 		p.Attributes, p.Modifiers = perkStats(g.Attribute, g.Modifier)
+		texts(&p, g.CollectionItem)
 		c.Perks = append(c.Perks, p)
 	}
 	sort.SliceStable(c.Perks, func(i, j int) bool { return c.Perks[i].Name < c.Perks[j].Name })
+	for _, name := range sortedNames(sockets) { // LOADWEB4: an empty socket's picture per colour
+		if so := sockets[name]; so.Type != "" && so.Texture != "" {
+			if c.SocketTextures == nil {
+				c.SocketTextures = map[string]string{}
+			}
+			if _, dup := c.SocketTextures[so.Type]; !dup {
+				c.SocketTextures[so.Type] = so.Texture
+			}
+		}
+	}
 
 	for _, name := range sortedNames(matchItems) {
 		mi := matchItems[name]
@@ -241,6 +273,9 @@ type dumpCollectionItem struct {
 	CatalogID     uint32 `json:"catalogID"`
 	ParentAsset   string `json:"parentAsset"`
 	LongName      locKey `json:"longName"`
+	// ShortName and DescriptionString: a perk's texts (LOADWEB1)
+	ShortName         locKey `json:"shortName"`
+	DescriptionString locKey `json:"descriptionString"`
 }
 
 type dumpPlayerClass struct {
@@ -266,10 +301,12 @@ type dumpNoun struct {
 
 type dumpPerkShape struct {
 	CollectionItem string `json:"collectionItem"`
+	InventoryIcon  string `json:"inventoryIcon"` // the list's picture (LOADWEB4)
 	Shape          string `json:"shape"`
 	SocketCategory string `json:"socketCategory"`
 	Socket         []struct {
-		Asset string `json:"asset"`
+		Asset    string     `json:"asset"`
+		Position [2]float32 `json:"position"` // in the shape's cells (LOADWEB1)
 	} `json:"socket"`
 	Attribute []PerkAttribute `json:"attribute"`
 	Modifier  []dumpPerkMod   `json:"modifier"`
@@ -298,11 +335,17 @@ func perkStats(attrs []PerkAttribute, mods []dumpPerkMod) ([]PerkAttribute, []st
 }
 
 type dumpSocket struct {
-	Type string `json:"type"`
+	Type    string `json:"type"`
+	Texture string `json:"texture"` // the board's empty socket (LOADWEB4)
 }
 
 type dumpShape struct {
 	MaxOwnable uint32 `json:"maxOwnable"`
+	Texture    string `json:"texture"` // the board's picture (LOADWEB4)
+	// ConvexShape is the outline: convex polygons, each its corners in cells (LOADWEB1)
+	ConvexShape []struct {
+		Point [][2]float32 `json:"point"`
+	} `json:"convexShape"`
 }
 
 type dumpGem struct {
@@ -311,6 +354,8 @@ type dumpGem struct {
 	MaxOwnable     uint32          `json:"maxOwnable"`
 	Attribute      []PerkAttribute `json:"attribute"`
 	Modifier       []dumpPerkMod   `json:"modifier"`
+	Texture        string          `json:"texture"` // the Sparks list's icon (LOADWEB4)
+	GemIcon        string          `json:"gemIcon"` // the glyph in a socket (LOADWEB4)
 }
 
 type dumpMatchItem struct {

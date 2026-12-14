@@ -151,7 +151,8 @@ func TestPerkPagesAndPurchases(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.Store, s.Content = st, c
-		s.Policy = Policy{Owned: content.OwnStarter, StartEC: DefaultStartEC, StartPC: DefaultStartPC}
+		s.Policy = Policy{Owned: content.OwnStarter, StartEC: DefaultStartEC, StartPC: DefaultStartPC,
+			StartPages: 1} // one page and more to buy, as before ALLPAGES (the default is every page)
 	}
 	ps := newPipeSessionWith(t, setup)
 	ps.login(0, "extendeddataupdate_notification")

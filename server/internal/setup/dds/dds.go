@@ -257,6 +257,37 @@ func Downsample(w, h int, rgba []byte) (int, int, []byte) {
 	return nw, nh, out
 }
 
+// DownsampleAlpha halves a straight-alpha RGBA image like Downsample, the colour weighted by alpha: a transparent
+// pixel's colour (often white or black in a texture cut out by its alpha) doesn't bleed into the edge of what shows.
+func DownsampleAlpha(w, h int, rgba []byte) (int, int, []byte) {
+	nw, nh := max(1, w/2), max(1, h/2)
+	out := make([]byte, nw*nh*4)
+	for y := 0; y < nh; y++ {
+		for x := 0; x < nw; x++ {
+			var sum [3]int
+			a := 0
+			for dy := 0; dy < 2; dy++ {
+				for dx := 0; dx < 2; dx++ {
+					i := (min(2*y+dy, h-1)*w + min(2*x+dx, w-1)) * 4
+					pa := int(rgba[i+3])
+					a += pa
+					for c := 0; c < 3; c++ {
+						sum[c] += int(rgba[i+c]) * pa
+					}
+				}
+			}
+			o := (y*nw + x) * 4
+			if a > 0 {
+				for c := 0; c < 3; c++ {
+					out[o+c] = byte((sum[c] + a/2) / a)
+				}
+			}
+			out[o+3] = byte((a + 2) / 4)
+		}
+	}
+	return nw, nh, out
+}
+
 // DefaultMips is the shipped chain's level count: down to 8 x 8 (1024 -> 8 levels).
 func DefaultMips(w, h int) int {
 	n, s := 1, min(w, h)

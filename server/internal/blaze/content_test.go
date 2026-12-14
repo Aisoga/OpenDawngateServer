@@ -144,6 +144,7 @@ func TestPlayerContentSession(t *testing.T) {
 		}
 		s.Store, s.Content = st, c
 		s.Policy.FTUEDone = true
+		s.Policy.StartPages = 1 // the one-page world these goldens pin (ALLPAGES: the default is every page)
 	}
 
 	ps := newPipeSessionWith(t, setup)
@@ -233,6 +234,7 @@ func TestGrantAtLaterLogin(t *testing.T) {
 	ps := newPipeSessionWith(t, func(s *Server) {
 		open(s)
 		s.Policy.FTUEDone = false // the original's closed gate (open by default)
+		s.Policy.StartPages = 1   // the one-page world these goldens pin (ALLPAGES: the default is every page)
 	})
 	ps.login(0, "extendeddataupdate_notification")
 	ps.send(0x81F, 0x76, 2, nil)
@@ -250,6 +252,7 @@ func TestGrantAtLaterLogin(t *testing.T) {
 		open(s)
 		s.Content = c
 		s.Policy.FTUEDone = true
+		s.Policy.StartPages = 1 // the one-page world these goldens pin (ALLPAGES: the default is every page)
 	})
 	ps.login(0, "extendeddataupdate_notification")
 	ps.send(0x81F, 0x76, 2, nil)
@@ -264,7 +267,7 @@ func TestStarterPolicyAndFTUEGate(t *testing.T) {
 	c := loadFixtureContent(t)
 	ps := newPipeSessionWith(t, func(s *Server) {
 		s.Content = c
-		s.Policy = Policy{Owned: content.OwnStarter, StartEC: 5, StartPC: 0}
+		s.Policy = Policy{Owned: content.OwnStarter, StartEC: 5, StartPC: 0, StartPages: 1}
 	})
 	ps.login(0, "extendeddataupdate_notification")
 	ps.send(0x81F, 0x76, 2, nil)

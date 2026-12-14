@@ -5,7 +5,10 @@ package gamecontent
 // UI_Icons.snap for build 854) and each shaper's portrait (Shaper.Portrait, the default skin's largeIcon, in the
 // shaper's own archive) as content.ArtSize PNGs, and the launcher's two fonts (content.ArtFonts) copied as they are.
 // The history page shows the icons (dgserver serves them); the Discord result picture uses the portraits, the icons
-// and the fonts. setup/depot reads only the archives' indexes, then the entries asked for.
+// and the fonts. Since LOADWEB4 also the perk screen's pictures for the website's loadout editor
+// (content.LoadoutArtDir, content.Content.LoadoutArt): the listed Spiritstones' list and board pictures, the listed
+// Sparks' icons and glyphs and the empty sockets; a texture no archive holds is left out there (the editor then draws
+// that one's outline). setup/depot reads only the archives' indexes, then the entries asked for.
 
 import (
 	"bytes"
@@ -26,13 +29,15 @@ import (
 // Art says what the art beside a content file holds and what ArtCheck found out of date.
 type Art struct {
 	Icons, Portraits, Fonts int      // the files of each kind the copy gives
+	Loadout                 int      // the loadout editor's pictures (LOADWEB4)
 	Stale                   []string // the files missing or out of date (the folder and file name), in plan order
 	Written                 int      // the files WriteArt wrote
 }
 
-// Summary is the counts as a phrase: "106 item icons, 35 portraits, 2 fonts".
+// Summary is the counts as a phrase: "106 item icons, 35 portraits, 2 fonts, 158 loadout pictures".
 func (a Art) Summary() string {
-	return fmt.Sprintf("%d item icons, %d portraits, %d fonts", a.Icons, a.Portraits, a.Fonts)
+	return fmt.Sprintf("%d item icons, %d portraits, %d fonts, %d loadout pictures", a.Icons, a.Portraits, a.Fonts,
+		a.Loadout)
 }
 
 // Why is the reason the art isn't current ("" when it is): "106 of 143 art files missing or out of date (itemicons\Basic_Time.png, ...)".
@@ -44,7 +49,7 @@ func (a Art) Why() string {
 	if len(show) > 3 {
 		show = append(append([]string{}, show[:3]...), "...")
 	}
-	return fmt.Sprintf("%d of %d art files missing or out of date (%s)", len(a.Stale), a.Icons+a.Portraits+a.Fonts,
+	return fmt.Sprintf("%d of %d art files missing or out of date (%s)", len(a.Stale), a.Icons+a.Portraits+a.Fonts+a.Loadout,
 		strings.Join(show, ", "))
 }
 
@@ -54,12 +59,15 @@ const (
 	artIcon artKind = iota
 	artPortrait
 	artFont
+	artLoadout
 )
 
 type artJob struct {
 	kind artKind
-	src  string // the archive path (an icon or portrait) or the font file
+	src  string // the archive path (an icon, portrait or loadout picture) or the font file
 	dst  string
+	max  int    // a picture's largest side
+	crop [2]int // a board picture's part of the texture (content.LoadoutArtFile.Crop)
 }
 
 // fontDir is the launcher's font folder beside the copy's game folder (<copy>\launcher\data\fonts).
@@ -90,27 +98,36 @@ func planArt(gameDir, contentFile string, c *content.Content) ([]artJob, *depot.
 			d.Close()
 			return nil, nil, a, fmt.Errorf("gamecontent: %s: its icon %s isn't in the game's archives", it.Name, it.Icon)
 		}
-		jobs = append(jobs, artJob{artIcon, it.Icon, filepath.Join(icons, content.IconFile(it.Name))})
+		jobs = append(jobs, artJob{kind: artIcon, src: it.Icon, dst: filepath.Join(icons, content.IconFile(it.Name)),
+			max: content.ArtSize})
 		a.Icons++
 	}
 	portraits := content.PortraitDir(contentFile)
 	for _, s := range c.Shapers {
 		if s.Portrait != "" && d.Has(s.Portrait) {
-			jobs = append(jobs, artJob{artPortrait, s.Portrait, filepath.Join(portraits, content.PortraitFile(s.Name))})
+			jobs = append(jobs, artJob{kind: artPortrait, src: s.Portrait,
+				dst: filepath.Join(portraits, content.PortraitFile(s.Name)), max: content.ArtSize})
 			a.Portraits++
 		}
 	}
 	fonts := fontDir(data)
 	for _, f := range content.ArtFonts {
 		if st, err := os.Stat(filepath.Join(fonts, f)); err == nil && st.Mode().IsRegular() {
-			jobs = append(jobs, artJob{artFont, filepath.Join(fonts, f), filepath.Join(content.FontDir(contentFile), f)})
+			jobs = append(jobs, artJob{kind: artFont, src: filepath.Join(fonts, f), dst: filepath.Join(content.FontDir(contentFile), f)})
 			a.Fonts++
+		}
+	}
+	loadout := content.LoadoutArtDir(contentFile)
+	for _, f := range c.LoadoutArt() {
+		if d.Has(f.Texture) {
+			jobs = append(jobs, artJob{artLoadout, f.Texture, filepath.Join(loadout, f.File), f.Max, f.Crop})
+			a.Loadout++
 		}
 	}
 	return jobs, d, a, nil
 }
 
-// current says whether a job's file is there as it should be: a picture a PNG of at most ArtSize on each side (a
+// current says whether a job's file is there as it should be: a picture a PNG of at most its size on each side (a
 // 256-px icon of an older setup isn't), a font the copy's bytes.
 func (j artJob) current() bool {
 	have, err := os.ReadFile(j.dst)
@@ -122,7 +139,7 @@ func (j artJob) current() bool {
 		return err == nil && bytes.Equal(have, want)
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(have))
-	return err == nil && cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= content.ArtSize && cfg.Height <= content.ArtSize
+	return err == nil && cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= j.max && cfg.Height <= j.max
 }
 
 func (j artJob) show() string {
@@ -168,7 +185,12 @@ func WriteArt(gameDir, contentFile string, c *content.Content) (Art, error) {
 				return a, err
 			}
 		} else {
-			b, err := texturePNG(d, j.src)
+			var b []byte
+			if j.kind == artLoadout {
+				b, err = loadoutPNG(d, j.src, j.max, j.crop)
+			} else {
+				b, err = TexturePNG(d, j.src, j.max)
+			}
 			if err != nil {
 				return a, err
 			}
@@ -201,6 +223,43 @@ func TexturePNG(d *depot.Depot, src string, maxSize int) ([]byte, error) {
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, &image.NRGBA{Pix: rgba, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// loadoutPNG is a loadout picture (LOADWEB4): the texture, a board's cut to crop (its box; the rest of the texture
+// is transparent padding), halved until it fits maxSize, its colour weighted by alpha (the board pictures' cut-out
+// edges get no fringe of the transparent part's colour), a fully transparent pixel's colour zeroed and the PNG
+// compressed hard (the website loads up to some 150 of them).
+func loadoutPNG(d *depot.Depot, src string, maxSize int, crop [2]int) ([]byte, error) {
+	raw, err := d.Read(src)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %s: %w", src, err)
+	}
+	w, h, rgba, err := dds.Decode(raw)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %s: %w", src, err)
+	}
+	if cw, ch := crop[0], crop[1]; cw > 0 && ch > 0 && (cw < w || ch < h) {
+		cw, ch = min(cw, w), min(ch, h)
+		cut := make([]byte, 0, cw*ch*4)
+		for y := 0; y < ch; y++ {
+			cut = append(cut, rgba[y*w*4:(y*w+cw)*4]...)
+		}
+		w, h, rgba = cw, ch, cut
+	}
+	for (w > maxSize || h > maxSize) && w > 1 && h > 1 {
+		w, h, rgba = dds.DownsampleAlpha(w, h, rgba)
+	}
+	for i := 0; i+3 < len(rgba); i += 4 {
+		if rgba[i+3] == 0 {
+			rgba[i], rgba[i+1], rgba[i+2] = 0, 0, 0
+		}
+	}
+	var buf bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestCompression}
+	if err := enc.Encode(&buf, &image.NRGBA{Pix: rgba, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

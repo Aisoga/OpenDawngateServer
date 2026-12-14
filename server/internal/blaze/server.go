@@ -56,6 +56,10 @@ type Server struct {
 	// Content is the game's catalog (B7a, dgserver --content); nil or empty = none: new accounts get
 	// no items and the store is empty, as before B7a.
 	Content *content.Content
+	// LoadoutArt is the address the website serves a loadout picture at (LOADWEB4: a file name of
+	// content.LoadoutArtDir, "stone_Adventurer.png"), "" when it serves none of that name; nil = no pictures. The
+	// editor's read names the pictures with it (WebLoadouts).
+	LoadoutArt func(file string) string
 	// Economy is the skin economy's table for Content (ECON1, dgserver --economy, --store-file): the cosmetics'
 	// states, the catalog's offers and version; nil = the economy off (economy.Off), today's fixed catalog.
 	Economy *economy.Table

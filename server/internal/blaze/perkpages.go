@@ -71,6 +71,11 @@ func registerPerkPages(s *Server) {
 		}
 		r.Server.Log.Logf("blaze", "   account %d: perk page %d %q stored (version %d, %d shapes)",
 			r.Conn.Session.Account.UserID, page.ID, page.Name, page.Version, len(page.Shapes))
+		// LOADWEB1: the web save's board check, only logged here (the perk screen prevents overlaps while dragging,
+		// and it isn't proven that the client never sends one)
+		for _, why := range boardProblems(page, r.Server.Content) {
+			r.Server.Log.Logf("blaze", "   (updatePerkPage: page %d: %s; stored anyway)", page.ID, why)
+		}
 		return UpdatePerkPageReply(PerkPageUpdateSuccess)
 	})
 	// validatePerkPage (0x82) has no sender, request or response class in the client (R11). We read it
@@ -259,6 +264,15 @@ func (s *Server) pageLimit() uint32 {
 	return DefaultPerkPages
 }
 
+// startPages is how many perk pages every account has without buying one (Policy.StartPages; 0 or more than the
+// limit = pageLimit, all of them).
+func (s *Server) startPages() uint32 {
+	if n := s.Policy.StartPages; n > 0 && n < s.pageLimit() {
+		return n
+	}
+	return s.pageLimit()
+}
+
 // loadoutPages counts the account's loadout-page items: one perk page each.
 func loadoutPages(a store.Account, c *content.Content) uint32 {
 	var n uint32
@@ -270,18 +284,39 @@ func loadoutPages(a store.Account, c *content.Content) uint32 {
 	return n
 }
 
-// ensurePages gives the account a perk page per loadout-page item it owns (a new account owns one: its
-// first page, R11: "a new account needs a page"); accounts made before B7c get theirs at their next
-// login. Then, if the content has the starter page's parts and no page was ever saved (starterDue), the
-// first page becomes the starter page and the account owns at least the items it uses; so a new account
-// starts with it and an older one gets it once. Without content nothing happens.
+// loadoutPageItem is the catalogID of the content's loadout-page item (the lowest, if it had several); false
+// without one.
+func loadoutPageItem(c *content.Content) (uint32, bool) {
+	for _, it := range c.Items { // by catalogID
+		if it.ItemType == content.ItemLoadoutPage {
+			return it.CatalogID, true
+		}
+	}
+	return 0, false
+}
+
+// ensurePages gives the account its perk pages. Since ALLPAGES (the user's word of 2026-12-13: "everybody has 10
+// pages by default") that is every page it can have: at login the account owns at least startPages loadout-page
+// items (the page limit unless --start-pages says less; a new account's grant has one, the item's maxOwnable), and
+// it gets a perk page per loadout-page item it owns (R11: "a new account needs a page"). So a new account starts
+// with all of them and an older one gets the missing ones at its next login, its own pages untouched. The perk
+// screen then has no page left to sell (STCK - pages = 0), and a purchase of one is refused at the limit as before. Then, if the content has the starter page's parts and no
+// page was ever saved (starterDue), the first page becomes the starter page and the account owns at least the
+// items it uses; so a new account starts with it and an older one gets it once. Without content nothing happens.
 func (s *Server) ensurePages(acct store.Account) store.Account {
 	if s.Content.Empty() {
 		return acct
 	}
 	starter, haveStarter := StarterPage(s.Content)
+	pageItem, havePageItem := loadoutPageItem(s.Content)
+	owed := func(a store.Account) uint32 { // the loadout-page items the account lacks for its free pages
+		if n := loadoutPages(a, s.Content); havePageItem && n < s.startPages() {
+			return s.startPages() - n
+		}
+		return 0
+	}
 	due := func(a store.Account) (pages, page bool) {
-		return uint32(len(a.PerkPages)) < loadoutPages(a, s.Content), haveStarter && starterDue(a.PerkPages)
+		return owed(a) > 0 || uint32(len(a.PerkPages)) < loadoutPages(a, s.Content), haveStarter && starterDue(a.PerkPages)
 	}
 	if pages, page := due(acct); !pages && !page {
 		return acct
@@ -290,6 +325,12 @@ func (s *Server) ensurePages(acct store.Account) store.Account {
 	var starterID uint32
 	got, err := s.Store.Update(acct.UserID, func(a *store.Account) {
 		added, starterID = nil, 0
+		if n := owed(*a); n > 0 {
+			if a.Items == nil {
+				a.Items = map[uint32]uint32{}
+			}
+			a.Items[pageItem] += n
+		}
 		for uint32(len(a.PerkPages)) < loadoutPages(*a, s.Content) {
 			added = append(added, a.AddPage().ID)
 		}

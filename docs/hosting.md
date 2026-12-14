@@ -154,6 +154,7 @@ The key is in `Dawngate-Data\certs\<address>\`. Keep it private, and keep it. If
 With `client_package = on` in `Start-Server.ini`, your server hands out the game client ready for your server: the Windows release of the server's own version, with a `Start-Client.ini` next to `Start-Client.exe` that names your address (and your tunnel port, if it isn't 42128) and trusts your server's key. A player downloads it from your website's **Download** page (`https://<your website>/download`), unzips it into a folder of its own, starts `Start-Client.exe` and logs in: your server is preselected (not the project's public server), and there is no key to compare. The page also shows your key's fingerprint and the three steps. The package never contains the game: `Start-Client.exe` sets the game up from `Dawngate.zip` as usual.
 
 - The file is `OpenDawngate-<name>.zip`, where `<name>` is your `web_domain`, else your address. It is always the release of the version your server runs, so it fits your server; `Start-Server.exe` names the page when it starts.
+- The package's `Start-Client.ini` names your `address`, which is an IPv4 address. To have it name your domain instead (so that your players' server list shows the name, and follows it if your server ever moves), add `--public-host <your domain>` to `server_flags`, for example `server_flags = --public-host play.example.org`. The domain must point at your `address` (an A record): the server looks it up at each start and doesn't start when the lookup fails. Players who already have your server in their list keep their entry and its key; a name is only a name in the player's list, so the key stays the same under every name your server is reached by.
 - The server downloads that release from github.com once (from the project's releases page; the size and checksum GitHub gives and every file's checksum in the release's `BUILD.txt` are checked) and keeps the package in `Dawngate-Data\data\client-package\<version>\`. After an update of the server, the first start makes the package of the new version and deletes the old one. This download is the server's only outgoing connection besides the website's certificate, which is why the option is off by default.
 - The programs in the package are the release's files byte for byte, so their signatures stay valid.
 - A server you built yourself (not a numbered release) has no package; its Download page says so.
@@ -360,6 +361,13 @@ web_pages = off
   checked with the server at each visit.
 - Your pages can read the server's numbers from `/status.json`. The admin page and the issue tracker keep their own
   look.
+- A Loadout editor on your site can show the game's own pictures of the Spiritstones, Sparks and sockets: the
+  server's setup makes them from your game files (`Dawngate-Data\data\loadoutart\`, about 140 small PNGs, 1.2 MB) and
+  serves them under `/api/site/loadoutart/`, and the logged-in player's `loadouts` answer names each one
+  ([reference](reference.md#accounts)). A server set up by an older release gets them at its first start after the update,
+  when the start's setup builds `content.json` again; until then, and on a server without your game
+  files' pictures, the answer has no picture members and the editor draws outlines. The server's log says at each
+  start how many it serves (`loadout pictures: 142 of 142 …`).
 
 ## Announcements
 

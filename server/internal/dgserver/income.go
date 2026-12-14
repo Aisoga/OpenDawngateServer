@@ -57,3 +57,12 @@ func describeIncome(in blaze.Income) string {
 		"practice and bot games x%g, none under %g minutes, %s", in.PerMinute, in.MinutesCap, in.Win, in.FirstWin,
 		in.PracticeFactor, in.MinMinutes, daily)
 }
+
+// startPagesNote is the start line's part about the perk pages every account has without buying one (ALLPAGES): all
+// of them unless --start-pages says less.
+func startPagesNote(p blaze.Policy) string {
+	if p.StartPages == 0 || p.StartPages >= p.PerkPages {
+		return ", every account has all of them"
+	}
+	return fmt.Sprintf(", every account has %d", p.StartPages)
+}

@@ -1193,6 +1193,12 @@ class Setup:
                 return "the spells' and consumables' texts (built before ITEMSHOP round 2)"
             if not any(s.get("card") for s in c.get("shapers") or []):
                 return "the shapers' pictures (the lobby's draft board shows them; built before the board)"
+            if not any(p.get("outline") for p in c.get("perks") or []):
+                return "the Spiritstones' outlines (the website's loadout editor; built before LOADWEB1)"
+            if not any(p.get("boardTexture") for p in c.get("perks") or []):
+                return "the Spiritstones' pictures (the website's loadout editor; built before LOADWEB4)"
+            if any(p.get("modifiers") for p in c.get("perks") or []) and not any(p.get("passives") for p in c.get("perks") or []):
+                return "the Spiritstones' passive texts (the website's loadout editor; built before LOADWEB7)"
             return ""
         # the art beside the file (gamecontent.WriteArt, written by --make-content from a game folder): every match
         # item's itemicons/<item>.png at most 64 px wide (an older setup's are 256), the portraits, the two fonts
@@ -1211,6 +1217,8 @@ class Setup:
                     return "64-px item icons (the old ones are 256 px)"
             if not os.path.isdir(os.path.join(self.data, "portraits")):
                 return "the shapers' portraits"
+            if not os.path.isdir(os.path.join(self.data, "loadoutart")):
+                return "the loadout editor's pictures (the website shows them)"
             for f in ("FrizQuadrata.TTF", "MasonSanAlt.ttf"):
                 if (os.path.isfile(os.path.join(self.pristine_game, "launcher", "data", "fonts", f))
                         and not os.path.isfile(os.path.join(self.data, "fonts", f))):

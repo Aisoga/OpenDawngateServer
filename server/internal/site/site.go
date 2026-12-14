@@ -123,6 +123,9 @@ type Config struct {
 	// Public is the running server's data for the public JSON under /api/site/ (sitedata.go: home, games, leaderboard;
 	// nil = those answer 503, status and download still answer).
 	Public PublicData
+	// LoadoutArt is the loadout editor's pictures under /api/site/loadoutart/ (loadoutart.go; dgserver fills it from
+	// the pictures beside its content file; nil = every name 404).
+	LoadoutArt *LoadoutArt
 }
 
 // Download is the client package on the website.
@@ -279,6 +282,7 @@ func New(cfg Config) (*Site, error) {
 	}
 	s.siteDataRoutes(m)    // the public JSON under /api/site/ (sitedata.go)
 	s.siteAccountRoutes(m) // the players' account actions as JSON under /api/site/account/ (siteaccount.go)
+	s.loadoutArtRoutes(m)  // the loadout editor's pictures under /api/site/loadoutart/ (loadoutart.go)
 	style := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "max-age=3600")
@@ -351,7 +355,7 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	rec := &recorder{ResponseWriter: w, gzip: acceptsGzip(r)}
 	r, https := s.fromProxy(r)
-	folder := s.folderFile(r)
+	folder := s.folderFile(r) || isLoadoutArt(r) // static files: no request rate, no connection held
 	switch {
 	case !https && s.cfg.PublicURL != "":
 		rec.note = "plain HTTP at the proxy: redirected to HTTPS"

@@ -309,6 +309,7 @@ These go into `server_flags` in `Start-Server.ini`, separated by spaces, for exa
 |---|---|---|
 | `--gms-hello-check on\|off` | `on` | Whether a match host seats a connection only after the server confirmed it may claim that player. Turn it off only when a NAT sits between your server and a machine that runs match hosts: with it off, whoever reaches a host's port can take a seat in that match. |
 | `--owned all\|starter` | `all` | What new accounts own: everything, or only the starter items (the always-owned items, a few shapers, a perk page, and the Spiritstones and Sparks of the filled starter page). |
+| `--start-pages N` | `0` (all) | How many perk pages (Loadouts) every account has without buying one. `0` gives all 10, also to existing accounts at their next login; `1` is the original's single page, with the others for sale at the **+** beside the page tabs. Lowering it later takes no page away. |
 | `--ftue-required` | off | Bring back the original's first-time screen, where new accounts can only play practice. |
 | `--waypoints-per-minute N` | `2.5` | With the skin economy on (`--economy on`), a finished game pays Waypoints, decided by the server alone: this many per minute of match time, for the shorter of the match host's reported length and the time the server saw the game running. New accounts then start with 100 Waypoints (a `--start-pc` given in `server_flags` wins). With the defaults a 25-minute game with players on both teams pays 62 Waypoints lost and 87 won. |
 | `--waypoints-minutes-cap N` | `45` | The most minutes of a game that pay. |
@@ -409,7 +410,7 @@ myshaper_myskin = 900
 
 | Folder | Contents |
 |---|---|
-| `data\` | `accounts.db` (with `-wal` and `-shm`), `content.json` (what accounts can own and the match items, built from your game files) with, beside it, `itemicons\` (the match items' icons at 64 pixels, which the match history page shows), `portraits\` (the shapers' portraits at 64 pixels) and `fonts\` (two fonts copied from your game's launcher; never served or shared), all made from your game files by the setup, `broadcast.txt`, your presets file (`rule_presets`), and `site\` (the website's certificates and your own pages). **Back this up.** While the server runs, `running.json` (its process id, start, version, and a time refreshed every minute): a clean stop deletes it, so finding it at the next start means the server stopped unexpectedly. |
+| `data\` | `accounts.db` (with `-wal` and `-shm`), `content.json` (what accounts can own and the match items, built from your game files) with, beside it, `itemicons\` (the match items' icons at 64 pixels, which the match history page shows), `portraits\` (the shapers' portraits at 64 pixels), `loadoutart\` (the Spiritstone, Spark and socket pictures of the Loadouts screen, which the website serves to a Loadout editor) and `fonts\` (two fonts copied from your game's launcher; never served or shared), all made from your game files by the setup, `broadcast.txt`, your presets file (`rule_presets`), and `site\` (the website's certificates and your own pages). **Back this up.** While the server runs, `running.json` (its process id, start, version, and a time refreshed every minute): a clean stop deletes it, so finding it at the next start means the server stopped unexpectedly. |
 | `certs\<address>\` | The server's certificates and the tunnel key. Keep private. Hand out only the key's 64 hex digits the server's window shows (and, with `tunnel = off`, `ca_modulus.bin`). |
 | `certs\tunnel-127.0.0.1\` | `Start-Client.exe`'s own certificates for the tunnel on this PC. |
 | `logs\` | The server's logs, and `hosts\<match>\` for each match (with `match_record = on` also the match's recording). They contain login names and addresses. |
@@ -465,7 +466,7 @@ These limits apply on public servers, or with `--limits on`.
 |---|---|
 | New connections per address | 1 a second, 30 at once |
 | Open connections per address | 24 |
-| The website's own requests per address | 300 at once, then 10 a second: its JSON (`/api/site/...`, `/status.json`), the account and admin pages. Files from `web_site_dir` and requests with an API token don't count. A refusal is `429` with `Retry-After` (JSON under `/api`). Behind a reverse proxy each request also counts as an open connection while it runs |
+| The website's own requests per address | 300 at once, then 10 a second: its JSON (`/api/site/...`, `/status.json`), the account and admin pages. Files from `web_site_dir`, the Loadout pictures under `/api/site/loadoutart/` and requests with an API token don't count. A refusal is `429` with `Retry-After` (JSON under `/api`). Behind a reverse proxy each request also counts as an open connection while it runs |
 | Tunnel sessions per address | 16 |
 | Tunnel traffic per address | 400 datagrams a second (bursts of 1,200), 256 KB/s |
 | Login attempts per address | 10 a minute |
@@ -600,6 +601,13 @@ sets the session cookie `__Host-dg_player` (at most 30 days; also the issue trac
 | `data` | `name` (optional when logged in), `password` | The account's data as JSON in `data`, and `file`, the name to save it as. |
 | `delete` | `name` (optional when logged in), `password`, `confirm: true` | Deletes the account, as the server's own form does. |
 | `privacy` | `publicName`: `true` or `false` | Shows or hides the player's name in the public data. Needs the login. |
+| `loadouts` | `{}` (or `GET`) | Everything a Loadout editor needs: the player's perk pages as stored (each with its statistics and `problems`), `pageLimit`, `inGame` and `editable` (`readOnly` says why not: `inGame` while the account is logged in to the game, `noOutlines` while `content.json` is older than the Spiritstones' outlines, until the start's setup builds it again from your game files), the `board`, and the catalog of `spiritstones` and `sparks` with each one's `owned` count, outline and sockets. With the game's pictures (`loadoutart\` beside `content.json`) also `art` (`cellPixels` and each socket colour's empty socket) and, per Spiritstone, `icon` (its list picture) and `board` (its picture on the board), per Spark `icon` and `symbol`: addresses under `/api/site/loadoutart/` on the same site, cached for a day. Without the pictures these members are left out. Needs the login. Doesn't count toward the rate. |
+| `savepage` | `id`, `version` (the one `loadouts` gave), `name`, `shapes` (each `id`, `cell`, `rotation`, `gems` with `id` and `socket`) | Stores one of the player's pages, checked as the game checks it, plus: every Spiritstone on the board and none overlapping, every Spark in a socket of its colour, nothing used more often than the player owns, a name of 1 to 24 characters. Answers the stored `page`. Refused while the player is logged in to the game (`409`), for a page changed since it was loaded (`409`), for a page the player doesn't have (`404`); a refused page lists every reason in `problems`. Needs the login. |
+
+The pictures `loadouts` names are at `GET /api/site/loadoutart/<file>.png` (and `HEAD`): `image/png`, cached for a
+day (`Cache-Control: public, max-age=86400`) with an `ETag` (`304` when it matches). They need no login and, like the
+files of `web_site_dir`, don't count toward the per-address rate, so an editor may load all of them (about 140, 1.2 MB)
+at once. A name `loadouts` doesn't give is `404`; other methods are `405`.
 
 ### Check the rules
 

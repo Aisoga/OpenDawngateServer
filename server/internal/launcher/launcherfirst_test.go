@@ -408,7 +408,7 @@ func TestFirstStartRefusals(t *testing.T) {
 		{url + "\x1b[31m", root, "control character"},
 		{"", root, "Type the address"},
 		{url, "", "Choose a folder"},
-		{url, filepath.VolumeName(exe) + `\`, "is a whole drive"},
+		{url, filepath.VolumeName(exe) + string(filepath.Separator), "is a whole drive"},
 		{url, exe, "a folder of its own"},
 		{url, file, "is a file, not a folder"},
 		{url, root + "\x07", "control character"},

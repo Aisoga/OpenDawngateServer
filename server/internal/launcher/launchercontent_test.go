@@ -354,7 +354,11 @@ func TestContentEnginePlay(t *testing.T) {
 			t.Errorf("download %+v", d)
 		}
 	}
-	if d := pc.Downloads[1]; d.Kind != "skin" || d.Title != "A custom skin" {
+	d := pc.Downloads[1]
+	if d.Kind != "skin" { // the map and the skin are downloaded side by side: either starts first
+		d = pc.Downloads[0]
+	}
+	if d.Kind != "skin" || d.Title != "A custom skin" {
 		t.Errorf("a counted skin's download is named: %+v", d)
 	}
 	if pc.Cancel {

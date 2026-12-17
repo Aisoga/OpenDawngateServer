@@ -22,8 +22,8 @@ See [What you can do in a match](docs/playing.md#whats-in-a-match) for details a
 The fastest way into a match with other people is the project's own public server, **`opendawngate.com`**. The maintainer runs it for everyone, with match hosts in Europe and North America, and every release has it in its server list from the start. You need Windows 10 or 11 (64-bit) and about 5 GB of free disk space.
 
 1. Download the latest **release zip** from this repository's *Releases* page and unpack it into a folder of its own (or the ready client from **<https://opendawngate.com/download>**, which also trusts the server's key).
-2. Start **`Start-Client.exe`**. Its first start offers to download the game itself (1.3 GB, from archive.org): press Enter. The login screen opens with `opendawngate.com` selected.
-3. Type a new login name and a password of 8 or more characters that you use nowhere else, and click **LOGIN**. The first time, the login stops to show the server's key: click OK and **LOGIN** again, which trusts the key. Your first login makes your account. Then click **PLAY**.
+2. Start **`Start-Client.exe`**. The launcher downloads the game itself (1.3 GB, from archive.org): click **Install**. Then it opens with `opendawngate.com` selected.
+3. Click **Review key**, then **Trust this key** (once). Click **Log in** and type a new login name and a password of 8 or more characters that you use nowhere else: that makes your account. Then click **Play**.
 
 Looking for people to play with? Find other players on the community's Discord: **<https://discord.gg/Yhptg3QJUH>**.
 
@@ -34,8 +34,8 @@ To play on your own PC instead, without an account anywhere (practice matches ag
 You need Windows 10 or 11 (64-bit), a graphics card that runs DirectX 9 games and about 5 GB of free disk space.
 
 1. Download the latest **release zip** from this repository's *Releases* page and unpack it into a folder of its own, for example `C:\Games\Dawngate`. (The `nightly` pre-release there is an automatic, untested build of the latest code; take a numbered release to play.)
-2. Double-click **`Start-Client.exe`**. Its first start offers to download the game, **`Dawngate.zip`** (1.3 GB, build 1.0.903.854), from <https://archive.org/details/Dawngate>: press Enter. It checks the download against the original build and makes your copy of the game (about half a minute after the download). If you already have `Dawngate.zip`, put it next to `Start-Client.exe` first and nothing is downloaded. The login screen opens with the public server `opendawngate.com` selected: click **SERVER** above the login panel, pick **This PC** (the server on your own PC, which `Start-Client.exe` runs by itself), then **DONE**. Log in with any login name and a password of 8 or more characters. Your first login creates the account; the first time, it also sets up the server (about half a minute).
-3. Click **PLAY**, then **PRACTICE**, then **PRACTICE DAWNGATE**. Pick a shaper, a role and a skin, and the match begins.
+2. Double-click **`Start-Client.exe`** and click **Install**. The launcher downloads the game, **`Dawngate.zip`** (1.3 GB, build 1.0.903.854), from <https://archive.org/details/Dawngate>, checks it against the original build and makes your copy of the game (about half a minute after the download). If you already have `Dawngate.zip`, put it next to `Start-Client.exe` first and nothing is downloaded. Then select **This PC** in the list of servers (the server on your own PC, which `Start-Client.exe` runs by itself) and click **Play**: it needs no account. The first time, it also sets up the server (about half a minute).
+3. In the game, click **PLAY**, then **PRACTICE**, then **PRACTICE DAWNGATE**. Pick a shaper, a role and a skin, and the match begins.
 
 `Start-Server.exe` is only needed to run a server that other people play on ([docs/hosting.md](docs/hosting.md)).
 

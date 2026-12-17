@@ -195,8 +195,8 @@ inline HitResult RunHit(const HitInput& in, HitHooks& h) {
   r.dealt = left;
   r.hpAfter = in.hp - left;
   if (!(r.hpAfter > 0.f)) r.hpAfter = 0.f;
-  r.intChange = std::max(0, IntegerHpChange(in.hp, r.hpAfter));
   r.lethal = in.hp > 0.f && r.hpAfter <= 0.f;
+  r.intChange = r.lethal ? KillingHitNumber(in.hp, r.dealt) : std::max(0, IntegerHpChange(in.hp, r.hpAfter));
   return r;
 }
 

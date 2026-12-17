@@ -26,8 +26,10 @@ copy's own file at setup time):
                             which Start-Client's front answers)
   FE_Leaderboard 0xE3B520DE the Leaderboard screen: the title 0x100 "Top 200" (was "Solo Top 200") and the rule 0x101
                             as dgserver ranks by default: skill rating from balanced PvP and custom games, at least
-                            LEADERBOARD_MIN_GAMES rated games (10, dgserver's default --leaderboard-min-games; a
-                            server that changes it, or runs --rating-leaderboard off, makes the text wrong)
+                            LEADERBOARD_MIN_GAMES rated games (10, dgserver's default --leaderboard-min-games) and
+                            LEADERBOARD_ACTIVE_GAMES rated games of any type in the last LEADERBOARD_ACTIVE_DAYS days
+                            (3 and 28, the defaults of --leaderboard-active-games and --leaderboard-active-days; a
+                            server that changes them, or runs --rating-leaderboard off, makes the text wrong)
   FE_MatchType 0xFF007FE0   the PLAY screen's lines that said a group's games don't count (0x0fd838a1, 0x0fd84a0a,
                             0x0ec1b32d): group PvP queue games count
   FE_CustomGameLobby 0x7BE32E1A the custom lobby's map line for a level the client's map table can't name: the
@@ -116,6 +118,8 @@ GAME_SERVER_REGION, NEW_FEATURE_NOTIFY = 0x1ADEE60A, 0x2502B5EA  # FNV-1 of game
 OPTIONS = 0xF6D4A4B9  # FNV-1 of options
 FE_MM = 0x5D39BDBB  # FNV-1 of fe_mm
 LEADERBOARD_MIN_GAMES = 10  # dgserver's --leaderboard-min-games default (blaze.LeaderboardMinGames)
+# dgserver's --leaderboard-active-games and --leaderboard-active-days defaults (blaze.LeaderboardActiveGamesDefault, ...)
+LEADERBOARD_ACTIVE_GAMES, LEADERBOARD_ACTIVE_DAYS = 3, 28
 HTTP_PORT = 18080
 FALLBACK_PREFIX = "dawngate/"  # dgserver's own pages on its HTTP port (web.SitePrefix)
 ADDED_COMMENT = "# PH2b: lines the build lacks, added by the server's setup"
@@ -218,20 +222,29 @@ LOGIN_LINES = {
 }
 # the main menu's Leaderboard screen: its title and the rule under it, as dgserver ranks by default (its skill
 # rating from balanced PvP and custom games, --rating-leaderboard on; the number is dgserver's default
-# --leaderboard-min-games); 0x5e70d001 (ours, appended) the header of the Rating column the front end's class adds
+# --leaderboard-min-games; LBACTIVE's activity rule, --leaderboard-active-games and --leaderboard-active-days);
+# 0x5e70d001 (ours, appended) the header of the Rating column the front end's class adds
 # (client_ui/leaderboard/LeaderboardRating.as)
+
+
+def _leaderboard_rule(games, any_type=""):
+    """The end of a rule line (localepatch.leaderboardRule): the board's games and the activity rule."""
+    return (f" Must have {LEADERBOARD_MIN_GAMES}+ {games} and {LEADERBOARD_ACTIVE_GAMES}+{any_type} "
+            f"in the last {LEADERBOARD_ACTIVE_DAYS} days.")
+
+
 LEADERBOARD_LINES = {
     0x00000100: "Top 200",
-    0x00000101: ("Rank is based upon skill rating from balanced PvP and custom games. "
-                 f"Must have at least {LEADERBOARD_MIN_GAMES} rated games."),
+    0x00000101: ("Rank is based upon skill rating from balanced PvP and custom games."
+                 + _leaderboard_rule("rated games")),
     0x5E70D001: "Rating",
     # the rule on the Leaderboard class's three tabs (MMR2)
-    0x5E70D002: ("Standard: skill rating from balanced PvP and standard custom games. "
-                 f"Must have at least {LEADERBOARD_MIN_GAMES} rated games."),
-    0x5E70D003: ("Draft: skill rating from balanced custom games in Draft. "
-                 f"Must have at least {LEADERBOARD_MIN_GAMES} rated Draft games."),
-    0x5E70D004: ("Custom: skill rating from balanced custom games with other rules. "
-                 f"Must have at least {LEADERBOARD_MIN_GAMES} rated Custom games."),
+    0x5E70D002: ("Standard: skill rating from balanced PvP and standard custom games."
+                 + _leaderboard_rule("rated games", " of any type")),
+    0x5E70D003: ("Draft: skill rating from balanced custom games in Draft."
+                 + _leaderboard_rule("rated Draft games", " of any type")),
+    0x5E70D004: ("Custom: skill rating from balanced custom games with other rules."
+                 + _leaderboard_rule("rated Custom games", " of any type")),
 }
 # the PLAY screen's lines that said a group's games don't count for the Leaderboard (0x0fd84a0a keeps its 80 blanks,
 # which break the line in the tile)

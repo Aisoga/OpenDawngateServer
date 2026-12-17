@@ -48,7 +48,7 @@ func TestTestRatingAtStart(t *testing.T) {
 	if r := a.History.RatingIn(store.ModeDraft); r.Value != 1700 || r.Games != testRatingGames || len(a.History.ModeRatings) != 1 {
 		t.Errorf("r2b's draft rating %+v (types %v)", r, a.History.ModeRatings)
 	}
-	if rows, err := st.RatingLeaderboard(store.ModeDraft, "", testRatingGames, 10); err != nil || len(rows) != 1 ||
+	if rows, err := st.RatingLeaderboard(store.ModeDraft, "", testRatingGames, 10, nil); err != nil || len(rows) != 1 ||
 		rows[0].Rating != 1700 {
 		t.Errorf("the draft ranking: %+v, %v", rows, err)
 	}

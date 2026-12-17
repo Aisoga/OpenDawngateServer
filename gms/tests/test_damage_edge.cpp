@@ -190,11 +190,11 @@ GMS_TEST(DamageEdgePipelineSteps) {
   const int q = w.shieldQueries;
   CHECK(Near(RunHit(h, w).dealt, 30.0, 1e-6));
   CHECK_EQ(w.shieldQueries, q);
-  // lethal: HP floored at 0, integerHpChange from the integer parts
+  // lethal: HP floored at 0, integerHpChange the whole damage (KILLNUM)
   r = RunHit(Hit(500.f, kIsTrueDamage, 108.5f), w);
   CHECK(r.lethal);
   CHECK_EQ(r.hpAfter, 0.f);
-  CHECK_EQ(r.intChange, 108);
+  CHECK_EQ(r.intChange, 450);
   CHECK(Near(r.absorbed, 50.0, 1e-6));  // the 50 shield first
 }
 
@@ -668,7 +668,7 @@ GMS_TEST(DamageEdgeSubIntegerHit) {
   // a killing blow below one HP is always reported (its event carries the kill)
   HitResult kill = RunHit(Hit(d2, w | kIsSpellOverload | kNoDamageCallbacks, 0.5f), world);
   CHECK(kill.lethal);
-  CHECK_EQ(kill.intChange, 0);
+  CHECK_EQ(kill.intChange, 1);  // 0.79 rounded (KILLNUM)
   CHECK(ReportsHit(kill.intChange, kill.lethal));
   // a hit a shield took whole changes nothing: no event (its OnTookDamage still fires, FiresDamageEvents)
   CHECK(!ReportsHit(0, false));

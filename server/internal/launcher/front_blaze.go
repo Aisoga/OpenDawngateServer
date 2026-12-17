@@ -64,6 +64,8 @@ type blazeConn struct {
 	persona     int64     // the own persona (the loginPersona reply's PDTL.PID)
 	news        int       // the news overlay: newsUnknown, newsClear, newsSet (watchLogin, watchGame)
 	newsAt      time.Time // when it was found set
+
+	lc launcherConn // launcher mode (launcherlogin.go)
 }
 
 // readFrame reads one Fire frame: its bytes as sent and the frame.
@@ -86,6 +88,7 @@ func (f *Front) serveBlaze(gc net.Conn) {
 	f.logf("Blaze connection from %s", bc.peer)
 	defer bc.closeUp()
 	defer f.setAuthed(bc, false)
+	defer bc.launcherEnded()
 	r := bufio.NewReader(gc)
 	for {
 		raw, fr, err := readFrame(r)
@@ -104,6 +107,7 @@ func (f *Front) serveBlaze(gc net.Conn) {
 		if fr.Type == fire.Request && fr.Component == blaze.ComponentAuthentication && fr.Command == blaze.CmdAuthLogout {
 			bc.loggedOut()
 			f.setAuthed(bc, false)
+			bc.launcherLogout()
 		}
 		if fr.Type == fire.Request && fr.Component == blaze.ComponentAuthentication && fr.Command == blaze.CmdAuthLogin {
 			bc.login(fr, raw)
@@ -149,6 +153,7 @@ func (bc *blazeConn) errorReply(req fire.Frame, e *frontError) {
 		err = bc.write(out)
 	}
 	bc.f.logf("Blaze %s: login refused (error %#04x): %s", bc.peer, e.code, e.msg)
+	bc.f.Launcher.report(LauncherEvent{Kind: LauncherRefused, Code: e.code, Front: true})
 	if err != nil {
 		bc.f.logf("Blaze %s: the error reply wasn't sent: %v", bc.peer, err)
 	}
@@ -217,6 +222,10 @@ const maxHeld = 32
 // error reply; the connection stays, as after a refused password.
 func (bc *blazeConn) login(fr fire.Frame, raw []byte) {
 	f := bc.f
+	if f.Launcher != nil { // launcher mode: the run's credentials, the preselected server (launcherlogin.go)
+		bc.launcherLogin(fr, raw)
+		return
+	}
 	mail, name, tag, out, err := cleanLogin(raw)
 	if err != nil {
 		bc.errorReply(fr, frontErr(FrontErrServer, "the login request: %v", err))
@@ -241,6 +250,16 @@ func (bc *blazeConn) login(fr fire.Frame, raw []byte) {
 		bc.errorReply(fr, asFrontError(err))
 		return
 	}
+	bc.switchLogin(fr, b, out, name, mail, "")
+}
+
+// switchLogin passes a login (out, the request to send) to server b: This PC started when it doesn't run, then
+// through the connection's upstream when it is that server's already (a second try after a refused login), else
+// through a new one (the session started or taken over, preAuth and ping replayed). name and typed are for the log
+// line, note ends it.
+func (bc *blazeConn) switchLogin(fr fire.Frame, b Bookmark, out []byte, name, typed, note string) {
+	f := bc.f
+	var err error
 	if b.Tag == ThisPCTag && f.ThisPC != nil { // the server on this PC: started now when it doesn't run (thispc.go)
 		t0 := time.Now()
 		if b, err = f.ThisPC.Ensure(f.ThisPCWait); err != nil {
@@ -251,7 +270,7 @@ func (bc *blazeConn) login(fr fire.Frame, raw []byte) {
 			f.logf("Blaze %s: This PC answers at %s after %s", bc.peer, b.Gateway(), d.Round(100*time.Millisecond))
 		}
 	}
-	f.logf("Blaze %s: login as %q (typed %q) to %s (%s)", bc.peer, name, mail, b.Tag, b.Gateway())
+	f.logf("Blaze %s: login as %q (typed %q) to %s (%s)%s", bc.peer, name, typed, b.Tag, b.Gateway(), note)
 	if up, s := bc.upstreamOf(); up != nil && s == f.current() && s.b.Tag == b.Tag && s.b.Gateway() == b.Gateway() {
 		bc.awaitLogin(fr.ID)
 		if err := bc.writeUp(up, out); err != nil {
@@ -332,12 +351,9 @@ func cleanLogin(raw []byte) (mail, name, tag string, out []byte, err error) {
 			st.Fields[i].Value = name
 		}
 	}
-	body := tdf.Encode(st)
-	if len(body) > 0xFFFF {
-		return mail, name, tag, nil, errors.New("too long")
+	if out, err = withPayload(raw, tdf.Encode(st)); err != nil {
+		return mail, name, tag, nil, err
 	}
-	out = append(append([]byte(nil), raw[:fire.HeaderLen]...), body...)
-	binary.BigEndian.PutUint16(out[0:], uint16(len(body)))
 	return mail, name, tag, out, nil
 }
 
@@ -424,10 +440,12 @@ func (bc *blazeConn) loginAnswered(fr fire.Frame, s *frontSession) {
 	if fr.Type == fire.Reply {
 		bc.f.setAtLogin(false)
 		bc.f.setAuthed(bc, true)
+		bc.launcherAnswered(s, 0)
 		return
 	}
 	bc.f.logf("Blaze %s: %s refused the login (error %#04x); the login screen still shows", bc.peer, s.b.Tag, fr.Error)
 	bc.f.setAtLogin(true)
+	bc.launcherAnswered(s, fr.Error)
 }
 
 // closeUp ends the connection's upstream (if any) and waits until its frames have stopped.

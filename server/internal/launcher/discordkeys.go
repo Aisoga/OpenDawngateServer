@@ -31,13 +31,15 @@ func ChatRoomsFlags(cfg Config) []string { return keyFlags(cfg, []string{"chat_r
 // dgserver checks it.
 func MatchHistoryFlags(cfg Config) []string { return keyFlags(cfg, []string{"match_history_names"}) }
 
-// ratingKeys are Start-Server.ini's skill rating keys, each dgserver's flag of the same name: rating_leaderboard
-// (the Leaderboard ranks by the rating) and show_rating (players see their rating in the main menu's profile box).
-var ratingKeys = []string{"rating_leaderboard", "show_rating"}
+// ratingKeys are Start-Server.ini's skill rating and Leaderboard keys, each dgserver's flag of the same name:
+// rating_leaderboard (the Leaderboard ranks by the rating), show_rating (players see their rating in the main menu's
+// profile box), leaderboard_active_games and leaderboard_active_days (the Leaderboard lists only the players with that
+// many rated games in those days).
+var ratingKeys = []string{"rating_leaderboard", "show_rating", "leaderboard_active_games", "leaderboard_active_days"}
 
-// RatingFlags are dgserver's --rating-leaderboard and --show-rating for the rating keys that are set (an empty or
-// missing key, as in a file from an earlier release, keeps dgserver's default: on for both). They come before
-// server_flags; dgserver checks them.
+// RatingFlags are dgserver's --rating-leaderboard, --show-rating, --leaderboard-active-games and
+// --leaderboard-active-days for the keys that are set (an empty or missing key, as in a file from an earlier release,
+// keeps dgserver's default: on, on, 3 and 28). They come before server_flags; dgserver checks them.
 func RatingFlags(cfg Config) []string { return keyFlags(cfg, ratingKeys) }
 
 // MatchRecordFlags is dgserver's --match-record for the match_record key when it is set (an empty or missing key, as

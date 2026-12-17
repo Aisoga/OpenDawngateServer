@@ -195,6 +195,13 @@ public static class WindowShot {
     // Captures h's window rectangle into a PNG at most maxWidth wide: PrintWindow(PW_RENDERFULLCONTENT), or the screen
     // area when Judge says so. width/height are the window's size. Returns window, window,flat, screen or empty.
     public static string Save(IntPtr h, string file, int maxWidth, out int width, out int height) {
+        return Save(h, file, maxWidth, out width, out height, false);
+    }
+
+    // keepPrinted (the placed pictures, LAUNCH4b): when Judge says "screen" and the window isn't in front, the screen
+    // area would show other windows, so PrintWindow's own result is kept instead and the answer says why it wasn't
+    // the window's picture: "print failed" (PrintWindow returned false) or "printed black" (all nine samples black).
+    public static string Save(IntPtr h, string file, int maxWidth, out int width, out int height, bool keepPrinted) {
         RECT r = Rect(h);
         width = r.R - r.L;
         height = r.B - r.T;
@@ -212,7 +219,9 @@ public static class WindowShot {
                         samples[i++] = bmp.GetPixel((int)((width - 1) * fx), (int)((height - 1) * fy)).ToArgb();
                     }
                 }
-                how = Judge(printed, samples, IsForeground(h));
+                bool front = IsForeground(h);
+                how = Judge(printed, samples, front);
+                if (how == "screen" && keepPrinted && !front) { how = printed ? "printed black" : "print failed"; }
                 if (how == "screen") { g.CopyFromScreen(r.L, r.T, 0, 0, new Size(width, height)); }
             }
             double scale = Math.Min(1.0, (double)maxWidth / width);

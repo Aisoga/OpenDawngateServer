@@ -129,6 +129,9 @@ type Setup struct {
 	// Picker gives the client copy the login screen's server picker (Start-Client's picker mode: stepPicker); without
 	// it Client removes one an earlier start installed.
 	Picker bool
+	// LoginAuto gives the client copy the login without a form instead (Start-Client's launcher mode: stepLoginAuto),
+	// in the picker's archive; it wins over Picker.
+	LoginAuto bool
 	// DataSuffix (tests only) gives the client copy per-user folders of its own, %APPDATA%\DawngateData<X> and
 	// Documents\Dawngate<X> (exepatch.Options.DataSuffix), so it can run beside another client on the same PC; ""
 	// keeps the shipped names, as for every player.
@@ -155,6 +158,12 @@ type Setup struct {
 	// SkinSet is the set of Skins' packages to build, in the five-skin cap's order (skinset.ForServer for Start-Server
 	// and its host machines, skinset.ForPlayer for Start-Client and This PC); nil: every package of Skins by name.
 	SkinSet *skinset.Selection
+
+	// MapSet is the launcher's choice of the maps folder's packages for one server (mapset.go): only these are built,
+	// the archive of every other map the setup put into the copy is removed, the copy's maps record names them, and a
+	// set that doesn't fit the game's archive slots is refused; nil: every package, nothing removed (the flow without
+	// the launcher).
+	MapSet *MapSelection
 
 	maps    folderMaps
 	lines   []Line
@@ -280,11 +289,13 @@ func ClientOptions(server string) (exepatch.Options, error) {
 // local CA; the host binds DGGMS_BIND itself, whatever the server's address). NoFpsCap: the host runs no client frame
 // loop (core-only), so it gets neither the Options menu's frame rate limit nor the fixed frame length.
 // NoPauseKey, NoPauseMenu, NoAFKHold, NoPauseLine: the pause's client side (the Pause key, the menu's action, the AFK
-// hold, the HUD's paused line) is a player's, as is NoSkinRow's Collection; the host's exe stays as it was. The drag grab and the Options menu's
+// hold, the HUD's paused line) is a player's, as are NoSkinRow's Collection, NoMonitor's match window and NoFrontFit's
+// front end window; the host's exe stays as it was. The drag grab and the Options menu's
 // gameplay table (with the frame rate limit's and the HUD scale's options) stay in, as in every copy: inert in a host,
 // which never opens the Options menu; the HUD scale itself is the client's movie class, no exe piece.
 var hostOptions = exepatch.Options{Profile: exepatch.ProfileLocal, ServerHost: Local, NoFpsCap: true,
-	NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true, NoSkinRow: true, NoMonitor: true}
+	NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true, NoSkinRow: true, NoMonitor: true,
+	NoFrontFit: true}
 
 // ServerOptions are Server's.
 type ServerOptions struct {
@@ -418,7 +429,9 @@ func (s *Setup) Client(server string, ca []byte) error {
 		s.stepPauseLine("paused line", s.ClientCopy())
 		s.stepCollection("collection items", s.ClientCopy(), server)
 		s.stepOptions("drag scroll option", s.ClientCopy())
-		if s.Picker {
+		if s.LoginAuto {
+			s.stepLoginAuto("server picker", s.ClientCopy())
+		} else if s.Picker {
 			s.stepPicker("server picker", s.ClientCopy())
 		} else {
 			s.removePicker("server picker", s.ClientCopy())
@@ -495,20 +508,10 @@ func (s *Setup) ensureCopy(step, dawngate string, exempt map[string]string) bool
 		}
 		return s.extract(step, zp, dawngate)
 	}
-	skip := make([]string, 0, len(exempt))
-	for k := range exempt {
-		skip = append(skip, k)
-	}
-	bad, err := archive.CheckCopy(dawngate, m, skip)
+	bad, err := s.copyGaps(dawngate, exempt)
 	if err != nil {
 		return s.report(Failed, step, err.Error())
 	}
-	for live, backup := range exempt {
-		if !isFile(filepath.Join(dawngate, filepath.FromSlash(live))) && !isFile(filepath.Join(dawngate, filepath.FromSlash(backup))) {
-			bad = append(bad, live)
-		}
-	}
-	sort.Strings(bad)
 	if len(bad) == 0 {
 		return s.report(OK, step, s.show(dawngate)+" (every file of the build is there)")
 	}
@@ -526,6 +529,26 @@ func (s *Setup) ensureCopy(step, dawngate string, exempt map[string]string) bool
 	}
 	return s.report(Done, step, fmt.Sprintf("%s: %d file(s) restored from %s (%s%s)", s.show(dawngate), len(bad), zp,
 		bad[0], more(len(bad))))
+}
+
+// copyGaps lists the build's files a copy misses or holds at another size, sorted (a patched file counts only when
+// neither it nor its backup is there).
+func (s *Setup) copyGaps(dawngate string, exempt map[string]string) ([]string, error) {
+	skip := make([]string, 0, len(exempt))
+	for k := range exempt {
+		skip = append(skip, k)
+	}
+	bad, err := archive.CheckCopy(dawngate, s.manifest(), skip)
+	if err != nil {
+		return nil, err
+	}
+	for live, backup := range exempt {
+		if !isFile(filepath.Join(dawngate, filepath.FromSlash(live))) && !isFile(filepath.Join(dawngate, filepath.FromSlash(backup))) {
+			bad = append(bad, live)
+		}
+	}
+	sort.Strings(bad)
+	return bad, nil
 }
 
 // extract unpacks the archive into dawngate's parent folder (through a scratch folder when the parent exists).

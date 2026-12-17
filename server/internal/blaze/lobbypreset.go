@@ -10,6 +10,7 @@ import (
 //
 //   - dgserver --test-rules (a test aid), when set;
 //   - its map's suggested lobby setup (mapc's rules.lobbyPreset: PlayableLevel.LobbyPreset), a preset's id or rules;
+//   - LOBBYKEEP: the settings of its creator's last custom game (lobbykeep.go), each one the checks refuse at its default;
 //   - the server's default lobby start (Start-Server.ini's default_rules: Server.DefaultRules, a preset's id);
 //   - the standard game.
 //
@@ -24,16 +25,24 @@ import (
 type rulesStart struct{ from, spec string }
 
 // startingRules is a new custom game's starting rules and their source's words ("" = the standard game), judged in ctx
-// (the create's view: rulesCreateContext). Each skipped candidate is logged.
-func (s *Server) startingRules(gid int64, level string, ctx rules.Context) (rules.Combination, string) {
+// (the create's view: rulesCreateContext). Each skipped candidate is logged. LOBBYKEEP: kept (nil: none) are the
+// settings of the creator's last custom game, used after the map's suggestion and before default_rules; they are never
+// skipped, only each setting the checks refuse drops to its default (lobbykeep.go).
+func (s *Server) startingRules(gid int64, level string, ctx rules.Context, kept *keptLobby) (rules.Combination, string) {
 	var cands []rulesStart
 	if l, ok := FindLevel(level); ok && l.LobbyPreset != "" {
 		cands = append(cands, rulesStart{"the map's suggested lobby setup", l.LobbyPreset})
+	}
+	if kept != nil {
+		cands = append(cands, rulesStart{from: keptFrom})
 	}
 	if s.DefaultRules != "" {
 		cands = append(cands, rulesStart{"the server's default_rules", s.DefaultRules})
 	}
 	for _, c := range cands {
+		if c.from == keptFrom {
+			return s.keptRules(gid, *kept, ctx), keptFrom
+		}
 		comb, err := s.RulePresets.Resolve(c.spec)
 		if err != nil {
 			why := strings.TrimPrefix(err.Error(), "rules: ")
@@ -78,9 +87,19 @@ func (hg *hostedGame) rulesStartReadyLocked() bool {
 	if lobby == nil || lobby.rulesFrom == "" || !lobby.rulesSetAt.IsZero() || !hg.rulesOnLocked() {
 		return false
 	}
-	fs := rules.Check(lobby.rules, hg.rulesContextLocked()) // the combination's own checks, not the map's host part
+	ctx := hg.rulesContextLocked()
+	fs := rules.Check(lobby.rules, ctx) // the combination's own checks, not the map's host part
 	if len(fs) == 0 {
 		return false
+	}
+	if lobby.rulesFrom == keptFrom { // LOBBYKEEP: only the refused settings go back to their defaults
+		fitted, dropped := rules.Fit(lobby.rules, ctx)
+		hg.s.Log.Logf("blaze", "   game %d: %s (%s): %s isn't used: the lobby's checks refuse it with this match host "+
+			"(%s); the default instead: %s", hg.game.ID, keptFrom, rules.Describe(lobby.rules), strings.Join(dropped, ", "),
+			rules.DescribeFindings(fs), rules.Describe(fitted))
+		lobby.rules = fitted
+		hg.renameLocked()
+		return true
 	}
 	hg.s.Log.Logf("blaze", "   game %d: %s (%s) isn't used: the lobby's checks refuse it with this match host (%s); the "+
 		"lobby starts on Standard", hg.game.ID, lobby.rulesFrom, rules.Describe(lobby.rules), rules.DescribeFindings(fs))

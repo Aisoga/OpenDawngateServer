@@ -11,8 +11,13 @@
 //   - after LabsPlayer_DeployCharacter (every player, humans and bots: replicate's DeployShaper),
 //   - after a respawn's resurrect (death.cpp; the death path ends OnAgentDeath modifiers, the passive among them),
 // through LabsAbilities_ActivateFromDefinition(passive, creature, creature, 0, rank 1, zero vector, 0), the call
-// AgentBrain_Init and GameObject_OnRevived make for an NPC's passive [rank 1 assumed, as OnRevived's]; not when the
-// creature already has an instance of it. [host] shaper_passives (1).
+// AgentBrain_Init and GameObject_OnRevived make for an NPC's passive [rank 1 assumed, as OnRevived's]; at the deploy
+// not when the creature already has an instance of it. [host] shaper_passives (1).
+// KENSUQ2: at a respawn it is requested also when an instance lived through the death
+// ([host] respawn_renew, 1), as OnRevived does for an NPC's and as the original did for a shaper's (2014 footage). A
+// Unique passive (Kensu's, Sakari's) is replaced by a new instance, which then gets OnRevive; an irreplaceable one
+// (Flin's) stays. Since untimed modifiers are called oldest first (AbilityDataContainer_ModifyDamage sorts the list),
+// a shaper's items owned at the respawn then react to a hit before its passive.
 // D13 (docs/DAMAGE.md *Combat edge cases (D13)*): nothing in the client reads RolesTuning.role[].rolePassive either
 // (the four readers of the level's RolesTuning, 0x009105F0's callers, read only the gold/XP members, the labels and the
 // count), so modifier_Role_Gladiator/_Tactician/_Hunter/_Predator were never active on the host; three of them end

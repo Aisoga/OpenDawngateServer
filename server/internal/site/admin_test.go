@@ -483,3 +483,42 @@ func TestAdminMatches(t *testing.T) {
 		}
 	}
 }
+
+// LAUNCH5: the admin page's End kept logins: the button shows with the account's count, ends them all (audited, never
+// a token in the log), and a new password from the admin ends them too.
+func TestAdminEndKeptLogins(t *testing.T) {
+	af := newAdminFixture(t, nil)
+	af.login(af.c)
+	id := fmt.Sprint(af.player.UserID)
+	p := accounts.Policy{}
+	for i := 0; i < 2; i++ {
+		if tok, err := p.IssueToken(af.st, af.player.UserID, "PC", t0); err != nil || tok == "" {
+			t.Fatal(tok, err)
+		}
+	}
+	_, body, _ := af.get(af.c, "/admin/accounts?q=player1")
+	if !strings.Contains(body, `action="/admin/accounts/keptlogins"`) || !strings.Contains(body, "End kept logins (2)") {
+		t.Fatalf("no button:\n%s", body)
+	}
+	code, body, _ := af.adminPost(af.c, "/admin/accounts/keptlogins", map[string]string{"id": id})
+	if code != 200 || !strings.Contains(body, "2 kept login(s) ended") || strings.Contains(body, "End kept logins (") {
+		t.Fatalf("end: %d\n%s", code, body)
+	}
+	if e := af.lastAudit(); e.Action != "end kept logins" || e.Detail != "2 ended" || strings.Contains(e.Detail, "dgt1.") {
+		t.Errorf("audit: %+v", e)
+	}
+	if n, _ := af.st.CountLoginTokens(af.player.UserID); n != 0 {
+		t.Errorf("kept: %d", n)
+	}
+	if code, _, _ := af.adminPost(af.c, "/admin/accounts/keptlogins", map[string]string{"id": "999"}); code != 400 {
+		t.Errorf("an unknown account: %d", code)
+	}
+	// the admin's new password ends them as well
+	p.IssueToken(af.st, af.player.UserID, "PC", t0)
+	if code, _, _ := af.adminPost(af.c, "/admin/accounts/password", map[string]string{"id": id}); code != 200 {
+		t.Fatalf("new password: %d", code)
+	}
+	if n, _ := af.st.CountLoginTokens(af.player.UserID); n != 0 {
+		t.Errorf("kept after a new password: %d", n)
+	}
+}

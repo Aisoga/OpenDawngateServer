@@ -27,12 +27,16 @@ var hostsUnderWine = runtime.GOOS != "windows"
 // prepareWine is the Wine step (setup.Wine; the tests replace it).
 var prepareWine = func(s *setup.Setup, o setup.WineOptions) (setup.WineEnv, error) { return s.Wine(o) }
 
+// wineHostsAddress is the match hosts' address under Wine: 127.0.0.1 (a variable only so that the tests take a test
+// address instead of a port range a Start-Client on the test PC may hold).
+var wineHostsAddress = setup.Local
+
 // serverHostsAddress is where Start-Server's match hosts listen with the tunnel: HostsAddress (a loopback address
 // of their own beside a Start-Client on the same PC), but 127.0.0.1 under Wine, the one loopback address Wine binds
 // exactly; a Linux server runs no Start-Client beside it.
 func serverHostsAddress(bind string) string {
 	if hostsUnderWine {
-		return setup.Local
+		return wineHostsAddress
 	}
 	return HostsAddress(bind)
 }

@@ -19,7 +19,7 @@
    - `modernc.org/sqlite`, for the account store, with what it requires;
    - `golang.org/x/crypto`, for `argon2` (password hashes) and `acme` (the website's certificates).
 
-   Any other module needs an amendment to this decision, with its reason. Amendment 1 adds `golang.org/x/image` with `golang.org/x/text`.
+   Any other module needs an amendment to this decision, with its reason. Amendment 1 adds `golang.org/x/image` with `golang.org/x/text`; amendment 2 adds `github.com/wailsapp/go-webview2`.
 2. **Pinned.** `server/go.mod` names the exact version, and `server/go.sum` holds the checksums.
    - Updates are deliberate: `go get <module>@<version>` with `GOTOOLCHAIN=local`, then the full `go test ./...`.
    - A version that needs a newer Go than the project's (1.24) isn't taken. That makes `modernc.org/sqlite v1.46.1` and `golang.org/x/crypto v0.48.0` the latest usable versions.
@@ -45,3 +45,12 @@ The website's certificates use `golang.org/x/crypto/acme` with a small certifica
 - **Versions:** the newest that build with the project's Go 1.24 under `GOTOOLCHAIN=local`. `x/image v0.37.0` and `x/text v0.35.0` need Go 1.25. `x/text v0.34.0` lists `golang.org/x/tools v0.41.0`, `x/mod v0.32.0` and `x/sync v0.19.0` as requirements of its own tooling, so `go.sum` moves to those versions (from `v0.38.0`, `v0.29.0` and `v0.17.0`, which other modules' tooling listed); none of them is linked into a program.
 - **What it adds:** `dgserver` links `x/image`'s `draw`, `font`, `font/opentype`, `font/sfnt`, `font/gofont/goregular`, `font/gofont/gobold`, `math/fixed`, `math/f64` and `vector`, and `x/text`'s `encoding`, `encoding/charmap` and `transform`. The release's notices gain the two modules' license texts.
 - **The fonts stay the operator's:** the game's fonts are commercial files. The setup copies them from the operator's own game into the data folder, and the server reads them only to draw the picture. They are never in git, a release or a test fixture, and never served.
+
+## Amendment 2: `github.com/wailsapp/go-webview2` for the launcher's window (2026-12-15)
+
+- **Allowed:** `github.com/wailsapp/go-webview2 v1.0.23` (MIT), in `Start-Client.exe` only.
+- **Why:** the launcher needs a window of its own. Its first version opened its page in Microsoft Edge as an app window, and that looked and behaved like a browser: Edge's title bar and icon, the page's context menu, zoom and reload keys, and a second window whenever Edge handed the page to a process that ran already. Windows 10 and 11 ship the browser engine as a component a program can put into its own window (WebView2). Using it means calling about thirty COM interfaces and finding and loading the installed runtime, which the standard library has no answer for. This module does both in pure Go: no cgo, and no `WebView2Loader.dll` beside the program (its own loader reads the registry and loads the runtime's DLL).
+- **How it is used:** only by `server/internal/appwin`, which runs in a second process of `Start-Client.exe` (`Start-Client.exe --launcher-window`). The module ends the process on some errors; in a process of its own that closes a window, never the launcher or the game. On a PC without the WebView2 runtime the page opens in Edge or the default browser as before.
+- **What it adds:** `Start-Client.exe` links the module's `pkg/edge`, `pkg/combridge`, `webviewloader` and `internal/w32`, and `golang.org/x/sys/windows/registry` (the module `golang.org/x/sys` was linked already; since 2026-12-16 Start-Client's own code imports its `windows` package too, for the process parameters it reads when it makes its console: `internal/launcher/console_windows.go`, so `go.mod` lists the module as a direct one). The module's `go.mod` also names `github.com/jchv/go-winloader` (for a build tag we don't set) and `github.com/stretchr/testify` (its tests): both are in `go.sum`, neither is linked. The release's notices gain the module's license text. `Start-Client.exe` grows by 0.4 MB.
+- **Version:** the newest; it needs Go 1.20.
+

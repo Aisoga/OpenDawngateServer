@@ -133,7 +133,7 @@ func (hg *hostedGame) countLeftGame(o gmshost.Outcome) {
 				stats = map[string]int64{progress.StatNoun: int64(st.Noun), progress.StatRole: int64(st.Role)}
 			}
 		}
-		_, res, err := s.applyLeft(hp.userID, stats, float64(f.DurationMs)/1000, ranked, !unrated)
+		_, res, err := s.applyLeft(hp.userID, stats, float64(f.DurationMs)/1000, ranked)
 		res.Unrated = unrated
 		res.Rules = withRules
 		res.MapVictory, res.LobbyVictory = mapVictory, lobbyVictory
@@ -150,24 +150,20 @@ func (hg *hostedGame) countLeftGame(o gmshost.Outcome) {
 }
 
 // applyLeft stores a game the player left before its end, when the game never finished (countLeftGame): a loss in
-// the profile (PlayerStats and, when the shaper or role is known, the shaper and role history; inProfile false, a
-// custom game its admin made Unrated, leaves them alone as applyGame does) and, for a ranked game, in the
-// Leaderboard's counts. No rewards, no account XP, no FTUE flag [our choice: leaving a game must not pay]. stats holds
+// the profile (PlayerStats and, when the shaper or role is known, the shaper and role history; a custom
+// game its admin made Unrated too, as applyGame counts it) and, for a ranked game, in the Leaderboard's counts. No rewards, no account XP, no FTUE flag [our choice: leaving a game must not pay]. stats holds
 // what is known of the player's game (its noun and role, or nothing); seconds is the time in game.
-func (s *Server) applyLeft(userID int64, stats map[string]int64, seconds float64, ranked, inProfile bool) (store.Account,
+func (s *Server) applyLeft(userID int64, stats map[string]int64, seconds float64, ranked bool) (store.Account,
 	GameResult, error) {
 	var res GameResult
 	acct, err := s.Store.Update(userID, func(a *store.Account) {
 		res.Noun, res.Role = uint32(stats[progress.StatNoun]), stats[progress.StatRole]
 		res.Shaper, _ = s.Content.ShaperOf(res.Noun)
-		res.NotInProfile = !inProfile
-		if inProfile {
-			if a.Stats == nil {
-				a.Stats = map[string]map[string]string{}
-			}
-			a.Stats[progress.PlayerStats] = progress.ApplyPlayerStats(a.Stats[progress.PlayerStats], false, stats)
-			a.History = progress.ApplyHistory(a.History, s.Now(), res.Shaper, res.Role, false, stats, seconds)
+		if a.Stats == nil {
+			a.Stats = map[string]map[string]string{}
 		}
+		a.Stats[progress.PlayerStats] = progress.ApplyPlayerStats(a.Stats[progress.PlayerStats], false, stats)
+		a.History = progress.ApplyHistory(a.History, s.Now(), res.Shaper, res.Role, false, stats, seconds)
 		if ranked {
 			a.History = progress.ApplyRanked(a.History, s.Now(), false)
 		}

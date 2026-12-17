@@ -25,20 +25,20 @@ Playing on this PC (a practice match against bots)
 --------------------------------------------------
 1. Unpack this release into a folder of its own, e.g. C:\Games\Dawngate.
 2. If you have Dawngate.zip, put it into the same folder, next to Start-Client.exe.
-3. Double-click Start-Client.exe. Without Dawngate.zip its first start asks "Download Dawngate.zip (1.3 GB)
-   from archive.org? [Y/n]": press Enter (an interrupted download continues at the next start; mirrors:
-   game_sources = <url> in Start-Client.ini). It checks the zip against the original build, makes the game
-   copy in the folder Dawngate-Data (about half a minute), then the game starts. The login screen opens with
-   "This PC" selected (SERVER, above the login): the server on this PC, which Start-Client runs by itself.
-   You need no Start-Server.exe for this.
-4. Log in with a login name (3-32 letters, digits and . _ - @, e.g. an e-mail address) and a password of
-   8 or more characters: the first login with a new name creates the account with that password. The first
-   login to This PC also sets up the server's match host (about half a minute; the Start-Client window shows
-   the steps); later logins start it in a second or two. Then PLAY and PRACTICE DAWNGATE. Pick your shaper
-   (click a card, then Choose), a role (then Finalize) and a skin; then a match with bots begins.
-To stop: close the game. Start-Client ends with it, and the server on this PC with it.
-If Dawngate.zip is somewhere else, answer n to the download: Start-Client.exe then asks for it (drag it onto
-the window, or press Enter to choose it); it also looks in your Downloads folder.
+3. Double-click Start-Client.exe. The launcher opens. Without Dawngate.zip it shows "Install Dawngate": click
+   Install, and it downloads the zip (1.3 GB) from archive.org (an interrupted download continues at the next
+   start; another source: type it into "Download from"). It checks the zip against the original build and makes
+   the game copy in the folder Dawngate-Data (about half a minute).
+4. Select "This PC" in the list of servers: the server on this PC, which Start-Client runs by itself. You need
+   no Start-Server.exe and no account for this; "Change name" picks your player name. Click Play. The first time
+   it also sets up the server's match host (about half a minute); later it starts in a second or two.
+5. In the game: PLAY and PRACTICE DAWNGATE. Pick your shaper (click a card, then Choose), a role (then Finalize)
+   and a skin; then a match with bots begins.
+To stop: close the game, then the launcher. The server on this PC ends with it.
+If Dawngate.zip is somewhere else, click "I already have Dawngate.zip"; your Downloads folder is searched too.
+The launcher's window needs the WebView2 runtime, a part of Windows 10 and 11; without it the same page opens in
+Edge or your browser. launcher = off in Start-Client.ini starts the game at once, with the server list on its
+login screen.
 If a Start-Server.exe of the same folder runs (see the next sections), This PC is that server instead. A
 folder has one server at a time: Start-Server.exe doesn't start while Start-Client runs the folder's server.
 
@@ -55,47 +55,43 @@ On the PC that runs the server:
    (A public address: README section "Hosting on the internet" below; the risk applies.)
 On every other player's PC:
 1. Unpack this release (Start-Client.exe downloads that player's own Dawngate.zip, or uses theirs next to it).
-2. Start it once as   Start-Client.exe 192.168.1.20   (or add the server on the login screen: see the next
-   section).
-3. Log in. The first login to a new server stops with "New server key" while the server list shows the key's
-   fingerprint: compare it with the one the server's window shows, and only if it is the same, press LOGIN
-   again. That is how the game knows it talks to your server and not to someone else; from then on the key is
-   checked at every login. Instead, the server's owner can hand out the whole key its window shows:
+2. Start it once as   Start-Client.exe 192.168.1.20   (or click "Add a server" in the launcher).
+3. Click "Review key" and compare the fingerprint with the one the server's window shows. Only if it is the same,
+   click "Trust this key": that is how the game knows it talks to your server and not to someone else; from then
+   on the key is checked at every login. Then "Log in" and "Play". Instead, the server's owner can hand out the
+   whole key its window shows:
    Start-Client.exe 192.168.1.20 --gateway-pin <the 64 hex digits>   (no question then).
 The server's owner plays with just Start-Client.exe on the server PC: This PC is the running server there.
 
 
-The server list on the login screen
------------------------------------
-Every server is reached through its encrypted tunnel, and the login screen has a list of your servers. Its first
-row is always This PC, the server on this PC (it can't be removed; its status says "starts at login" while it
-isn't running, "setting up" with a percentage during its first setup, and "didn't start" when the setup or
-start failed: the Start-Client window says why, and the next login tries again).
-1. Start Start-Client.exe with a server's address once, e.g.   Start-Client.exe 203.0.113.5
-   The address goes into your list.
-2. On the login screen, SERVER above the login shows the server you log in to. Click it to open the list
-   (SELECT A SERVER): each server with its status (online and its ping, offline, a new key, KEY CHANGED,
-   no tunnel) and a sentence about the selected one. Click a server, then DONE, and log in as usual.
-3. ADD SERVER in the list adds another server (its address, and a name if you like); the next login goes to
-   it and adds it once it answers. REMOVE takes the selected server out of the list.
-4. After a logout (or after the game logs you out when you are idle) the login screen and the list come back,
-   and you can pick another server.
-From then on just double-click Start-Client.exe: the list opens with the server you used last. The selector
-works with the mouse (not with Tab or Escape). A new server's key is confirmed once: the first login there stops
-with "New server key" and the list shows the key's fingerprint (compare it with the one its operator gives you),
-the second login trusts it. Every later login checks it: KEY CHANGED means it isn't the same server any more, so
-don't log in, and ask its operator (see "When something goes wrong"). The list is the file
-Dawngate-Data\servers\bookmarks.json.
+The launcher
+------------
+Every server is reached through its encrypted tunnel, and the launcher has a list of your servers. Its first row
+is always This PC, the server on this PC (it can't be removed).
+1. "Add a server" adds one by its address (Start-Client.exe 203.0.113.5 does it too); "Remove" takes the selected
+   one out of the list.
+2. "Review key" / "Trust this key" confirms a new server's key once (compare the fingerprint with the one its
+   operator gives you). "Key changed" later means it isn't the same server any more: don't log in, and ask its
+   operator (see "When something goes wrong").
+3. "Maps and skins" lists what the server adds to your game, each with a switch. What is off is never downloaded.
+4. "Log in" asks for your account there (with open sign-up a new name makes one); "Stay logged in on this PC"
+   keeps the login for 30 days from its last use, "Log out" ends it.
+5. "Play" downloads what is missing, gets the game ready and starts it, already logged in. Logging out in the game
+   closes it and brings you back to the launcher.
+The list is the file Dawngate-Data\servers\bookmarks.json.
+With launcher = off in Start-Client.ini the same list is on the game's login screen instead: SERVER above the
+login opens it; click a server, then DONE, and log in. A new server's first login stops with "New server key"
+while the list shows its fingerprint; compare it, and the next LOGIN trusts it.
 Your Start-Client.exe and a server must be the same release (this one is @VERSION@; Start-Client.exe --version
-and Start-Server.exe --version print it). Any other version is marked "other version" in the list (a server of a
+and Start-Server.exe --version print it). Any other version is marked "Other version" (a server of a
 release before this check: "version unknown") and its logins are refused; This PC never is.
 Updates: at each start a numbered release (such as v0.6) asks github.com once for the newest release and, when
-there is a newer one, asks "Version v0.7 is available (you have v0.6). Update now? [Y/n]". Enter downloads it,
-checks every file against its BUILD.txt, replaces this release's files (the running Start-Client.exe becomes
+there is a newer one, the launcher offers it ("Update now", "Not now"). Update now downloads it, checks every
+file against its BUILD.txt, replaces this release's files (the running Start-Client.exe becomes
 Start-Client.old.exe, which the next start deletes) and starts the new Start-Client.exe; Start-Server.ini,
-Start-Client.ini, Dawngate.zip and Dawngate-Data stay. Close Start-Server.exe first if it runs from this folder.
-update_check = off in Start-Client.ini stops the question. To update by hand, unpack the new release into the
-same folder over the old files.
+Start-Client.ini, Dawngate.zip and Dawngate-Data stay. Close Start-Server.exe first if it runs from this
+folder. update_check = off in Start-Client.ini stops the question. To update by hand, unpack the new release
+into the same folder over the old files.
 
 
 Hosting on the internet (use at your own risk)
@@ -198,11 +194,11 @@ Start-Server.exe --check     only reports what is missing; --setup-only sets up 
 Start-Client.exe --check     only reports; --setup-only prepares the game copy without starting the game.
 This PC            the server Start-Client runs takes the game options (shaper_select, signup, log_days,
                    server_flags) of a Start-Server.ini in the same folder, never its website or public settings.
-Start-Client.ini   server (the address to play on; empty: the server list), folder, tunnel (auto/on/off:
-                   auto and on = the tunnel for every server; off = a server with tunnel = off), gateway_port,
-                   picker (auto/on/off: auto = the server list on the login screen whenever the tunnel is
-                   used; off = one server). Start-Client.exe <address or tag> preselects a server of the list;
-                   --gateway-pin <key> with an address trusts the key its operator handed out.
+Start-Client.ini   server (the address to play on; empty: the server list), folder, tunnel (auto/on/off: auto
+                   and on = the tunnel for every server; off = a server with tunnel = off), gateway_port,
+                   launcher (on/off), picker (auto/on/off: auto = the server list whenever the tunnel is used;
+                   off = one server, no launcher). Start-Client.exe <address or tag> preselects a server of
+                   the list; --gateway-pin <key> with an address trusts the key its operator handed out.
 Logs: Dawngate-Data\logs (the server, and one folder per match under hosts). The game's own log is in
 %APPDATA%\DawngateData.
 
@@ -210,10 +206,10 @@ Logs: Dawngate-Data\logs (the server, and one folder per match under hosts). The
 When something goes wrong
 -------------------------
 - "Another program holds the server's ports": a server is running already (another Start-Server window).
-- "This folder's server already runs inside Start-Client.exe": close the game first (its server for This PC
-  stops with it), or give Start-Server a folder of its own (folder = in Start-Server.ini).
-- This PC "didn't start" (or "The server on this PC didn't start" at LOGIN): the Start-Client window says why,
-  usually Dawngate.zip not found or the disk full; fix it and log in again. "still being set up": its first
+- "This folder's server already runs inside Start-Client.exe": close the game and the launcher first (the
+  server for This PC stops with them), or give Start-Server a folder of its own (folder = in Start-Server.ini).
+- This PC "didn't start": the launcher says why, usually Dawngate.zip not found or the disk full; fix it and press
+  Play again. "still being set up": its first
   setup took longer than the login waits; log in again when the list says online.
 - "New server key" at LOGIN: your first login to that server. Open the list (SERVER), compare the key it shows
   with the one the server's operator gives you, and press LOGIN again if it is the same.
@@ -234,8 +230,8 @@ When something goes wrong
 Files
 -----
 Start-Server.exe          the server and the setup (Go), for hosting other players
-Start-Client.exe          starts the game, with the server list on the login screen, and runs the server for
-                          This PC (Go; it embeds the list's compiled ActionScript class, this project's code)
+Start-Client.exe          the launcher: servers, maps and skins, login; starts the game and runs the server for
+                          This PC (Go; it embeds its page, two OFL fonts and the project's compiled ActionScript)
 host\dgsim.dll            the match host, loaded by the game's copy in Dawngate-Data\host (C++, links RakNet)
 host\lua\                 the match host's Lua scripts
 maps\                     map packages you add (a folder with map.json each; maps\README.txt says how); the

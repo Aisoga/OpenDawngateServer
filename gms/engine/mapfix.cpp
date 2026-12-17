@@ -1,4 +1,5 @@
-// MAPLUA: the host's fix-ups of MM_Map_v3's own scripts, and the ward that keeps a recall (mapfix.h).
+// MAPLUA: the host's fix-ups of MM_Map_v3's own scripts, the ward that keeps a recall and one stack per kill
+// (mapfix.h).
 #include "mapfix.h"
 
 #include <windows.h>
@@ -73,7 +74,7 @@ void Remember(bool ok, const char* out) {
   g_pending = ok && std::strstr(out, "(pending ") != nullptr;
 }
 
-void LoadChunk(void* sim, bool wanted, bool wardKeepsRecall) {
+void LoadChunk(void* sim, bool wanted, bool wardKeepsRecall, bool killStackOnce) {
   char path[MAX_PATH];
   GetModuleFileNameA(nullptr, path, MAX_PATH);
   if (char* slash = std::strrchr(path, '\\')) *slash = 0;
@@ -81,13 +82,13 @@ void LoadChunk(void* sim, bool wanted, bool wardKeepsRecall) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {
     Log("mapfix: %s not found (setup_server_copy.py installs gms/engine/lua/*.lua); MM_Map_v3's scripts stay as "
-        "they are, and a ward ends a recall",
+        "they are, a ward ends a recall, and a kill may give Might, Strife or Decay two stacks",
         path);
     return;
   }
   const std::string chunk((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   char out[1024];
-  const std::string pre = mf::PreChunk(wanted, wardKeepsRecall);
+  const std::string pre = mf::PreChunk(wanted, wardKeepsRecall, killStackOnce);
   SehRunLua(sim, pre.c_str(), static_cast<unsigned>(pre.size()), "dgsim_mapfix_pre", out, sizeof out);
   const bool ok =
       SehRunLua(sim, chunk.c_str(), static_cast<unsigned>(chunk.size()), "dgsim_mapfix.lua", out, sizeof out);
@@ -193,7 +194,9 @@ void OnLevelStarted(void* sim) {
   const bool wanted = HostOptionInt("map_script_fixups", 1) != 0;
   // Off by default since WARDOFF (2026-12-03, the user's word): the game's rule, a ward ends the recall.
   const bool wardKeepsRecall = HostOptionInt("ward_keeps_recall", 0) != 0;
-  LoadChunk(sim, wanted, wardKeepsRecall);
+  // KILLSTACK (2026-12-15): Might, Strife and Decay give one stack per kill; 0 = the scripts as shipped.
+  const bool killStackOnce = HostOptionInt("kill_stack_once", 1) != 0;
+  LoadChunk(sim, wanted, wardKeepsRecall, killStackOnce);
   MmBaseRegen(sim);
 }
 

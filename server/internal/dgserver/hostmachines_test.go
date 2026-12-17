@@ -10,6 +10,7 @@ import (
 
 	"dawngate/server/internal/gmshost"
 	"dawngate/server/internal/redirector"
+	"dawngate/server/internal/tunnel"
 	"dawngate/server/internal/version"
 )
 
@@ -40,6 +41,18 @@ func TestAgentTLSMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	gw := in.gateway.Addr()
+	// the launcher's view (tunnel.FactHosts): what a probe of the gateway says of the regions and their machines
+	regions := func() string {
+		t.Helper()
+		info, err := tunnel.ProbeInfo(gw, 3*time.Second, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(tunnel.FactHostRegions(info.Facts))
+	}
+	if got := regions(); got != "[{eu EU 0} {na NA 0}]" { // this server runs no hosts itself, its host machine isn't there yet
+		t.Errorf("before the host machine registered a probe says %s", got)
+	}
 	ag, err := startAgent(config{agentKey: key, agentName: "na1", gmsDir: exe, gmsArgs: "-multipleInstances",
 		gmsPorts: "20044-20045", bind: "127.0.0.1", publicHost: "127.0.0.1", logDir: agentLog,
 		regions: regionFlags{agentTLS: gw, agentPin: in.gateway.Identity.Pin.String()}})
@@ -58,6 +71,9 @@ func TestAgentTLSMode(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("the host machine did not register")
 		}
+	}
+	if got := regions(); got != "[{eu EU 0} {na NA 1}]" {
+		t.Errorf("with the host machine registered a probe says %s", got)
 	}
 	t.Setenv(hostEnv, "finish") // the agent's ExecLauncher passes this process's environment on
 	end := make(chan gmshost.Outcome, 1)
@@ -81,6 +97,11 @@ func TestAgentTLSMode(t *testing.T) {
 	pid := mt.Pid()
 	ag.stop()
 	ag = nil
+	for deadline := time.Now().Add(10 * time.Second); regions() != "[{eu EU 0} {na NA 0}]"; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("after the host machine's end a probe still says %s", regions())
+		}
+	}
 	in.stop()
 	in = nil
 

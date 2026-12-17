@@ -95,6 +95,7 @@ import math
 import os
 import struct
 import sys
+import unicodedata
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -190,6 +191,37 @@ SPECS = {
                       "UI/Scaleform/HUD/HUD_Messages.gfx", os.path.join(MOVIEPATCH, "pauseline_tags.hex"),
                       "PauseLine"),
 }
+# The login without a form (Start-Client's launcher mode): the cover class instead of the picker's, in the picker's
+# archive and place, with its status file (LOGIN_STATUS_PATH) off; moviepatch.LoginAuto. Start-Client writes the status
+# in place before the game starts (write_login_status).
+LOGIN_STATUS_PATH = "UI/Scaleform/LoginScreen/dglogin.json"
+LOGIN_STATUS_SIZE = 1 << 10
+LOGIN_STATUS_MAX = 64  # runes per name
+
+
+def _status_text(s):
+    """A name as the status file holds it (moviepatch's statusText): control characters as spaces, trimmed, capped."""
+
+    s = "".join(" " if unicodedata.category(c) == "Cc" or c == "\ufffd" else c for c in s).strip()
+    return s[:LOGIN_STATUS_MAX].strip()
+
+
+def login_status(on=False, server="", name="", notes=False):
+    """The cover's status file (moviepatch.LoginStatus, LoginStatusNotes): on with the server's display name and the login
+    name, else the setup's default that leaves the class idle; padded with line ends to LOGIN_STATUS_SIZE. notes (with
+    on; tests only, Start-Client --test-login-notes) adds the line that makes the cover note its facts in the game's log."""
+    text = "dawngate-login\t1\n"
+    if on:
+        text += f"on\t1\nserver\t{_status_text(server)}\nname\t{_status_text(name)}\n"
+        if notes:
+            text += "notes\t1\n"
+    data = (text + "end\n").encode("utf-8")
+    return data + b"\n" * (LOGIN_STATUS_SIZE - len(data))
+
+
+SPECS["loginauto"] = Spec("the login without a form", SPECS["picker"].source, SPECS["picker"].rel,
+                          SPECS["picker"].movie_path, os.path.join(MOVIEPATCH, "loginauto_tags.hex"), "LoginAuto",
+                          extra=((LOGIN_STATUS_PATH, login_status(), True),))
 # The shop refund's settings file (client_ui/itemshop/ShopRefund.as reads it as HUD/dgrefund.json): the setup writes
 # the default (no settings), since the class always asks for it and a missing file costs a FileDepot.cpp 138 assert
 # ("load failed") at every match start; a test writes its own. moviepatch.RefundSettings.
@@ -656,6 +688,33 @@ def write_map_list(copy, maps):
     offset, size = _map_list_entry(d)
     payload = snappy_literals(map_list(maps))
     if d[offset:offset + size] == payload:
+        return False
+    with open(path, "r+b") as f:
+        f.seek(offset)
+        f.write(payload)
+    return True
+
+
+def login_status_archive(copy):
+    """The copy's archive that holds the cover's status file (the copy holds game/Data)."""
+    return os.path.join(copy, *SPECS["loginauto"].rel.split("/"))
+
+
+def write_login_status(copy, on, server="", name=""):
+    """Write the cover's status into the copy's zz_ServerPicker.snap in place (moviepatch.WriteLoginStatus): only the
+    entry's bytes. True when they changed; MapListLayoutError (no status file of the fixed layout: the picker's archive)
+    leaves the file as it was."""
+    path = login_status_archive(copy)
+    with open(path, "rb") as f:
+        d = f.read()
+    want = len(snappy_literals(bytes(LOGIN_STATUS_SIZE)))
+    for entry, size, stored_size, offset, flags in _index(d):
+        if entry == LOGIN_STATUS_PATH and not flags & snap.FLAG_STORED and size == LOGIN_STATUS_SIZE and stored_size == want:
+            break
+    else:
+        raise MapListLayoutError("no login status of the fixed layout (the setup in launcher mode writes it)")
+    payload = snappy_literals(login_status(on, server, name))
+    if d[offset:offset + want] == payload:
         return False
     with open(path, "r+b") as f:
         f.seek(offset)

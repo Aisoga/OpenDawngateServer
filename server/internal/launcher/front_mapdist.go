@@ -31,6 +31,11 @@ type MapDownload struct {
 	// BeforeStart says the delivery runs at Start-Client's start, before the game (prefetch): a kept package is
 	// installed at once, so the lines say so instead of asking for a restart.
 	BeforeStart bool
+	// The launcher's Play (launchercontent.go; nil: none): Want says whether an offered map (its tag) is fetched (the
+	// player's switch; nil: every one), Progress gets a package's bytes as they come, Done each map's result.
+	Want     func(tag string) bool
+	Progress func(tag string, done, size int64)
+	Done     func(r mapdist.Result)
 }
 
 // frontMapDL is the front's delivery state: one delivery at a time, the packages refused for their content in this
@@ -97,6 +102,9 @@ func (f *Front) mapWants(copy string, facts map[string]string) []mapdist.Want {
 		if !ok {
 			continue // no version named (MM_Map_v3, a server without a host copy): nothing to check a package against
 		}
+		if md := f.MapDownload; md != nil && md.Want != nil && !md.Want(tag) {
+			continue // switched off in the launcher: never fetched
+		}
 		have := false
 		for _, m := range f.folderMaps() {
 			if strings.EqualFold(m.Tag, tag) {
@@ -127,8 +135,12 @@ func (f *Front) runDelivery(s *frontSession, copy string, wants []mapdist.Want) 
 	if md.Verify != nil {
 		verify = md.Verify(copy)
 	}
+	get := f.tunnelGetter(s)
+	if md.Progress != nil {
+		get = progressGetter(get, mapdist.PackagePrefix, md.Progress)
+	}
 	d := &mapdist.Delivery{MapsDir: md.Dir, Server: s.b.Tag + " (" + s.b.Gateway() + ")", Limits: md.Limits,
-		Get: f.tunnelGetter(s), Verify: verify, Every: md.Every,
+		Get: get, Verify: verify, Every: md.Every,
 		Skip: func(sum [32]byte) bool {
 			f.mapDL.mu.Lock()
 			defer f.mapDL.mu.Unlock()
@@ -142,6 +154,9 @@ func (f *Front) runDelivery(s *frontSession, copy string, wants []mapdist.Want) 
 	f.logf("map delivery: %s offers %s, which the copy lacks or has in another version: asking it", s.b.Tag,
 		strings.Join(tags, ", "))
 	for _, r := range d.Run(wants) {
+		if md.Done != nil {
+			md.Done(r)
+		}
 		name := r.Display
 		if name == "" {
 			name = firstNonEmpty(r.Name, "~#"+r.Tag)
@@ -200,6 +215,38 @@ func (f *Front) tunnelGetter(s *frontSession) mapdist.Getter {
 		}
 		return &closeBoth{ReadCloser: resp.Body, c: c}, resp.ContentLength, resp.StatusCode, nil
 	}
+}
+
+// progressGetter passes a package's bytes to report as they are read (the launcher's per-item progress): a path under
+// prefix is a package (its name after the prefix), anything else (the list) passes unchanged.
+func progressGetter(get mapdist.Getter, prefix string, report func(name string, done, size int64)) mapdist.Getter {
+	return func(path string) (io.ReadCloser, int64, int, error) {
+		body, size, status, err := get(path)
+		name, ok := strings.CutPrefix(path, prefix)
+		if err != nil || !ok || status != http.StatusOK {
+			return body, size, status, err
+		}
+		report(name, 0, size)
+		return &countingBody{ReadCloser: body, name: name, size: size, report: report}, size, status, nil
+	}
+}
+
+// countingBody reports the bytes read so far.
+type countingBody struct {
+	io.ReadCloser
+	name   string
+	n      int64
+	size   int64
+	report func(name string, done, size int64)
+}
+
+func (b *countingBody) Read(p []byte) (int, error) {
+	k, err := b.ReadCloser.Read(p)
+	if k > 0 {
+		b.n += int64(k)
+		b.report(b.name, b.n, b.size)
+	}
+	return k, err
 }
 
 // idleConn gives each read and write of a stream a minute.

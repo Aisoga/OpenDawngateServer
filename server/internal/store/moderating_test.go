@@ -103,29 +103,29 @@ func TestRatingLeaderboardModes(t *testing.T) {
 		return LeaderRow{PersonaID: ids[i], Name: fmt.Sprintf("p%d", i+1), Games: games, Wins: wins, Skill: skill,
 			Rating: skill, RatedGames: r.Games}
 	}
-	rows, err := s.RatingLeaderboard(ModeDraft, "", 1, 200)
+	rows, err := s.RatingLeaderboard(ModeDraft, "", 1, 200, nil)
 	if want := []LeaderRow{row(3, accts[3].draft, 2, 2, 1700), row(1, accts[1].draft, 11, 8, 1650),
 		row(2, accts[2].draft, 14, 9, 1600)}; err != nil || !reflect.DeepEqual(rows, want) {
 		t.Errorf("draft:\n got %+v %v\nwant %+v", rows, err, want)
 	}
-	if rows, err = s.RatingLeaderboard(ModeDraft, "", 10, 200); err != nil || len(rows) != 2 || rows[0].PersonaID != ids[1] {
+	if rows, err = s.RatingLeaderboard(ModeDraft, "", 10, 200, nil); err != nil || len(rows) != 2 || rows[0].PersonaID != ids[1] {
 		t.Errorf("draft, at least 10: %+v %v", rows, err)
 	}
 	// before today: account 3 back at 1520 with 11 games, 9 - 3 = 6 wins
-	if rows, err = s.RatingLeaderboard(ModeDraft, today, 10, 200); err != nil || !reflect.DeepEqual(rows,
+	if rows, err = s.RatingLeaderboard(ModeDraft, today, 10, 200, nil); err != nil || !reflect.DeepEqual(rows,
 		[]LeaderRow{row(1, accts[1].draft, 11, 8, 1650), row(2, accts[2].draft, 11, 6, 1520)}) {
 		t.Errorf("draft before today: %+v %v", rows, err)
 	}
-	if rows, err = s.RatingLeaderboard(ModeCustom, "", 10, 200); err != nil || !reflect.DeepEqual(rows,
+	if rows, err = s.RatingLeaderboard(ModeCustom, "", 10, 200, nil); err != nil || !reflect.DeepEqual(rows,
 		[]LeaderRow{row(3, accts[3].custom, 10, 6, 1550)}) {
 		t.Errorf("custom: %+v %v", rows, err)
 	}
 	// the standard tab: History.Rating only (accounts 3 and 4 have no standard game: below the minimum)
-	if rows, err = s.RatingLeaderboard(ModeStandard, "", 10, 200); err != nil || !reflect.DeepEqual(rows,
+	if rows, err = s.RatingLeaderboard(ModeStandard, "", 10, 200, nil); err != nil || !reflect.DeepEqual(rows,
 		[]LeaderRow{row(0, accts[0].std, 30, 20, 1700), row(1, accts[1].std, 12, 4, 1400)}) {
 		t.Errorf("standard: %+v %v", rows, err)
 	}
-	if _, err := s.RatingLeaderboard("aram", "", 1, 200); err == nil {
+	if _, err := s.RatingLeaderboard("aram", "", 1, 200, nil); err == nil {
 		t.Error("an unknown type ranked")
 	}
 }

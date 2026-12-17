@@ -332,3 +332,36 @@ func TestStartInRestartHome(t *testing.T) {
 		wantPlacement(t, mt, "na1", "na", "na", "")
 	})
 }
+
+// HostRegions is where the games can run now: with regions off one region with every machine; with regions the
+// home region first, a region's machines counted while they are there, and a configured region without a machine
+// listed with none.
+func TestHostRegions(t *testing.T) {
+	empty := NewManager(Config{})
+	if got := empty.HostRegions(); len(got) != 0 {
+		t.Errorf("no machine and no region: %v", got)
+	}
+	off := newFixture(t, 2, playUntilKilled)
+	if got := off.m.HostRegions(); len(got) != 1 || got[0] != (HostRegion{LocalRegion, "Local", 1}) {
+		t.Errorf("regions off: %v", got)
+	}
+	off.m.AddTestMachine("hostA", &FakeLauncher{Run: playUntilKilled}, NewPool(21142, 21142), "203.0.113.8")
+	if got := off.m.HostRegions(); len(got) != 1 || got[0].Machines != 2 {
+		t.Errorf("regions off, a second machine: %v", got)
+	}
+
+	f := newFixture(t, 2, playUntilKilled)
+	f.m.SetRegions("na", map[string]string{"eu1": "eu", "eu2": "eu", "ap1": "ap", "home2": ""})
+	f.m.SetRegionNames(map[string]string{"na": "NA East (Virginia)", "eu": "Europe"})
+	want := []HostRegion{{"na", "NA East (Virginia)", 1}, {"ap", "AP", 0}, {"eu", "Europe", 0}}
+	if got := f.m.HostRegions(); !reflect.DeepEqual(got, want) {
+		t.Errorf("only this machine there: %v, want %v", got, want)
+	}
+	for _, name := range []string{"eu1", "eu2", "home2"} {
+		f.m.AddTestMachine(name, &FakeLauncher{Run: playUntilKilled}, NewPool(21242, 21242), "203.0.113.9")
+	}
+	want = []HostRegion{{"na", "NA East (Virginia)", 2}, {"ap", "AP", 0}, {"eu", "Europe", 2}}
+	if got := f.m.HostRegions(); !reflect.DeepEqual(got, want) {
+		t.Errorf("three machines registered: %v, want %v", got, want)
+	}
+}

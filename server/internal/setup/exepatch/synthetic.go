@@ -121,6 +121,7 @@ func SyntheticExe() []byte {
 	for _, s := range monitorSites() {
 		put(s.va, s.orig)
 	}
+	put(fitSite, fitOrig)
 	put(framePaceSiteVA, framePaceSiteOrig)
 	put(fpsSite, fpsSiteOrig)
 	for _, p := range pausePatches() {

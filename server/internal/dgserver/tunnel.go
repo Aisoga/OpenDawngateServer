@@ -102,13 +102,18 @@ func startGateway(cfg config, log *logging.Log, in *instance, sv services, gmsPo
 	// the facts an info hello answers with besides the version: the sign-up mode as it is now (the admin page may
 	// change it), which Start-Client's server list shows; and the maps a custom game may pick besides The Dawngate
 	// (--map, --custom-maps), which Start-Client lists in the CREATE GAME dialog, with the host copy's version of each
-	// that has one (tunnel.FactMapVersion), so the dialog leaves out a map the copy has in another version
+	// that has one (tunnel.FactMapVersion), so the dialog leaves out a map the copy has in another version; and where
+	// its games can run now (tunnel.FactHosts: each region with its host machines that are there), which the
+	// launcher shows beside the server
 	policy := cfg.accounts
 	maps := tunnel.MapsFact(blaze.OfferedMapTags(cfg.level, cfg.customLevels))
 	versions := tunnel.MapVersionFacts(offeredVersions(cfg.level, cfg.customLevels, cfg.mapVersions))
 	g.Facts = func() map[string]string {
 		facts := map[string]string{tunnel.FactSignup: policy.SignupFact(), tunnel.FactMaps: maps}
 		for k, v := range versions {
+			facts[k] = v
+		}
+		for k, v := range tunnel.HostFacts(hostRegions(in.hosts)) {
 			facts[k] = v
 		}
 		return facts

@@ -45,6 +45,7 @@ var dgxLayout = []dgxPiece{
 	{"pauseline", 0x890, 0x140}, // pauseLineCode (293 bytes: the paused line)
 	{"options2", 0x9D0, 0x280},  // dragOptionsPiece (275 bytes: the gameplay options' table with 19 entries, then the names)
 	{"monitor", 0xC50, 0x200},   // monitorCode (448 bytes: the match's window on the game window's monitor)
+	{"frontfit", 0xE50, 0x100},  // frontFitCode (203 bytes: the front end's window fits the work area)
 }
 
 // dgxPieceAt returns a piece's VA and room.

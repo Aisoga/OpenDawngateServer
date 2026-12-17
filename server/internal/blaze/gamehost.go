@@ -759,7 +759,7 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 		if !hold { // a held reward's player is read at its grant (grantHeld)
 			drop = s.skinDropFor(hp.userID, hp.conn)
 		}
-		acct, res, err := s.applyGame(hp.userID, g, pf.Stats, pf.Rewards, practice, ranked, hold, !unrated, drop)
+		acct, res, err := s.applyGame(hp.userID, g, pf.Stats, pf.Rewards, practice, ranked, hold, drop)
 		res.Rules = withRules
 		res.Unrated = unrated
 		res.MapVictory, res.LobbyVictory = mapVictory, lobbyVictory

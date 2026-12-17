@@ -124,13 +124,20 @@ try {
     $peversion = Join-Path $Out "peversion-$PID.exe"
     & $go build -C (Join-Path $Repo 'server') -o $peversion ./tools/peversion
     if ($LASTEXITCODE -ne 0) { Fail 'go build ./tools/peversion failed' }
-    foreach ($p in @(@('Start-Server.exe', './cmd/start-server', 'OpenDawngateServer: the server'),
-            @('Start-Client.exe', './cmd/start-client', "OpenDawngateServer: the game's launcher"))) {
+    # Start-Client.exe is a windowed program (-H=windowsgui; PE subsystem 2): Windows makes no console for it, so a
+    # double-click shows nothing before the launcher's loading logo. It gets its console itself when it needs one
+    # (server\internal\launcher\console_windows.go). Start-Server.exe stays a console program (subsystem 3).
+    foreach ($p in @(@('Start-Server.exe', './cmd/start-server', 'OpenDawngateServer: the server', '', 3),
+            @('Start-Client.exe', './cmd/start-client', "OpenDawngateServer: the game's launcher", ' -H=windowsgui', 2))) {
         Write-Host "building $($p[0]) ..." -ForegroundColor Cyan
-        & $go build -C (Join-Path $Repo 'server') -trimpath -ldflags "-s -w -X dawngate/server/internal/version.release=$Name" -o (Join-Path $dir $p[0]) $p[1]
+        & $go build -C (Join-Path $Repo 'server') -trimpath -ldflags "-s -w$($p[3]) -X dawngate/server/internal/version.release=$Name" -o (Join-Path $dir $p[0]) $p[1]
         if ($LASTEXITCODE -ne 0) { Fail "go build $($p[1]) failed" }
+        $pe = [IO.File]::ReadAllBytes((Join-Path $dir $p[0]))
+        $subsystem = [BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe, 0x3C) + 92) # the optional header's Subsystem
+        if ($subsystem -ne $p[4]) { Fail "$($p[0]) has PE subsystem $subsystem, not $($p[4]) (2 = windowed, 3 = console)" }
         Set-PeVersion (Join-Path $dir $p[0]) $p[2]
-        $said = "$(& (Join-Path $dir $p[0]) --version)".Trim()
+        # piped: PowerShell neither waits for a windowed program nor reads its output when it ends a pipeline
+        $said = "$(& (Join-Path $dir $p[0]) --version | Out-String)".Trim()
         if ($said -ne $Name) { Fail "$($p[0]) --version says '$said', not its version $Name (the linker's -X)" }
         # the program's icon: the linker links the command's rsrc_windows_amd64.syso (made from this .ico by
         # go generate); every image of the .ico must be in the program
@@ -322,12 +329,23 @@ function New-Notices([string]$sep, [string]$programs, [string]$contain, [string[
     }
     $n += @('', 'The MSVC static runtime in dgsim.dll needs no notice.')
     if ($pickerFirst) {
-        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund, the role-vim tooltip and the HUD scale ----', '',
+        # the launcher's fonts: their licence files lie beside them in the source and are embedded with them
+        $fontDir = Join-Path $Repo 'server\internal\launcher\launcherweb\fonts'
+        $fonts = @(Get-ChildItem -LiteralPath $fontDir -Filter 'OFL_*.txt' -File | Sort-Object Name)
+        if (-not $fonts.Count) { Fail "no font licences in $fontDir" }
+        $n += @('', '---- The launcher''s fonts ----', '',
+            "Start-Client.exe embeds the fonts Cinzel and Alegreya Sans for the launcher's window, unchanged, and its loading logo",
+            'is drawn with Cinzel. Both are under the SIL Open Font License 1.1:')
+        foreach ($f in $fonts) {
+            $n += @('', "---- $($f.BaseName -replace '^OFL_', ''): the SIL Open Font License ----", '')
+            $n += @([IO.File]::ReadAllLines($f.FullName))
+        }
+        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund, the role-vim tooltip, the HUD scale and the launcher''s login ----', '',
             $pickerFirst,
             "this project's own code under the GNU AGPL v3 (LICENSE.txt); their sources are client_ui/serverpicker/ServerPicker.as,",
             'client_ui/matchoptions/BotCheckbox.as, client_ui/chatrooms/AutoRooms.as, client_ui/aftaction/AfterActionTabs.as,',
-            'client_ui/itemshop/ShopRefund.as, client_ui/roletip/RoleVimTip.as and client_ui/hudscale/HudScale.as in the',
-            'source repository, published with the rest of the code. On the player''s PC, Start-Client adds these tags to copies of',
+            'client_ui/itemshop/ShopRefund.as, client_ui/roletip/RoleVimTip.as, client_ui/hudscale/HudScale.as and',
+            'client_ui/loginauto/LoginAuto.as in the source repository, published with the rest of the code. On the player''s PC, Start-Client adds these tags to copies of',
             'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s, the item shop''s and the front end''s movies taken',
             'from the player''s own game files; no file of the game is in this release.',
             'Two tools are used only during development, to compile and inspect those classes; nothing of them is in this release',

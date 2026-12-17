@@ -153,6 +153,19 @@ func (c config) linkConfig() (gmshost.LinkConfig, string, error) {
 	return lc, "host machines " + strings.Join(notes, ", ") + " through the gateway", nil
 }
 
+// hostRegions is where the server's games can run now, for the tunnel's facts (tunnel.FactHosts): the host manager's
+// regions with their machines; none without match hosts.
+func hostRegions(hosts *gmshost.Manager) []tunnel.HostRegion {
+	if hosts == nil {
+		return nil
+	}
+	var out []tunnel.HostRegion
+	for _, r := range hosts.HostRegions() {
+		out = append(out, tunnel.HostRegion{Alias: r.Alias, Name: r.Name, Machines: r.Machines})
+	}
+	return out
+}
+
 // agentsHook is the gateway's Agents hook: the host manager's ServeAgent when host machines may register, else nil.
 func agentsHook(cfg config, hosts *gmshost.Manager) func(*tls.Conn, string) {
 	if hosts == nil || len(cfg.regions.machines) == 0 {

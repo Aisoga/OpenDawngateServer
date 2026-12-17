@@ -82,6 +82,27 @@ func (a *Addr) SkinDownloadsOff() bool {
 	return a.sess.flags&flagSkinDownloadsOff != 0
 }
 
+// ContentChosen says whether the session's Start-Client said in its hello (flagsVersion) that the player chose this
+// server's maps and skins in its launcher before the game started: what the copy lacks is the player's choice. False
+// for an earlier hello, a Start-Client without the launcher and an address without a session. Blaze's login notice
+// then stays quiet, and the map check's message names the launcher.
+func (a *Addr) ContentChosen() bool {
+	if a == nil || a.sess == nil {
+		return false
+	}
+	a.sess.mu.Lock()
+	defer a.sess.mu.Unlock()
+	return a.sess.flags&flagContentChosen != 0
+}
+
+// FakeSessionChosenAddr is FakeSessionContentAddr whose Start-Client also said that the player chose the content in
+// its launcher (a version 6 hello's flagContentChosen).
+func FakeSessionChosenAddr(ip net.IP, port int, release string, same bool, maps []InstalledMap, skins []InstalledSkin) *Addr {
+	a := FakeSessionContentAddr(ip, port, release, same, maps, skins, false)
+	a.sess.flags |= flagContentChosen
+	return a
+}
+
 // FakeSessionContentAddr is FakeSessionAddr whose Start-Client named maps and skins (nil: none named) and said
 // whether skin downloads are off (a version 6 hello's flag).
 func FakeSessionContentAddr(ip net.IP, port int, release string, same bool, maps []InstalledMap, skins []InstalledSkin,

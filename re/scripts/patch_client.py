@@ -229,6 +229,16 @@ Patches (each checks the original bytes first):
            the device's adapter's, whose Borderless getter (0x0096B0ED) then answers yes, so Fullscreen there is a
            borderless window on that monitor. Every failure falls back to the shipped call. The match host's copy
            leaves it out. The assembly is monitor_code()'s docstring.
+  frontfit Since FRONTFIT, with .dgx (--front-fit off leaves it out; --dgx off too): the front end's window fits the
+           primary monitor's work area. As shipped the display-mode chooser (0x0096B080) sizes the front end from
+           WindowSizeWidth/Height or, when they are not stored, from 3/4 of the monitor's width (16:9), and never looks
+           at the height: on a wide monitor (2560 x 1080, 3440 x 1440) the window runs off the bottom of the screen.
+           The chooser's common exit (0x0096B32F, both the stored and the computed size, front end only) calls .dgx's
+           frontfit piece (0x01C84E50): when the size with the framed front end's frame (AdjustWindowRectEx, the
+           style the game gives it at the start) and centred, as the canvas centres it, would leave the work area
+           (SystemParametersInfoA(SPI_GETWORKAREA)), the size becomes the largest exact 16:9 (16k x 9k) that fits. A
+           size that fits stays exactly as it is; Preferences.prop is never written. Any failed call keeps the size.
+           The match host's copy leaves it out. The assembly is front_fit_code()'s docstring.
 
 Profiles (roadmap A5, docs/RUNNING_THE_CLIENT.md "Playing across machines (A5)"):
   local    (default) everything above; redirector host 127.0.0.1 (or a loopback address given as [host]
@@ -785,6 +795,7 @@ DGX_LAYOUT = (
     ("pauseline", 0x890, 0x140),   # PAUSE2c: pause_line_code() (the paused line; 293 bytes)
     ("options2", 0x9D0, 0x280),    # HUDSCALE2: drag_options_piece() (the 19-entry gameplay table, then the names; 275 bytes)
     ("monitor", 0xC50, 0x200),     # MONITORSEL: monitor_code() (five entries: size, place, work area, two mode getters)
+    ("frontfit", 0xE50, 0x100),    # FRONTFIT: front_fit_code() (the front end's window fits the work area)
 )
 SECURITY_DIR = 4                   # IMAGE_DIRECTORY_ENTRY_SECURITY: EA's Authenticode certificate, at the file's end
 
@@ -1614,8 +1625,9 @@ MON_ENTRIES = ("size", "place", "work", "full", "borderless")
 
 def _asm(va, items):
     """A two-pass assembler for hand-written pieces: items are bytes, a label (str), (cc, label) for a rel8 jump
-    (cc: "jz", "jnz", "jl", "jmp") or ("call", va) / ("jmp32", va) for a rel32 one. Returns (bytes, {label: va})."""
-    short = {"jz": 0x74, "jnz": 0x75, "jl": 0x7C, "jmp": 0xEB}
+    (cc: "jz", "jnz", "jl", "jge", "jle", "jg", "jbe", "jmp") or ("call", va) / ("jmp32", va) for a rel32 one.
+    Returns (bytes, {label: va})."""
+    short = {"jz": 0x74, "jnz": 0x75, "jl": 0x7C, "jge": 0x7D, "jle": 0x7E, "jg": 0x7F, "jbe": 0x76, "jmp": 0xEB}
     labels = {}
     for final in (False, True):
         out = bytearray()
@@ -1735,6 +1747,91 @@ def monitor_sites():
             (MON_BORDERLESS_SITE, MON_BORDERLESS_ORIG, b"\xe8" + rel32(MON_BORDERLESS_SITE + 5, entry["borderless"])))
 
 
+# --- FRONTFIT: the front end's window fits the primary monitor's work area
+# The display-mode chooser 0x0096B080 (cdecl (bool *fullscreen, bool *borderless, int *w, int *h, int *adapter)) sizes
+# the windowed front end ([0x0144BC2C] set) from the prefs' WindowSizeWidth/Height when both are stored, else from the
+# render manager's monitor size: w = monitor width * 3/4, h = w * 9/16 (written back to the prefs). The height of the
+# monitor is never looked at, so on a wide monitor the window is taller than the screen. Both paths end at 0x0096B32F
+# (the match's path joins later, at 0x0096B356): esi = the w out-pointer, eax = w ([esp+0x10]), ecx = h ([esp+0x14]),
+# then *w = eax, *h = ecx and the config manager's slot +0x2C (0x0095C620: at least 1024 x 576 for the front end). The
+# canvas (EACanvas 0x00765640 -> 0x00764170) centres the client rectangle in the work area and grows it by
+# AdjustWindowRectEx(style [canvas+0x9C], GetMenu, exstyle [canvas+0xA0]); the front end's style is the start's flags
+# 0x1B (0x0096AE71: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX, WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE: 1460 x
+# 853 for 1440 x 810 on this PC) or, after some mode changes, none at all (1440 x 810).
+FIT_SITE = 0x0096B32F
+FIT_ORIG = bytes.fromhex("8b742448" "8b442410" "8b4c2414")  # mov esi,[esp+0x48]; mov eax,[esp+0x10]; mov ecx,[esp+0x14]
+FIT_STYLE = 0x00CE0000          # WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX (flags 0x1B; 0x00766B60)
+FIT_EXSTYLE = 0x00000300        # WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE (flag 0x01)
+IAT_ADJUST_WINDOW_RECT_EX = 0x011AC83C
+SPI_GETWORKAREA = 0x30
+
+
+def front_fit_size(w, h, frame, work):
+    """What the frontfit piece answers, in Python (the tests' model): frame = AdjustWindowRectEx's (left, top, right,
+    bottom) of an empty rectangle, work = the work area's (left, top, right, bottom). The window is centred, so the
+    larger of the frame's two sides counts on both: it fits when w <= work width - 2 * max(-left, right) and h <= work
+    height - 2 * max(-top, bottom) (signed, as the piece compares). A size that fits is kept; else (16k, 9k) for the
+    largest k that fits both ways; when nothing fits (k = 0, a work area no bigger than the frame) the size is kept."""
+    fx = 2 * max(-frame[0], frame[2])
+    fy = 2 * max(-frame[1], frame[3])
+    aw = work[2] - work[0] - fx
+    ah = work[3] - work[1] - fy
+    if w <= aw and h <= ah:
+        return w, h
+    if aw <= 0 or ah <= 0:
+        return w, h
+    k = min(aw >> 4, ah // 9)
+    return (16 * k, 9 * k) if k else (w, h)
+
+
+def front_fit_code():
+    """The frontfit piece of .dgx, called from the chooser's common exit (FIT_SITE) in place of its first three
+    loads; it returns them (esi = [esp+0x48], eax = w, ecx = h), fitted, with every other register and the stack as
+    they were (the code after the site sets the flags itself before reading them). As assembled here:
+
+             pushad ; sub esp,0x20                      (RECT frame at [esp], RECT work at [esp+0x10])
+             esi = w ([esp+0x54], the caller's [esp+0x10]) ; edi = h ([esp+0x58])
+             frame = 0, 0, 0, 0
+             AdjustWindowRectEx(&frame, FIT_STYLE, FALSE, FIT_EXSTYLE) ; test ; jz done
+             SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0) ; test ; jz done
+             ecx = work width - 2 * max(-frame.left, frame.right)
+             edx = work height - 2 * max(-frame.top, frame.bottom)
+             cmp esi,ecx ; jg fit ; cmp edi,edx ; jle done (signed: it fits)
+        fit: test ecx,ecx ; jle done ; test edx,edx ; jle done
+             ecx >>= 4 ; eax = edx / 9 (div, ebx = 9) ; eax = min(eax, ecx) ; test ; jz done
+             edi = 9 * eax ; esi = 16 * eax
+       done: the pushad frame's eax = esi (w), ecx = edi (h), esi = the caller's [esp+0x48] ([esp+0x8C])
+             add esp,0x20 ; popad ; ret"""
+    va, room = dgx_piece("frontfit")
+    items = [
+        bytes.fromhex("60" "83ec20" "8b742454" "8b7c2458"
+                      "33c0" "890424" "89442404" "89442408" "8944240c"),
+        b"\x68" + _u32(FIT_EXSTYLE) + b"\x50" + b"\x68" + _u32(FIT_STYLE) + bytes.fromhex("8d44240c" "50"),
+        b"\xff\x15" + _u32(IAT_ADJUST_WINDOW_RECT_EX) + bytes.fromhex("85c0"), ("jz", "done"),
+        bytes.fromhex("6a00" "8d442414" "50" "6a00" "6a30"),
+        b"\xff\x15" + _u32(IAT_SYSTEM_PARAMETERS_INFO) + bytes.fromhex("85c0"), ("jz", "done"),
+        bytes.fromhex("8b0424" "f7d8" "8b4c2408" "3bc1"), ("jge", "x2"), bytes.fromhex("8bc1"),
+        "x2", bytes.fromhex("03c0" "8b4c2418" "2b4c2410" "2bc8"),
+        bytes.fromhex("8b442404" "f7d8" "8b54240c" "3bc2"), ("jge", "y2"), bytes.fromhex("8bc2"),
+        "y2", bytes.fromhex("03c0" "8b54241c" "2b542414" "2bd0"),
+        bytes.fromhex("3bf1"), ("jg", "fit"), bytes.fromhex("3bfa"), ("jle", "done"),
+        "fit", bytes.fromhex("85c9"), ("jle", "done"), bytes.fromhex("85d2"), ("jle", "done"),
+        bytes.fromhex("c1e904" "8bc2" "33d2" "bb09000000" "f7f3" "3bc1"), ("jbe", "k"), bytes.fromhex("8bc1"),
+        "k", bytes.fromhex("85c0"), ("jz", "done"),
+        bytes.fromhex("8d3cc0" "c1e004" "8bf0"),
+        "done", bytes.fromhex("8974243c" "897c2438" "8b84248c000000" "89442424" "83c420" "61" "c3"),
+    ]
+    code, _labels = _asm(va, items)
+    if len(code) > room:
+        raise PatchError(f"frontfit: {len(code)} bytes don't fit the piece's {room}")
+    return code
+
+
+def front_fit_site():
+    """(VA, original bytes, patched bytes) of the chooser's common exit: call the piece, seven nops."""
+    return FIT_SITE, FIT_ORIG, b"\xe8" + rel32(FIT_SITE + 5, dgx_piece("frontfit")[0]) + b"\x90" * 7
+
+
 def lan_address(text, what):
     """The IPv4 address of a server on another machine: not loopback, wildcard, multicast or reserved. A public
     address is accepted too (the operator's own risk, docs/hosting.md)."""
@@ -1794,10 +1891,10 @@ def check_data_suffix(suffix):
 def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, client_bind=None, data_suffix=None,
                 laa=True, preload=True, maptable=True, rating=True, heaplocks=True, numfmt=True, averages=True,
                 fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True, fpscap=True, pausekey=True,
-                pausemenu=True, afkhold=True, pauseline=True, skinrow=True, monitor=True):
+                pausemenu=True, afkhold=True, pauseline=True, skinrow=True, monitor=True, frontfit=True):
     """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab, fpscap, pausekey,
-    pausemenu, afkhold, pauseline and monitor need dgx (without the section they are left out: their caves live
-    there)."""
+    pausemenu, afkhold, pauseline, monitor and frontfit need dgx (without the section they are left out: their caves
+    live there)."""
     pause_on = {"pausekey": pausekey, "pausemenu": pausemenu, "afkhold": afkhold, "pauseline": pauseline}
     server, cave_address = resolve_profile(profile, host, server_host, client_bind)
     check_data_suffix(data_suffix)
@@ -2052,6 +2149,13 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
         summary += (f"; the match's window on the monitor the game's window is on: Borderless there, Fullscreen "
                     f"borderless there when it isn't the device's monitor, back to windowed there (cave at "
                     f"{piece_va:#010x})")
+    # --- FRONTFIT: the front end's window fits the primary monitor's work area
+    fit_va, fit_orig, fit_new = front_fit_site()
+    expect(fit_va, fit_orig, "the display-mode chooser's exit (FRONTFIT)")
+    if dgx and frontfit:
+        piece_va = dgx_place(data, "frontfit", front_fit_code())
+        data[off(fit_va):off(fit_va) + len(fit_new)] = fit_new
+        summary += f"; the front end's window fits the screen's work area, 16:9 (cave at {piece_va:#010x})"
     if dgx:
         summary += f"; an executable section .dgx at {DGX_VA:#010x} ({DGX_SIZE} bytes) for later patches"
     # --- PROFILE2: the Profile loads the same player again when asked (its mode tabs)
@@ -2208,6 +2312,15 @@ def describe(data):
         out["monitor"] = "on"
     else:
         out["monitor"] = "unknown"
+    fit_va, fit_orig, fit_new = front_fit_site()  # FRONTFIT
+    fit_code = front_fit_code()
+    site = at(fit_va, len(fit_orig))
+    if site == fit_orig:
+        out["frontfit"] = "as-shipped"
+    elif out["dgx"] == "on" and site == fit_new and at(dgx_piece("frontfit")[0], len(fit_code)) == fit_code:
+        out["frontfit"] = "on"
+    else:
+        out["frontfit"] = "unknown"
     return out
 
 
@@ -2277,10 +2390,15 @@ def main(argv):
                     help="MONITORSEL: the match's window goes to the monitor the game's window is on (Borderless Window "
                          "there; Fullscreen too, borderless, when that isn't the device's monitor; back to windowed "
                          "there); needs .dgx; on with --dgx on")
+    ap.add_argument("--front-fit", choices=("on", "off"), default=None,
+                    help="FRONTFIT: the front end's window fits the primary monitor's work area (the stored or computed "
+                         "size, when too big, becomes the largest 16:9 that fits; a size that fits stays); needs .dgx; "
+                         "on with --dgx on")
     args = ap.parse_args(argv[1:])
     for flag, value in (("--drag-grab", args.drag_grab), ("--fps-cap", args.fps_cap), ("--pause-key", args.pause_key),
                         ("--pause-menu", args.pause_menu), ("--afk-hold", args.afk_hold),
-                        ("--pause-line", args.pause_line), ("--monitor", args.monitor)):
+                        ("--pause-line", args.pause_line), ("--monitor", args.monitor),
+                        ("--front-fit", args.front_fit)):
         if value == "on" and args.dgx == "off":
             sys.exit(f"{flag} on needs the section .dgx (--dgx on)")
     exe = os.path.abspath(args.exe)
@@ -2312,7 +2430,7 @@ def main(argv):
                                     fpscap=args.fps_cap != "off", pausekey=args.pause_key != "off",
                                     pausemenu=args.pause_menu != "off", afkhold=args.afk_hold != "off",
                                     pauseline=args.pause_line != "off", skinrow=args.skin_row == "on",
-                                    monitor=args.monitor != "off")
+                                    monitor=args.monitor != "off", frontfit=args.front_fit != "off")
     except PatchError as e:
         sys.exit(str(e))
     with open(exe, "wb") as f:

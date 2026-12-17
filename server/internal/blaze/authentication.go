@@ -66,10 +66,17 @@ func handleLogout(r *Request) []byte {
 // (SnLobbyLogin_OnLoginFailure 0x00AC9750); the connection
 // stays open for the next try. A login that passes gets the account (made by it under open sign-up, with the
 // new-account content once: B7a, Server.grant).
+//
+// TOKN: the game always sends it empty (its login state builds the request with TOKN "",
+// BlazeLoginStateSendLogin 0x00CD1C30), and an empty or other TOKN changes nothing here. Only a TOKN of the launcher's kept login
+// (accounts.TokenPrefix, put in by Start-Client's front in launcher mode) with PASS empty logs in by the token
+// (accounts.Policy.LoginToken: a token that isn't the account's live one is refused like a wrong password, in the same
+// limiter, limitLogin). The token is never logged (fire.SecretLabels masks TOKN, Result.Note never holds it).
 func handleLogin(r *Request) []byte {
 	now := r.Server.Now()
 	mail, _ := r.Body.Str("MAIL")
 	pass, _ := r.Body.Str("PASS")
+	tokn, _ := r.Body.Str("TOKN")
 	if codes := r.Server.TestLoginErrors; len(codes) > 0 { // test aid (--test-login-errors)
 		if n := r.Server.testLoginTries.Add(1) - 1; n < int64(len(codes)) && codes[n] != 0 {
 			r.Server.Log.Logf("blaze", "   (test --test-login-errors: login %d refused with error %#04x)", n+1, codes[n])
@@ -77,7 +84,12 @@ func handleLogin(r *Request) []byte {
 			return nil
 		}
 	}
-	res := r.Server.authenticate(mail, pass, r.Conn.Addr(), now)
+	var res accounts.Result
+	if pass == "" && accounts.IsToken(tokn) { // LAUNCH5: the launcher's kept login (the game itself sends TOKN "")
+		res = r.Server.Accounts.LoginToken(r.Server.Store, mail, tokn, r.Conn.Addr(), now)
+	} else {
+		res = r.Server.authenticate(mail, pass, r.Conn.Addr(), now)
+	}
 	if res.Code != 0 {
 		r.Server.Log.Logf("blaze", "   login refused (error %#04x): %s", res.Code, res.Note)
 		r.Fail(res.Code)

@@ -192,8 +192,8 @@ func TestLeftGameNotCounted(t *testing.T) {
 	}
 }
 
-// A left custom game its admin made Unrated is stored (as Unrated, so the lists and the Profile's tabs leave it out)
-// but adds nothing to the Profile, as a finished one (PROFILE2's inProfile); a practice game left counts in the
+// A left custom game its admin made Unrated is stored as Unrated and is a loss in the Profile, as a finished one
+// counts (UNRATEDPROFILE), but not in the Leaderboard's counts; a practice game left counts in the
 // Profile but not in the Leaderboard's counts, and sets no FTUE flag.
 func TestLeftGameUnratedAndPractice(t *testing.T) {
 	hg, _ := ratingGame(t, gmshost.ModeCustom, "2", true, []resultSeat{{name: "alpha", team: 0}})
@@ -203,7 +203,8 @@ func TestLeftGameUnratedAndPractice(t *testing.T) {
 	hg.countLeftGame(gmshost.Outcome{Ready: true})
 	a, _ := hg.s.Store.Account(hg.players[0].userID)
 	ms, _ := hg.s.Store.RecentMatches(0, 10)
-	if len(a.Stats[progress.PlayerStats]) != 0 || a.History.Ranked.Games != 0 || len(ms) != 1 || !ms[0].Unrated {
+	if a.Stats[progress.PlayerStats]["PLAYED"] != "1" || a.Stats[progress.PlayerStats]["WINS"] != "0" ||
+		a.History.Ranked.Games != 0 || len(ms) != 1 || !ms[0].Unrated {
 		t.Errorf("unrated: %v, ranked %+v, stored %+v", a.Stats, a.History.Ranked, ms)
 	}
 

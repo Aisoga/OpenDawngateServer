@@ -135,11 +135,33 @@ func TestLeaderboardMinGames(t *testing.T) {
 	ps.close()
 }
 
-// The number in the Leaderboard screen's text, which the player copy's setup writes (localepatch), is the default's.
+// The numbers in the Leaderboard screen's text, which the player copy's setup writes (localepatch), are the defaults':
+// the rated games, and since LBACTIVE the activity rule's games and days, on the title's line and on all three tabs'.
 func TestLeaderboardTextNumber(t *testing.T) {
-	if localepatch.LeaderboardMinGames != LeaderboardMinGames ||
-		!strings.Contains(localepatch.LeaderboardLines[0x101], fmt.Sprintf(" at least %d rated games.", LeaderboardMinGames)) {
-		t.Errorf("the screen says %q, the default is %d", localepatch.LeaderboardLines[0x101], LeaderboardMinGames)
+	if localepatch.LeaderboardMinGames != LeaderboardMinGames || localepatch.LeaderboardActiveGames != LeaderboardActiveGamesDefault ||
+		localepatch.LeaderboardActiveDays != LeaderboardActiveDaysDefault {
+		t.Errorf("localepatch's numbers %d, %d, %d; the defaults %d, %d, %d", localepatch.LeaderboardMinGames,
+			localepatch.LeaderboardActiveGames, localepatch.LeaderboardActiveDays, LeaderboardMinGames,
+			LeaderboardActiveGamesDefault, LeaderboardActiveDaysDefault)
+	}
+	want := map[uint32]string{
+		0x101: "Rank is based upon skill rating from balanced PvP and custom games. Must have 10+ rated games and 3+ in the last 28 days.",
+		0x5E70D002: "Standard: skill rating from balanced PvP and standard custom games. Must have 10+ rated games and 3+ of any type " +
+			"in the last 28 days.",
+		0x5E70D003: "Draft: skill rating from balanced custom games in Draft. Must have 10+ rated Draft games and 3+ of any type in " +
+			"the last 28 days.",
+		0x5E70D004: "Custom: skill rating from balanced custom games with other rules. Must have 10+ rated Custom games and 3+ of " +
+			"any type in the last 28 days.",
+	}
+	for id, line := range want {
+		if got := localepatch.LeaderboardLines[id]; got != line {
+			t.Errorf("0x%x: %q, want %q", id, got, line)
+		}
+		for _, n := range []int{LeaderboardMinGames, LeaderboardActiveGamesDefault, LeaderboardActiveDaysDefault} {
+			if !strings.Contains(line, fmt.Sprintf(" %d", n)) {
+				t.Errorf("0x%x lacks %d", id, n)
+			}
+		}
 	}
 }
 

@@ -154,24 +154,40 @@ var LobbyLines = map[uint32]string{
 // --leaderboard-min-games (blaze.LeaderboardMinGames). A server that changes the flag makes the screen's number wrong.
 const LeaderboardMinGames = 10
 
+// LeaderboardActiveGames and LeaderboardActiveDays are the numbers of the screen's activity rule (LBACTIVE): dgserver's
+// default --leaderboard-active-games and --leaderboard-active-days (blaze.LeaderboardActiveGamesDefault,
+// LeaderboardActiveDaysDefault); rated games of any type count. A server that changes the flags, or turns the rule off,
+// makes the screen's numbers wrong, as with LeaderboardMinGames.
+const (
+	LeaderboardActiveGames = 3
+	LeaderboardActiveDays  = 28
+)
+
+// leaderboardRule is the end of the Leaderboard's rule lines: the games of the board (e.g. "rated Draft games") and
+// the activity rule, any is "" or " of any type" (the tabs' lines, where the board's own games are another type's).
+func leaderboardRule(games, any string) string {
+	return " Must have " + strconv.Itoa(LeaderboardMinGames) + "+ " + games + " and " +
+		strconv.Itoa(LeaderboardActiveGames) + "+" + any + " in the last " + strconv.Itoa(LeaderboardActiveDays) + " days."
+}
+
 // LeaderboardLines are FE_Leaderboard's: the screen's title (was "Solo Top 200") and the rule under it, as dgserver
 // ranks by default (its skill rating from balanced PvP and custom games, --rating-leaderboard on; practice games never
-// count). A server with --rating-leaderboard off ranks by wins under the same text. 0x5E70D001 (ours, appended) is
+// count; since LBACTIVE only players with LeaderboardActiveGames rated games in the last LeaderboardActiveDays days).
+// A server with --rating-leaderboard off ranks by wins under the same text. 0x5E70D001 (ours, appended) is
 // the header of the Rating column the front end's class adds (client_ui/leaderboard/LeaderboardRating.as; the
 // header cell translates the key itself, as it does EA's 0x200-0x203). 0x5E70D002-0x5E70D004 (ours, M30's MMR2) are
 // the rule under the title on the class's three tabs, STANDARD, DRAFT and CUSTOM, each ranking by its own rating; the
 // class writes them into the screen's description (0x101 stays the text of a copy without the class).
 var LeaderboardLines = map[uint32]string{
 	0x00000100: "Top 200",
-	0x00000101: "Rank is based upon skill rating from balanced PvP and custom games. Must have at least " +
-		strconv.Itoa(LeaderboardMinGames) + " rated games.",
+	0x00000101: "Rank is based upon skill rating from balanced PvP and custom games." + leaderboardRule("rated games", ""),
 	0x5E70D001: "Rating",
-	0x5E70D002: "Standard: skill rating from balanced PvP and standard custom games. Must have at least " +
-		strconv.Itoa(LeaderboardMinGames) + " rated games.",
-	0x5E70D003: "Draft: skill rating from balanced custom games in Draft. Must have at least " +
-		strconv.Itoa(LeaderboardMinGames) + " rated Draft games.",
-	0x5E70D004: "Custom: skill rating from balanced custom games with other rules. Must have at least " +
-		strconv.Itoa(LeaderboardMinGames) + " rated Custom games.",
+	0x5E70D002: "Standard: skill rating from balanced PvP and standard custom games." +
+		leaderboardRule("rated games", " of any type"),
+	0x5E70D003: "Draft: skill rating from balanced custom games in Draft." +
+		leaderboardRule("rated Draft games", " of any type"),
+	0x5E70D004: "Custom: skill rating from balanced custom games with other rules." +
+		leaderboardRule("rated Custom games", " of any type"),
 }
 
 // MatchTypeLines are FE_MatchType's lines that said a group's games don't count for the Leaderboard; group PvP queue

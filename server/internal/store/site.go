@@ -70,7 +70,7 @@ func (s *Store) HiddenPersonas() (map[int64]bool, error) {
 // DeleteAccount is a player's deletion of the own account (the website), in one transaction:
 //
 //   - the personal data goes: the login name (the account keeps "#deleted-u<user id>", so the name is free again),
-//     the password hash, the display names (DeletedName; their lookup keys "#deleted-p<persona id>", and PersonaByName
+//     the password hash, the kept logins (LAUNCH5), the display names (DeletedName; their lookup keys "#deleted-p<persona id>", and PersonaByName
 //     never finds a deleted account), the client's settings, the user-info bits, the friends, recent-players and
 //     blocked lists, the inventory, the perk pages and the ledger (ECON3: what it bought and earned);
 //   - the status becomes StatusDeleted (a login of the old name is then an unknown name), the role RolePlayer;
@@ -99,6 +99,9 @@ func (s *Store) DeleteAccount(userID int64) error {
 		return err
 	} else if n != 1 {
 		return ErrNoAccount
+	}
+	if _, err := deleteLoginTokens(tx, userID); err != nil { // LAUNCH5: its kept logins end with it
+		return err
 	}
 	var personas []int64
 	if err := each(tx, func(r *sql.Rows) error {

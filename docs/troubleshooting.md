@@ -15,13 +15,13 @@
 The setup checks every file against build 1.0.903.854. Download the zip again from <https://archive.org/details/Dawngate>; the download may be incomplete.
 
 **The download of Dawngate.zip fails, or archive.org is down**
-The window names each source and why it failed. Start the program again later: an interrupted download continues where it stopped (from `Dawngate.zip.part` next to the program). To use another source, list a mirror of the same zip in `game_sources = <url>` in `Start-Client.ini` or `Start-Server.ini` (tried after archive.org), or download the zip yourself from anywhere and put it next to the program: it is used without asking. Every download is checked against the original build, so a mirror with another file is skipped (*... gave a file that isn't build 854's Dawngate.zip*) and never used.
+The launcher (or the program's window) names each source and why it failed. Try again later: an interrupted download continues where it stopped (from `Dawngate.zip.part` next to the program). To use another source, type its address into the launcher's **Download from**, list a mirror of the same zip in `game_sources = <url>` in `Start-Client.ini` or `Start-Server.ini` (tried after archive.org), or download the zip yourself from anywhere and put it next to the program: it is used without asking. Every download is checked against the original build, so a mirror with another file is skipped (*... gave a file that isn't build 854's Dawngate.zip*) and never used.
 
 **"not enough disk space" before the download**
 The download wants room for the zip and the game copies made from it (about 5 GB in all). Free some space, or put the release on another drive.
 
 **Start-Server or Start-Client can't find Dawngate.zip**
-Started in a console window, the program offers to download it. Otherwise put the zip next to the program, or in your Downloads folder. You can also drag it onto the program's window when it asks, or set `zip = <path>` in `Start-Server.ini` or `Start-Client.ini`. The server on This PC sets itself up while the game runs and asks nothing then: if its `Dawngate.zip` isn't found, its login is refused (*The server on this PC didn't start*) and `Start-Client`'s window names the places it looked. Put the zip there and log in again.
+The launcher offers to download it, or click **I already have Dawngate.zip** and pick yours. Without the launcher, put the zip next to the program, or in your Downloads folder. You can also drag it onto the program's window when it asks, or set `zip = <path>` in `Start-Server.ini` or `Start-Client.ini`. The server on This PC sets itself up while the game runs and asks nothing then: if its `Dawngate.zip` isn't found, its login is refused (*The server on this PC didn't start*) and `Start-Client`'s window names the places it looked. Put the zip there and log in again.
 
 **The setup stopped halfway**
 Start the program again: it continues where it stopped. If the same step fails again, delete the folder the message names inside `Dawngate-Data`, and it will be made anew.
@@ -30,16 +30,28 @@ Start the program again: it continues where it stopped. If the same step fails a
 A server is already running, probably another `Start-Server` window. Close it first. If no other server is running, some other program uses one of the [server's ports](reference.md#ports).
 
 **"This folder's server already runs inside Start-Client.exe"**
-`Start-Client.exe` runs the server of this folder for This PC, and a folder has one server at a time. Close the game (its server stops with it), then start `Start-Server.exe` again. To run both at once, give `Start-Server.exe` a folder of its own (`folder =` in `Start-Server.ini`).
+`Start-Client.exe` runs the server of this folder for This PC, and a folder has one server at a time. Close the game and the launcher (the server stops with them), then start `Start-Server.exe` again. To run both at once, give `Start-Server.exe` a folder of its own (`folder =` in `Start-Server.ini`).
 
 **This PC says "didn't start", or "The server on this PC didn't start"**
-The server on your PC couldn't be set up or started. `Start-Client`'s window shows why: usually `Dawngate.zip` wasn't found, the disk is full, or the release's `host` folder is missing (unpack the whole release zip). Fix that and log in again: each login tries again.
+The server on your PC couldn't be set up or started. The launcher shows why, and the newest `front-*.log` in `Dawngate-Data\logs` has the details: usually `Dawngate.zip` wasn't found, the disk is full, or the release's `host` folder is missing (unpack the whole release zip). Fix that and press **Play** again (without the launcher: log in again).
 
 **"The server on this PC is still being set up"**
 Its first setup took longer than the login waits (50 seconds), on a slow disk for example. It goes on: wait until the server list says *online*, then log in again.
 
 **The game closes right away**
 Only one Dawngate client can run at a time. Close the other one, including any that's still open from an earlier session.
+
+**The launcher opens in the browser, or in an Edge window with a title bar**
+The launcher's own window uses the WebView2 runtime, a part of Windows 10 and 11. On a PC without it the same page opens in Microsoft Edge or your default browser and works the same. To get the window, install Microsoft's *Evergreen WebView2 Runtime* (<https://developer.microsoft.com/microsoft-edge/webview2/>) and start `Start-Client.exe` again.
+
+**The launcher doesn't open, or you want the game without it**
+Put `launcher = off` into `Start-Client.ini`, or start `Start-Client.exe --launcher off`: the game starts at once with the server list on its login screen, as before version 1.1. `Start-Client.exe --check` in a console shows what the setup thinks of your folder. If the launcher's window stays empty, please report it with the newest `front-*.log` from `Dawngate-Data\logs`.
+
+**There is no console window any more**
+That is how it should be since version 1.1: the launcher shows what the window used to say. The console appears by itself when something waits for your Enter, and when you start `Start-Client.exe` from a console its lines go there.
+
+**My profile on This PC is gone after the update**
+It isn't: This PC keeps one profile per name, and the launcher starts with your Windows user name. Select **This PC**, click **Change name** and type the login name you used before.
 
 **"The update to v… failed"**
 `Start-Client.exe` keeps the release you have and starts it; the message says why (no connection, a damaged download, a file in use). To update by hand, close every Dawngate program of the folder, unpack the release zip (the one the message names in `Dawngate-Data\update\`, or one downloaded from the project's releases page) over your folder and replace the files it asks about; your `Start-*.ini`, `Dawngate.zip` and `Dawngate-Data` aren't in the zip and stay. The next start brings the game copies up to date.
@@ -50,10 +62,24 @@ An update replaces `Start-Server.exe` too, which Windows doesn't allow while it 
 **`Start-Client.old.exe` in the folder**
 The previous version, left by an update. The next start of `Start-Client.exe` deletes it (it can't while it still runs).
 
+**The game's window is cut off at the bottom (a wide or ultrawide monitor)**
+The game makes its window (login, home, lobby) 3/4 as wide as your main monitor, which on a wide monitor is taller than the screen. The setup's patched game fits the window into your main monitor's free area (above the taskbar) at 16:9, whatever size is saved in your preferences; a window that already fits keeps its size. If yours is still cut off, your game copy predates this fix: let `Start-Client.exe` update the release, or run the setup again.
+
 **SmartScreen or antivirus warnings**
-The programs aren't signed. Click *More info*, then *Run anyway*.
+The programs of a numbered release are signed, the nightly builds aren't. SmartScreen may still call a new release unrecognized: click *More info*, then *Run anyway*.
 
 ## Logging in
+
+With the launcher (the default since version 1.1) you log in there, and it says the reason when a login is refused. The entries that speak of the server list, **SERVER** or **LOGIN** are about the game's own login screen, which you see with `launcher = off` or when you test a map.
+
+**The launcher says your saved login has ended**
+A kept login ends 30 days after its last use (or sooner, if the server's operator set that), when you change your password, or when the operator ends it. Log in again with your password.
+
+**The launcher says *Review key*, or that the server shows a key you haven't trusted yet**
+That's your first visit to this server. Click **Review key**, compare the fingerprint with the one the server's operator gives you, and click **Trust this key** only if they match.
+
+**You logged out in the game, and the game closed**
+With the launcher that is how you change the account or the server: pick them in the launcher and press **Play** again.
 
 **"The login name or password you entered is incorrect"**
 Check the password. On a server with open sign-up, a new login name creates a new account, so a typo in the name logs you into a different, new account.
@@ -62,7 +88,7 @@ Check the password. On a server with open sign-up, a new login name creates a ne
 The server needs an account before the first login (its row in the server list says **invite only** or **closed**), and it doesn't know this login name, or the password is wrong (the server doesn't say which). Check both; if you have no account there yet, select the server and click **Sign up now!** below the login. An **invite only** server's page takes an invite code from its operator; on a **closed** server ask the operator for an account.
 
 **Sign up now! opens a list of servers instead of the server's page**
-The link of a server you have just added, before the list knows it, or of a game copy without the server list, goes to that list: click the server's *open its page*. The pages come from `Start-Client.exe` and work only while the game runs.
+The link of a server you have just added, before the list knows it, or of a game copy without the server list, goes to that list: click the server's *open its page*. The pages come from `Start-Client.exe` and work only while it runs.
 
 **The sign-up page says "New server key"**
 You haven't logged in to that server yet, so its key isn't trusted. Compare the fingerprint on the page with the one the server's operator gives you; only if they match, confirm. That trusts the key for your logins as well. "KEY CHANGED" on the page means the same as in the server list (below): don't continue until the operator confirms the new key.
@@ -86,7 +112,7 @@ Too many login attempts from your address in a short time. Wait a minute or two 
 That's your first login to this server: its key isn't trusted yet. Click OK, open the server list (SERVER above the login panel) and compare the fingerprint in the sentence under the list with the one the server's operator gives you (their server window shows it). Only if they match, press LOGIN again: that login trusts the key. If the operator handed you the whole key, `Start-Client.exe <address> --gateway-pin <key>` trusts it without this step.
 
 **"The server's key has changed since you last played", or KEY CHANGED in the server list**
-Every server has a tunnel key, and `Start-Client.exe` remembers the key of each server you have logged in to. A different key means that the operator made new keys or moved the server, or that someone else answers at its address. Open the server list on the login screen: it shows the key you trusted and the one the server shows now. Ask the operator which fingerprint their server window shows. Only if it matches the new one, delete the file `Dawngate-Data\servers\<server address>\gateway.pin` and log in again. That login trusts the new key. If it doesn't match, don't log in to that server.
+Every server has a tunnel key, and `Start-Client.exe` remembers the key of each server you have logged in to. A different key means that the operator made new keys or moved the server, or that someone else answers at its address. The launcher marks the server *Key changed* and doesn't play on it; the login screen's list shows the key you trusted and the one the server shows now. Ask the operator which fingerprint their server window shows. Only if they confirm a new key, delete the file `Dawngate-Data\servers\<server address>\gateway.pin`: the server then counts as new, and you compare its key and trust it as at the first visit. If it doesn't match, don't log in to that server.
 
 **"The server you picked doesn't answer", or offline in the server list**
 The server is offline, or its address in your list is wrong. The list checks every server again every few seconds while the login screen is open, so the server turns green by itself when it is back. If it stays offline, check the address with its operator. An operator of a server on the internet forwards TCP and UDP 42128 to it. If the list shows the server online and only the login says this, your `Start-Client.exe` is older than the server's release: the server refuses a `Start-Client.exe` that can't name its release (its log says so). Get the release the server runs, as for *another version* below.

@@ -23,11 +23,12 @@ import (
 // player since the exe patch profilereload), whose requests getStatsByGroupAsync answers for the choice.
 //
 // What each mode counts: "all" is the account's stored profile (every finished game since the account began, kept as
-// the games end: progress.ApplyPlayerStats and ApplyHistory in applyGame), which leaves out the custom games their
-// admin made Unrated (store.Match.Unrated; since PROFILE2 applyGame doesn't add them). The other modes are made from
-// the stored matches (store.PlayedMatches: every finished match since the match history began), the player's games
-// of that type (GameType) that weren't made Unrated, with the same functions in the order they were played. So on a
-// server that ran before the match history, All Modes can count more games than its four types together.
+// the games end: progress.ApplyPlayerStats and ApplyHistory in applyGame), the custom games
+// their admin made Unrated too (store.Match.Unrated; the user, 2026-12-17: UNRATEDPROFILE. PROFILE2 left them out
+// of every mode; RecountUnrated added the ones played until then). The other modes are made from the stored matches
+// (store.PlayedMatches: every finished match since the match history began), the player's games of that type
+// (GameType), with the same functions in the order they were played. So on a server that ran before the match
+// history, All Modes can count more games than its four types together.
 
 // The Profile's UI channel call and event.
 const (
@@ -162,13 +163,12 @@ func (s *Server) forgetProfileMode(persona int64) {
 }
 
 // profileIn is the profile of persona's account in mode: for "all" acct's stored PlayerStats and history as they are;
-// for a game type, both made from persona's stored matches of that type that weren't made Unrated (ProfileOf), in
-// place of acct's (the rest of acct is left as it is). games is the number of games counted (-1 for "all").
+// for a game type, both made from persona's stored matches of that type (ProfileOf), in place of acct's (the rest of acct is left as it is). games is the number of games counted (-1 for "all").
 func (s *Server) profileIn(persona int64, acct store.Account, mode string) (store.Account, int, error) {
 	if mode == ProfileAll || s.Store == nil {
 		return acct, -1, nil
 	}
-	ms, err := s.Store.PlayedMatches(persona, func(m store.Match) bool { return !m.Unrated && GameType(m) == mode })
+	ms, err := s.Store.PlayedMatches(persona, func(m store.Match) bool { return GameType(m) == mode })
 	if err != nil {
 		return acct, 0, err
 	}
@@ -196,16 +196,7 @@ func ProfileOf(c *content.Content, ms []store.Match) (map[string]string, store.H
 			continue
 		}
 		st := m.Seats[0]
-		game := map[string]int64{}
-		for k, v := range st.Stats {
-			game[k] = v
-		}
-		for k, v := range map[string]int64{progress.StatKills: st.Kills, progress.StatDeaths: st.Deaths,
-			progress.StatAssists: st.Assists, progress.StatCreeps: st.CS, progress.StatGold: st.Gold} {
-			if _, ok := game[k]; !ok {
-				game[k] = v
-			}
-		}
+		game := seatGame(st)
 		ps = progress.ApplyPlayerStats(ps, st.Won, game)
 		shaper, ok := shapers[st.Noun]
 		if !ok {
@@ -215,4 +206,20 @@ func ProfileOf(c *content.Content, ms []store.Match) (map[string]string, store.H
 		h = progress.ApplyHistory(h, m.Ended, shaper, int64(st.Role), st.Won, game, float64(m.DurationMs)/1000)
 	}
 	return ps, h
+}
+
+// seatGame is a stored seat's game as playerFinish.stats gave it: the seat's stats, with the list columns for the
+// numbers they lack (a host without match stats).
+func seatGame(st store.MatchSeat) map[string]int64 {
+	game := map[string]int64{}
+	for k, v := range st.Stats {
+		game[k] = v
+	}
+	for k, v := range map[string]int64{progress.StatKills: st.Kills, progress.StatDeaths: st.Deaths,
+		progress.StatAssists: st.Assists, progress.StatCreeps: st.CS, progress.StatGold: st.Gold} {
+		if _, ok := game[k]; !ok {
+			game[k] = v
+		}
+	}
+	return game
 }

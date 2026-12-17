@@ -406,21 +406,25 @@ func openFrontLog(l setup.Layout) frontLog {
 // startFront runs the front for the game (its log fl, openFrontLog's; closed with the front) and writes the login
 // screen's server list into the player copy.
 func startFront(o IO, l setup.Layout, fl frontLog, bm *Bookmarks, tunnelIP string, tlsCfg *tls.Config, preselect string,
-	pc *thisPC, tracker *presenceTracker, dc discordConfig, md *MapDownload, sd *SkinDownload) (func(), *logging.Log, *Front, error) {
+	pc *thisPC, tracker *presenceTracker, dc discordConfig, md *MapDownload, sd *SkinDownload, launcher bool) (func(), *logging.Log, *Front, error) {
 	log, f, path := fl.log, fl.f, fl.path
 	front := &Front{Log: log, Layout: l, Bookmarks: bm, TunnelIP: net.ParseIP(tunnelIP), RedirectorTLS: tlsCfg, Default: preselect,
 		ThisPC: pc, Presence: tracker, DiscordJoin: dc.join && tracker != nil, JoinLoopback: dc.hook != "",
 		Maps: folderDialogMaps(o.ExeDir), MapDownload: md, SkinDownload: sd,
 		SkinDownloadsOff: sd == nil} // RunClient's sd is nil only with skin_download = off
 	front.Guard = newGameGuard(l.ClientCopy(), front.logf)
+	if launcher { // the launcher page's login goes into every login the game sends (launcherlogin.go)
+		front.Launcher = &LauncherLogin{}
+	}
 	if err := front.Start(); err != nil {
 		if f != nil {
 			f.Close()
 		}
 		return nil, nil, nil, err
 	}
-	// the login screen's list, with each server's status now (the movie reads it at the game's start)
-	if err := front.WriteServerList(l.ClientCopy()); err != nil {
+	if launcher { // no list on the login screen: the launcher's page lists the servers, its Play hands the front the copy
+		fmt.Fprintf(o.Out, "  launcher the front runs for the game (its log %s)\n", path)
+	} else if err := front.WriteServerList(l.ClientCopy()); err != nil { // the login screen's list (read at the game's start)
 		fmt.Fprintf(o.Out, "  picker   WARNING: %v (the login screen shows no list; log in as <name>#<tag>)\n", err)
 	}
 	def := preselect
@@ -429,8 +433,10 @@ func startFront(o IO, l setup.Layout, fl frontLog, bm *Bookmarks, tunnelIP strin
 			def = b.Tag
 		}
 	}
-	fmt.Fprintf(o.Out, "  picker   pick the server on the login screen with SERVER, above the login (preselected: %s); log %s\n",
-		firstNonEmpty(def, "none"), path)
+	if !launcher {
+		fmt.Fprintf(o.Out, "  picker   pick the server on the login screen with SERVER, above the login (preselected: %s); log %s\n",
+			firstNonEmpty(def, "none"), path)
+	}
 	return func() {
 		front.Close()
 		if pc != nil {

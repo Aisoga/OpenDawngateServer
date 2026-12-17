@@ -27,12 +27,19 @@ import (
 	"os"
 	"slices"
 
+	"dawngate/server/cmd/assets"
+	"dawngate/server/internal/appwin"
 	"dawngate/server/internal/launcher"
 	"dawngate/server/internal/mapctool"
 )
 
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == appwin.ChildFlag { // the launcher's window, in its own process (internal/appwin)
+		splash, _ := assets.FS.ReadFile("splash.png") // the loading logo
+		os.Exit(appwin.Main(os.Stdin, os.Stdout, splash))
+	}
+	launcher.PrepareConsole() // a windowed program: no console at a double-click until one is needed (console_windows.go)
 	if len(args) > 0 && (args[0] == "--mapc" || args[0] == "-mapc") {
 		os.Exit(mapctool.Run(args[1:], os.Stdout, os.Stderr))
 	}

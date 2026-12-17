@@ -295,6 +295,14 @@ func leaderboardNote(rating bool) string {
 	return "ranked by wins"
 }
 
+// leaderboardActiveNote is the start's Leaderboard activity line (LBACTIVE): rated games in days, or off.
+func leaderboardActiveNote(rule [2]int) string {
+	if rule[0] <= 0 {
+		return "off, every account with enough games is listed"
+	}
+	return fmt.Sprintf("listed only with at least %d rated games of any type in the last %d days", rule[0], rule[1])
+}
+
 func leaderboardGames(rating bool) string {
 	if rating {
 		return "rated games (balanced PvP and custom games)"

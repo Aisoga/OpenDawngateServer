@@ -86,11 +86,13 @@ FPSCAP_OUTPUT_SHA256 = "7466ab073581b6cb771ae5141c1bc6d49a5228a2cb0a5e36a03d630f
 PAUSE_OUTPUT_SHA256 = "472176bedff5c8529ac44ea41318878c0c9f5f77ab6203ebbb216837206e0c08"
 # COLLBASE: PAUSE_OUTPUT with the default skin in the Collection's row of skins (one site)
 SKINROW_OUTPUT_SHA256 = "ee752608a0c4330ee671e7aa006c8b50c2d5f4ae0b6b73824c26ede450637ae8"
-# MONITORSEL: the default output, SKINROW_OUTPUT with the monitor piece in .dgx and its five sites (.tls's VirtualSize
-# was already raised by MAPTABLE)
-LOCAL_OUTPUT_SHA256 = "8f4c99e4d832d24673194547dfaf074d12d772e53363f5672391b16b8224858a"
+# MONITORSEL: SKINROW_OUTPUT with the monitor piece in .dgx and its five sites (.tls's VirtualSize was already raised
+# by MAPTABLE)
+MONITOR_OUTPUT_SHA256 = "8f4c99e4d832d24673194547dfaf074d12d772e53363f5672391b16b8224858a"
+# FRONTFIT: the default output, MONITOR_OUTPUT with the frontfit piece in .dgx and its site (the chooser's exit)
+LOCAL_OUTPUT_SHA256 = "36d27c3b0539e296c3f931f29e656b8985a7f4d3ee92b659bfa2cdd37e2926a3"
 NO_PAUSE = ["--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off", "--pause-line", "off",
-            "--skin-row", "off", "--monitor", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL
+            "--skin-row", "off", "--monitor", "off", "--front-fit", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL, FRONTFIT
 RATING_SUMMARY = MAPTABLE_SUMMARY + "; the profile box shows the rating the server sends (rating cave at 0x011ab170)"
 EXE = None  # set in __main__
 
@@ -154,15 +156,16 @@ class PatchClientTest(unittest.TestCase):
         cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False, skinrow=False,
-                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
+                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
         cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False, skinrow=False,
-                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
-        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
-        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False)
+                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
+        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
+        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
         cls.fpscap, cls.fpscap_summary = pc.patch_bytes(cls.orig, MODULUS, pausekey=False, pausemenu=False,
-                                                        afkhold=False, pauseline=False, skinrow=False, monitor=False)
-        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, monitor=False)
-        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, monitor=False)
+                                                        afkhold=False, pauseline=False, skinrow=False, monitor=False, frontfit=False)
+        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, monitor=False, frontfit=False)
+        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, monitor=False, frontfit=False)
+        cls.monitor, cls.monitor_summary = pc.patch_bytes(cls.orig, MODULUS, frontfit=False)
 
     def at(self, data, va, n):
         return data[self.off(va):self.off(va) + n]
@@ -371,9 +374,27 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(self.profilereload_summary, self.draggrab_summary + "; the Profile loads its player again when asked "
                          "(its mode tabs)")
 
-    def test_local_default_is_skin_row_output_plus_monitor(self):
-        # MONITORSEL: the five sites and the monitor piece in .dgx; nothing else changes
+    def test_local_default_is_monitor_output_plus_front_fit(self):
+        # FRONTFIT: the chooser's exit and the frontfit piece in .dgx; nothing else changes
         self.assertEqual(sha256(self.local), LOCAL_OUTPUT_SHA256)
+        code = pc.front_fit_code()
+        piece = 0x0110A800 + pc.dgx_piece("frontfit")[0] - pc.DGX_VA
+        self.assertEqual(self.local[piece:piece + len(code)], code)
+        va, orig, new = pc.front_fit_site()
+        self.assertEqual(self.at(self.orig, va, len(orig)), orig)
+        self.assertEqual(self.at(self.local, va, len(new)), new)
+        spans = [(piece, len(code)), (self.off(va), len(new))]
+        for start, end in diff_ranges(self.monitor, self.local):
+            self.assertTrue(any(s <= start and end <= s + n for s, n in spans), hex(start))
+        self.assertEqual([pc.describe(d)["frontfit"] for d in (self.orig, self.monitor, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.local_summary.replace(
+            "; the front end's window fits the screen's work area, 16:9 (cave at 0x01c84e50)", ""), self.monitor_summary)
+
+    def test_monitor_output_is_skin_row_output_plus_monitor(self):
+        # MONITORSEL: the five sites and the monitor piece in .dgx; nothing else changes
+        self.local, self.local_summary = self.monitor, self.monitor_summary  # the checks below, as before FRONTFIT
+        self.assertEqual(sha256(self.local), MONITOR_OUTPUT_SHA256)
         code, entry = pc.monitor_code()
         piece = 0x0110A800 + pc.dgx_piece("monitor")[0] - pc.DGX_VA
         self.assertEqual(self.local[piece:piece + len(code)], code)
@@ -590,6 +611,7 @@ class PatchClientTest(unittest.TestCase):
         changed |= {(self.off(va), len(n)) for va, _o, n, _w in pc.ownership_sites()}  # since ECONC1 the ownership
         changed |= {(self.off(pc.SKIN_ROW_SITE), len(pc.SKIN_ROW_NEW))}  # since COLLBASE the Collection's row of skins
         changed |= {(self.off(va), len(n)) for va, _o, n in pc.monitor_sites()}  # since MONITORSEL the monitor's sites
+        changed |= {(self.off(pc.FIT_SITE), len(pc.FIT_ORIG))}  # since FRONTFIT the chooser's exit
         for start, end in diff_ranges(self.orig, lan):
             self.assertTrue(any(s <= start and end <= s + n for s, n in changed), hex(start))
         self.assertIn("sockets as shipped", summary)
@@ -670,7 +692,9 @@ class PatchClientTest(unittest.TestCase):
                 f.write(MODULUS)
             pc.main(["patch_client.py", exe, mod])
             self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--monitor", "off"])
+            pc.main(["patch_client.py", exe, mod, "--front-fit", "off"])
+            self.assertEqual(sha256(read(exe)), MONITOR_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--monitor", "off", "--front-fit", "off"])
             self.assertEqual(sha256(read(exe)), SKINROW_OUTPUT_SHA256)
             pc.main(["patch_client.py", exe, mod] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), FPSCAP_OUTPUT_SHA256)

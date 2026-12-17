@@ -34,8 +34,8 @@ const siteSearchRows = 1000
 
 // siteRanking is what the leaderboard reads (*store.Store).
 type siteRanking interface {
-	Leaderboard(excludeFrom string, minGames, limit int) ([]store.LeaderRow, error)
-	RatingLeaderboard(mode, excludeFrom string, minGames, limit int) ([]store.LeaderRow, error)
+	Leaderboard(excludeFrom string, minGames, limit int, only map[int64]bool) ([]store.LeaderRow, error)
+	RatingLeaderboard(mode, excludeFrom string, minGames, limit int, only map[int64]bool) ([]store.LeaderRow, error)
 }
 
 // siteData is site.PublicData for the running server.
@@ -48,8 +48,12 @@ type siteData struct {
 	// else by wins; the fewest games a ranked account has; whether players see a row's rating
 	byRating bool
 	minGames int
-	shown    func(store.LeaderRow) (int64, bool)
-	c        *content.Content
+	// the activity rule (LBACTIVE): its numbers (0 games: off) and the accounts it lets the ranking list now
+	// (blaze.Server.LeaderboardActive; nil: everyone)
+	activeGames, activeDays int
+	active                  func(excludeFrom string) (map[int64]bool, error)
+	shown                   func(store.LeaderRow) (int64, bool)
+	c                       *content.Content
 	// hidden returns the personas whose players opted out of the public site (store.HiddenPersonas; nil without a
 	// store: nobody)
 	hidden func() (map[int64]bool, error)
@@ -61,7 +65,10 @@ type siteData struct {
 // without a store).
 func newSiteData(bz *blaze.Server, home func() homeData, hist *history) *siteData {
 	d := &siteData{now: bz.Now, home: home, hist: hist, byRating: bz.RatingLeaderboard, minGames: bz.LeaderboardMinGames,
-		shown: bz.ShownLeaderRating, c: bz.Content, loadouts: bz}
+		shown: bz.ShownLeaderRating, c: bz.Content, loadouts: bz, active: bz.LeaderboardActive}
+	if bz.LeaderboardActiveGames > 0 {
+		d.activeGames, d.activeDays = bz.LeaderboardActiveGames, max(bz.LeaderboardActiveDays, 1)
+	}
 	if bz.Store != nil { // never a nil *Store in the interface
 		d.rank = bz.Store
 		d.hidden = bz.Store.HiddenPersonas
@@ -300,12 +307,16 @@ type siteLeaderboard struct {
 	Ranking    string `json:"ranking"` // "rating" (--rating-leaderboard on) or "wins"
 	// Type is the ranking's game type (standard, draft, custom) by rating, "" by wins; Types are the types there are
 	// ([] by wins)
-	Type     string          `json:"type"`
-	Types    []string        `json:"types"`
-	MinGames int             `json:"minGames"` // the fewest games a ranked player has (rated games by rating)
-	Q        string          `json:"q,omitempty"`
-	Rows     []siteLeaderRow `json:"rows"`
-	More     bool            `json:"more"` // more rows than n follow (by rank, or matching q)
+	Type     string   `json:"type"`
+	Types    []string `json:"types"`
+	MinGames int      `json:"minGames"` // the fewest games a ranked player has (rated games by rating)
+	// ActiveGames and ActiveDays are the activity rule (LBACTIVE): a listed player has at least activeGames rated
+	// games of any type in the last activeDays days; 0 and 0 when the server has no such rule
+	ActiveGames int             `json:"activeGames"`
+	ActiveDays  int             `json:"activeDays"`
+	Q           string          `json:"q,omitempty"`
+	Rows        []siteLeaderRow `json:"rows"`
+	More        bool            `json:"more"` // more rows than n follow (by rank, or matching q)
 }
 
 type siteLeaderRow struct {
@@ -327,13 +338,19 @@ func (d *siteData) Leaderboard(q site.LeaderboardQuery) (any, error) {
 		return nil, errSiteNoStore
 	}
 	out := siteLeaderboard{Version: siteDataVersion, ServerTime: d.now().Unix(), Ranking: "wins", Types: []string{},
-		MinGames: max(d.minGames, 1), Q: q.Q, Rows: []siteLeaderRow{}}
+		MinGames: max(d.minGames, 1), ActiveGames: d.activeGames, ActiveDays: d.activeDays, Q: q.Q, Rows: []siteLeaderRow{}}
 	limit := q.N + 1
 	if q.Q != "" {
 		limit = siteSearchRows
 	}
 	var rows []store.LeaderRow
+	var only map[int64]bool // LBACTIVE: the in-game Leaderboard's activity rule
 	var err error
+	if d.active != nil {
+		if only, err = d.active(""); err != nil {
+			return nil, fmt.Errorf("leaderboard: %w", err)
+		}
+	}
 	if d.byRating {
 		out.Ranking, out.Types, out.Type = "rating", rating.Modes(), q.Type
 		if out.Type == "" {
@@ -342,12 +359,12 @@ func (d *siteData) Leaderboard(q site.LeaderboardQuery) (any, error) {
 		if !slices.Contains(out.Types, out.Type) {
 			return nil, site.BadRequest("type must be " + strings.Join(out.Types, ", "))
 		}
-		rows, err = d.rank.RatingLeaderboard(out.Type, "", d.minGames, limit)
+		rows, err = d.rank.RatingLeaderboard(out.Type, "", d.minGames, limit, only)
 	} else {
 		if q.Type != "" && q.Type != store.ModeStandard {
 			return nil, site.BadRequest("this server ranks by wins: there is no " + q.Type + " ranking")
 		}
-		rows, err = d.rank.Leaderboard("", d.minGames, limit)
+		rows, err = d.rank.Leaderboard("", d.minGames, limit, only)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("leaderboard: %w", err)

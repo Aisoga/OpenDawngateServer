@@ -74,6 +74,9 @@ type serverStatus struct {
 	Version, VState string
 	// Signup is the server's sign-up mode (tunnel.FactSignup: open, invite, closed, local; "": not known)
 	Signup string
+	// Hosts are the regions of the server's match hosts with their machines that are there now (tunnel.FactHosts;
+	// nil: the server named none)
+	Hosts []tunnel.HostRegion
 }
 
 // status is the list's word for a server's state.
@@ -148,6 +151,7 @@ func (f *Front) status(b Bookmark, r probeResult) serverStatus {
 	if r.reachable {
 		st.Version = r.version
 		st.Signup = signupFact(r.facts)
+		st.Hosts = tunnel.FactHostRegions(r.facts)
 	}
 	st.VState = f.versionState(b, r)
 	return st
@@ -337,6 +341,12 @@ func (f *Front) writeList(copy string) error {
 
 // writeListText writes a list text into the copy's archive; always false skips a text that was written last already.
 func (f *Front) writeListText(copy string, text []byte, always bool) error {
+	f.listMu.Lock()
+	noList := f.noList
+	f.listMu.Unlock()
+	if noList { // launcher mode: the page lists the servers
+		return nil
+	}
 	f.writeMu.Lock()
 	defer f.writeMu.Unlock()
 	if !always && f.lastList != nil && string(f.lastList) == string(text) {

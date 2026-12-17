@@ -183,6 +183,10 @@ type mapCheck struct {
 	// version: decided by the map's version (MAPED-GUARD): tell says what the copy has, and the player's fix is the
 	// map package, not Start-Client's release
 	version bool
+
+	// chosen: a version check of a client whose Start-Client chose this server's content in its launcher (the hello's
+	// flagContentChosen): the player's fix is the launcher's switch (mapguard_launcher.go)
+	chosen bool
 }
 
 // canLoad reports whether c's client may play level: SM_Map_v5 always; a map of the maps folder whose version the
@@ -197,7 +201,9 @@ func (s *Server) canLoad(c *Conn, level string) mapCheck {
 	}
 	if want, ok := s.MapVersions[strings.ToLower(arch)]; ok {
 		if maps, how, named := s.clientMaps(c); named {
-			return versionCheck(level, arch, want, maps, how)
+			mc := versionCheck(level, arch, want, maps, how)
+			mc.chosen = contentChosen(c)
+			return mc
 		}
 	}
 	if t := c.TunnelAddr(); t != nil {
@@ -289,12 +295,18 @@ func (s *Server) releaseWords() string {
 // SM_Map_v5 instead. The players' messages name the maps as players see them (LevelDisplay: Anshavar Pass, The
 // Dawngate); the log keeps the levels' names.
 func (s *Server) mapRefusedText(level, what string, mc mapCheck) string {
+	if mc.chosen && mc.version {
+		return launcherRefusedText(level, what)
+	}
 	return fmt.Sprintf("You can't join %s: it plays on the map %s, and your copy of Dawngate %s", what,
 		LevelDisplay(level), s.mapFix(level, mc))
 }
 
 func (s *Server) mapFallbackText(level string, mc mapCheck) string {
 	shown := LevelDisplay(level)
+	if mc.chosen && mc.version {
+		return launcherFallbackText(level)
+	}
 	if mc.version && s.mapServed(level) {
 		return fmt.Sprintf("Your game plays on %s instead of %s: your copy of Dawngate %s. Start-Client downloads this "+
 			"server's version of it when you log in: close the game and start it again with Start-Client.exe to play %s.",
@@ -444,6 +456,9 @@ func (s *Server) mapQueueText(level, leader string, mc mapCheck) string {
 	who := "You can't queue"
 	if leader != "" {
 		who = fmt.Sprintf("%s's party can't queue with you", leader)
+	}
+	if mc.chosen && mc.version {
+		return launcherQueueText(level, who)
 	}
 	return fmt.Sprintf("%s: the PvP queue plays on the map %s, and your copy of Dawngate %s", who,
 		LevelDisplay(level), s.mapFix(level, mc))

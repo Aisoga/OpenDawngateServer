@@ -87,7 +87,7 @@ If someone also plays on a dedicated server's PC with `Start-Client.exe` from th
 1. Choose **2** at the first question, or set `address = <this PC's LAN address>` in `Start-Server.ini`, for example `address = 192.168.1.20`.
 2. The server window shows the server's **key fingerprint**, for example `3ff46759dcb1ea30`, and the whole key (64 hex digits). Give your players the address, and tell them the fingerprint or show them your window.
 3. If Windows asks whether `Start-Server.exe` may use the network, allow **private networks** only.
-4. Each player unpacks the release (its first start downloads their own `Dawngate.zip`) and starts `Start-Client.exe <address>` once (or adds the address on the login screen). Their first login stops with *New server key*, and their server list shows the key's fingerprint: they compare it with yours and log in again, which trusts it.
+4. Each player unpacks the release (its first start downloads their own `Dawngate.zip`) and adds your address in the launcher (**Add a server**, or `Start-Client.exe <address>` once). **Review key** shows them the key's fingerprint: they compare it with yours and click **Trust this key**, then log in and play.
 
 **Instead of comparing fingerprints**, you can hand out the whole key from your window. Players then start `Start-Client.exe <address> --gateway-pin <key>` once, and their first login goes straight through. Or put both into the `Start-Client.ini` you hand out next to `Start-Client.exe`:
 
@@ -141,13 +141,13 @@ If the PC holds the public address itself, with no router in between (a rented s
 
 ### Your server in the players' server lists
 
-Players pick a server on the game's login screen, from a list that each player keeps on their own PC ([playing.md](playing.md#the-server-list)). Players add yours with `Start-Client.exe <your address>` or with **ADD SERVER** on the login screen. If your tunnel port isn't 42128, give them the address as `<address>:<port>`.
+Players pick a server in the launcher, from a list that each player keeps on their own PC ([playing.md](playing.md#the-launcher)). Players add yours with **Add a server** or `Start-Client.exe <your address>`. Under your server's name the launcher shows its state, how many match host servers it has at the moment and, with more than one region, each region's name (`region_names`), and the maps and skins you offer, each with a switch: a player can leave any of them out of their game. If your tunnel port isn't 42128, give them the address as `<address>:<port>`.
 
 ### The server's key
 
-The server window shows the **key's fingerprint**, 16 hex digits, and the whole key, 64 hex digits. Publish the fingerprint where your players can check it, for example in your community's channel. A player's first login to a new server stops with *New server key* while their server list shows its fingerprint; once they have compared it, their next login trusts it. Every later login checks it. If you publish the whole key, players can start `Start-Client.exe <your address> --gateway-pin <key>` once instead, and nobody needs to compare.
+The server window shows the **key's fingerprint**, 16 hex digits, and the whole key, 64 hex digits. Publish the fingerprint where your players can check it, for example in your community's channel. A player's launcher shows the fingerprint of a new server (**Review key**) and plays there only after they have clicked **Trust this key**. Every later login checks it. If you publish the whole key, players can start `Start-Client.exe <your address> --gateway-pin <key>` once instead, and nobody needs to compare.
 
-The key is in `Dawngate-Data\certs\<address>\`. Keep it private, and keep it. If the key changes, for example because `Dawngate-Data\certs` was lost or made anew, every player's list shows **KEY CHANGED** with the old and the new fingerprint, and their logins are refused. Each player then has to confirm the new fingerprint with you and delete their old copy of the key ([troubleshooting.md](troubleshooting.md#logging-in)). That is what protects them from a stranger at your address, so tell them in advance if you ever change it.
+The key is in `Dawngate-Data\certs\<address>\`. Keep it private, and keep it. If the key changes, for example because `Dawngate-Data\certs` was lost or made anew, every player's launcher shows *Key changed*, and their logins are refused. Each player then has to confirm the new fingerprint with you and delete their old copy of the key ([troubleshooting.md](troubleshooting.md#logging-in)). That is what protects them from a stranger at your address, so tell them in advance if you ever change it.
 
 ### Hand out a ready package
 
@@ -203,7 +203,9 @@ Players log in with a **login name** (3–32 of `A–Z a–z 0–9 . _ - @`, not
 | `invite` | Players register on the website with an invite code you made. The default for a public server. |
 | `closed` | Only you create accounts. |
 
-Players see the mode in their server list (*open*, *invite only*, *closed*; a change on the admin page shows within seconds), and the login screen's *Sign up now!* opens your server's sign-up page before they ever log in. Under `invite` and `closed` an unknown login name and a wrong password get the same answer, which points to *Sign up now!*, so it doesn't tell which names exist.
+The launcher's *Log in* follows the mode (a change on the admin page shows within seconds): its **Create an account** opens your server's sign-up page before a player ever logs in (under `closed` there is none). The game's own login screen says *open*, *invite only* or *closed* in its server list and has *Sign up now!*. Under `invite` and `closed` an unknown login name and a wrong password get the same answer, which points to *Sign up now!*, so it doesn't tell which names exist.
+
+**Kept logins.** With *Stay logged in on this PC* a player's launcher keeps a login instead of asking for the password at each start. Your server stores only a hash of it, with the PC's name, at most 10 per account. A kept login ends 30 days after its last use (`server_flags = --login-token-days <days>`; `0` turns them off), at the player's *Log out*, with any change of the password, and when you disable or ban the account. **End kept logins** beside an account on the admin page ends all of that account's at once.
 
 **This PC's accounts.** When a player plays on *This PC* without your server running, `Start-Client.exe` runs a server of its own on the same folder's accounts, without passwords (only that PC reaches it; `local_trust = off` in `Start-Client.ini` turns passwords on). Accounts it makes have no password. Your server checks passwords: such an account takes the password of its first login from this PC (one of this PC's own addresses), and a login to it from anywhere else is refused, so nobody else can take it over.
 
@@ -427,6 +429,20 @@ and wins; the arrows compare with the ranking at the end of the day before (UTC)
 its own tab on the screen: Standard (PvP games and custom games with the standard rules), Draft (custom games with the
 Draft rules) and Custom (any other rules); a rated game changes only its type's rating, and the minimum holds per tab.
 
+The Leaderboard lists only active players: besides their 10 rated games, a player needs 3 rated games in the last 28
+days (UTC, today included). Rated games of every type count together, on every tab, so a regular of Standard games stays
+listed on the Draft tab too. A player who stops playing drops off the list and is back as soon as they have played
+enough again; their rating is never lowered or changed by it. To change the numbers, or to list everyone with 10 rated
+games (`0`):
+
+```ini
+leaderboard_active_games = 3
+leaderboard_active_days = 28
+```
+
+The screen's text names 3 games in 28 days whatever these keys say (it is written into the players' game copies by
+their setup).
+
 To rank by wins instead, as earlier versions did (every PvP and custom game counts, whatever the teams):
 
 ```ini
@@ -435,8 +451,9 @@ rating_leaderboard = off
 
 The ratings are still kept and updated, so turning it back on shows them at once; the custom lobby's balance button
 splits the teams by the rating in both modes. The screen's text ("Rank is based
-upon skill rating from balanced PvP and custom games. Must have at least 10 rated games.") is written into the players'
-game copies by their setup, so it stays the same with `rating_leaderboard = off`.
+upon skill rating from balanced PvP and custom games. Must have 10+ rated games and 3+ in the last 28 days.") is written
+into the players' game copies by their setup, so it stays the same with `rating_leaderboard = off`. The rule of active
+players holds in both modes.
 
 Each player also sees their own rating in the main menu's profile box, above their name ("Rating 1532"), once they
 have played as many rated games as the Leaderboard needs (10, `--leaderboard-min-games`); before that, the box shows
@@ -856,8 +873,9 @@ game's own skins and wards are bought there with Waypoints as on any server with
 
 Players don't need to fetch the skins themselves: the server hands them out. Their `Start-Client.exe` asks your
 server for its skin list through the tunnel, downloads each skin their game lacks or has in another version, checks
-it against their own game files with the same rules and keeps it only when it builds to exactly your version. It asks
-at two moments:
+it against their own game files with the same rules and keeps it only when it builds to exactly your version. With the
+launcher that happens when the player presses **Play**, for every skin they haven't switched off, so they need no
+restart. A player without the launcher gets them at two moments:
 
 - **When it starts**, before the game: a returning player's `Start-Client.exe` asks the server they played on last
   (the one the login screen preselects), installs what it downloaded and then starts the game. After you add or
@@ -1005,6 +1023,15 @@ preset by its id; a server without that preset starts such lobbies as it starts 
 start). Neither applies when the rules can't be played in that game: a shaper pool too small for the bots that fill
 the seats, an option the game's match host can't play. The lobby then starts on the next choice (the map's suggestion, then `default_rules`, then Standard), and the log names the reason (`the map's
 suggested lobby setup "…" isn't used: …`). Each game's start is logged (`the lobby starts with …`).
+
+**A player's last settings.** When a custom game starts, the server keeps its rules and its Rated or Unrated for the
+player who created it (in the account, so it follows them to any PC and across restarts; no setting of yours). That
+player's next custom game opens with them: after a map's suggestion, before `default_rules` (which is then for players
+who have nothing kept yet). A kept setting that can't be played in the new game goes back to its standard option
+alone, logged (`the settings of its creator's last custom game … isn't used: …; the default instead`); the start is
+logged as `the lobby starts with the settings of its creator's last custom game: …`, and the kept values as
+`its settings kept for its creator's next custom game (account …): {…}`. The bots aren't kept (the create dialog's
+checkbox decides them).
 
 ## Discord channel posts
 

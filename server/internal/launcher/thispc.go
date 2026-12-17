@@ -386,7 +386,7 @@ func (p *thisPC) start(done chan struct{}) {
 		first = "; its first start sets up the match host (about half a minute, 1.5 GB):"
 	}
 	p.say("starting the server on this PC (%s)%s", p.address, first)
-	release, err := setup.Lock(p.l.Root)
+	release, err := setup.LockWait(p.l.Root, time.Minute) // Play's setup of the player copy may run just now
 	if err != nil {
 		fail(err.Error())
 		return

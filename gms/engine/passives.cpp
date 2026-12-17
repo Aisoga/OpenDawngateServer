@@ -16,18 +16,27 @@ namespace passives {
 namespace {
 
 struct Stats {
-  unsigned activated = 0, already = 0, none = 0, failed = 0, exceptions = 0;
+  unsigned activated = 0, already = 0, none = 0, failed = 0, exceptions = 0, renewed = 0;
 } g_st;
-int g_enabled = -1;  // [host] shaper_passives, read at the first call
+int g_enabled = -1;       // [host] shaper_passives, read at the first call
+int g_renewEnabled = -1;  // [host] respawn_renew, read at the first call
 
 struct Result {
-  std::uint32_t creature = 0, guid = 0, modifier = 0;
+  std::uint32_t creature = 0, guid = 0, modifier = 0, replaced = 0;
   const char* name = "?";
   bool had = false;
 };
 
+void* FindLiveInstance(void* creature, void* staticAbility);
+
 // 1 activated, 0 nothing to do (no player, creature or passive, or it has it), -1 refused, -2 exception.
-int SehActivate(void* sim, unsigned index, Result* r) {
+// KENSUQ2 (`renew`, a respawn with [host] respawn_renew): a passive that lived through the death is requested again,
+// as GameObject_OnRevived (0x008E0510) does for an NPC's passive without asking whether one lives, and as the original
+// did for a shaper's (2014 footage: Kensu's arrows 2 / 2 while dead, 0 / 2 in the frame of the respawn, then the
+// reload). The script's activation type decides (LabsAbilities_ActivateFromDefinition 0x00908AC0):
+// Unique ends the old instance and starts a new one (Kensu, Sakari): 3, `replaced` the old id; UniqueIrreplaceable
+// returns the old one (Flin): 0 with `had`.
+int SehActivate(void* sim, unsigned index, bool renew, Result* r) {
   __try {
     void* player = GetPlayerByIndex(sim, index);
     if (!player) return 0;
@@ -39,12 +48,47 @@ int SehActivate(void* sim, unsigned index, Result* r) {
     if (!st) return 0;
     const char* n = *reinterpret_cast<const char**>(st);
     if (n) r->name = n;
-    if (CreatureHasLiveInstance(creature, st)) {
+    void* old = FindLiveInstance(creature, st);
+    if (old) {
       r->had = true;
-      return 0;
+      if (!renew) return 0;
+      r->replaced = Field<std::uint32_t>(old, inst::kId);
     }
     r->modifier = ActivateFromDefinition(r->guid, r->creature, r->creature, 0, 1, 0.f, 0.f, 0.f, 0);
-    return r->modifier ? 1 : -1;
+    if (!r->modifier) return -1;
+    if (!old) return 1;
+    if (r->modifier == r->replaced) return 0;  // irreplaceable: the old instance stays
+    r->had = false;
+    return 3;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return -2;
+  }
+}
+
+// KENSUQ2: OnRevive (nAbilityFns 52) on the new instance of a passive that was replaced at a respawn. The engine fires
+// OnRevive after the revive hook (GameObject_OnRevived: the activation, then LabsAbilities_FireOnRevive), so the
+// original's new instance got it; on the host GameObject_Resurrect has fired it already, on the old instance. Kensu's
+// Activate greys his arrow bar and his OnRevive gives it the arrow mode's colour again; Sakari's renews her crystals and
+// W ammo, as her Activate just did. Called as LabsAbilities_CallEventFunction (0x009063F0) does: only if the static has
+// the handler (static +0x14 + index), on the instance's own thread with its private table, the instance held in use.
+// 1 called, 0 no handler, -1 no instance or thread or the call failed, -2 exception.
+constexpr int kOnRevive = 52;
+int SehOnRevive(void* sim, std::uint32_t instId) {
+  __try {
+    void* in = GetInstance(instId);
+    if (!in || Field<unsigned char>(in, inst::kEndPending)) return -1;
+    char* st = Field<char*>(in, inst::kStatic);
+    if (!st) return -1;
+    if (!st[0x14 + kOnRevive]) return 0;
+    void* th = GetThread(static_cast<char*>(sim) + sim::kLua, Field<unsigned>(in, inst::kThreadId));
+    if (!th) return -1;
+    GearsLuaArg param = {kGearsArgGlobalTable, "_PRIVATETHREADTABLE", {0, 0}};
+    GearsLuaArg result = {kGearsArgBool, reinterpret_cast<const void*>(1), {0, 0}};
+    ++Field<int>(in, inst::kInUse);
+    const bool ok = CallFunction(th, nullptr, *reinterpret_cast<const char**>(st), kOnRevive, in, &param, 1,
+                                 static_cast<int>(reinterpret_cast<std::uintptr_t>(&result)), 1);
+    --Field<int>(in, inst::kInUse);
+    return ok ? 1 : -1;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return -2;
   }
@@ -273,18 +317,36 @@ std::uint32_t Activate(void* sim, unsigned index, const char* why) {
         g_enabled ? "on" : "off ([host] shaper_passives=0)");
   }
   if (!g_enabled || !sim) return 0;
+  const bool respawn = std::strcmp(why, "respawn") == 0;
+  if (g_renewEnabled < 0) {
+    g_renewEnabled = HostOptionInt("respawn_renew", 1) != 0 ? 1 : 0;
+    Log("passives (KENSUQ2): a passive that lived through the death is requested again at the respawn: %s",
+        g_renewEnabled ? "on" : "off ([host] respawn_renew=0: kept, its Tick woken)");
+  }
   Result r;
-  const int rc = SehActivate(sim, index, &r);
+  const int rc = SehActivate(sim, index, respawn && g_renewEnabled, &r);
   if (rc == 1) ++g_st.activated;
+  else if (rc == 3) ++g_st.renewed;
   else if (rc == 0 && r.had) ++g_st.already;
   else if (rc == 0) ++g_st.none;
   else if (rc == -1) ++g_st.failed;
   else ++g_st.exceptions;
   Log("passives: player %u's creature %08X at the %s: %s %08X -> %s (modifier %08X)", index, r.creature, why, r.name,
       r.guid,
-      rc == 1 ? "activated" : rc == 0 ? (r.had ? "already active" : "no passive") : rc == -1 ? "REFUSED" : "EXCEPTION",
+      rc == 1    ? "activated"
+      : rc == 3  ? "renewed (KENSUQ2)"
+      : rc == 0  ? (r.had ? "already active" : "no passive")
+      : rc == -1 ? "REFUSED"
+                 : "EXCEPTION",
       r.modifier);
-  if (rc == 0 && r.had && std::strcmp(why, "respawn") == 0) {
+  if (rc == 3) {
+    const int ro = SehOnRevive(sim, r.modifier);
+    Log("passives: player %u's creature %08X at the respawn: %s's instance %08X replaced by %08X; OnRevive on the new "
+        "one: %s",
+        index, r.creature, r.name, r.replaced, r.modifier,
+        ro == 1 ? "called" : ro == 0 ? "no handler" : ro == -1 ? "NOT CALLED" : "EXCEPTION");
+  }
+  if (rc == 0 && r.had && respawn) {
     std::uint32_t creatureId = 0, mod = 0;
     const int rr = SehRenew(sim, index, r.guid, &creatureId, &mod);
     if (rr != 0)
@@ -301,15 +363,15 @@ std::uint32_t Activate(void* sim, unsigned index, const char* why) {
       Log("passives: player %u's creature %08X at the respawn: %s's Tick left asleep ([host] respawn_wake=0)", index,
           r.creature, r.name);
   }
-  return rc == 1 ? r.modifier : 0;
+  return rc == 1 || rc == 3 ? r.modifier : 0;
 }
 
 void FormatStats(char* buf, std::size_t size) {
   std::snprintf(buf, size,
-                "passives activated %u (already active %u, none %u, refused %u, exceptions %u); role passives activated "
-                "%u (already %u, none %u, failed %u)",
-                g_st.activated, g_st.already, g_st.none, g_st.failed, g_st.exceptions, g_role.activated, g_role.already,
-                g_role.none, g_role.failed);
+                "passives activated %u (already active %u, renewed at a respawn %u, none %u, refused %u, exceptions "
+                "%u); role passives activated %u (already %u, none %u, failed %u)",
+                g_st.activated, g_st.already, g_st.renewed, g_st.none, g_st.failed, g_st.exceptions, g_role.activated,
+                g_role.already, g_role.none, g_role.failed);
 }
 
 }  // namespace passives

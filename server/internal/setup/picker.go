@@ -22,6 +22,16 @@ func (s *Setup) stepPicker(step, copy string) bool {
 	return s.stepMovie(step, copy, moviepatch.Picker, "the login screen's server picker", "an older picker")
 }
 
+// stepLoginAuto installs the login without a form (Start-Client's launcher mode) in the picker's archive,
+// game\Data\zz_ServerPicker.snap: the copy's own login movie with the cover's class instead of the picker's
+// (moviepatch.LoginAuto) and the cover's status file off. Start-Client writes the status (the server's display name,
+// the login name) in place before the game starts (moviepatch.WriteLoginStatus); the setup counts any status as
+// another archive and writes it off again (a check counts it as current), so Start-Client writes the status after it. One archive for both
+// classes: a setup of any release keeps one or removes it, never leaves two that replace the same movie.
+func (s *Setup) stepLoginAuto(step, copy string) bool {
+	return s.stepMovie(step, copy, moviepatch.LoginAuto, "the login without a form", "the picker, or an older cover")
+}
+
 // stepMatchOptions installs the CREATE GAME dialog's "Fill open seats with bots" check box,
 // game\Data\zz_MatchOptions.snap: the copy's own MatchOptionsUI movie (from Battlegrounds.snap, which must be the
 // build's) with the check box's class added (moviepatch.MatchOptions). Every player copy gets it: ticked, the class
@@ -159,6 +169,12 @@ func (s *Setup) stepMovie(step, copy string, spec moviepatch.Spec, what, older s
 			return s.report(OK, step, line+" (with the map list of the server logged in to last)")
 		}
 		why = "the map list of the server logged in to last"
+	} else if moviepatch.LoginStatusOnly(have, want) {
+		// Start-Client wrote the last game's login into the cover (moviepatch.WriteLoginStatus): the same rule
+		if s.Check {
+			return s.report(OK, step, line+" (with the last game's login status)")
+		}
+		why = "the last game's login status"
 	}
 	if s.Check {
 		st := Stale

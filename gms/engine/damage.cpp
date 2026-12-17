@@ -38,6 +38,7 @@ struct Stats {
   unsigned noSnapshot, deadAttackerHits, lifedrainsDead;  // D13
   unsigned unreported, unreportedOverloads;                // FARISW: hits below one integer HP, no combat event
   unsigned structureAddOns;                                // a basic's magical add-on refused by a structure
+  unsigned basicRange;                                     // KENSUQ: events with the basic attack's range
   double total, absorbed;
 } g_st;
 unsigned g_logs;
@@ -198,6 +199,39 @@ void SehRecordAttacker(void* target, float dealt, unsigned lo, unsigned hi, unsi
   __try {
     RecordAttacker(target, dealt, lo, hi, attackerId, playerIdx, abilityId, instance);
   } __except (SehNote(GetExceptionInformation(), "Damage_RecordAttacker")) {
+  }
+}
+
+// KENSUQ: OnDealtDamage's snapshot for a basic attack hit that credits another source (rules.h BasicRangeAbility): a
+// copy named after the basic attack, so that nAbility.GetEffectiveRange gives that attack's range. Only that field
+// differs, and only modifier_Role_Tactician and Duress read the event's snapshot; the hit's own one stays untouched.
+// 0 = pass the hit's own. The caller removes the copy after the event.
+unsigned SehBasicRangeSnapshot(void* snapshot, void* attacker, unsigned lo) {
+  __try {
+    if (!snapshot || !attacker || !dmg::BasicRangeApplies(lo) || !Field<unsigned char>(attacker, gobj::kPlayerControlled))
+      return 0;
+    void* player = GetPlayerByIndex(g_sim, Field<unsigned char>(attacker, gobj::kPlayerIndex));
+    if (!player) return 0;
+    const unsigned guid = dmg::BasicRangeAbility(
+        lo, Field<unsigned>(snapshot, snap::kAbilityGuid), Field<unsigned>(snapshot, snap::kOriginalGuid),
+        GetAbilityInSlot(player, 0, 0), GetAbilityInSlot(player, 0, 1), GetAbilityInSlot(player, 0, 2));
+    if (!guid) return 0;
+    void* copy = SnapshotCopy(snapshot, Field<unsigned>(snapshot, snap::kOriginalGuid),
+                              Field<unsigned>(snapshot, snap::kOwnInstance), Field<int>(snapshot, snap::kOwnRank),
+                              Field<unsigned>(snapshot, snap::kOwn20), Field<unsigned char>(snapshot, snap::kLiveStats));
+    if (!copy) return 0;
+    Field<unsigned>(copy, snap::kAbilityGuid) = guid;
+    ++g_st.basicRange;
+    return Field<unsigned>(copy, snap::kId);
+  } __except (SehNote(GetExceptionInformation(), "the basic attack's range snapshot")) {
+    return 0;
+  }
+}
+
+void SehRemoveSnapshot(unsigned id) {
+  __try {
+    SnapshotRemove(id);
+  } __except (SehNote(GetExceptionInformation(), "AttributeSnapshot_Remove")) {
   }
 }
 
@@ -580,8 +614,11 @@ bool Core(void* target, void* snapshot, float damage, float coef, unsigned lo, u
   // a player's pet, the damage tracker's "player damage"), not a worker's, minion's, creep's or structure's
   if (dealt > 0.f) wells::OnDamaged(target, attacker, dealt);
   if (dmg::FiresDamageEvents(lo)) {
+    const unsigned rangeSnapshot = SehBasicRangeSnapshot(snapshot, attacker, lo);
     SehFireEvents(targetId, attackerId, team, playerIdx, dealt, lo, hi, creditGuid, eventInstance, damage, coef,
-                  snapshot != nullptr, snapshot ? Field<unsigned>(snapshot, snap::kId) : 0u, t.crit);
+                  snapshot != nullptr,
+                  rangeSnapshot ? rangeSnapshot : snapshot ? Field<unsigned>(snapshot, snap::kId) : 0u, t.crit);
+    if (rangeSnapshot) SehRemoveSnapshot(rangeSnapshot);
     ++g_st.events;
   }
   // 13. lifedrain (the snapshot's LifeDrain). D13: GameObject_HealDamage resurrects an object at HP 0 (0x008E0720), so a
@@ -680,7 +717,9 @@ bool DamageInstall(const DamageOptions& options) {
                   CodeMatches(0x00906220, kModifyDamageBytes, sizeof kModifyDamageBytes) &&
                   CodeMatches(0x00900460, kCallNumberHandlerBytes, sizeof kCallNumberHandlerBytes) &&
                   CodeMatches(0x008DFD50, kRollCriticalBytes, sizeof kRollCriticalBytes) &&
-                  CodeMatches(0x008DFEB0, kPhysicalMultiplierBytes, sizeof kPhysicalMultiplierBytes);
+                  CodeMatches(0x008DFEB0, kPhysicalMultiplierBytes, sizeof kPhysicalMultiplierBytes) &&
+                  CodeMatches(0x008D8C70, kSnapshotCopyBytes, sizeof kSnapshotCopyBytes) &&
+                  CodeMatches(0x008D8A30, kSnapshotRemoveBytes, sizeof kSnapshotRemoveBytes);
   if (!ok) {
     Log("damage: a pipeline function's prologue differs (not build 854?); the TakeDamage core is not installed");
     return false;
@@ -713,10 +752,10 @@ void DamageFormatStats(char* buf, std::size_t size) {
                 "immune %u, crits %u, absorbed %u hits (%.0f), lifedrains %u, overloads %u, reports %u, event pairs %u, "
                 "shield writes %u (objects with shields %u), exceptions %u; D13: without snapshot %u, hits by a dead "
                 "attacker %u, lifedrains skipped (attacker dead) %u; FARISW: no combat event (integer HP unchanged) %u "
-                "(overloads %u); a basic's magical add-on refused by a structure %u",
+                "(overloads %u); a basic's magical add-on refused by a structure %u; events with the basic attack's range %u",
                 g_st.calls, g_st.foreign, g_st.applied, g_st.total, g_st.kills, g_st.noCombatant, g_st.deadTarget,
                 g_st.immune, g_st.crits, g_st.absorbedHits, g_st.absorbed, g_st.lifedrains, g_st.overloads, g_st.reports,
                 g_st.events, g_st.shieldWrites, g_st.shieldObjects, g_st.exceptions, g_st.noSnapshot,
                 g_st.deadAttackerHits, g_st.lifedrainsDead, g_st.unreported, g_st.unreportedOverloads,
-                g_st.structureAddOns);
+                g_st.structureAddOns, g_st.basicRange);
 }

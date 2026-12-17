@@ -79,7 +79,7 @@ var allSteps = []string{"certificates", "client copy", "client exe", "client con
 
 // synthLocal is the client copy's AA_Server.package for 127.0.0.1 from the synthetic archive's Locale.package: what
 // re/scripts/patch_locale.py makes from the same file (test_ph2b.py and localepatch_test.go pin the same SHA-256).
-const synthLocal = "906b53d789ee5e279762c3b9ceae9cd97c58c7e378975d94b5dd71348d8c606d"
+const synthLocal = "b9c834942249ca60889e2c474d3e70a44ff129706fb993f8227005c6b7188bab"
 
 func localeSHA(t *testing.T, copy string) string {
 	t.Helper()
@@ -426,6 +426,46 @@ func TestClientForAnotherServer(t *testing.T) {
 		}
 		if got != c.want || exists(picker) != c.there {
 			t.Errorf("picker step %d: %v, the archive there %v; want %v, %v\n%v", i, got, exists(picker), c.want, c.there, sp.Lines())
+		}
+	}
+	// launcher mode: the cover in the same archive (winning over the picker), its status written by Start-Client counts
+	// as another archive (written off again), the picker replaces it, and without either mode it goes
+	for i, c := range []struct {
+		loginAuto, picker, status bool
+		want                      Status
+		there                     bool
+	}{{true, true, false, Done, true}, {true, false, false, OK, true}, {true, false, true, Done, true},
+		{false, true, false, Done, true}, {true, false, false, Done, true}, {false, false, false, Done, false}} {
+		if c.status {
+			if changed, err := moviepatch.WriteLoginStatus(s.ClientCopy(), true, "Made-up Server", "kara"); !changed || err != nil {
+				t.Fatalf("launcher step %d: the status: %v %v", i, changed, err)
+			}
+		}
+		sp := again(s)
+		sp.LoginAuto, sp.Picker = c.loginAuto, c.picker
+		sp.Client("192.168.1.20", set.CAModulus)
+		got := status(sp)["server picker"]
+		if got != c.want || exists(picker) != c.there {
+			t.Errorf("launcher step %d: %v, the archive there %v; want %v, %v\n%v", i, got, exists(picker), c.want, c.there, sp.Lines())
+		}
+		if c.status { // a check of a copy that played counts the status as current, the cover's own archive only
+			if _, err := moviepatch.WriteLoginStatus(s.ClientCopy(), true, "Made-up Server", "kara"); err != nil {
+				t.Fatal(err)
+			}
+			for _, cover := range []bool{true, false} {
+				ck := again(s)
+				ck.LoginAuto, ck.Picker, ck.Check = cover, !cover, true
+				ck.Client("192.168.1.20", set.CAModulus)
+				if got, want := status(ck)["server picker"], map[bool]Status{true: OK, false: Stale}[cover]; got != want {
+					t.Errorf("a check after a game (cover %v): %v, want %v\n%v", cover, got, want, ck.Lines())
+				}
+			}
+			again2 := again(s)
+			again2.LoginAuto = true
+			again2.Client("192.168.1.20", set.CAModulus)
+		}
+		if b, _ := os.ReadFile(picker); c.loginAuto && (!bytes.Contains(b, []byte(moviepatch.LoginStatusPath)) || bytes.Contains(b, []byte("kara"))) {
+			t.Errorf("launcher step %d: not the cover's archive with the status off", i)
 		}
 	}
 }

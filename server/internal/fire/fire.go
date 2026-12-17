@@ -178,8 +178,9 @@ func Describe(log *logging.Log, who string, f Frame) {
 
 // SecretLabels are the TDF members that hold a password (docs/data/tdf_member_tables.txt): LoginRequest,
 // CreateAccountParameters, ExpressLoginRequest and CreatePersonaRequest's PASS, UpdateAccountRequest's CPWD, the
-// Rooms' PSWD. Logs never show their values.
-var SecretLabels = []string{"PASS", "CPWD", "PSWD"}
+// Rooms' PSWD, and LoginRequest's TOKN (empty from the game; the launcher's kept login, a password equivalent, since
+// LAUNCH5). Logs never show their values.
+var SecretLabels = []string{"PASS", "CPWD", "PSWD", "TOKN"}
 
 // Masked is what a non-empty secret member is logged as.
 const Masked = "***"

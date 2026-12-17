@@ -96,12 +96,34 @@ func (s *Store) SetPassword(userID int64, hash string) error {
 	return s.exec1(`UPDATE accounts SET password = ? WHERE user_id = ?`, hash, userID)
 }
 
-// SetStatus changes the account's status.
+// SetStatus changes the account's status. A status other than active also ends the account's kept logins (LAUNCH5),
+// in the same transaction: making it active again doesn't bring them back.
 func (s *Store) SetStatus(userID int64, st Status) error {
 	if _, ok := statusNames[st]; !ok {
 		return fmt.Errorf("store: unknown status %d", int(st))
 	}
-	return s.exec1(`UPDATE accounts SET status = ? WHERE user_id = ?`, int(st), userID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE accounts SET status = ? WHERE user_id = ?`, int(st), userID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrNoAccount
+	}
+	if st != StatusActive {
+		if _, err := deleteLoginTokens(tx, userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // exec1 runs an UPDATE that must change exactly one account (ErrNoAccount otherwise).

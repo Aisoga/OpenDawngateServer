@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenDawngate</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#121015">
+<link rel="stylesheet" href="launcher.css">
+<script src="launcher.js" defer></script>
+</head>
+<body>
+<div id="app" data-view="boot">
+  <div class="bg"><i class="bg-art"></i><i class="bg-shade"></i></div>
+
+  <!-- the title strip: the window moves with it; its buttons are the window's -->
+  <header class="strip" id="strip">
+    <span class="strip-name">OpenDawngate</span>
+    <span class="strip-gap"></span>
+    <button class="wbtn" id="wquit" title="Quit" hidden>Quit</button>
+    <button class="wbtn" id="wmin" title="Minimise" aria-label="Minimise"><svg viewBox="0 0 12 12"><path d="M2 6.5h8"/></svg></button>
+    <button class="wbtn wclose" id="wclose" title="Close" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+  </header>
+
+  <!-- before the game exists: the install, an update, the wait for the rest of the start -->
+  <section class="view" id="v-setup">
+    <div class="brand big"><img class="mark" alt="" hidden><div class="word"><em>Open</em>Dawngate</div></div>
+
+    <div class="card" id="install">
+      <h1 id="ihead">Install Dawngate</h1>
+      <p class="lead" id="ilead">The game itself is not part of this download. The launcher fetches the original 2014 client and checks every file before it is used.</p>
+      <div id="iform">
+        <label class="lbl" for="fdst">Install to</label>
+        <div class="row"><input class="in" id="fdst" autocomplete="off" spellcheck="false" maxlength="240"><button class="btn" id="fbrowse">Browse</button></div>
+        <label class="lbl" for="fsrc">Download from</label>
+        <div class="row"><input class="in" id="fsrc" autocomplete="off" spellcheck="false" maxlength="2000"></div>
+        <p class="hint" id="fnotes"></p>
+        <p class="msg bad" id="ferr" hidden></p>
+        <div class="actions">
+          <button class="btn ghost" id="fzip">I already have Dawngate.zip</button>
+          <button class="btn primary" id="fgo">Install</button>
+        </div>
+      </div>
+      <div id="iwork" hidden>
+        <div class="steps" id="fsteps"><span data-n="1">Download</span><span data-n="2">Check</span><span data-n="3">Set up</span></div>
+        <div class="meter big"><i id="fbar"></i></div>
+        <div class="meterline"><span id="fwhat"></span><span id="fpct"></span></div>
+        <p class="hint" id="fline"></p>
+      </div>
+    </div>
+
+    <div class="card" id="update" hidden>
+      <h1>A new version</h1>
+      <p class="lead" id="utext"></p>
+      <p class="hint" id="uline"></p>
+      <p class="msg bad" id="uerr" hidden></p>
+      <div class="actions"><button class="btn" id="uno">Not now</button><button class="btn primary" id="uyes">Update now</button></div>
+    </div>
+
+    <div class="wait" id="wait" hidden>
+      <div class="meter run"><i></i></div>
+      <p id="wtext"></p>
+      <p class="hint" id="wline"></p>
+      <button class="btn" id="wclosebtn" hidden>Close</button>
+    </div>
+
+    <p class="legal">Unofficial fan project. Not affiliated with or endorsed by Electronic Arts or Waystone Games.</p>
+  </section>
+
+  <!-- the launcher -->
+  <section class="view" id="v-main">
+    <aside class="rail">
+      <div class="brand"><img class="mark" alt="" hidden><div class="word"><em>Open</em>Dawngate</div></div>
+      <h2 class="cap">Servers</h2>
+      <div class="servers scroll" id="servers"></div>
+      <button class="btn dashed" id="add">Add a server</button>
+      <div class="ver" id="ver"></div>
+    </aside>
+
+    <div class="stage">
+      <div class="hero">
+        <div class="hero-text">
+          <h1 id="sname"></h1>
+          <div class="hero-sub"><i class="dot" id="sdot"></i><span id="sstat"></span><span class="chip" id="skey" hidden></span></div>
+          <div class="hero-hosts" id="shosts" hidden><span id="shostn"></span><span class="regions" id="shostr"></span></div>
+        </div>
+        <div class="hero-tools">
+          <button class="btn small ghost" id="srefresh">Refresh</button>
+          <button class="btn small ghost" id="sremove">Remove</button>
+        </div>
+      </div>
+
+      <div class="panel" id="content">
+        <div class="panel-head">
+          <h2 class="cap">Maps and skins</h2>
+          <span class="hint" id="chint">What is switched off is never downloaded.</span>
+        </div>
+        <div class="items scroll" id="items"></div>
+        <div class="room" id="room" hidden><span>Room for added maps</span><div class="meter"><i id="roombar"></i></div><span id="roomtext"></span></div>
+      </div>
+
+      <footer class="dock">
+        <div class="who" id="who">
+          <div class="face" id="face"></div>
+          <div class="who-text"><b id="wname"></b><span id="wsub"></span></div>
+          <button class="btn small ghost" id="logout" hidden>Log out</button>
+        </div>
+        <div class="status" id="status">
+          <div class="status-line"><span id="ptext"></span><span id="pdetail"></span></div>
+          <div class="meter" id="pmeter"><i id="pbar"></i></div>
+          <p class="msg" id="pmsg" hidden></p>
+        </div>
+        <div class="go">
+          <button class="btn small" id="side" hidden></button>
+          <button class="btn play" id="play">Play</button>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- the dialogs -->
+  <div class="veil" id="veil" hidden>
+    <div class="dialog" id="d-login" role="dialog" aria-labelledby="lh" hidden>
+      <h2 id="lh">Log in</h2>
+      <p class="lead" id="llead"></p>
+      <label class="lbl" for="lname" id="lnamel">Email or name</label>
+      <input class="in" id="lname" autocomplete="off" spellcheck="false" maxlength="64">
+      <div id="lpwbox">
+        <label class="lbl" for="lpw">Password</label>
+        <input class="in" id="lpw" type="password" autocomplete="off" maxlength="128">
+        <label class="check" id="lstaybox"><input type="checkbox" id="lstay" checked><i></i><span>Stay logged in on this PC</span></label>
+      </div>
+      <p class="msg bad" id="lerr" hidden></p>
+      <div class="actions"><span class="gap"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="lgo">Log in</button></div>
+      <div class="more" id="lmore">
+        <button class="btn ghost small" id="lsignup">Create an account</button>
+        <button class="btn ghost small" id="lforgot">Forgot password</button>
+      </div>
+    </div>
+
+    <div class="dialog" id="d-add" role="dialog" aria-labelledby="ah" hidden>
+      <h2 id="ah">Add a server</h2>
+      <label class="lbl" for="aaddr">Address</label>
+      <input class="in" id="aaddr" autocomplete="off" spellcheck="false" maxlength="200" placeholder="a name or an IP address">
+      <label class="lbl" for="aname">Name (optional)</label>
+      <input class="in" id="aname" autocomplete="off" maxlength="64">
+      <p class="msg bad" id="aerr" hidden></p>
+      <div class="actions"><span class="gap"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="ago">Add</button></div>
+    </div>
+
+    <div class="dialog" id="d-key" role="dialog" aria-labelledby="kh" hidden>
+      <h2 id="kh">Review the server's key</h2>
+      <p class="lead"><b id="kname"></b> shows this key:</p>
+      <p class="fp" id="kfp"></p>
+      <p class="hint">Compare it with the fingerprint the server's operator gives you (their Start-Server window or website shows it). Trust it only when both are the same: the key then protects every connection to this server.</p>
+      <p class="msg bad" id="kerr" hidden></p>
+      <div class="actions"><span class="gap"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="kgo">Trust this key</button></div>
+    </div>
+
+    <div class="dialog" id="d-ask" role="dialog" aria-labelledby="qh" hidden>
+      <h2 id="qh"></h2>
+      <p class="lead" id="qtext"></p>
+      <div class="actions"><span class="gap"></span><button class="btn" data-close id="qno">Cancel</button><button class="btn primary" id="qyes"></button></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

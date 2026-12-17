@@ -27,6 +27,11 @@ type SkinDownload struct {
 	// BeforeStart says the delivery runs at Start-Client's start, before the game (prefetch): a kept package is
 	// installed at once, so the lines say so instead of asking for a restart.
 	BeforeStart bool
+	// The launcher's Play (launchercontent.go; nil: none): Want says whether a skin of the server's list is fetched
+	// (the player's switch; nil: every one), Progress gets a package's bytes as they come, Done each skin's result.
+	Want     func(name string) bool
+	Progress func(name string, done, size int64)
+	Done     func(r skindist.Result)
 }
 
 // frontSkinDL is the front's skin delivery state: one delivery at a time, the packages refused for their content in
@@ -92,8 +97,12 @@ func (f *Front) runSkinDelivery(s *frontSession, copy string) (changed bool) {
 	if sd.Verify != nil {
 		verify = sd.Verify(copy)
 	}
+	get := f.tunnelGetter(s)
+	if sd.Progress != nil {
+		get = progressGetter(get, skindist.PackagePrefix, sd.Progress)
+	}
 	d := &skindist.Delivery{SkinsDir: sd.Dir, Server: s.b.Tag + " (" + s.b.Gateway() + ")", Limits: sd.Limits,
-		Get: f.tunnelGetter(s), Verify: verify, Every: sd.Every,
+		Get: get, Verify: verify, Every: sd.Every, Want: sd.Want,
 		Skip: func(sum [32]byte) bool {
 			f.skinDL.mu.Lock()
 			defer f.skinDL.mu.Unlock()
@@ -129,6 +138,9 @@ func (f *Front) runSkinDelivery(s *frontSession, copy string) (changed bool) {
 	}
 	f.logf("skin delivery: %s offers %d custom skin(s); the game holds %s", s.b.Tag, len(list), rec.Describe())
 	for _, r := range rs {
+		if sd.Done != nil {
+			sd.Done(r)
+		}
 		name := r.Name
 		if r.Title != "" {
 			name = r.Title + " (" + r.Name + ")"

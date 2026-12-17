@@ -90,6 +90,14 @@ func u32(v int64) uint32 {
 // goes to the day of now (UTC); days more than HistoryDays - 1 days before it are dropped.
 func ApplyHistory(h store.History, now time.Time, shaper uint32, role int64, won bool, game map[string]int64,
 	seconds float64) store.History {
+	return ImportHistory(h, now, now, shaper, role, won, game, seconds)
+}
+
+// ImportHistory is ApplyHistory for a game that ended at the time at, before now (blaze.RecountUnrated): it counts in
+// the shaper's all-time numbers always, and on at's UTC day only while that day is one of the HistoryDays days before
+// now that an account keeps.
+func ImportHistory(h store.History, now, at time.Time, shaper uint32, role int64, won bool, game map[string]int64,
+	seconds float64) store.History {
 	out := h.Clone()
 	if shaper == 0 && (role < RoleGladiator || role > RolePredator) {
 		return out
@@ -102,13 +110,19 @@ func ApplyHistory(h store.History, now time.Time, shaper uint32, role int64, won
 	if ms := game[StatDurationMs]; ms > 0 {
 		secs = u32(ms / 1000)
 	}
-	d := &out.Days[dayIndex(&out, now)]
 	if shaper != 0 {
 		if out.Shapers == nil {
 			out.Shapers = map[uint32]store.GamesWon{}
 		}
 		all := out.Shapers[shaper]
 		out.Shapers[shaper] = store.GamesWon{Games: all.Games + 1, Wins: all.Wins + win}
+	}
+	if off, _ := dayOffset(now, day(at).Format(dayLayout)); off < 0 || off >= HistoryDays {
+		pruneDays(&out, now)
+		return out
+	}
+	d := &out.Days[dayIndex(&out, at)]
+	if shaper != 0 {
 		if d.Shapers == nil {
 			d.Shapers = map[uint32]store.ShaperDay{}
 		}

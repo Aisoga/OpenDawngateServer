@@ -8,8 +8,10 @@ import (
 
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/fire"
+	"dawngate/server/internal/gmshost"
 	"dawngate/server/internal/progress"
 	"dawngate/server/internal/rating"
+	"dawngate/server/internal/rules"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 )
@@ -71,9 +73,9 @@ func insertProfileGames(t *testing.T, st *store.Store, persona, user, other int6
 	}
 }
 
-// The profile's numbers per mode are made from the stored matches of that type (GameType) without the Unrated ones,
-// the player's own seat only: practice counts the practice group's game, standard PvP and the custom game without
-// rules, draft only the rated draft game, custom the game with other rules. Each is what applyGame would have stored.
+// The profile's numbers per mode are made from the stored matches of that type (GameType), the Unrated ones too, the
+// player's own seat only: practice counts the practice group's game, standard PvP and the custom game without
+// rules, draft the rated and the Unrated draft game, custom the game with other rules. Each is what applyGame would have stored.
 func TestProfileOf(t *testing.T) {
 	c := loadFixtureContent(t)
 	st := store.New()
@@ -86,10 +88,10 @@ func TestProfileOf(t *testing.T) {
 	for mode, w := range map[string]want{
 		ProfilePractice: {"2", "1", "4", map[uint32]store.GamesWon{ember: {Games: 1, Wins: 1}, stone: {Games: 1}}},
 		rating.Standard: {"2", "2", "7", map[uint32]store.GamesWon{ember: {Games: 1, Wins: 1}, stone: {Games: 1, Wins: 1}}},
-		rating.Draft:    {"1", "0", "4", map[uint32]store.GamesWon{ember: {Games: 1}}},
+		rating.Draft:    {"2", "1", "13", map[uint32]store.GamesWon{ember: {Games: 1}, stone: {Games: 1, Wins: 1}}},
 		rating.Custom:   {"1", "1", "7", map[uint32]store.GamesWon{stone: {Games: 1, Wins: 1}}},
 	} {
-		ms, err := st.PlayedMatches(2000000001, func(m store.Match) bool { return !m.Unrated && GameType(m) == mode })
+		ms, err := st.PlayedMatches(2000000001, func(m store.Match) bool { return GameType(m) == mode })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +115,7 @@ func TestProfileOf(t *testing.T) {
 			t.Errorf("%s: not applyGame's numbers\n got %v %+v\nwant %v %+v", mode, ps, h, wantPS, wantH)
 		}
 	}
-	// the Unrated draft game counts nowhere; the other persona's seats never
+	// the other persona's seats never count
 	all, _ := st.PlayedMatches(2000000001, nil)
 	if len(all) != len(profileGames) {
 		t.Fatalf("%d matches", len(all))
@@ -199,7 +201,7 @@ func TestProfileStatsByMode(t *testing.T) {
 	// each type: its games' numbers
 	for _, mode := range []string{ProfilePractice, rating.Standard, rating.Draft, rating.Custom} {
 		setMode(mode)
-		ms, _ := ps.srv.Store.PlayedMatches(me, func(m store.Match) bool { return !m.Unrated && GameType(m) == mode })
+		ms, _ := ps.srv.Store.PlayedMatches(me, func(m store.Match) bool { return GameType(m) == mode })
 		wantPS, wantH := ProfileOf(ps.srv.Content, ms)
 		ask(me, progress.PlayerStats)
 		ps.expectPayload(7, NotifyStatsGetStatsAsync, fire.Notification, 0,
@@ -224,7 +226,7 @@ func TestProfileStatsByMode(t *testing.T) {
 	log := ps.close()
 	for _, want := range []string{
 		"profile: persona " + itoa(me) + "'s stats for persona " + itoa(me) + " in mode practice (2 games)",
-		"profile: persona " + itoa(me) + "'s stats for persona " + itoa(me) + " in mode draft (1 games)",
+		"profile: persona " + itoa(me) + "'s stats for persona " + itoa(me) + " in mode draft (2 games)",
 		"profile: persona " + itoa(other) + "'s stats for persona " + itoa(me) + " in mode custom (1 games)",
 	} {
 		if !strings.Contains(log, want) {
@@ -295,31 +297,30 @@ func TestProfileSelect(t *testing.T) {
 	}
 }
 
-// An admin-Unrated custom game leaves the profile's numbers alone (PlayerStats, the history), still gives XP; the log
-// says so. A game counted as before.
-func TestUnratedGameNotInProfile(t *testing.T) {
-	ps := newPipeSessionWith(t, func(s *Server) { s.Content = loadFixtureContent(t); s.Rand = fixedRand(0.5) })
-	ps.login(0, "extendeddataupdate_notification")
-	g := progress.Game{Won: true, Seconds: 600}
-	stats := map[string]int64{progress.StatNoun: int64(content.AssetID("stone.Noun")), progress.StatRole: 1,
-		progress.StatKills: 4}
-	acct, res, err := ps.srv.applyGame(store.FirstUserID, g, stats, nil, false, false, false, false, nil)
-	if err != nil {
-		t.Fatal(err)
+// A custom game its admin made Unrated counts in the profile's numbers as any other (PlayerStats, the main menu's wins,
+// the shaper and role history) and not in the Leaderboard's counts; the log says both.
+func TestUnratedGameInProfile(t *testing.T) {
+	hg, buf := ratingGame(t, gmshost.ModeCustom, "2", true, []resultSeat{{name: "alpha", team: 0}, {name: "bravo", team: 1}})
+	hg.s.Content = loadFixtureContent(t)
+	hg.custom.rules, hg.custom.unrated = rules.Standard(), true
+	hg.inGameAt = resultAt.Add(-20 * time.Minute)
+	for _, hp := range hg.players {
+		hp.atStart = true
 	}
-	if acct.Stats[progress.PlayerStats]["PLAYED"] != "" || len(acct.History.Shapers) != 0 || len(acct.History.Days) != 0 ||
-		res.XP == 0 || !res.NotInProfile {
-		t.Errorf("Unrated: stats %v history %+v xp %d", acct.Stats[progress.PlayerStats], acct.History, res.XP)
+	alpha := hg.players[0]
+	hg.finishes = map[int64]gmshost.PlayerFinish{alpha.p.ID: {User: alpha.p.ID, Stats: map[string]int64{
+		progress.StatNoun: int64(content.AssetID("stone.Noun")), progress.StatRole: 1, progress.StatKills: 4}}}
+	hg.persist(nil, gmshost.FinishGame{WinnerTeam: 1, DurationMs: 1200000, Reason: "guardian"})
+	a, _ := hg.s.Store.Account(alpha.userID)
+	ps := a.Stats[progress.PlayerStats]
+	if ps["PLAYED"] != "1" || ps["WINS"] != "1" || ps["KILLS"] != "4" ||
+		a.History.Shapers[0x10000002] != (store.GamesWon{Games: 1, Wins: 1}) || len(a.History.Days) != 1 {
+		t.Errorf("the Unrated game: stats %v, history %+v", ps, a.History)
 	}
-	if got := res.describeHistory(ps.srv.Content); !strings.HasPrefix(got, "not in the profile (made Unrated by its admin; shaper stone") {
-		t.Errorf("describeHistory %q", got)
+	if a.History.Ranked.Games != 0 || a.XP == 0 {
+		t.Errorf("Leaderboard %+v, XP %d", a.History.Ranked, a.XP)
 	}
-	acct, _, err = ps.srv.applyGame(store.FirstUserID, g, stats, nil, false, false, false, true, nil)
-	if err != nil {
-		t.Fatal(err)
+	if log := buf.String(); !strings.Contains(log, "leaderboard: not counted (a custom game unrated by the admin)") {
+		t.Errorf("log:\n%s", log)
 	}
-	if acct.Stats[progress.PlayerStats]["PLAYED"] != "1" || acct.History.Shapers[0x10000002].Games != 1 {
-		t.Errorf("counted: stats %v history %+v", acct.Stats[progress.PlayerStats], acct.History)
-	}
-	ps.close()
 }

@@ -25,10 +25,14 @@ const skinsNotNamed = 0xFF
 
 // The flags of a version 6 hello (flagsVersion). flagSkinDownloadsOff: the player turned skin downloads off
 // (Start-Client's skin_download = off): its copy holds none of a server's delivered skins, only the player's own
-// packages, and the server's login notice leaves skins out (blaze's LOGINNOTE). knownFlags are the bits a reader keeps.
+// packages, and the server's login notice leaves skins out (blaze's LOGINNOTE). flagContentChosen: the player chose
+// this server's maps and skins in Start-Client's launcher before the game started, so what the copy lacks is their
+// choice: the server's login notice says nothing, and the map check's message names the launcher. A reader of a
+// release before a bit drops it (knownFlags are the bits a reader keeps).
 const (
 	flagSkinDownloadsOff byte = 0x01
-	knownFlags                = flagSkinDownloadsOff
+	flagContentChosen    byte = 0x02
+	knownFlags                = flagSkinDownloadsOff | flagContentChosen
 )
 
 // InstalledSkin is a custom skin a player copy holds (its setup's record) and its version (skinc's SHA-256 of what
@@ -166,5 +170,21 @@ func skinsName(ver byte, skins []InstalledSkin, flags byte) string {
 	if flags&flagSkinDownloadsOff != 0 {
 		w += "; skin downloads off"
 	}
+	if flags&flagContentChosen != 0 {
+		w += "; content chosen in the launcher"
+	}
 	return w
+}
+
+// flagWords are a version 6 hello's flags for the client's log ("skin downloads off", "content chosen in the
+// launcher", both joined by "and"; "" for none).
+func flagWords(flags byte) string {
+	var w []string
+	if flags&flagSkinDownloadsOff != 0 {
+		w = append(w, "skin downloads off")
+	}
+	if flags&flagContentChosen != 0 {
+		w = append(w, "content chosen in the launcher")
+	}
+	return strings.Join(w, " and ")
 }

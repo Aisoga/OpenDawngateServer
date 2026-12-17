@@ -3,7 +3,9 @@ package blaze
 import (
 	"fmt"
 	"strconv"
+	"time"
 
+	"dawngate/server/internal/rating"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 )
@@ -27,9 +29,58 @@ const leaderboardMax = 200
 // default), else PvP and custom games of any balance (store.History.Ranked, hostedGame.ranked); practice games never
 // count. The client's own text said "Solo Top 200. Rank is based upon results of solo games only. Must have at least
 // 50 games played."; the player copy's setup replaces it with "Top 200" and "Rank is based upon skill rating from
-// balanced PvP and custom games. Must have at least 10 rated games." (localepatch.LeaderboardLines, whose number is
-// this one: a server that changes the flag, or turns the rating off, makes the screen's text wrong).
+// balanced PvP and custom games. Must have 10+ rated games and 3+ in the last 28 days." (localepatch.LeaderboardLines,
+// whose numbers are this one and the activity rule's defaults: a server that changes the flags, or turns the rating
+// off, makes the screen's text wrong).
 const LeaderboardMinGames = 10
+
+// The Leaderboard's activity rule (LBACTIVE, the user's decision of 2026-12-14: "staying at 10 minimum games and
+// requiring 3+ rated games in the last 28 days"): an account is listed only with at least LeaderboardActiveGamesDefault
+// rated games that ended in the last LeaderboardActiveDaysDefault UTC days (today and the days before it), of any game
+// type for every board (Draft and Custom are played too rarely for a rule of their own). Its rating is never touched:
+// an account left out keeps it and is listed again once it has played enough inside the window. dgserver's
+// --leaderboard-active-games and --leaderboard-active-days change the numbers (0 games: the rule off); the setup's
+// screen text names these defaults (localepatch.LeaderboardActiveGames, LeaderboardActiveDays).
+const (
+	LeaderboardActiveGamesDefault = 3
+	LeaderboardActiveDaysDefault  = 28
+	// LeaderboardActiveDaysMax bounds --leaderboard-active-days (ten years).
+	LeaderboardActiveDaysMax = 3650
+)
+
+// leaderboardActiveDays is the window's length in days (at least 1).
+func (s *Server) leaderboardActiveDays() int { return max(s.LeaderboardActiveDays, 1) }
+
+// LeaderboardActive is the activity rule's set of accounts (user ids) a ranking may list, for the ranking as it stood
+// before the UTC day excludeFrom ("2006-01-02"; "" = now): the accounts with at least LeaderboardActiveGames rated
+// games (rating.Judge on the stored matches, any type) that ended on the LeaderboardActiveDays UTC days before
+// excludeFrom (now: today and the days before it). So 'SkillDaily”s ranking of yesterday asks who was active then,
+// and the rank arrows compare like with like. nil when the rule is off (LeaderboardActiveGames 0) or there is no
+// store: every account. The website's leaderboard asks it too (dgserver's sitedata.go).
+func (s *Server) LeaderboardActive(excludeFrom string) (map[int64]bool, error) {
+	if s.LeaderboardActiveGames <= 0 || s.Store == nil {
+		return nil, nil
+	}
+	end := excludeFrom
+	if end == "" {
+		end = s.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02") // up to the end of today
+	}
+	t, err := time.Parse("2006-01-02", end)
+	if err != nil {
+		return nil, fmt.Errorf("the day %q: %v", end, err)
+	}
+	ms, err := s.Store.MatchesEnded(t.AddDate(0, 0, -s.leaderboardActiveDays()).Format("2006-01-02"), end)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]bool{}
+	for user, n := range rating.RatedGamesBy(ms) {
+		if n >= s.LeaderboardActiveGames {
+			out[user] = true
+		}
+	}
+	return out, nil
+}
 
 // leaderboard answers getLeaderboard (LeaderboardStatsRequest, member table 0x012F0518: NAME, STRT the first rank
 // wanted, COUN how many, POFF the period offset; the client sends NAME 'Skill' with POFF 0, then 'SkillDaily' with
@@ -38,7 +89,9 @@ const LeaderboardMinGames = 10
 // by wins (store.Leaderboard); SkillDaily with POFF n >= 1 the ranking at the end of the UTC
 // day n days ago (POFF 1: without today's games), with POFF 0 the ranking now; any other name gets no rows. Ranks
 // count from 1; STRT below 1 counts as 1. With the rating ranking both rank by the rating of the board the player
-// picked on the screen's tabs (MMR2, leaderboardtabs.go: standard, draft or custom; standard before a login).
+// picked on the screen's tabs (MMR2, leaderboardtabs.go: standard, draft or custom; standard before a login). With
+// the activity rule on (LBACTIVE) both list only the accounts LeaderboardActive names for the same day (now, or the day
+// the games are taken out from).
 func (r *Request) leaderboard() []byte {
 	name, _ := r.Body.Str("NAME")
 	start, _ := r.Body.Int("STRT")
@@ -65,11 +118,16 @@ func (r *Request) leaderboard() []byte {
 	board := r.Server.leaderboardBoard(persona) // MMR2: the tab the player picked
 	ranking := r.Server.Store.Leaderboard
 	if r.Server.RatingLeaderboard {
-		ranking = func(day string, minGames, limit int) ([]store.LeaderRow, error) {
-			return r.Server.Store.RatingLeaderboard(board, day, minGames, limit)
+		ranking = func(day string, minGames, limit int, only map[int64]bool) ([]store.LeaderRow, error) {
+			return r.Server.Store.RatingLeaderboard(board, day, minGames, limit, only)
 		}
 	}
-	rows, err := ranking(day, r.Server.LeaderboardMinGames, int(start-1+count))
+	only, err := r.Server.LeaderboardActive(day) // LBACTIVE: nil with the rule off
+	if err != nil {
+		r.Server.Log.Logf("blaze", "   (leaderboard %q: the activity rule failed: %v; no rows)", name, err)
+		return LeaderboardReply(nil, 1)
+	}
+	rows, err := ranking(day, r.Server.LeaderboardMinGames, int(start-1+count), only)
 	if err != nil {
 		r.Server.Log.Logf("blaze", "   (leaderboard %q: the store failed: %v; no rows)", name, err)
 		return LeaderboardReply(nil, 1)
@@ -92,6 +150,10 @@ func (r *Request) leaderboard() []byte {
 	}
 	if shown > 0 {
 		by += fmt.Sprintf(", %d with the rating shown", shown)
+	}
+	if only != nil {
+		by += fmt.Sprintf(", active only: %d account(s) with %d+ rated games in %d days", len(only),
+			r.Server.LeaderboardActiveGames, r.Server.leaderboardActiveDays())
 	}
 	r.Server.Log.Logf("blaze", "   leaderboard %q: %d row(s) from rank %d%s", name, len(rows), start, by)
 	return LeaderboardReply(rows, int(start))

@@ -379,6 +379,20 @@ ALTER TABLE match_seats ADD COLUMN earned_waypoints INTEGER;
 	{15, "the public name opt-out (SITEACCOUNT)", `
 ALTER TABLE accounts ADD COLUMN public_name INTEGER NOT NULL DEFAULT 1;
 `},
+	// the launcher's kept logins (M38, LAUNCH5; logintokens.go): one row per "Stay logged in", holding only the SHA-256
+	// of the token (never the token), when it was made and last used, and the label Start-Client gave it. Additive: a
+	// new table, no existing row changes.
+	{16, "the launcher's kept logins (LAUNCH5)", `
+CREATE TABLE login_tokens (
+	id        INTEGER PRIMARY KEY,
+	user_id   INTEGER NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+	hash      BLOB    NOT NULL UNIQUE,
+	created   TEXT    NOT NULL,
+	last_used TEXT    NOT NULL,
+	label     TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX login_tokens_user ON login_tokens (user_id, last_used);
+`},
 }
 
 // SchemaVersion is the schema version this build writes (the last migration's).

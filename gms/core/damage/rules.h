@@ -62,6 +62,24 @@ inline bool IsBasicMagicalAddOn(unsigned descLo) {
 inline bool StructureRefusesHit(unsigned descLo, bool structureTarget) {
   return structureTarget && IsBasicMagicalAddOn(descLo);
 }
+// Step 12: whose range OnDealtDamage's readers get for a basic attack hit (KENSUQ, the user's decision of 2026-12-15).
+// modifier_Role_Tactician and Duress call a hit melee when it has IsMelee or when nAbility.GetEffectiveRange of the
+// event's snapshot, i.e. the range of the ability it credits, is <= 351 / 34. Some hits of a ranged basic attack credit
+// a source without a range (Kensu's passive, Vex's and Mikella's W and Faris's Q, all Self casts, Fate's script) or
+// with a short one (Ronan's dash), and paid a ranged Tactician the melee vim on top. Returns the basic attack whose
+// range counts, 0 = leave the snapshot as it is: for a basic hit that is neither an item's nor marked melee, the basic
+// attack that fired it (the snapshot's own GUID; Faris's shot still in the air after his swap to melee), else the
+// attacker's current one.
+inline bool BasicRangeApplies(unsigned descLo) {
+  return (descLo & kIsBasic) && !(descLo & (kIsMelee | kIsItem));
+}
+inline unsigned BasicRangeAbility(unsigned descLo, unsigned creditGuid, unsigned ownGuid, unsigned currentBasic,
+                                  unsigned defaultBasic, unsigned alternateBasic) {
+  if (!BasicRangeApplies(descLo)) return 0;
+  const auto isBasicAttack = [&](unsigned g) { return g && (g == defaultBasic || g == alternateBasic || g == currentBasic); };
+  if (isBasicAttack(creditGuid)) return 0;  // the ordinary attack: its own range already
+  return isBasicAttack(ownGuid) ? ownGuid : currentBasic;
+}
 // Step 14: the heal core's exact test (0x008E0720): no overload of an overload, a basic, an item or true damage.
 inline bool MayOverload(unsigned descLo, bool snapshot) {
   return snapshot && !(descLo & (kIsSpellOverload | kIsBasic | kIsItem | kIsTrueDamage));
@@ -72,6 +90,12 @@ inline unsigned DeathDescriptors(bool crit, unsigned descLo) {
 }
 // Step 9: the report's integerHpChange, (int)oldHP - (int)newHP (CombatEvent_SetIntegerHpChange 0x008DF220).
 inline int IntegerHpChange(float oldHp, float newHp) { return static_cast<int>(oldHp) - static_cast<int>(newHp); }
+// The same of a killing hit: the whole damage, not the health that was left (KILLNUM, 2014 footage: a first hit of
+// 224.96 killed a minion and showed 225, a crit of 608 killed one whose whole health is 448). The client draws this number
+// (CombatEvent_DamageAbsorb). Rounded: the difference with the negative rest cut towards 0 would never give the 225.
+inline int KillingHitNumber(float oldHp, float dealt) {
+  return std::max(static_cast<int>(oldHp), static_cast<int>(std::lround(std::min(dealt, 1.0e9f))));
+}
 
 // 100 / (100 + defense); below 0 the client's 2 - 100 / (100 - defense) (Damage_GetPhysicalMultiplier 0x008DFEB0).
 inline float DefenseMultiplier(float defense) {

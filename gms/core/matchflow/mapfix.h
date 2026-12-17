@@ -28,6 +28,11 @@
 //    (requiresAgent false, CastOnTop). The wrapper returns true for ability_Item_Ward and ability_Outlaw_Passive_Ward
 //    and leaves every other ability to the script's own handler. A ward out of reach still ends the recall: the shaper
 //    walks first. 0 (the default) = the game's rule.
+// 5. A deliberate correction towards the items' text, on every level, under its own switch ([host] kill_stack_once, 1;
+//    KILLSTACK 2026-12-15): Might, Strife and Decay give one stack per kill. Their OnDealtDamage tests only that the
+//    target is dead, so a killing hit dealt inside another hit's OnDealtDamage (Kensu's Q bonus, Energy's zap) gives
+//    a stack in its own event and a second one in the outer event. The wrapper skips a call for a target the same item
+//    instance has already seen dead at the same game time. 0 = the scripts as shipped (two stacks).
 #pragma once
 
 #include <cctype>
@@ -80,10 +85,11 @@ inline BaseRegen ChooseBaseRegen(int option, bool mmLevel) {
 }
 
 // The Lua the host runs before dgsim_mapfix.lua: its switches, [host] map_script_fixups (MM_Map_v3's fix-ups, points
-// 1 and 2) and ward_keeps_recall (point 4), each on its own.
-inline std::string PreChunk(bool fixups, bool wardKeepsRecall) {
+// 1 and 2), ward_keeps_recall (point 4) and kill_stack_once (point 5), each on its own.
+inline std::string PreChunk(bool fixups, bool wardKeepsRecall, bool killStackOnce) {
   return std::string("dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = ") + (fixups ? "true" : "false") +
-         " dgsim_mapfix.wardKeepsRecall = " + (wardKeepsRecall ? "true" : "false") + " return 'ok'";
+         " dgsim_mapfix.wardKeepsRecall = " + (wardKeepsRecall ? "true" : "false") +
+         " dgsim_mapfix.killStackOnce = " + (killStackOnce ? "true" : "false") + " return 'ok'";
 }
 
 }  // namespace mapfix

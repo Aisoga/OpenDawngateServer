@@ -94,6 +94,11 @@ type Client struct {
 	// skin_download = off; version 6, flagSkinDownloadsOff): the server's login notice then leaves skins out. Only a
 	// client that names its skins (OnAway) says it; without it the hello is version 5 as before.
 	SkinDownloadsOff bool
+
+	// ContentChosen says in the session hello that the player chose this server's maps and skins in Start-Client's
+	// launcher before the game started (version 6, flagContentChosen): the server's login notice then stays quiet and
+	// its map check's message names the launcher. Only a client that names its skins (OnAway) says it.
+	ContentChosen bool
 	// helloVer is the session hello's version this client writes: firstHello's, or a lower one after a gateway of an
 	// earlier release refused it (connect)
 	helloVer atomic.Uint32
@@ -322,8 +327,8 @@ func (c *Client) skinsNamed() string {
 	if c.Skins == nil {
 		w = "none"
 	}
-	if v >= flagsVersion && c.SkinDownloadsOff {
-		w += " (skin downloads off, said in the hello)"
+	if v >= flagsVersion && c.helloFlags() != 0 {
+		w += " (" + flagWords(c.helloFlags()) + ", said in the hello)"
 	}
 	return w
 }
@@ -402,12 +407,16 @@ func (c *Client) firstHello() byte {
 	return mapsVersion
 }
 
-// helloFlags are the flags a version 6 hello says (flagSkinDownloadsOff).
+// helloFlags are the flags a version 6 hello says (flagSkinDownloadsOff, flagContentChosen).
 func (c *Client) helloFlags() byte {
+	var f byte
 	if c.SkinDownloadsOff {
-		return flagSkinDownloadsOff
+		f |= flagSkinDownloadsOff
 	}
-	return 0
+	if c.ContentChosen {
+		f |= flagContentChosen
+	}
+	return f
 }
 
 // connect opens a control session (resume: the last one's id and token).
@@ -442,8 +451,8 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 			// a gateway of a release before the flags: say hello again with the skins' version (the flags unsaid: that
 			// server may tell the player about skins it lacks)
 			c.helloVer.Store(skinsVersion)
-			c.logf("the gateway at %s takes no flags (a release before them; skin downloads off unsaid): session hello version %d",
-				c.Gateway, skinsVersion)
+			c.logf("the gateway at %s takes no flags (a release before them; %s unsaid): session hello version %d",
+				c.Gateway, flagWords(c.helloFlags()), skinsVersion)
 			return c.connect(resumeID, resumeToken)
 		}
 		if ver == skinsVersion {

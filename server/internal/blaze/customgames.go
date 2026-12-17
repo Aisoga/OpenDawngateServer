@@ -455,6 +455,7 @@ func (hg *hostedGame) sendStart(mt *gmshost.Match, sg gmshost.StartGame) {
 	hg.custom.startSent = true
 	hg.mu.Unlock()
 	mt.StartGameWith(sg)
+	hg.keepLobby() // LOBBYKEEP: the creator's next custom game opens with these settings (lobbykeep.go)
 }
 
 // lobbyContent gives a custom game's roster players their account content for shaper select (with --shaper-select,
@@ -580,10 +581,25 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 	lobby.bots = (s.CustomBots || bots) && withHost
 	lobby.botsAtCreate = lobby.bots
 	lobby.rules = rules.Standard()
+	// LOBBYKEEP: the settings of the creator's last custom game (lobbykeep.go)
+	kept, haveKept := keptLobby{}, false
+	if withHost {
+		kept, haveKept = s.keptLobbyOf(hp.userID)
+	}
 	if s.TestRules != nil && withHost {
 		lobby.rules = s.TestRules.Normal()
 	} else if withHost { // RULES6: the map's suggestion, the server's default_rules (lobbypreset.go)
-		lobby.rules, lobby.rulesFrom = s.startingRules(g.ID, level, s.rulesCreateContext(lobby, g.TeamCap, level))
+		var keep *keptLobby
+		if haveKept {
+			keep = &kept
+		}
+		lobby.rules, lobby.rulesFrom = s.startingRules(g.ID, level, s.rulesCreateContext(lobby, g.TeamCap, level), keep)
+	}
+	if haveKept && kept.Rated != nil && !*kept.Rated {
+		if l, ok := FindLevel(level); !ok || !l.MapRules.Victory() { // a map's victory decides the rating itself
+			lobby.unrated = true
+			s.Log.Logf("blaze", "   game %d: unrated, as %s", g.ID, keptFrom)
+		}
 	}
 	g.Name = lobbyName(s.RulePresets, lobby.label+lobby.mapPrefix, lobby.bots, lobby.unrated, lobby.rules, lobby.baseName)
 	s.Log.Logf("blaze", "   game %d %q: a %s (GameFlags %#x, %d teams of %d, private %v); admin %d", g.ID, g.Name, kind,

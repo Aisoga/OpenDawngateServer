@@ -104,6 +104,10 @@ type HTTP struct {
 	// to --www and the built-ins), served at every path with ItemIconsPart before --www and the built-ins.
 	ItemIcons *ItemIcons
 
+	// LauncherLogin is the launcher's login check (launcherlogin.go; nil: none, 404), answered at LauncherLoginPath only
+	// through the tunnel. That path's body is never logged, whether the check is on or not: it holds a password.
+	LauncherLogin LauncherLoginFunc
+
 	// Maps are the map packages the server hands out (map delivery, mapdist.go; nil: none, 404 at its paths).
 	Maps    MapPackages
 	mapDist mapDist
@@ -266,6 +270,10 @@ func (h *HTTP) ServeConn(c net.Conn) {
 	}
 	if req == nil {
 		return // closed without a request
+	}
+	if isLauncherLogin(req.line) { // before the log of the request below, which would show the body
+		h.serveLauncherLogin(c, peer, req)
+		return
 	}
 	if h.Home != nil {
 		if f := strings.Fields(req.line); len(f) >= 2 && strings.HasSuffix(urlPath(f[1]), HomeJSONSuffix) {

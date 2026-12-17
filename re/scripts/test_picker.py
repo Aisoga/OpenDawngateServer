@@ -15,7 +15,8 @@ TestBuildItemShop854 wrote with DAWNGATE_ITEMSHOP_OUT), and its code.snap with t
 (DAWNGATE_COLLECTION_GO naming the file TestBuildCollection854 wrote with DAWNGATE_COLLECTION_OUT, and the content
 beside it), and its Options.snap with the Options menu's drag scroll check box (DAWNGATE_OPTIONS_GO naming
 the file TestBuildOptions854 wrote with DAWNGATE_OPTIONS_OUT), and its HUD.snap with the paused line (DAWNGATE_PAUSELINE_GO
-naming the file TestBuildPauseLine854 wrote with DAWNGATE_PAUSELINE_OUT). --compile also checks that the committed ABC and tags are what the source compiles to (build_picker.py
+naming the file TestBuildPauseLine854 wrote with DAWNGATE_PAUSELINE_OUT), and its LoginScreen.snap with the login
+without a form's cover (DAWNGATE_LOGINAUTO_GO naming the file TestBuildLoginAuto854 wrote with DAWNGATE_LOGINAUTO_OUT). --compile also checks that the committed ABC and tags are what the source compiles to (build_picker.py
 check; needs the Flex SDK and Java).
 
 Usage:
@@ -771,6 +772,76 @@ def main(argv):
         check(plm.build(src) == built, "deterministic")
     else:
         print("  skipped  the game's LoginScreen.snap (no client/ia_Dawngate)")
+
+    # the login without a form (LAUNCH4a): the cover class in the picker's archive and place, its status file
+    la = plm.SPECS["loginauto"]
+    ltags = plm.read_tags(la.tags)
+    lt = plm.tags_of(ltags, 0, len(ltags))
+    check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags),
+          "loginauto_tags.hex: DefineSprite, DoABC, SymbolClass, PlaceObject3")
+    check(plm._pairs(ltags, lt[2][2], lt[2][3]) == [(2000, "LoginAuto")] and
+          ltags[lt[3][2]:lt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2000, 2000) + b"\0" and
+          (la.rel, la.movie_path, la.char_id, la.depth) == (plm.REL, plm.MOVIE_PATH, plm.CHAR_ID, plm.DEPTH),
+          "its SymbolClass 2000 -> LoginAuto, PlaceObject3 at depth 2000 without a name: the picker's archive and place")
+    labc = ltags[lt[1][2]:lt[1][3]]
+    check(all(n.encode() in labc for n in ("GetCurrentState", "OnLoginClicked", "LoginScreen/dglogin.json", "dawngate-login")) and
+          not any(n.encode() in labc for n in ("mcMaster", "loginPanelMC", "accountInput", "passwordInput", "btnLogin",
+                                                 "EnableLogin", "SetReadyForLogin", "ResetLoginUI", "DisplayError",
+                                                 "FillSavedLoginCredentials", "SetCurrentState", "Socket", "ExternalInterface")),
+          "the cover calls the root's GetCurrentState and OnLoginClicked only, names no member of the form")
+    with open(os.path.join(REPO, "client_ui", "loginauto", "LoginAuto.as"), encoding="utf-8") as f:
+        la_as = f.read()
+    check(f'STATUS_URL:String = "{plm.LOGIN_STATUS_PATH[len("UI/Scaleform/"):]}"' in la_as and
+          'STATUS_MAGIC:String = "dawngate-login"' in la_as and "STATE_LOGIN:int = 2" in la_as and
+          "STATE_ERROR:int = 4" in la_as, "the class reads the archive's status file and the movie's states 2 and 4")
+    pad = lambda t: t + b"\n" * (plm.LOGIN_STATUS_SIZE - len(t))  # noqa: E731
+    check(plm.login_status() == pad(b"dawngate-login\t1\nend\n") and
+          plm.login_status(True, "Kara's\tServer\n", " kara\x00 ") ==
+          pad(b"dawngate-login\t1\non\t1\nserver\tKara's Server\nname\tkara\nend\n") and
+          plm.login_status(True, "\u00e4" * 200, "\u00e4" * 200).count("\u00e4".encode()) == 128,
+          "the status file's bytes as moviepatch's LoginStatus (off, on, cleaned, capped at 64)")
+    with tempfile.TemporaryDirectory() as d:
+        lsnap = os.path.join(d, "LoginScreen.snap")
+        with open(lsnap, "wb") as f:
+            f.write(plm.pack_bytes([(la.movie_path, m)]))
+        off = plm.build(lsnap, b"OURTAGS", la)
+        check(sha(off) == "4e8f14b806403515ccf8af6e2679741b70c304647904984403a1014f75809047",
+              "a made-up login archive with the cover as loginauto_test.go pins it")
+        copy = os.path.join(d, "copy")
+        os.makedirs(os.path.join(copy, "game", "Data"))
+        arch = plm.login_status_archive(copy)
+        with open(arch, "wb") as f:
+            f.write(off)
+        changed = plm.write_login_status(copy, True, "Kara's Server", "Kara")
+        on = open(arch, "rb").read()
+        check(changed and len(on) == len(off) and
+              sha(on) == "691fa13915168a1c7bc57b01cf2415d65a345f6ddd9b4ea689268f888f2dbe4c" and
+              not plm.write_login_status(copy, True, "Kara's Server", "Kara"),
+              "write_login_status: on, in place, as loginauto_test.go pins it")
+        check(plm.write_login_status(copy, False) and open(arch, "rb").read() == off, "write_login_status: off again")
+        with open(arch, "wb") as f:
+            f.write(plm.build(lsnap, b"OURTAGS"))
+        try:
+            plm.write_login_status(copy, True, "x", "y")
+            check(False, "write_login_status refuses the picker's archive")
+        except plm.MapListLayoutError:
+            check(True, "write_login_status refuses the picker's archive")
+    if game:
+        lbuilt = plm.build(os.path.join(game, "game", "Data", "LoginScreen.snap"), spec=la)
+        tmp = tempfile.NamedTemporaryFile(suffix=".snap", delete=False)
+        tmp.write(lbuilt)
+        tmp.close()
+        back = snap.Snap(tmp.name)
+        lraw = back.read(back.entries[0])
+        status = back.read(back.entries[1])
+        os.remove(tmp.name)
+        ids, names, depths, _ = plm.scan(zlib.decompress(lraw[8:]))
+        check("LoginAuto" in names and "ServerPicker" not in names and "maxis.LoginScreen" in names and 2000 in depths and
+              status == plm.login_status(),
+              f"the player's own login movie with the cover ({len(lbuilt)} bytes, SHA-256 {sha(lbuilt)[:16]})")
+        if os.environ.get("DAWNGATE_LOGINAUTO_GO"):  # moviepatch's TestBuildLoginAuto854 output
+            with open(os.environ["DAWNGATE_LOGINAUTO_GO"], "rb") as f:
+                check(f.read() == lbuilt, "the Go setup's zz_ServerPicker.snap with the cover is the same")
 
     if "--compile" in argv:
         import subprocess

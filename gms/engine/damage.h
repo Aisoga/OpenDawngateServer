@@ -16,7 +16,8 @@
 //  10 Damage_ReportHpChange (0x008DFB10, the combat event), 11 Damage_RecordAttacker (0x008E1AD0)
 //  12 the agent AI's damage hook (agents::OnDamaged, D1b-live: the attacker onto the victim's aggro list, call for
 //     help), then OnTookDamage / OnDealtDamage (0x00906760 / 0x00906CA0) unless DoesNotGenerateDamageCallbacks (D1i:
-//     in that order, so the creeps' regen modifiers see the attacker on the list in OnTookDamage)
+//     in that order, so the creeps' regen modifiers see the attacker on the list in OnTookDamage; KENSUQ: a basic
+//     attack hit's OnDealtDamage gets a snapshot with that basic attack's range, rules.h BasicRangeAbility)
 //  13 lifedrain (LifeDrain 64 of the snapshot; GameObject_HealDamage 0x008E0720 as lifesteal, x0.33 for AoE / DoT)
 //  14 spell overload: a second hit of (Mastery / 2 + FlatSpellOverloadDamage) % of the pre-mitigation damage
 //  15 death processing (death.h) on a lethal hit.

@@ -116,17 +116,36 @@ func ForPlayer(dir string) (Selection, error) { return forPlayer(dir, true) }
 // shows them as the shaper's default skin) until downloads are on again.
 func ForPlayerOwn(dir string) (Selection, error) { return forPlayer(dir, false) }
 
+// ForPlayerChoice is Start-Client's set for the player copy when the launcher chose the content for one server
+// (M38): the server's skins in its skinpkgs.txt order (srv: its name and the skins with their versions, as the
+// delivery records them in last_server.txt) less those the player switched off for it (off; nil: none), then the
+// player's own packages by name, as ForPlayer. downloads false is ForPlayerOwn's rule (skin_download = off: no
+// delivered package). A switched-off skin's package stays in the skins folder; the copy holds it again when it is
+// switched on. srv without skins: the player's own packages alone (the server offers none).
+func ForPlayerChoice(dir string, srv Set, off func(name string) bool, downloads bool) (Selection, error) {
+	return forPlayerFrom(dir, srv, len(srv.Skins) > 0, nil, downloads, off)
+}
+
+// switchedOffWhy is the reason a skin is left out by ForPlayerChoice's off.
+const switchedOffWhy = "switched off for %s in the launcher; the package stays in the skins folder"
+
 // downloadsOffWhy is the reason a delivered package is left out by ForPlayerOwn.
 const downloadsOffWhy = "a server's skin (delivered by %s): skin downloads are off (skin_download = off), so the game " +
 	"holds none of a server's skins; the package stays in the skins folder"
 
 func forPlayer(dir string, delivered bool) (Selection, error) {
+	last, haveLast, lastErr := ReadServer(dir)
+	return forPlayerFrom(dir, last, haveLast, lastErr, delivered, nil)
+}
+
+// forPlayerFrom is forPlayer with the server's set given (last: last_server.txt's, or the launcher's server's) and
+// the names the player switched off (off: nil for none).
+func forPlayerFrom(dir string, last Set, haveLast bool, lastErr error, delivered bool, off func(name string) bool) (Selection, error) {
 	sel := Selection{Dir: dir}
 	all, err := packages(dir)
 	if err != nil {
 		return sel, err
 	}
-	last, haveLast, lastErr := ReadServer(dir)
 	if lastErr != nil {
 		sel.Left = append(sel.Left, Left{"", fmt.Sprintf("%v: the delivered skins are left out", lastErr)})
 	}
@@ -144,6 +163,11 @@ func forPlayer(dir string, delivered bool) (Selection, error) {
 			p, ok := byName[k.Name]
 			if !delivered && (!ok || p.delivered) {
 				continue // downloads off: no server's skin (a delivered package is left out below)
+			}
+			if off != nil && off(k.Name) {
+				used[k.Name] = true // a package of that name stays in the folder, out of this set
+				sel.Left = append(sel.Left, Left{k.Name, fmt.Sprintf(switchedOffWhy, last.Server)})
+				continue
 			}
 			if !ok {
 				sel.Left = append(sel.Left, Left{k.Name, fmt.Sprintf("offered by %s, not in %s yet (the skin delivery "+

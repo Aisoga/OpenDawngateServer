@@ -597,7 +597,7 @@ func hostMachineBanner(w io.Writer, h HostMachine, l setup.Layout, wine setup.Wi
 			info.GatewayFingerprint)
 	}
 	if wine.Wine != "" {
-		fmt.Fprintf(w, "  The match hosts run under %s (%s) on 127.0.0.1, in the Wine prefix %s.\n", wine.Version, wine.Wine, wine.Prefix)
+		fmt.Fprintf(w, "  The match hosts run under %s (%s) on %s, in the Wine prefix %s.\n", wine.Version, wine.Wine, wineHostsAddress, wine.Prefix)
 	}
 	fmt.Fprintf(w, "  The matches' logs (and recordings, if the main server records): %s; deleted after %d days (0: kept).\n",
 		filepath.Join(l.Logs(), "hosts"), h.LogDays)

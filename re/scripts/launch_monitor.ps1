@@ -55,6 +55,17 @@
                       the user's windows)
     '<t>:pburst=<n>[x<ms>]' (ABILVFX-WALLS) <n> placed screenshots p<t>_0.png ... <ms> apart (default 500) in one
                       placement, for effects shorter than the monitor's 2 s step; the step waits for the burst
+    '<t>:fburst=<n>[x<ms>]' (LAUNCH4b; only with -ShowWindowSeries: the user agreed to a game window in front) <n>
+                      pictures p<t>_0.png ... <ms> apart (default 500) with the window in front and the foreground
+                      the whole time (front ... back around the series, so its frames are new ones: a window in front
+                      draws every frame), then back where it was; the foreground is not taken again if the user takes
+                      it during the series (those pictures say foreground=not the game). A screen copy while the game
+                      is in front is a real picture of the window ("screen, in front"); one when it isn't is deleted
+    '<t>:rburst=<n>[x<ms>]' (LAUNCH4b; only with -ShowWindowSeries: it shows the game window on the user's desktop for
+                      the whole series) as pburst, but the window is parked and placed again before every picture,
+                      which waits 200 ms after the placement: in the front end (login, main menu) a window that
+                      isn't in front shows the game's new frames only around a placement, so one long placement
+                      keeps one frame (54 byte-identical pictures over 13 s); in a match pburst gets new frames
     '<t>:lockfg=<s>'  (SP4, with -Background) hold the foreground lock (LockSetForegroundWindow) for <s> wall seconds,
                       e.g. from PRACTICE DAWNGATE's click over the match load, when the game takes the foreground even
                       while the user types; the user's own click or Alt still switches windows
@@ -127,6 +138,8 @@ param(
     [switch]$Background,      # keep the game window off the desktop (see above)
     [ValidateSet('auto', 'on', 'off')][string]$ShotFocus = 'auto',  # bring the game in front for each screenshot (V1)
     [int]$ShotFocusMs = 500,  # wait after bringing it in front, before the capture
+    [switch]$NoActionShots,   # LAUNCH4b: no 'a<t>' picture at an action time (with the window parked it can be a screen copy)
+    [switch]$ShowWindowSeries, # LAUNCH4b: allows rburst, which shows the game window on the desktop (a series the user agreed to)
     [int]$ShotWidth = 1280,   # COLLITEMS12: shots wider than this are scaled down to it (the window's width: 1:1)
     [int]$SnapLen = 0,        # dumpcap -s: bytes kept per packet (0 = whole packets)
     [switch]$NoCapture,       # no dumpcap (play mode only)
@@ -372,8 +385,10 @@ if ($Actions) {
         $a = $a.Trim(); if (-not $a) { continue }
         if ($a -notmatch '^(\d+):(.+)$') { throw "bad -Actions item '$a'" }
         $at = [int]$Matches[1]; $what = $Matches[2].Trim()
+        if ($what -match '^fburst=' -and -not $ShowWindowSeries) { throw "-Actions '$a': fburst brings the game window in front on the desktop; it needs -ShowWindowSeries (a series the user agreed to)" }
+        if ($what -match '^rburst=' -and -not $ShowWindowSeries) { throw "-Actions '$a': rburst shows the game window on the desktop; it needs -ShowWindowSeries (a series the user agreed to)" }
         if ($at % 2) { throw "-Actions time $at must be even" }
-        if ($what -notmatch '^(([rh]|dbl|press|moveto|release|mpress|mrelease)?\d*\.?\d+,\d*\.?\d+|d\d*\.?\d+,\d*\.?\d+,\d*\.?\d+,\d*\.?\d+|key=\d+(\+\d+)?|keydown=\d+|keyup=\d+|wheel=-?\d+(x\d+)?(@\d*\.?\d+,\d*\.?\d+)?|text=[A-Za-z0-9_@./#+~-]+|login=[A-Za-z0-9_@.#+-]+\|[^|]+|shot|fshot|pshot|pburst=\d+(x\d+)?|lockfg=\d+|front|back|close)$') { throw "bad -Actions item '$($a -replace '\|.*$', '|...')'" }
+        if ($what -notmatch '^(([rh]|dbl|press|moveto|release|mpress|mrelease)?\d*\.?\d+,\d*\.?\d+|d\d*\.?\d+,\d*\.?\d+,\d*\.?\d+,\d*\.?\d+|key=\d+(\+\d+)?|keydown=\d+|keyup=\d+|wheel=-?\d+(x\d+)?(@\d*\.?\d+,\d*\.?\d+)?|text=[A-Za-z0-9_@./#+~-]+|login=[A-Za-z0-9_@.#+-]+\|[^|]+|shot|fshot|pshot|pburst=\d+(x\d+)?|rburst=\d+(x\d+)?|fburst=\d+(x\d+)?|lockfg=\d+|front|back|close)$') { throw "bad -Actions item '$($a -replace '\|.*$', '|...')'" }
         if (-not $ActionsAt.ContainsKey($at)) { $ActionsAt[$at] = @() }
         $ActionsAt[$at] += $what
     }
@@ -382,7 +397,7 @@ function DoActions($p, $at) {
     $p.Refresh()
     $h = $p.MainWindowHandle
     if ($h -eq [IntPtr]::Zero) { Log "actions t=${at}: no main window"; return }
-    Shot $p "a$at"
+    if (-not $NoActionShots) { Shot $p "a$at" }
     foreach ($what in $ActionsAt[$at]) {
         if ($what -eq 'shot') { continue }
         if ($what -eq 'fshot') {
@@ -397,6 +412,8 @@ function DoActions($p, $at) {
             Log "action t=${at}: WM_CLOSE posted"
             continue
         }
+        if ($what -match '^fburst=(\d+)(?:x(\d+))?$') { FrontBurst $p "p$at" ([int]$Matches[1]) $(if ($Matches[2]) { [int]$Matches[2] } else { 500 }); continue }
+        if ($what -match '^rburst=(\d+)(?:x(\d+))?$') { PlacedBurst $p "p$at" ([int]$Matches[1]) $(if ($Matches[2]) { [int]$Matches[2] } else { 500 }) $true; continue }
         if ($what -match '^pburst=(\d+)(?:x(\d+))?$') { PlacedBurst $p "p$at" ([int]$Matches[1]) $(if ($Matches[2]) { [int]$Matches[2] } else { 500 }); continue }
         if ($what -match '^lockfg=(\d+)$') { $script:LockUntil = (Get-Date).AddSeconds([int]$Matches[1]); GuardForeground $p; continue }
         if ($what -eq 'front') {
@@ -613,12 +630,12 @@ function PlacedShot($p, $name) {
     $fg = [WindowShot]::IsForeground($h)
     $file = Join-Path $OutDir "$name.png"
     $w = 0; $hgt = 0
-    try { $how = [WindowShot]::Save($h, $file, $ShotWidth, [ref]$w, [ref]$hgt) } catch { $how = "failed: $($_.Exception.Message)" }
+    try { $how = [WindowShot]::Save($h, $file, $ShotWidth, [ref]$w, [ref]$hgt, $true) } catch { $how = "failed: $($_.Exception.Message)" }
     $back = [WindowShot]::Restore($h, $moved, [IntPtr]::Zero)
     if ($how -eq 'screen' -and -not $fg) { Remove-Item $file -Force -ErrorAction SilentlyContinue; $how = 'screen copy deleted (it would show other windows)' }
     Log "screenshot ${name}: ${w}x${hgt} ($how) $placed$(if ($moved) { ",on-screen$([WindowShot]::LastPlaced)" }) foreground=$(if ($fg) { 'GAME' } else { 'not the game' }) back=$back -> $file"
 }
-function PlacedBurst($p, $name, $n, $gapMs) {
+function PlacedBurst($p, $name, $n, $gapMs, $replace = $false) {
     # ABILVFX-WALLS: the action pburst=<n>[x<ms>]: like pshot, but <n> pictures <ms> apart (default 500) in one
     # placement, <name>_<k>.png; the monitor's step waits for the burst, so later actions come that much later
     $p.Refresh()
@@ -630,15 +647,61 @@ function PlacedBurst($p, $name, $n, $gapMs) {
     $t0 = Get-Date
     for ($k = 0; $k -lt $n; $k++) {
         if ($k) { $wait = $k * $gapMs - ((Get-Date) - $t0).TotalMilliseconds; if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]$wait) } }
+        if ($replace -and $k) {
+            # rburst: parked and placed again, then 200 ms for the game's frames after the move
+            $p.Refresh(); if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $h = $p.MainWindowHandle }
+            $null = [WindowShot]::Restore($h, $moved, [IntPtr]::Zero); $moved = $false
+            $placed = [WindowShot]::Place($h, $script:HomeX, $script:HomeY, [ref]$moved)
+            Start-Sleep -Milliseconds 200
+        }
         $fg = [WindowShot]::IsForeground($h)
         $file = Join-Path $OutDir "${name}_$k.png"
         $w = 0; $hgt = 0
-        try { $how = [WindowShot]::Save($h, $file, $ShotWidth, [ref]$w, [ref]$hgt) } catch { $how = "failed: $($_.Exception.Message)" }
+        try { $how = [WindowShot]::Save($h, $file, $ShotWidth, [ref]$w, [ref]$hgt, $true) } catch { $how = "failed: $($_.Exception.Message)" }
         if ($how -eq 'screen' -and -not $fg) { Remove-Item $file -Force -ErrorAction SilentlyContinue; $how = 'screen copy deleted (it would show other windows)' }
         Log "screenshot ${name}_${k}: ${w}x${hgt} ($how) burst +$([int]((Get-Date) - $t0).TotalMilliseconds) ms foreground=$(if ($fg) { 'GAME' } else { 'not the game' }) -> $file"
+        if ($how -notmatch '^window') {
+            # LAUNCH4b: not the window's own picture (75 of 75 at the game's start); place it anew,
+            # in case the placement made before the game's window took its final size is what fails
+            $p.Refresh(); if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $h = $p.MainWindowHandle }
+            $null = [WindowShot]::Restore($h, $moved, [IntPtr]::Zero); $moved = $false
+            $placed = [WindowShot]::Place($h, $script:HomeX, $script:HomeY, [ref]$moved)
+        }
     }
     $back = [WindowShot]::Restore($h, $moved, [IntPtr]::Zero)
     Log "screenshot ${name}: burst of $n, $placed$(if ($moved) { ",on-screen$([WindowShot]::LastPlaced)" }) back=$back"
+}
+function FrontBurst($p, $name, $n, $gapMs) {
+    # LAUNCH4b: fburst=<n>[x<ms>]: the window in front and the foreground for the whole series (as 'front' ... 'back':
+    # KeepInBackground leaves it alone meanwhile), <n> pictures <ms> apart, then back where it was
+    $p.Refresh()
+    $h = $p.MainWindowHandle
+    if ($h -eq [IntPtr]::Zero) { Log "screenshot ${name}: no main window"; return }
+    if ($script:FgLocked) { [void][W]::LockSetForegroundWindow(2); $script:FgLocked = $false; Log 'background: foreground lock released for a series in front' }
+    $m = $false; $pv = [IntPtr]::Zero
+    $how0 = [WindowShot]::Prepare($h, $script:HomeX, $script:HomeY, $true, [ref]$m, [ref]$pv)
+    $script:InFront = $true
+    Log "screenshot ${name}: series in front ($how0$(if ($m) { ",on-screen$([WindowShot]::LastPlaced)" }))"
+    Start-Sleep -Milliseconds 300
+    $t0 = Get-Date
+    try {
+        for ($k = 0; $k -lt $n; $k++) {
+            if ($k) { $wait = $k * $gapMs - ((Get-Date) - $t0).TotalMilliseconds; if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]$wait) } }
+            $p.Refresh(); if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $h = $p.MainWindowHandle }
+            $fg = [WindowShot]::IsForeground($h)
+            $file = Join-Path $OutDir "${name}_$k.png"
+            $w = 0; $hgt = 0
+            try { $how = [WindowShot]::Save($h, $file, $ShotWidth, [ref]$w, [ref]$hgt, $true) } catch { $how = "failed: $($_.Exception.Message)" }
+            if ($how -eq 'screen') {
+                if ($fg) { $how = 'screen, in front' } else { Remove-Item $file -Force -ErrorAction SilentlyContinue; $how = 'screen copy deleted (it would show other windows)' }
+            }
+            Log "screenshot ${name}_${k}: ${w}x${hgt} ($how) burst +$([int]((Get-Date) - $t0).TotalMilliseconds) ms foreground=$(if ($fg) { 'GAME' } else { 'not the game' }) -> $file"
+        }
+    } finally {
+        $back = [WindowShot]::Restore($h, $m, $pv)
+        $script:InFront = $false
+        Log "screenshot ${name}: series of $n in front, back=$back"
+    }
 }
 function Shot($p, $name) {
     $p.Refresh()

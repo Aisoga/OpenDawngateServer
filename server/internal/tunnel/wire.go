@@ -49,7 +49,8 @@ import (
 //	  stream:  status uint8 (0: the bytes that follow are the port's)
 //	  info:    status uint8, version length uint8 + the build's version (version.String, at most version.MaxLen
 //	           bytes), then the server's facts: a count uint8 and per fact a key and a value, each a length uint8
-//	           and its bytes (e.g. "signup": open, invite, closed or local; "maps"; "version.<tag>", FactMapVersion),
+//	           and its bytes (e.g. "signup": open, invite, closed or local; "maps"; "version.<tag>", FactMapVersion;
+//	           "hosts.<region>", FactHosts),
 //	           in key order; then the gateway closes the connection.
 //	           A reply that ends after the version (a release before the facts) has none.
 //
@@ -264,7 +265,7 @@ func infoReply(v string, facts map[string]string) []byte {
 // maxFacts bounds the facts of an info reply: the server's own ones and a version per offered map (FactMapVersion,
 // at most MaxHelloMaps). It was 16 before MAPED-GUARD-dialog: a reader of that release reads the first 16 in key
 // order, which FactMaps and FactSignup lead.
-const maxFacts = 16 + MaxHelloMaps
+const maxFacts = 16 + MaxHelloMaps + MaxHostFacts
 
 // readInfoReply reads an info reply's version and facts (cleaned: version.Clean). A reply that ends after the version
 // (a gateway of a release before the facts) gives no facts and no error.

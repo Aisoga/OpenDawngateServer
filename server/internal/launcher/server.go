@@ -286,6 +286,13 @@ match_history_names = on
 ; ratings are kept either way. The screen's text describes the rating (on).
 rating_leaderboard = on
 
+; Who the Leaderboard lists: besides their 10 rated games, players need at least leaderboard_active_games rated games
+; (of any type: Standard, Draft and Custom together) in the last leaderboard_active_days days (UTC). A player who stops
+; playing drops off the list and comes back after playing enough again; ratings are never changed by it. 0 games lists
+; everyone with 10 rated games. The screen's text says 3 games in 28 days.
+leaderboard_active_games = 3
+leaderboard_active_days = 28
+
 ; The skill rating in the main menu's profile box ("Rating 1532" above the player's name): on shows each player their
 ; own rating once they have played as many rated games as the Leaderboard asks (10); off shows no rating.
 show_rating = on
@@ -386,7 +393,7 @@ var serverKeys = []string{"address", "bind", RiskAckKey, "profile", "tunnel", "g
 	"discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit", "discord_result_modes",
 	"discord_result_style", "discord_invite", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
 	"pause_countdown", "map", "custom_maps",
-	"match_record", "rating_leaderboard", "show_rating", "issues", "rule_presets", "default_rules"}
+	"match_record", "rating_leaderboard", "show_rating", "leaderboard_active_games", "leaderboard_active_days", "issues", "rule_presets", "default_rules"}
 
 // IO is where a launcher talks: the console normally, buffers in tests.
 type IO struct {
@@ -412,6 +419,7 @@ func (o IO) fail(format string, a ...any) int {
 
 func (o IO) pause() {
 	if o.OwnConsole && o.Interactive {
+		showOwnConsole(true) // hidden while the launcher's own window showed, or from the start (console_windows.go)
 		fmt.Fprint(o.Out, "\nPress Enter to close this window.")
 		bufio.NewReader(o.In).ReadString('\n')
 	}
@@ -934,7 +942,7 @@ func RunServer(args []string, o IO) int {
 			fmt.Fprintf(o.Out, "  %s\n", regionNote)
 		}
 		if hostsUnderWine {
-			fmt.Fprintf(o.Out, "  The match hosts run under %s (%s) on 127.0.0.1, in the Wine prefix %s.\n", wine.Version, wine.Wine, wine.Prefix)
+			fmt.Fprintf(o.Out, "  The match hosts run under %s (%s) on %s, in the Wine prefix %s.\n", wine.Version, wine.Wine, wineHostsAddress, wine.Prefix)
 		}
 		fmt.Fprintf(o.Out, "  Logs: %s\n", l.Logs())
 		fmt.Fprintln(o.Out, "  Stop the server with Ctrl+C or by closing this window (it ends running matches).")

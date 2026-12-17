@@ -15,8 +15,9 @@ import (
 func linuxServer(t *testing.T, fail *setup.Line) *[]setup.WineOptions {
 	t.Helper()
 	var calls []setup.WineOptions
-	orig, origWine := hostsUnderWine, prepareWine
+	orig, origWine, origAddr := hostsUnderWine, prepareWine, wineHostsAddress
 	hostsUnderWine = true
+	wineHostsAddress = "127.0.9.72" // a test address: 127.0.0.1's host ports may be a Start-Client's on this PC
 	prepareWine = func(s *setup.Setup, o setup.WineOptions) (setup.WineEnv, error) {
 		calls = append(calls, o)
 		env := setup.WineEnv{Wine: "/usr/bin/wine", Prefix: o.Prefix, Version: "wine-8.0 (test)"}
@@ -29,14 +30,18 @@ func linuxServer(t *testing.T, fail *setup.Line) *[]setup.WineOptions {
 		}
 		return env, nil
 	}
-	t.Cleanup(func() { hostsUnderWine, prepareWine = orig, origWine })
+	t.Cleanup(func() { hostsUnderWine, prepareWine, wineHostsAddress = orig, origWine, origAddr })
 	t.Setenv("WINEPREFIX", "")
 	os.Unsetenv("WINEPREFIX")
 	return &calls
 }
 
 func TestServerHostsAddress(t *testing.T) {
+	if wineHostsAddress != "127.0.0.1" { // the product's; linuxServer swaps in a test address
+		t.Errorf("the hosts' address under Wine: %s", wineHostsAddress)
+	}
 	linuxServer(t, nil)
+	wineHostsAddress = "127.0.0.1"
 	for _, in := range []string{"127.0.0.1", "127.0.9.1", "192.168.1.20", "203.0.113.7"} {
 		if got := serverHostsAddress(in); got != "127.0.0.1" {
 			t.Errorf("under Wine serverHostsAddress(%s) = %s, want 127.0.0.1", in, got)
@@ -124,7 +129,7 @@ func TestStartServerLinux(t *testing.T) {
 	}
 	for _, want := range []string{"mode     dedicated server, the match hosts under Wine", "[skipped]  client copy    a Linux server",
 		"[done]     host copy", "[done]     host DLL", "only this machine reaches it", "Stop the server with Ctrl+C or SIGTERM",
-		"The match hosts run under wine-8.0 (test) (/usr/bin/wine) on 127.0.0.1, in the Wine prefix " + l.WinePrefix()} {
+		"The match hosts run under wine-8.0 (test) (/usr/bin/wine) on 127.0.9.72, in the Wine prefix " + l.WinePrefix()} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}

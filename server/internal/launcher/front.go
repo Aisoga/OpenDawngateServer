@@ -174,6 +174,11 @@ type Front struct {
 	slotTags  []string       // the tags by slot
 	lastSts   []serverStatus // the statuses of the list written last (the pages' server list)
 
+	// Launcher is launcher mode (M38, launcherlogin.go; nil: off, the picker's front as before): every login the game
+	// sends carries the run's credentials to the preselected server, and its outcome, a logout and the connection's end
+	// are reported to Start-Client.
+	Launcher *LauncherLogin
+
 	// Guard limits the local ports to the player copy's programs (gameguard.go; nil: no limit, a lane's front and the tests).
 	Guard        *gameGuard
 	pagesRefused atomic.Int64 // the page requests refused in this run (servePage logs the first ones)
@@ -192,11 +197,18 @@ type Front struct {
 	// the player's own skin packages, and the server's login notice says nothing about skins.
 	SkinDownloadsOff bool
 
+	// ContentChosen (the launcher chose this server's maps and skins before the game started: content.go) is said in
+	// each login's session hello: the server's login notice stays quiet, and its map refusals name the launcher.
+	ContentChosen bool
+
 	listMu   sync.Mutex
 	listCopy string // the player copy the server list is written into (WriteServerList)
 	// listSkins are listCopy's custom skins (its setup's record), read by WriteServerList before the game starts: the
 	// login's session hello names them (the skin guard); a skin delivered meanwhile is installed only at the next start
-	listSkins  []tunnel.InstalledSkin
+	listSkins []tunnel.InstalledSkin
+	// noList is launcher mode's copy (launcherPlay): listCopy serves the hello's maps, the create dialog's list and the
+	// icons, but the copy has no login screen list, so none is written (writeListText)
+	noList     bool
 	atLogin    bool // the login screen shows: from the start and each redirector request to a login that went through
 	writeMu    sync.Mutex
 	lastList   []byte        // the list text written last
@@ -844,6 +856,7 @@ func (f *Front) connect(b Bookmark) (*frontSession, error) {
 	s.c = &tunnel.Client{Log: f.Log, Gateway: gw, Pin: served, TunnelIP: f.TunnelIP, External: true, DialTimeout: f.ConnectTimeout,
 		Release: f.releaseFor(b, r.version), Maps: f.installedMaps(), Skins: f.installedSkins(), SkinDownloadsOff: f.SkinDownloadsOff}
 	s.c.Deliver = f.deliverFor(s)
+	s.c.ContentChosen = f.ContentChosen
 	f.hookAway(s) // away and home: front_away.go
 	if err := s.c.Start(); err != nil {
 		if errors.Is(err, tunnel.ErrPinMismatch) {

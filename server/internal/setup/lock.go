@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // LockFile is the setup folder's lock: one setup at a time (Start-Server's and Start-Client's may be started together).
@@ -41,4 +42,18 @@ func Lock(root string) (func(), error) {
 		os.Remove(path) // left by a process that ended
 	}
 	return nil, fmt.Errorf("%w: %s", ErrLocked, path)
+}
+
+// LockWait is Lock that waits up to wait while another setup holds the folder (two steps of one program that follow
+// each other, such as the launcher's Play and the start of the server on this PC): it tries again every 200 ms and
+// returns Lock's last answer.
+func LockWait(root string, wait time.Duration) (func(), error) {
+	deadline := time.Now().Add(wait)
+	for {
+		release, err := Lock(root)
+		if err == nil || !errors.Is(err, ErrLocked) || !time.Now().Before(deadline) {
+			return release, err
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }

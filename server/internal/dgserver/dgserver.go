@@ -91,6 +91,7 @@ type config struct {
 	testAdmin            string              // SYSCHAT's test aid: <login name>[|<password>] made an admin at the start (--test-admin)
 	mmBots               bool                // B10d: bots in a matchmade game's open seats (--mm-bots, on by default)
 	leaderboardMinGames  int                 // LBFIX: the fewest games for the Leaderboard (--leaderboard-min-games)
+	leaderboardActive    [2]int              // LBACTIVE: rated games in days (--leaderboard-active-games, -days; 0 games: off)
 	ratingLeaderboard    bool                // RATING1: the Leaderboard ranks by skill rating (--rating-leaderboard, on by default)
 	showRating           bool                // RATINGSHOW1: players see their rating in the profile box (--show-rating, on by default)
 	customBots           bool                // B15: bots in a custom game's open seats (--custom-bots)
@@ -775,6 +776,7 @@ func start(cfg config) (*instance, error) {
 	bz.Accounts = cfg.accounts
 	bz.MMBots = cfg.mmBots
 	bz.LeaderboardMinGames = cfg.leaderboardMinGames
+	bz.LeaderboardActiveGames, bz.LeaderboardActiveDays = cfg.leaderboardActive[0], cfg.leaderboardActive[1]
 	bz.RatingLeaderboard = cfg.ratingLeaderboard
 	bz.ShowRating = cfg.showRating
 	bz.CustomBots = cfg.customBots
@@ -876,6 +878,7 @@ func start(cfg config) (*instance, error) {
 		httpSrv.Home = testHomeFile(cfg.testHomeJSON, httpSrv.Home)
 		log.Logf("stub", "TEST: home.json answered from %s, read at every request (--test-home-json, a test aid)", cfg.testHomeJSON)
 	}
+	httpSrv.LauncherLogin = bz.LauncherCheck                        // M38: the launcher's login check, through the tunnel only
 	httpSrv.ItemIcons = itemIconsWeb(bz.Content, cfg.contentFile()) // the history page's item icons (itemicons.go)
 	log.Logf("stub", "%s", itemIconsNote(httpSrv.ItemIcons, bz.Content))
 	cfg.web.loadoutArt = loadoutArtSite(bz.Content, cfg.contentFile()) // LOADWEB4: the loadout editor's pictures (loadoutart.go)
@@ -890,6 +893,13 @@ func start(cfg config) (*instance, error) {
 		hist.watched = bz.WatchedMatch                             // SPECSTATS: a spectator's review opens the match it watched
 		hist.economy, hist.loggedInAt = cfg.economy, bz.LoggedInAt // ECON9: the asking player's own earnings
 		httpSrv.History = hist.Serve
+		// UNRATEDPROFILE: the Unrated games played until now into the stored profiles, once; before the test aid, whose
+		// made-up profiles have theirs
+		if rep, err := blaze.RecountUnrated(bz.Store, bz.Content, bz.Now()); err != nil {
+			log.Logf("stub", "profiles: the recount of the Unrated games FAILED (profiles as they are): %v", err)
+		} else {
+			log.Logf("stub", "profiles: Unrated games (UNRATEDPROFILE): %s", rep)
+		}
 		if cfg.testHistorySeed != "" { // MHIST3's test aid (historyseed.go)
 			if note, err := seedHistory(bz.Store, bz.Content, cfg.testHistorySeed, bz.Now()); err != nil {
 				log.Logf("stub", "TEST: --test-history-seed %s: %v", cfg.testHistorySeed, err)
@@ -942,6 +952,8 @@ func start(cfg config) (*instance, error) {
 	}
 	log.Logf("stub", "leaderboard: %s, at least %d %s (--rating-leaderboard %s, --leaderboard-min-games)", leaderboardNote(cfg.ratingLeaderboard),
 		cfg.leaderboardMinGames, leaderboardGames(cfg.ratingLeaderboard), onOff(cfg.ratingLeaderboard))
+	log.Logf("stub", "leaderboard activity: %s (--leaderboard-active-games, --leaderboard-active-days)",
+		leaderboardActiveNote([2]int{bz.LeaderboardActiveGames, bz.LeaderboardActiveDays}))
 	log.Logf("stub", "profile box: %s (--show-rating %s)", profileRatingNote(cfg.showRating, cfg.leaderboardMinGames), onOff(cfg.showRating))
 	if pkg != nil {
 		httpSrv.Download, cfg.web.download = webDownload(pkg), siteDownload(pkg)
@@ -1166,6 +1178,11 @@ func describeSignup(p accounts.Policy) string {
 		s += ": new accounts only with an invite code (--make-invite), not from the game's login"
 	case accounts.Closed:
 		s += ": only the operator makes accounts (--create-account)"
+	}
+	if d := p.TokenDays(); d > 0 {
+		s += fmt.Sprintf("; the launcher's kept logins live %d days from their last use (--login-token-days)", d)
+	} else {
+		s += "; no kept logins (--login-token-days 0)"
 	}
 	return s
 }
@@ -1453,6 +1470,8 @@ func Run(args []string, h Hooks) int {
 	fs.BoolVar(&cfg.mmBots, "mm-bots", true, "PvP matchmaking with match hosts: a game that starts with open seats (after --mm-fill-after) gets bots in them, up to --mm-team-size a team (B10d); --mm-bots=false leaves them empty")
 	discordOpts := addDiscordFlags(fs)
 	fs.IntVar(&cfg.leaderboardMinGames, "leaderboard-min-games", blaze.LeaderboardMinGames, "the main menu's Leaderboard lists the accounts with at least this many rated games (with --rating-leaderboard off: PvP and custom games; the screen says 10)")
+	fs.IntVar(&cfg.leaderboardActive[0], "leaderboard-active-games", blaze.LeaderboardActiveGamesDefault, "the main menu's Leaderboard lists only the accounts with at least this many rated games of any type (balanced PvP and custom games; Standard, Draft and Custom together) in the last --leaderboard-active-days days, on every board and with --rating-leaderboard off too; the ratings are never changed by it; 0 = no such rule (the screen's text says 3)")
+	fs.IntVar(&cfg.leaderboardActive[1], "leaderboard-active-days", blaze.LeaderboardActiveDaysDefault, "the days (UTC, today included) in which --leaderboard-active-games counts rated games, 1 to 3650 (the screen's text says 28)")
 	ratingBoard := fs.String("rating-leaderboard", "on", `the main menu's Leaderboard ranks by skill rating from balanced PvP and custom games (on), or by the wins of every PvP and custom game (off); the ratings are kept either way`)
 	showRating := fs.String("show-rating", "on", `players see their own skill rating in the main menu's profile box once they have --leaderboard-min-games rated games (on), or no rating (off); the ratings are kept either way`)
 	level := fs.String("map", blaze.HostedLevel, "the map every hosted game loads: SM_Map_v5 (the game's map) or MM_Map_v3 (the cut one-lane map; every player's copy and the host copy need its zz_MM_Map_v3.snap) or a map of --maps, by its name or tag; a custom game's name tag may pick another (--custom-maps)")
@@ -1511,6 +1530,7 @@ func Run(args []string, h Hooks) int {
 	onlineCount := fs.String("online-count", "on", `the main menu's marquee and shaper select show how many players are online ("2 players online, 1 in a match"): on or off`)
 	fs.DurationVar(&cfg.onlineCountEvery, "online-count-every", blaze.DefaultOnlineCountEvery, "the players-online count: the least time between two updates sent to the players (logins and logouts in a burst send one update)")
 	signup := fs.String("signup", "open", "sign-up mode: open (a new login name makes an account at its first login, with the password typed), invite (new accounts only with an invite code: --make-invite; the website), closed (only the operator: --create-account)")
+	tokenDays := fs.Int("login-token-days", accounts.DefaultTokenDays, "how many days a kept login (the launcher's \"Stay logged in\") lives after its last use; 0 = no kept logins (none issued, every one refused)")
 	fs.IntVar(&cfg.accounts.SignupsPerAddress, "signups-per-address", accounts.DefaultSignupsPerAddress, "the most accounts one public source address may make per UTC day (loopback and LAN addresses are never counted); 0 = no cap")
 	fs.BoolVar(&cfg.accounts.LocalTrust, "local-trust", false, "no passwords, for a server only this PC reaches (Start-Client's own server for This PC): any login name logs in with any password, and none is checked or stored; needs a loopback --bind")
 	fs.DurationVar(&cfg.statusCheck, "status-check", DefaultStatusCheck, "re-read the status of the logged-in accounts this often and end the game session of each one that isn't active any more (the operator's --account-status in another process); the admin page and the website end it at once; 0 = never")
@@ -1583,6 +1603,11 @@ func Run(args []string, h Hooks) int {
 	cfg.policy.StartEC, cfg.policy.StartPC = uint32(min(*startEC, math.MaxUint32)), uint32(min(*startPC, math.MaxUint32))
 	if cfg.policy.Owned != content.OwnAll && cfg.policy.Owned != content.OwnStarter {
 		fmt.Fprintf(os.Stderr, "dgserver: --owned must be %q or %q\n", content.OwnAll, content.OwnStarter)
+		return 2
+	}
+	if g, d := cfg.leaderboardActive[0], cfg.leaderboardActive[1]; g < 0 || g > 1000 || d < 1 || d > blaze.LeaderboardActiveDaysMax {
+		fmt.Fprintf(os.Stderr, "dgserver: --leaderboard-active-games must be 0 (off) to 1000 and --leaderboard-active-days 1 to %d\n",
+			blaze.LeaderboardActiveDaysMax)
 		return 2
 	}
 	if *perkPages < 1 || *perkPages > 255 {
@@ -1780,9 +1805,13 @@ func Run(args []string, h Hooks) int {
 	} else {
 		cfg.accounts.Mode = m
 	}
-	if cfg.accounts.SignupsPerAddress < 0 || cfg.logDays < 0 || cfg.statusCheck < 0 {
-		fmt.Fprintln(os.Stderr, "dgserver: --signups-per-address, --log-days and --status-check must be 0 or more")
+	if cfg.accounts.SignupsPerAddress < 0 || cfg.logDays < 0 || cfg.statusCheck < 0 || *tokenDays < 0 {
+		fmt.Fprintln(os.Stderr, "dgserver: --signups-per-address, --log-days, --status-check and --login-token-days must be 0 or more")
 		return 2
+	}
+	cfg.accounts.TokenLife = accounts.TokenLifeOff // LAUNCH5: the one setting of the kept logins' lifetime
+	if *tokenDays > 0 {
+		cfg.accounts.TokenLife = time.Duration(*tokenDays) * 24 * time.Hour
 	}
 	if n, err := blaze.ParseSessionEndNotice(*sessionEnd); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)

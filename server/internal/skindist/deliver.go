@@ -61,6 +61,9 @@ type Delivery struct {
 	Logf  func(format string, a ...any)
 	Every time.Duration // 0: 10 s
 	Now   func() time.Time
+	// Want says whether a skin of the list is fetched (nil: every one): one it doesn't want (switched off in the
+	// launcher) is neither fetched nor in the results; the record of the server's set names it all the same.
+	Want func(name string) bool
 }
 
 // ErrNoDelivery is a server without the list: skin delivery is off there, or it is a release before it.
@@ -87,6 +90,9 @@ func (d *Delivery) Run() ([]Entry, []Result, error) {
 	}
 	var out []Result
 	for _, e := range list {
+		if d.Want != nil && !d.Want(e.Name) {
+			continue
+		}
 		out = append(out, d.one(e))
 	}
 	set := skinset.Set{Server: d.Server}

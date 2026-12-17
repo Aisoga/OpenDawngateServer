@@ -90,7 +90,7 @@ func practice(ref string) progress.Game {
 // play stores one game for the first account, the skin drop read as persist reads it (no connection).
 func (f *skinDropFixture) play(t *testing.T, g progress.Game, host *gmshost.Rewards) (store.Account, GameResult, error) {
 	t.Helper()
-	return f.s.applyGame(store.FirstUserID, g, nil, host, true, false, false, true,
+	return f.s.applyGame(store.FirstUserID, g, nil, host, true, false, false,
 		f.s.skinDropFor(store.FirstUserID, nil))
 }
 
@@ -133,7 +133,7 @@ func TestSkinDropOff(t *testing.T) {
 	f.s.SkinDropChance = 0
 	r := &seqRand{v: []float64{0.5}}
 	f.s.Rand = r
-	_, res, err := f.s.applyGame(store.FirstUserID, practice("game r/1"), nil, nil, true, false, false, true, d)
+	_, res, err := f.s.applyGame(store.FirstUserID, practice("game r/1"), nil, nil, true, false, false, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestSkinDropChanceAndRule(t *testing.T) {
 	f2 := newSkinDropFixture(t, 0.5)
 	f2.s.Rand = &seqRand{v: []float64{0.5, 0.49, 0}}
 	g := progress.Game{PaidMinutes: 20, Seconds: 1200, FullRate: true, Ref: "game r/1"}
-	if _, res, err := f2.s.applyGame(store.FirstUserID, g, nil, nil, false, true, false, true,
+	if _, res, err := f2.s.applyGame(store.FirstUserID, g, nil, nil, false, true, false,
 		f2.s.skinDropFor(store.FirstUserID, nil)); err != nil || res.Rewards.Skin != f2.lantern ||
 		!strings.Contains(res.SkinDrop, "chance 0.5 x k 1 = 0.5") {
 		t.Errorf("k 1: %v, %#x, %q", err, res.Rewards.Skin, res.SkinDrop)
@@ -253,16 +253,16 @@ func TestSkinDropEligibility(t *testing.T) {
 	}
 	// the last third of the draw picks the custom skin when the client holds it, never when it doesn't
 	f.s.Rand = fixedRand(0.9)
-	_, res, err := f.s.applyGame(store.FirstUserID, practice("game r/1"), nil, nil, true, false, false, true, none)
+	_, res, err := f.s.applyGame(store.FirstUserID, practice("game r/1"), nil, nil, true, false, false, none)
 	if err != nil || res.Rewards.Skin != f.lantern {
 		t.Errorf("lacking: %v, %#x (%q)", err, res.Rewards.Skin, res.SkinDrop)
 	}
-	_, res, err = f.s.applyGame(store.FirstUserID, practice("game r/2"), nil, nil, true, false, false, true, all)
+	_, res, err = f.s.applyGame(store.FirstUserID, practice("game r/2"), nil, nil, true, false, false, all)
 	if err != nil || res.Rewards.Skin != f.ember {
 		t.Errorf("holding: %v, %#x (%q)", err, res.Rewards.Skin, res.SkinDrop)
 	}
 	f.s.Rand = fixedRand(0)
-	_, res, err = f.s.applyGame(store.FirstUserID, practice("game r/3"), nil, nil, true, false, false, true, all)
+	_, res, err = f.s.applyGame(store.FirstUserID, practice("game r/3"), nil, nil, true, false, false, all)
 	if err != nil || res.Rewards.Skin != frost.CatalogID {
 		t.Errorf("the first: %v, %#x (%q)", err, res.Rewards.Skin, res.SkinDrop)
 	}

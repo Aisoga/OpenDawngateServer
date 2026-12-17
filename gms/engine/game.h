@@ -1522,6 +1522,16 @@ using FireOnDealtDamageFn = void(__cdecl*)(unsigned attackerId, unsigned targetI
                                            unsigned descHi, unsigned abilityGuid, unsigned abilityInstance,
                                            unsigned snapshotId, bool isCrit);
 inline FireOnDealtDamageFn FireOnDealtDamage = At<FireOnDealtDamageFn>(0x00906CA0);
+// AttributeSnapshot_CreateFromSnapshot (0x008D8C70, cdecl: the source, then the new one's own GUID +0x18, instance
+// +0x24, rank +0x1C, +0x20 and live-stats byte +0x14C) -> a new pooled snapshot with the source's caster, team, credit
+// pair and 72 attributes; AttributeSnapshot_Remove (0x008D8A30, cdecl, the snapshot's id).
+using SnapshotCopyFn = void*(__cdecl*)(void* source, unsigned ownGuid, unsigned ownInstance, int ownRank, unsigned own20,
+                                       unsigned char liveStats);
+inline SnapshotCopyFn SnapshotCopy = At<SnapshotCopyFn>(0x008D8C70);
+constexpr unsigned char kSnapshotCopyBytes[] = {0x53, 0x56, 0x57, 0x68, 0xD5, 0xDB, 0x93, 0x09};
+using SnapshotRemoveFn = void(__cdecl*)(unsigned id);
+inline SnapshotRemoveFn SnapshotRemove = At<SnapshotRemoveFn>(0x008D8A30);
+constexpr unsigned char kSnapshotRemoveBytes[] = {0x56, 0x68, 0xD5, 0xDB, 0x93, 0x09};
 // GameObject_HealDamage (0x008E0720, cdecl, 13 arguments; the intact heal core): (object, snapshot, amount, coefficient,
 // descriptors, noScaling, &healed, &isCrit, 0, isLifesteal (combat event 0x400), canCrit, allowOverload).
 using HealDamageFn = void(__cdecl*)(void* object, void* snapshot, float amount, float coefficient, unsigned descLo,
@@ -1801,7 +1811,10 @@ constexpr std::uintptr_t kCreditPlayerIndex = 0x0E;
 constexpr std::uintptr_t kAbilityGuid = 0x10;
 constexpr std::uintptr_t kInstance = 0x14;      // the credited instance
 constexpr std::uintptr_t kOriginalGuid = 0x18;  // the own GUID
+constexpr std::uintptr_t kOwnRank = 0x1C;
+constexpr std::uintptr_t kOwn20 = 0x20;  // copied with the own pair
 constexpr std::uintptr_t kOwnInstance = 0x24;
+constexpr std::uintptr_t kLiveStats = 0x14C;  // u8: read the living caster's attributes instead of the copy
 }  // namespace snap
 
 // --- player death and respawn (D1g; docs/DAMAGE.md *D1g: player death and respawn on the host*) ---------------------

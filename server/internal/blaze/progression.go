@@ -88,8 +88,6 @@ type GameResult struct {
 	// MapVictory: the map's own victory was played (MAPRULES5: a kill race or a time limit), which is why it doesn't count;
 	// LobbyVictory: it was the custom game lobby's win condition (WINLOBBY)
 	MapVictory, LobbyVictory bool
-	// NotInProfile: the game left the profile's numbers alone (PROFILE2: made Unrated by its admin)
-	NotInProfile bool
 	// Income is the log text of the game's Waypoints (ECON4, income.go); "" with the income off or the rewards held
 	Income string
 	// SkinDrop is the log text of the game's skin drop (skindrop.go); "" when none was rolled or the rewards are held
@@ -136,19 +134,16 @@ func (r GameResult) describeHistory(c *content.Content) string {
 	} else if r.Role != 0 {
 		role = fmt.Sprintf("no role (role %d is none of 1-4)", r.Role)
 	}
-	if r.NotInProfile {
-		return "not in the profile (made Unrated by its admin; " + shaper + ", " + role + ")"
-	}
 	return shaper + ", " + role
 }
 
 // applyGame stores one player's finished game in the account and returns what changed. The rewards
 // (grantRewards) are part of it unless holdRewards (D8c: a game with a karma vote, whose rewards wait for the
 // host's playerKarma and applyRewards). A ranked game (hostedGame.ranked) also adds to the Leaderboard's counts.
-// inProfile false (PROFILE2: a custom game its admin made Unrated) leaves the profile's numbers alone: PlayerStats
-// (also the main menu's wins) and the shaper and role history; the rewards, XP and level still come.
+// Every game counts in the profile's numbers, PlayerStats (also the main menu's wins) and the shaper and role history,
+// a custom game its admin made Unrated too (UNRATEDPROFILE; PROFILE2 had left those out: RecountUnrated).
 func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64, hostRewards *gmshost.Rewards,
-	practice, ranked, holdRewards, inProfile bool, drop *skinDrop) (store.Account, GameResult, error) {
+	practice, ranked, holdRewards bool, drop *skinDrop) (store.Account, GameResult, error) {
 	today := s.Now().UTC().Format("2006-01-02")
 	var earned uint32
 	if !holdRewards {
@@ -166,11 +161,8 @@ func (s *Server) applyGame(userID int64, g progress.Game, stats map[string]int64
 		}
 		res.Noun, res.Role = uint32(stats[progress.StatNoun]), stats[progress.StatRole]
 		res.Shaper, _ = s.Content.ShaperOf(res.Noun)
-		res.NotInProfile = !inProfile
-		if inProfile {
-			a.Stats[progress.PlayerStats] = progress.ApplyPlayerStats(a.Stats[progress.PlayerStats], g.Won, stats)
-			a.History = progress.ApplyHistory(a.History, s.Now(), res.Shaper, res.Role, g.Won, stats, g.Seconds)
-		}
+		a.Stats[progress.PlayerStats] = progress.ApplyPlayerStats(a.Stats[progress.PlayerStats], g.Won, stats)
+		a.History = progress.ApplyHistory(a.History, s.Now(), res.Shaper, res.Role, g.Won, stats, g.Seconds)
 		if ranked {
 			a.History = progress.ApplyRanked(a.History, s.Now(), g.Won)
 		}

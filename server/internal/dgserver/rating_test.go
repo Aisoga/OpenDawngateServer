@@ -59,7 +59,7 @@ func TestRatingSeedAtStart(t *testing.T) {
 	}
 	mark, _, found, err := st.Setting(rating.SeedKey)
 	_, p, _ := st.PersonaByName("rseed")
-	rows, _ := st.RatingLeaderboard(store.ModeStandard, "", 1, 200)
+	rows, _ := st.RatingLeaderboard(store.ModeStandard, "", 1, 200, nil)
 	st.Close()
 	if err != nil || !found || !strings.Contains(log, mark) {
 		t.Errorf("the mark %q %v %v", mark, found, err)
@@ -71,7 +71,14 @@ func TestRatingSeedAtStart(t *testing.T) {
 	if len(rows) == 0 || !ranked {
 		t.Errorf("the seeded ranking: %+v (the login's persona %d)", rows, p.ID)
 	}
+	// UNRATEDPROFILE: the recount comes before the test aid's made-up matches, whose profiles have their Unrated games
+	if !strings.Contains(log, "profiles: Unrated games (UNRATEDPROFILE): 0 Unrated matches, 0 games added to 0 profiles, at ") {
+		t.Errorf("the recount's line:\n%s", log)
+	}
 	log = runBriefly(t, data, "--rating-leaderboard", "off", "--show-rating", "off")
+	if !strings.Contains(log, "profiles: Unrated games (UNRATEDPROFILE): recounted before (0 Unrated matches") {
+		t.Errorf("the second start's recount:\n%s", log)
+	}
 	if !strings.Contains(log, "skill rating (RATING1): seeded before ("+mark+")") ||
 		!strings.Contains(log, "draft and custom ratings (MMR1): seeded before (60 stored matches replayed, ") ||
 		!strings.Contains(log, "leaderboard: ranked by wins, at least 10 PvP and custom games (--rating-leaderboard off") ||

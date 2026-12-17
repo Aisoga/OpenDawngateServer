@@ -186,13 +186,13 @@ func seedHistory(st *store.Store, c *content.Content, spec string, now time.Time
 		}
 	}
 	// PROFILE2: the seeded players' stored profile (the Profile's All Modes) as the games would have left it: their
-	// matches but the Unrated ones, added in the order played (blaze.ProfileOf, applyGame's functions)
+	// matches, added in the order played (blaze.ProfileOf, applyGame's functions)
 	humans := others
 	if main != nil {
 		humans = append([]human{*main}, others...)
 	}
 	for _, h := range humans {
-		ms, err := st.PlayedMatches(h.persona, func(m store.Match) bool { return !m.Unrated })
+		ms, err := st.PlayedMatches(h.persona, nil)
 		if err != nil {
 			return "", err
 		}

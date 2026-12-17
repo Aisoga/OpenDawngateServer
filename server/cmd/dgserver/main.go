@@ -56,7 +56,7 @@
 //	    [--agent-key FILE] [--gms-control-bind 127.0.0.1] [--gms-control-port 10040]
 //	    [--gms-hello-timeout 30s] [--gms-ready-timeout 2m] [--gms-heartbeat-timeout 30s]
 //	    [--mm-team-size 5] [--mm-min-players 1] [--mm-fill-after 90s] [--mm-fill-extend 30s] [--mm-max-wait 0] [--mm-bots=false] [--mm-refuse]
-//	    [--custom-bots] [--leaderboard-min-games 10]
+//	    [--custom-bots] [--leaderboard-min-games 10] [--leaderboard-active-games 3] [--leaderboard-active-days 28]
 //	    [--kill-switches WalletTopUp] [--broadcast TEXT] [--broadcast-file FILE] [--broadcast-flags 4]
 //	    [--chat-rooms "General, Looking for group, Matchmaking:queue:open"]
 //	bin\dgserver.exe --agent <server IP>:10040 --agent-key FILE --gms-dir DIR --host <this machine's IP>

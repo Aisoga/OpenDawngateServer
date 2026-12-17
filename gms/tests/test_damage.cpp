@@ -81,6 +81,11 @@ GMS_TEST(DamageDescriptorRules) {
   CHECK_EQ(IntegerHpChange(108.f, 0.f), 108);  // T1's third hit
   CHECK_EQ(IntegerHpChange(450.f, 279.f), 171);
   CHECK_EQ(IntegerHpChange(3000.f, 2933.33f), 67);  // T4
+  // KILLNUM: a killing hit shows its whole damage, as in the 2014 clip (Kensu's 224.96 showed 225)
+  for (float hp : {0.25f, 1.f, 40.f, 100.99f, 224.5f, 224.96f}) CHECK_EQ(KillingHitNumber(hp, 224.96f), 225);
+  CHECK_EQ(KillingHitNumber(40.f, 46.4f), 46);
+  CHECK_EQ(KillingHitNumber(75.4f, 607.f), 607);
+  CHECK_EQ(KillingHitNumber(0.5f, 0.6f), 1);
 }
 
 // A basic attack's magical add-on (IsBasic + IsMagicalDamage + IgnoreBasicAttackScaling) does nothing to a structure;
@@ -107,6 +112,24 @@ GMS_TEST(DamageStructureRefusesBasicAddOn) {
   CHECK(!StructureRefusesHit(kIsBasic | kIsMagical | kIsProjectile, true));
   CHECK(!StructureRefusesHit(kIsMagical | kIsAoE, true));
   CHECK(!StructureRefusesHit(kIsMagical | kIsItem, true));
+}
+
+// KENSUQ: whose range the Tactician gets for a basic attack hit that credits another source.
+GMS_TEST(DamageBasicRangeAbility) {
+  const unsigned basic = 0x100, melee = 0x101, q = 0x200, passive = 0x300, fate = 0x400;
+  const unsigned arrow = kIsBasic | kIsPhysical | kIsProjectile;
+  const unsigned bonus = kIsBasic | kIsMagical | kIgnoreBasicAttackScaling | kCanNotCrit;  // Kensu, Vex, Faris ranged
+  CHECK_EQ(BasicRangeAbility(arrow, basic, basic, basic, basic, 0), 0u);          // the ordinary attack: unchanged
+  CHECK_EQ(BasicRangeAbility(bonus, passive, passive, basic, basic, 0), basic);   // Kensu's Q bonus (his passive)
+  CHECK_EQ(BasicRangeAbility(arrow, q, basic, basic, basic, 0), basic);           // Mikella's W, Ronan's shot after his dash
+  CHECK_EQ(BasicRangeAbility(arrow | kIsAoE, fate, fate, basic, basic, 0), basic);  // Fate's bolts
+  // Faris: the bonus credits his Q; the basic that fired it counts, also after the swap to the other one
+  CHECK_EQ(BasicRangeAbility(bonus, q, basic, basic, basic, melee), basic);
+  CHECK_EQ(BasicRangeAbility(bonus, q, basic, melee, basic, melee), basic);
+  CHECK_EQ(BasicRangeAbility(arrow, basic, basic, melee, basic, melee), 0u);
+  CHECK_EQ(BasicRangeAbility(bonus | kIsMelee, q, melee, melee, basic, melee), 0u);  // marked melee: melee anyway
+  CHECK_EQ(BasicRangeAbility(bonus | kIsItem, passive, passive, basic, basic, 0), 0u);  // an item's hit
+  CHECK_EQ(BasicRangeAbility(kIsMagical | kIsAoE, q, q, basic, basic, 0), 0u);     // an ability keeps its own range
 }
 
 GMS_TEST(DamageRewardSplit) {

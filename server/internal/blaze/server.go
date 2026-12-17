@@ -158,6 +158,12 @@ type Server struct {
 	// --leaderboard-min-games; leaderboard.go). NewServer sets LeaderboardMinGames (10, the number the setup puts into the
 	// screen's text).
 	LeaderboardMinGames int
+	// LeaderboardActiveGames and LeaderboardActiveDays are the Leaderboard's activity rule (LBACTIVE, dgserver
+	// --leaderboard-active-games and --leaderboard-active-days; leaderboard.go's LeaderboardActive): an account is
+	// listed only with at least LeaderboardActiveGames rated games of any type that ended in the last
+	// LeaderboardActiveDays UTC days. 0 games is the rule off (NewServer leaves it off; dgserver's default is
+	// LeaderboardActiveGamesDefault, LeaderboardActiveDaysDefault).
+	LeaderboardActiveGames, LeaderboardActiveDays int
 	// RatingLeaderboard ranks the Leaderboard by the skill rating (RATING1, dgserver --rating-leaderboard, on by
 	// default: NewServer sets it): its games are then the rated ones (the balanced PvP and custom games); off, by the
 	// wins of every PvP and custom game (LBMIN). The ratings are updated in both modes.

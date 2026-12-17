@@ -51,7 +51,7 @@ func TestLeaderboard(t *testing.T) {
 		}
 	}
 	name := func(i int) string { return fmt.Sprintf("p%d", i+1) }
-	rows, err := s.Leaderboard("", 1, 200)
+	rows, err := s.Leaderboard("", 1, 200, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestLeaderboard(t *testing.T) {
 	if !reflect.DeepEqual(rows, want) {
 		t.Errorf("all time:\n got %+v\nwant %+v", rows, want)
 	}
-	rows, err = s.Leaderboard(today, 0, 200)
+	rows, err = s.Leaderboard(today, 0, 200, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestLeaderboard(t *testing.T) {
 		t.Errorf("before today:\n got %+v\nwant %+v", rows, want)
 	}
 	// from the day before: that day's games too (one each for 2 and 6)
-	if rows, err = s.Leaderboard("2026-10-16", 1, 200); err != nil {
+	if rows, err = s.Leaderboard("2026-10-16", 1, 200, nil); err != nil {
 		t.Fatal(err)
 	}
 	want = []LeaderRow{
@@ -88,14 +88,14 @@ func TestLeaderboard(t *testing.T) {
 	if !reflect.DeepEqual(rows, want) {
 		t.Errorf("before yesterday:\n got %+v\nwant %+v", rows, want)
 	}
-	if rows, err = s.Leaderboard("", 1, 2); err != nil || len(rows) != 2 || rows[1].PersonaID != ids[0] {
+	if rows, err = s.Leaderboard("", 1, 2, nil); err != nil || len(rows) != 2 || rows[1].PersonaID != ids[0] {
 		t.Errorf("limit 2: %+v, %v", rows, err)
 	}
-	if rows, err = s.Leaderboard("", 8, 200); err != nil || len(rows) != 2 || rows[0].PersonaID != ids[1] ||
+	if rows, err = s.Leaderboard("", 8, 200, nil); err != nil || len(rows) != 2 || rows[0].PersonaID != ids[1] ||
 		rows[1].PersonaID != ids[0] {
 		t.Errorf("at least 8 games: %+v, %v", rows, err)
 	}
-	if rows, err = s.Leaderboard("", 1, 0); err != nil || rows != nil {
+	if rows, err = s.Leaderboard("", 1, 0, nil); err != nil || rows != nil {
 		t.Errorf("limit 0: %+v, %v", rows, err)
 	}
 }

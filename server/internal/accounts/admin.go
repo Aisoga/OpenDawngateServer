@@ -98,7 +98,7 @@ func SetStatusByID(st *store.Store, who Actor, id int64, s store.Status) (store.
 	}
 	// an admin that isn't active can't log into the admin page (Authenticate); its role stays, so enabling it again
 	// restores it
-	return c, st.SetStatus(id, s)
+	return c, st.SetStatus(id, s) // away from active, its kept logins end (store.SetStatus)
 }
 
 // ResetPasswordByID gives the account a new random password (shown once to the admin) and returns it.
@@ -115,7 +115,8 @@ func ResetPasswordByID(st *store.Store, id int64) (store.Credentials, string, er
 	if err != nil {
 		return c, "", err
 	}
-	return c, pw, st.SetPassword(id, h)
+	_, err = st.ChangePassword(id, h) // its kept logins end too (LAUNCH5)
+	return c, pw, err
 }
 
 // DeleteByID deletes the account as its player's own deletion does (store.DeleteAccount: the personal data goes,

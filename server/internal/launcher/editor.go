@@ -430,6 +430,13 @@ func runEditor(o IO, e editorOptions, c mapedit.Config, game *editorGame, open b
 
 // openBrowser opens a page in the default browser.
 func openBrowser(out io.Writer, url string) {
+	if err := startBrowser(url); err != nil {
+		fmt.Fprintf(out, "  editor   the browser didn't open (%v): open %s yourself\n", err, url)
+	}
+}
+
+// startBrowser starts the default browser on a page.
+func startBrowser(url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
@@ -440,8 +447,8 @@ func openBrowser(out io.Writer, url string) {
 		cmd = exec.Command("xdg-open", url)
 	}
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(out, "  editor   the browser didn't open (%v): open %s yourself\n", err, url)
-		return
+		return err
 	}
 	go cmd.Wait()
+	return nil
 }

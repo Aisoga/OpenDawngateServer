@@ -49,14 +49,21 @@ GMS_TEST(MapLuaLevelAndRegen) {
   CHECK(ChooseBaseRegen(1, false) == BaseRegen::kAsPlaced);
   CHECK(ChooseBaseRegen(-1, true) == BaseRegen::kAsPlaced);
   CHECK(ChooseBaseRegen(2, true) == BaseRegen::kAsPlaced);
-  // the two switches, each on its own
-  CHECK(PreChunk(true, true) ==
-        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = true return 'ok'");
-  CHECK(PreChunk(false, true) ==
-        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = true return 'ok'");
-  CHECK(PreChunk(true, false) ==
-        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = false return 'ok'");
-  CHECK(PreChunk(false, false) ==
-        "dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = false return "
-        "'ok'");
+  // the three switches, each on its own
+  const std::string head = "dgsim_mapfix = dgsim_mapfix or {} ";
+  CHECK(PreChunk(true, true, true) == head +
+                                          "dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = true "
+                                          "dgsim_mapfix.killStackOnce = true return 'ok'");
+  CHECK(PreChunk(false, true, true) == head +
+                                           "dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = true "
+                                           "dgsim_mapfix.killStackOnce = true return 'ok'");
+  CHECK(PreChunk(true, false, true) == head +
+                                           "dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = false "
+                                           "dgsim_mapfix.killStackOnce = true return 'ok'");
+  CHECK(PreChunk(true, true, false) == head +
+                                           "dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = true "
+                                           "dgsim_mapfix.killStackOnce = false return 'ok'");
+  CHECK(PreChunk(false, false, false) == head +
+                                             "dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = false "
+                                             "dgsim_mapfix.killStackOnce = false return 'ok'");
 }

@@ -167,6 +167,33 @@ func TestUpdateTestHook(t *testing.T) {
 	}
 }
 
+// The launcher page's test (--launcher on --non-interactive, a test client on the API): with the test hook the page's
+// offer is found despite --non-interactive; without the hook, or without the page, --non-interactive still skips it,
+// and the console never asks either way.
+func TestUpdatePageTestHook(t *testing.T) {
+	page := updateOptions{nonInteractive: true, lane: "G", page: true}
+	fx := newUpdateFixture(t, "v0.5")
+	updateSource = update.GitHub // the hook must replace the real source
+	t.Setenv(UpdateTestEnv, fx.fake.URL)
+	var out bytes.Buffer
+	if _, r, own, ok := findUpdate(IO{Out: &out}, page); !ok || r.Tag != "v0.6" || own != "v0.5" {
+		t.Fatalf("the page's test with the hook: ok %v tag %q own %q\n%s", ok, r.Tag, own, out.String())
+	}
+	if _, ran, text := fx.offer(t, "y\n", false, page); ran || strings.Contains(text, "[Y/n]") {
+		t.Fatalf("the console asked for the page's update: ran %v\n%s", ran, text)
+	}
+	noPage := page
+	noPage.page = false
+	if _, _, _, ok := findUpdate(IO{Out: &out}, noPage); ok {
+		t.Fatal("--non-interactive without the page found an update")
+	}
+	t.Setenv(UpdateTestEnv, "")
+	n := fx.fake.Count()
+	if _, _, _, ok := findUpdate(IO{Out: &out}, page); ok || fx.fake.Count() != n {
+		t.Fatalf("the page without the hook: ok %v, %d requests", ok, fx.fake.Count()-n)
+	}
+}
+
 func TestUpdateNothingNewer(t *testing.T) {
 	fx := newUpdateFixture(t, "v0.6")
 	if _, ran, out := fx.offer(t, "y\n", true, updateOptions{}); ran || strings.Contains(out, "available") || fx.fake.Count() != 1 {
@@ -215,8 +242,8 @@ func TestRunClientUpdates(t *testing.T) {
 		t.Fatalf("the old program not deleted\n%s", out.String())
 	}
 	out.Reset()
-	code = RunClient([]string{"--picker", "on"}, IO{In: strings.NewReader("y\n"), Out: &out, ExeDir: fx.dir, Interactive: true})
-	if code != 7 || len(fx.started) != 1 || strings.Join(fx.started[0][2:], " ") != "--picker on" {
+	code = RunClient([]string{"--picker", "on", "--launcher", "off"}, IO{In: strings.NewReader("y\n"), Out: &out, ExeDir: fx.dir, Interactive: true})
+	if code != 7 || len(fx.started) != 1 || strings.Join(fx.started[0][2:], " ") != "--picker on --launcher off" {
 		t.Fatalf("exit %d, started %v\n%s", code, fx.started, out.String())
 	}
 }

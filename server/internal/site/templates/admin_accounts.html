@@ -27,6 +27,9 @@
 <form method="post" action="/admin/accounts/password">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}">
 <button type="submit" class="small">New password</button></form>
+{{if .Kept}}<form method="post" action="/admin/accounts/keptlogins">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}">
+<button type="submit" class="small" title="{{.Kept}} PC(s) stay logged in through the launcher">End kept logins ({{.Kept}})</button></form>{{end}}
 {{if not .Self}}<form method="post" action="/admin/accounts/delete">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}">
 <label class="check"><input type="checkbox" name="confirm" value="yes" required> sure</label>
@@ -45,7 +48,8 @@ when it is an admin, or when the server makes the skin free for everyone{{if .Ad
 A grant or revoke counts from the account's next shaper select; a revoke also ends the saved choice of the skin.</p>{{end}}
 <p class="note">At most 50 accounts, newest first. A status change acts at the account's next login (a disabled or
 banned player's client shows the game's own refusal); a player logged in keeps its session until it logs out.
-Delete removes the personal data as the player's own deletion does; the match history stays without the name.
+A new password, or a status other than active, also ends the account's kept logins (the launcher's "Stay logged in");
+End kept logins ends them alone. Delete removes the personal data as the player's own deletion does; the match history stays without the name.
 Hide the name sets the player's own choice for the website's public data (the match history and leaderboard a page of
 the site reads): the name shows as "Hidden player" and isn't found by a search; the game's own pages don't change.</p>
 {{else}}<p>No account matches.</p>{{end}}

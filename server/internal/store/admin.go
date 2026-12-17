@@ -103,6 +103,7 @@ type AccountSummary struct {
 	Role      Role
 	HasHash   bool // a password is set (an account of the earlier builds may have none yet)
 	HideName  bool // the player hid the name on the public website (schema 15)
+	Kept      int  // the account's kept logins (the launcher's "Stay logged in", schema 16)
 	Level     int64
 	Created   time.Time
 	LastLogin time.Time
@@ -174,6 +175,9 @@ func summary(q querier, userID int64) (AccountSummary, error) {
 	a.HasHash = hash != "" && hash != LocalTrustHash
 	a.Created, _ = parseTime(created)
 	a.LastLogin, _ = parseTime(last)
+	if err := q.QueryRow(`SELECT COUNT(*) FROM login_tokens WHERE user_id = ?`, userID).Scan(&a.Kept); err != nil {
+		return a, err
+	}
 	err := each(q, func(r *sql.Rows) error {
 		var n string
 		if err := r.Scan(&n); err != nil {

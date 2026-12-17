@@ -10,7 +10,11 @@
 --   - modifier_MM_regenSpeed removes the handle its Activate got (never "modifier 0"), once;
 --   - modifier_returntobase lets ward casts return true while other abilities still end the recall, waits while the
 --     table is missing, and has its own switch (dgsim_mapfix.wardKeepsRecall, off unless true since WARDOFF): each
---     switch works without the other.
+--     switch works without the other;
+--   - KILLSTACK: Might, Strife and Decay give one stack per kill: a nested hit's event then the outer one on the same
+--     dead target (one stack), a plain kill (one), two targets of one attack (two), the same id dead at a later time
+--     (one more), a second run doesn't wrap twice, and dgsim_mapfix.killStackOnce = false leaves the scripts as
+--     shipped (two stacks).
 -- Prints "N checks, M failed".
 
 local scriptsDir, fixFile = arg[1], arg[2]
@@ -28,14 +32,15 @@ local world = { requests = {}, removed = {}, nextMod = 6 }
 kObjIDNone = 0
 kZeroVector = { x = 0, y = 0, z = 0 }
 nAbilityFns = { TranslateToken = 1, Activate = 2, Tick = 3, Deactivate = 4, OnAbilityUsed = 5, OnDealtDamage = 6,
-                OnTookDamage = 7, OnStackModifier = 8, AbsorbDamage = 9, OnUtilityUsed = 10 }
+                OnTookDamage = 7, OnStackModifier = 8, AbsorbDamage = 9, OnUtilityUsed = 10, OnHitTarget = 11,
+                OnUnStackModifier = 12 }
 nActivationType = { Unique = 1, Stacks = 2 }
-nDeactivationType = { OnDuration = 1, OnAgentDeath = 2 }
+nDeactivationType = { OnDuration = 1, OnAgentDeath = 2, OnAgentDestroyed = 4 }
 nDescriptors = { IsBuff = 1, IsBasic = 2, IsItem = 4, DoesNotGenerateAbilityUsedCallback = 8 }
 nAttributeType = { Haste = 1, PhysicalDamageReduction = 2, MovementSpeedPercentIncrease = 3, MovementSpeed = 4,
-                   DamageReduction = 5 }
+                   DamageReduction = 5, MaxHealth = 6, Power = 7 }
 nAttributeOp = { kAdd = 1, kPercentChangeBest = 2 }
-nBit = { Or = function(a, b) return a + b end }
+nBit = { Or = function(a, b) return a + (b or 0) end }
 nUtil = { SPID = function(s) return 'spid:' .. s end, GetAsset = function(s) return s end,
           ToGUID = function(s) return s end }
 nAbility = {
@@ -46,12 +51,40 @@ nAbility = {
 }
 nModifier = {
   RequestModifier = function(_, _, guid) world.requests[#world.requests + 1] = guid end,
+  GetFirstModifierByGUID = function() return 1 end,
+  GetStackCount = function() return 0 end,
+  AgentHasModifierMatchingGUID = function() return true end,
+  SetDuration = function() end,
 }
 nAttribute = {
   AddAttributeModifier = function() world.nextMod = world.nextMod + 1 return world.nextMod end,
+  AddHealthModifierWithoutHealing = function() world.nextMod = world.nextMod + 1 return world.nextMod end,
+  UpdateAttributeModifier = function() end,
   RemoveAttributeModifier = function(obj, h) world.removed[#world.removed + 1] = { obj = obj, h = h } end,
   AttributeInterpolate = function() return 'interp' end,
 }
+-- KILLSTACK's world: a target is alive unless world.alive[id] == false; the game time is world.time
+world.alive, world.time = {}, 10
+local vmeta = { __add = function(a, b) return a end }
+nVector = { create = function(x, y, z) return setmetatable({ x = x, y = y, z = z }, vmeta) end }
+nGameSimulator = { GetGameTime = function() return world.time end }
+nGameObject = {
+  IsAlive = function(id) return world.alive[id] ~= false end,
+  IsStructure = function() return false end,
+  GetMaxHitPoints = function() return 500 end,
+  GetHitPoints = function() return 500 end,
+  GetPosition = function() return nVector.create(0, 0, 0) end,
+}
+nPlayer = { IsPlayerControlledObject = function() return false end }
+nTable = { CreateTable = function() return {} end, SetTableValue = function(t, k, v) t[k] = v end }
+nProjectile = { SpawnHomingProjectile = function() return 1 end }
+nTargetType = { Self = 1 }
+nProjectileFlags = { Piercing = 1 }
+-- the item scripts require their stack modifiers by 'Modifiers!<name>.lua'
+require = function(name)
+  local file = name:match('^Modifiers!(.+)$')
+  assert(loadfile(scriptsDir .. '/Modifiers/' .. file))()
+end
 nEffect = { CreateEffect = function() return 'fx' end, DestroyEffect = function() world.fxDestroyed = true end }
 nThread = { WaitForever = function() end, WaitForXSeconds = function() end }
 
@@ -84,6 +117,10 @@ load('modifier_MM_BlueBuff')
 load('modifier_MM_OrangeBuff')
 load('modifier_MM_regenSpeed')
 load('modifier_returntobase')
+local KILL = { { 'modifier_Item_Legendary_OnLastHit_PermanentPowerHealthCapped', 'Might' },
+               { 'modifier_Item_Legendary_OnLastHit_PermanentPowerHealth', 'Strife' },
+               { 'modifier_Item_Legendary_OnLastHit_PermanentPowerHealthCapped_Decay', 'Decay' } }
+for _, k in ipairs(KILL) do load(k[1]) end
 check(blueUse(0) == 'spid:modifier_MM_BlueBuff_BonusHaste', 'the script as shipped requests the missing name')
 check(orangeHit(0) == 'spid:modifier_MM_OrangeBuff_DamageReduction', 'the Orange script as shipped')
 check(recallUse('ability_Item_Ward') == false, 'recall as shipped ends on a ward')
@@ -102,7 +139,9 @@ check(s:find('damageReductionMod -> modifier_Jungle_OrangeBuff_DamageReduction: 
       'Orange applied: ' .. s)
 check(s:find('modifier_MM_regenSpeed handle: applied', 1, true) ~= nil, 'regenSpeed applied: ' .. s)
 check(s:find('modifier_returntobase ward: applied', 1, true) ~= nil, 'recallWard applied: ' .. s)
-check(s:find('dgsim_mapfix 2: ', 1, true) == 1, 'the state line names version 2: ' .. s)
+check(s:find('one stack per kill: Might applied, Strife applied, Decay applied', 1, true) ~= nil,
+      'one stack per kill applied: ' .. s)
+check(s:find('dgsim_mapfix 3: ', 1, true) == 1, 'the state line names version 3: ' .. s)
 check(blueUse(0) == 'spid:modifier_Jungle_BlueBuff_BonusHaste', 'an ability use requests the SM sibling')
 check(blueUse(nDescriptors.IsBasic) == nil, 'a basic attack requests nothing')
 check(blueUse(nDescriptors.IsItem) == nil, 'an item requests nothing')
@@ -197,13 +236,94 @@ check(s:find('ward keeps recall off', 1, true) ~= nil, 'the default: the ward of
 check(s:find('bonusHasteMod -> modifier_Jungle_BlueBuff_BonusHaste: applied', 1, true) ~= nil,
       'the default: MM on: ' .. s)
 check(recallUse('ability_Item_Ward') == false, 'the default: the recall ends on a ward')
--- both off
-dgsim_mapfix = { wanted = false, wardKeepsRecall = false }
+-- all three off
+dgsim_mapfix = { wanted = false, wardKeepsRecall = false, killStackOnce = false }
 load('modifier_MM_BlueBuff')
 load('modifier_returntobase')
 s = dofile(fixFile)
-check(s == 'dgsim_mapfix 2: fix-ups off', 'both off: ' .. s)
+check(s == 'dgsim_mapfix 3: fix-ups off', 'all off: ' .. s)
 check(modifier_MM_BlueBuff.bonusHasteMod == 'spid:modifier_MM_BlueBuff_BonusHaste', 'both off leave the field')
 check(recallUse('ability_Item_Ward') == false, 'both off leave modifier_returntobase alone')
+
+-- ---- 7. one stack per kill (KILLSTACK) -------------------------------------------------------------------------------
+-- An item instance's private table `p` (one per instance; the scripts keep healthModRemoval in it). A hit dealt inside
+-- another hit's OnDealtDamage that kills calls the handler twice for the same dead target at the same game time: first
+-- in the nested hit's event, then when the outer event reaches the item.
+local function stacks(t, fn)
+  reset()
+  fn()
+  local n = 0
+  for _, g in ipairs(world.requests) do if g == t.killCountMod then n = n + 1 end end
+  return n
+end
+local function hit(t, p, target) p.dealtDamageTarget = target return t[nAbilityFns.OnDealtDamage](p) end
+local function newP() return { myObjectID = 77, myTeam = 1, snapshot = 1, rank = 1 } end
+local function killCases(label, wantNested)
+  for _, k in ipairs(KILL) do
+    local t, name = _G[k[1]], k[2]
+    local p = newP()
+    world.time = world.time + 1
+    world.alive = { [501] = false }
+    check(stacks(t, function() hit(t, p, 501) hit(t, p, 501) end) == wantNested,
+          label .. ': ' .. name .. ': nested then outer on one kill gives ' .. wantNested)
+    world.time = world.time + 1
+    world.alive = { [502] = false }
+    check(stacks(t, function() hit(t, p, 502) end) == 1, label .. ': ' .. name .. ': a plain kill gives 1')
+    world.time = world.time + 1
+    world.alive = { [503] = false, [504] = false }
+    check(stacks(t, function() hit(t, p, 503) hit(t, p, 504) hit(t, p, 503) hit(t, p, 504) end) == 2 * wantNested,
+          label .. ': ' .. name .. ': two targets of one attack give ' .. 2 * wantNested)
+    world.time = world.time + 1
+    world.alive = {}
+    check(stacks(t, function() hit(t, p, 505) end) == 0, label .. ': ' .. name .. ': a live target gives none')
+    check(hit(t, p, 505) == true, label .. ': ' .. name .. ': returns true')
+    world.alive = { [501] = false }
+    check(stacks(t, function() hit(t, p, 501) end) == 1,
+          label .. ': ' .. name .. ': the same id dead at a later time (a reused id) gives 1')
+    -- another instance (another shaper's item) has its own table
+    world.alive = { [506] = false }
+    local p2 = newP()
+    check(stacks(t, function() hit(t, p, 506) hit(t, p2, 506) end) == 2,
+          label .. ': ' .. name .. ': two instances, one stack each')
+  end
+end
+-- the default: on
+dgsim_mapfix = nil
+for _, k in ipairs(KILL) do load(k[1]) end
+s = dofile(fixFile)
+check(s:find('one stack per kill: Might applied, Strife applied, Decay applied', 1, true) ~= nil, 'default on: ' .. s)
+killCases('on', 1)
+check(dgsim_mapfix.killSkips == 3 * 3, 'killSkips counts the skipped calls: ' .. tostring(dgsim_mapfix.killSkips))
+-- a second run over the same tables (a new dgsim_mapfix table) wraps the script's own handler again, not the wrapper
+dgsim_mapfix = nil
+s = dofile(fixFile)
+check(s:find('one stack per kill: Might applied, Strife applied, Decay applied', 1, true) ~= nil, 'second run: ' .. s)
+killCases('second run', 1)
+-- the tables not loaded yet: waiting, then applied
+dgsim_mapfix = nil
+for _, k in ipairs(KILL) do _G[k[1]] = nil end
+load('modifier_MM_BlueBuff')
+load('modifier_returntobase')
+s = dofile(fixFile)
+check(s:find('one stack per kill: Might waiting, Strife waiting, Decay waiting', 1, true) ~= nil and
+      s:find('pending 3', 1, true) ~= nil, 'waits for the item tables: ' .. s)
+for _, k in ipairs(KILL) do load(k[1]) end
+s = dgsim_mapfix.Apply()
+check(s:find('one stack per kill: Might applied, Strife applied, Decay applied', 1, true) ~= nil and
+      s:find('pending', 1, true) == nil, 'applies once loaded: ' .. s)
+killCases('loaded later', 1)
+-- off ([host] kill_stack_once=0): the scripts as shipped, two stacks for one kill
+dgsim_mapfix = { killStackOnce = false }
+for _, k in ipairs(KILL) do load(k[1]) end
+s = dofile(fixFile)
+check(s:find('one stack per kill off', 1, true) ~= nil, 'off: ' .. s)
+killCases('off', 2)
+-- only the kill fix on: MM's and the ward's off
+dgsim_mapfix = { wanted = false, wardKeepsRecall = false }
+for _, k in ipairs(KILL) do load(k[1]) end
+s = dofile(fixFile)
+check(s == 'dgsim_mapfix 3: MM_Map_v3 fix-ups off; ward keeps recall off; one stack per kill: Might applied, Strife '
+      .. 'applied, Decay applied', 'only the kill fix: ' .. s)
+killCases('alone', 1)
 
 print(checks .. ' checks, ' .. failed .. ' failed')

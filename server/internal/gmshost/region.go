@@ -469,3 +469,49 @@ func (m *Manager) MachinesFor(want string) []string {
 	}
 	return out
 }
+
+// HostRegion is one region's host machines as they are now (HostRegions).
+type HostRegion struct {
+	Alias    string // the region's alias; LocalRegion with regions off
+	Name     string // its display name (RegionName)
+	Machines int    // the machines of it that can run a game now: this machine when it runs hosts, the registered agents
+}
+
+// HostRegions says where this server's games can run now: every region with the number of its machines that are
+// there (this machine counts when it runs hosts, an agent's while it is registered), the home region first, then
+// the others by alias. A configured region none of whose machines is registered is listed with 0. With regions off
+// there is one, LocalRegion, with every machine. Empty: no machine at all and no region configured.
+func (m *Manager) HostRegions() []HostRegion {
+	m.mu.Lock()
+	home := m.reg.home
+	count := map[string]int{}
+	for _, s := range m.sites {
+		if home == "" {
+			count[LocalRegion]++
+		} else {
+			count[m.siteRegion(s)]++
+		}
+	}
+	if home != "" {
+		if _, ok := count[home]; !ok {
+			count[home] = 0
+		}
+		for _, r := range m.reg.machines {
+			if _, ok := count[r]; r != "" && !ok {
+				count[r] = 0
+			}
+		}
+	}
+	m.mu.Unlock()
+	out := make([]HostRegion, 0, len(count))
+	for alias, n := range count {
+		out = append(out, HostRegion{Alias: alias, Name: m.RegionName(alias), Machines: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if (out[i].Alias == home) != (out[j].Alias == home) {
+			return out[i].Alias == home
+		}
+		return out[i].Alias < out[j].Alias
+	})
+	return out
+}

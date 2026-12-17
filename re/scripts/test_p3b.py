@@ -5,7 +5,8 @@ What setup_all.py would make for the same server address and the same CA (the CA
 references are computed with the Go setup's own ca_modulus.bin):
   client exe     patch_client.patch_bytes(untouched exe, CA, local or lan profile, the address)
   host exe       patch_client.patch_bytes(untouched exe, CA, "local", 127.0.0.1, fpscap=False,
-                 pausekey=False, pausemenu=False, afkhold=False, pauseline=False, skinrow=False, monitor=False)  (setup_all.py's host exe step)
+                 pausekey=False, pausemenu=False, afkhold=False, pauseline=False, skinrow=False, monitor=False,
+                 frontfit=False)  (setup_all.py's host exe step)
   client config  patch_config.patched_package(untouched package, --host <address>) for the three packages
   host config    the same with --host 127.0.0.1
   host DLL       PhysXLoader.dll = the release's dgsim.dll, PhysXLoader_orig.dll = the game's loader, dgsim.ini =
@@ -25,7 +26,8 @@ references are computed with the Go setup's own ca_modulus.bin):
   maps folder    the release has maps\\README.txt; a package in it makes the client texts' lobby line
                  patch_locale.LOBBY_MAP_ANY and the create dialog's map list differ only in the list
   server picker  the client copy's game\\Data\\zz_ServerPicker.snap (Start-Client's picker mode) =
-                 patch_login_movie.build(its own LoginScreen.snap), when it is there or with --picker; the server
+                 patch_login_movie.build(its own LoginScreen.snap), when it is there or with --picker (with --launcher: the spec
+                 loginauto, the login's cover with its status off); the server
                  list's archive zz_ServerList.snap (written by Start-Client before each game start) isn't compared
   bot check box  the client copy's game\\Data\\zz_MatchOptions.snap = patch_login_movie.build(its own
                  Battlegrounds.snap, spec matchoptions); the host copy has none
@@ -60,7 +62,7 @@ no server certificates: the checks of a copy that isn't there are left out (one 
 Usage (from the repository folder; it reads the game's files, so python -I):
     .venv\\Scripts\\python -I re\\scripts\\test_p3b.py <Dawngate-Data folder> --release <release folder>
         [--address 127.0.0.1] [--pristine client\\ia_Dawngate\\Dawngate] [--content-ref server\\data\\content.json]
-        [--web-domain <D>] [--picker [--tunnel-address <the client copy's tunnel address>] [--data-suffix X]]
+        [--web-domain <D>] [--picker | --launcher [--tunnel-address <the client copy's tunnel address>] [--data-suffix X]]
 Exit 0 when everything matches, 1 otherwise. Nothing is written.
 """
 import argparse
@@ -151,10 +153,13 @@ def main(argv):
     ap.add_argument("--web-domain", help="the web domain the client copy's links were made for (default none)")
     ap.add_argument("--picker", action="store_true", help="the client copy was set up in picker mode (Start-Client "
                     "--picker on): its server picker must be there and its exe uses certs\\tunnel-<address>'s CA")
+    ap.add_argument("--launcher", action="store_true", help="the client copy was set up by Start-Client's launcher "
+                    "(LAUNCH1, LAUNCH4b): patched as in picker mode, with the login's cover instead of the picker's movie")
     ap.add_argument("--tunnel-address", help="with --picker: the tunnel address the client copy is patched for "
                     "(Start-Client --tunnel-address; default --address)")
     ap.add_argument("--data-suffix", help="the client copy's per-user folder letter (Start-Client --test-lane X)")
     a = ap.parse_args(argv[1:])
+    tunnel_set = a.picker or a.launcher
     if not sys.flags.isolated:
         sys.exit("run this with python -I: it reads the game's files")
     manifest = setup_all.load_manifest(os.path.join(HERE, "..", "..", "docs", "file_manifest.csv"))
@@ -167,7 +172,7 @@ def main(argv):
     have_client, have_host = os.path.isdir(client), os.path.isdir(host)
     r.check(have_client or have_host, "a client or host copy in the folder")
     tun = a.tunnel_address or a.address
-    client_host = tun if a.picker else a.address
+    client_host = tun if tunnel_set else a.address
     lan = not ipaddress.IPv4Address(client_host).is_loopback
 
     modulus = None
@@ -195,7 +200,7 @@ def main(argv):
     r.check(sha(orig_exe) == untouched[EXE][1], "Dawngate.exe.orig is the untouched exe")
     profile = "lan" if lan else "local"
     # picker mode patches the client copy for the tunnel address with Start-Client's own certificate set
-    client_ca = read(j(a.root, "certs", "tunnel-" + tun, "ca_modulus.bin")) if a.picker else modulus
+    client_ca = read(j(a.root, "certs", "tunnel-" + tun, "ca_modulus.bin")) if tunnel_set else modulus
     exes = []
     if have_client:
         exes.append(("client exe", client, profile, client_host, client_ca, a.data_suffix, True))
@@ -204,7 +209,8 @@ def main(argv):
     for name, copy, prof, srv_host, ca_mod, suffix, fpscap in exes:
         want, _ = patch_client.patch_bytes(orig_exe, ca_mod, prof, None, srv_host, None, suffix, fpscap=fpscap,
                                            pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap,
-                                           pauseline=fpscap, skinrow=fpscap, monitor=fpscap)
+                                           pauseline=fpscap, skinrow=fpscap, monitor=fpscap,
+                                           frontfit=fpscap)
         got = read(j(copy, EXE))
         r.check(got == want, f"{name} = patch_client.py {prof} {srv_host}", f"{sha(got)[:16]} vs {sha(want)[:16]}")
         print(f"{name}: {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")
@@ -272,6 +278,14 @@ def main(argv):
     picker = j(client, *patch_login_movie.REL.split("/"))
     if not have_client:
         r.line("no client copy")
+    elif a.launcher:
+        # the launcher's copy has the login's cover in the picker's archive instead (LAUNCH4b: Setup.LoginAuto), its
+        # status file off as the setup writes it (Start-Client turns it on for a game and off again at its end)
+        want = patch_login_movie.build(j(client, *patch_login_movie.SOURCE.split("/")), spec=patch_login_movie.SPECS["loginauto"])
+        got = read(picker) if os.path.isfile(picker) else b""
+        r.check(got == want, "client zz_ServerPicker.snap = patch_login_movie.py --spec loginauto (the cover, its status off)",
+                f"{sha(got)[:16]} vs {sha(want)[:16]}")
+        print(f"client zz_ServerPicker.snap (the cover): {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")
     elif os.path.isfile(picker) or a.picker:
         want = patch_login_movie.build(j(client, *patch_login_movie.SOURCE.split("/")))
         got = read(picker) if os.path.isfile(picker) else b""

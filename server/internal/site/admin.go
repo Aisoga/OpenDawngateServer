@@ -185,6 +185,7 @@ func (s *Site) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/accounts", s.adminPage(s.adminAccounts))
 	m.HandleFunc("POST /admin/accounts/status", s.adminAction(s.adminSetStatus))
 	m.HandleFunc("POST /admin/accounts/password", s.adminAction(s.adminResetPassword))
+	m.HandleFunc("POST /admin/accounts/keptlogins", s.adminAction(s.adminEndKeptLogins))
 	m.HandleFunc("POST /admin/accounts/delete", s.adminAction(s.adminDelete))
 	m.HandleFunc("POST /admin/accounts/publicname", s.adminAction(s.adminPublicName))
 	m.HandleFunc("POST /admin/accounts/skin", s.adminAction(s.adminSetSkin))
@@ -537,6 +538,27 @@ func (s *Site) adminDelete(w http.ResponseWriter, r *http.Request, sess *adminSe
 	v.Done = fmt.Sprintf("Account %d %s is deleted: its login name, display names, password, settings, lists and items "+
 		"are gone; its match history stays without the name.", id, cred.Name) +
 		s.endSessions(id, fmt.Sprintf("%s deleted it on the admin page", actor(sess, r)))
+	show(http.StatusOK)
+}
+
+// adminEndKeptLogins ends every kept login of an account (the launcher's "Stay logged in", LAUNCH5): each of its PCs
+// must type the password again. A session already running stays (New password ends it).
+func (s *Site) adminEndKeptLogins(w http.ResponseWriter, r *http.Request, sess *adminSession, v *view) {
+	q := r.PostFormValue("q")
+	show := func(status int) { s.showAccounts(w, r, sess, v, status, q) }
+	id, ok := formID(r, "id")
+	if !ok {
+		s.refuseAction(w, r, sess, v, show, http.StatusBadRequest, "Choose an account.")
+		return
+	}
+	cred, n, err := accounts.EndTokensByID(s.cfg.Store, id)
+	if err != nil {
+		s.refuseAction(w, r, sess, v, show, http.StatusBadRequest, "Not changed: "+err.Error()+".")
+		return
+	}
+	s.audit(w, r, actor(sess, r), "end kept logins", accounts.AccountTarget(id, cred.Name), fmt.Sprintf("%d ended", n))
+	v.Done = fmt.Sprintf("Account %d %s: %d kept login(s) ended; the launcher asks for the password at the next start.",
+		id, cred.Name, n)
 	show(http.StatusOK)
 }
 

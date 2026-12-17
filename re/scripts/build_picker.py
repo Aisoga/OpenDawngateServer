@@ -1,6 +1,6 @@
 """Builds the compiled bytes of our UI classes from their ActionScript source, or checks the committed ones.
 
-Fourteen classes run inside the game's own UI movies, each placed there by four added SWF tags (the game's bytecode stays
+Our classes run inside the game's own UI movies, each placed there by four added SWF tags (the game's bytecode stays
 as it is; re/scripts/patch_login_movie.py and its Go port, server/internal/setup/moviepatch, insert them):
     picker        client_ui/serverpicker/ServerPicker.as, the server picker on the login screen (Start-Client's
                   picker mode), in UI/Scaleform/LoginScreen/LoginScreen_BG.gfx
@@ -33,6 +33,9 @@ as it is; re/scripts/patch_login_movie.py and its Go port, server/internal/setup
                   after profile's tags (character and depth 2004)
     options       client_ui/options/DragGrabOption.as, the Options menu's "Grab-style drag scroll (middle mouse)" check
                   box (one of the gameplay tab's own, OptionDragGrab), in UI/Scaleform/Options/Options_GameSettings.gfx
+    loginauto     client_ui/loginauto/LoginAuto.as, the login without a form (Start-Client's launcher mode): a cover over
+                  the login screen that presses the movie's own LOGIN once, in UI/Scaleform/LoginScreen/LoginScreen_BG.gfx
+                  (instead of the picker; the same character and depth)
     optionsmm     client_ui/options/PauseMenuButton.as (with PanelCorner.as, the panel's cut corner), the PAUSE / UNPAUSE
                   button of the menu a match's ESC opens, in
                   UI/Scaleform/Options/optionsMM.gfx (in the same added archive as options)
@@ -53,10 +56,10 @@ of a folder above it), else the environment variables FLEX_SDK, PLAYERGLOBAL and
 the same source, so `check` can compare byte for byte.
 
 Usage:
-    python -I re/scripts/build_picker.py build [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm]   # compile and write both files (default: all)
-    python -I re/scripts/build_picker.py check [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm]   # compile into a temporary folder; exit 1 if a
+    python -I re/scripts/build_picker.py build [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto]   # compile and write both files (default: all)
+    python -I re/scripts/build_picker.py check [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto]   # compile into a temporary folder; exit 1 if a
                                                                          file differs
-    python -I re/scripts/build_picker.py tags <file.abc> <out.hex> [--spec picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm]   # only the tags
+    python -I re/scripts/build_picker.py tags <file.abc> <out.hex> [--spec picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto]   # only the tags
     python -I re/scripts/build_picker.py compile <Source.as> <out_tags.hex>   # a throwaway class (a spike): its tags,
                                                      character 2000 at depth 2000, class = the file's name
 """
@@ -108,6 +111,7 @@ SPECS = {
     "options": Spec("options", "DragGrabOption", "options_tags.hex", symbols=((74, "OptPanelBody"), (77, "OptPanelBar"))),
     "optionsmm": Spec("options", "PauseMenuButton", "optionsmm_tags.hex"),
     "pauseline": Spec("pauseline", "PauseLine", "pauseline_tags.hex"),
+    "loginauto": Spec("loginauto", "LoginAuto", "loginauto_tags.hex"),
 }
 # The picker's names, as before the specs (the tests and older tools read them).
 SOURCE_DIR = SPECS["picker"].source_dir

@@ -324,7 +324,7 @@ func TestSiteDataLeaderboard(t *testing.T) {
 	// a rating shows from 10 rated games (the server's LeaderboardMinGames rule): Alpha's only
 	got := asJSON(t, lb(site.LeaderboardQuery{N: 50}), nil)
 	want := `{"version":1,"serverTime":` + strconv.FormatInt(historyNow.Unix(), 10) + `,"ranking":"rating",` +
-		`"type":"standard","types":["standard","draft","custom"],"minGames":3,"rows":[` +
+		`"type":"standard","types":["standard","draft","custom"],"minGames":3,"activeGames":0,"activeDays":0,"rows":[` +
 		`{"rank":1,"name":"Delta","games":4,"wins":4,"losses":0,"shaper":"Fenmore"},` +
 		`{"rank":2,"name":"Bravo","games":3,"wins":3,"losses":0,"shaper":"Fenmore"},` +
 		`{"rank":3,"name":"Alpha","games":12,"wins":7,"losses":5,"shaper":"Ember","rating":1620}],"more":false}`
@@ -363,7 +363,7 @@ func TestSiteDataLeaderboard(t *testing.T) {
 	f.d.byRating, f.d.minGames = false, 10
 	got = asJSON(t, lb(site.LeaderboardQuery{N: 50}), nil)
 	want = `{"version":1,"serverTime":` + strconv.FormatInt(historyNow.Unix(), 10) + `,"ranking":"wins","type":"",` +
-		`"types":[],"minGames":10,"rows":[` +
+		`"types":[],"minGames":10,"activeGames":0,"activeDays":0,"rows":[` +
 		`{"rank":1,"name":"Alpha","games":12,"wins":7,"losses":5,"shaper":"Ember"},` +
 		`{"rank":2,"name":"Bravo","games":10,"wins":3,"losses":7,"shaper":"Fenmore"}],"more":false}`
 	if got != want {
@@ -374,6 +374,57 @@ func TestSiteDataLeaderboard(t *testing.T) {
 	}
 	v, err = f.d.Leaderboard(site.LeaderboardQuery{N: 50, Type: "draft"})
 	wantDataError(t, "by wins, draft", v, err, 400, "ranks by wins")
+}
+
+// The leaderboard with the activity rule (LBACTIVE): only the accounts the rule names are listed, in both rankings and
+// every type, the ranks counted among them; the answer names the rule's numbers; a failing rule is an error.
+func TestSiteDataLeaderboardActive(t *testing.T) {
+	f := newSiteFix(t, true)
+	var asked []string
+	f.d.activeGames, f.d.activeDays = 3, 28
+	f.d.active = func(excludeFrom string) (map[int64]bool, error) {
+		asked = append(asked, excludeFrom)
+		return map[int64]bool{f.ids[0]: true}, nil // Alpha only
+	}
+	got := asJSONf(t)(f.d.Leaderboard(site.LeaderboardQuery{N: 50}))
+	want := `{"version":1,"serverTime":` + strconv.FormatInt(historyNow.Unix(), 10) + `,"ranking":"rating",` +
+		`"type":"standard","types":["standard","draft","custom"],"minGames":3,"activeGames":3,"activeDays":28,"rows":[` +
+		`{"rank":1,"name":"Alpha","games":12,"wins":7,"losses":5,"shaper":"Ember","rating":1620}],"more":false}`
+	if got != want {
+		t.Errorf("standard:\n got %s\nwant %s", got, want)
+	}
+	if v, err := f.d.Leaderboard(site.LeaderboardQuery{N: 50, Type: "draft"}); err != nil ||
+		len(v.(siteLeaderboard).Rows) != 1 || v.(siteLeaderboard).Rows[0].Name != "Alpha" {
+		t.Errorf("draft: %+v %v", v, err)
+	}
+	f.d.active = func(string) (map[int64]bool, error) { return map[int64]bool{f.ids[1]: true}, nil } // Bravo only
+	f.d.byRating, f.d.minGames = false, 10
+	if v, err := f.d.Leaderboard(site.LeaderboardQuery{N: 50}); err != nil || len(v.(siteLeaderboard).Rows) != 1 ||
+		v.(siteLeaderboard).Rows[0].Name != "Bravo" || v.(siteLeaderboard).Rows[0].Rank != 1 {
+		t.Errorf("by wins: %+v %v", v, err)
+	}
+	if len(asked) != 2 || asked[0] != "" || asked[1] != "" {
+		t.Errorf("the rule was asked for %q, want now twice", asked)
+	}
+	f.d.active = func(string) (map[int64]bool, error) { return nil, errors.New("disk full") }
+	if _, err := f.d.Leaderboard(site.LeaderboardQuery{N: 50}); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("a failing rule: %v", err)
+	}
+}
+
+// newSiteData takes the activity rule's numbers and its accounts from the Blaze server: off (0 games) names none.
+func TestNewSiteDataActive(t *testing.T) {
+	bz := &blaze.Server{LeaderboardActiveGames: 3, LeaderboardActiveDays: 28}
+	if d := newSiteData(bz, nil, nil); d.activeGames != 3 || d.activeDays != 28 || d.active == nil {
+		t.Errorf("on: %d %d %v", d.activeGames, d.activeDays, d.active == nil)
+	}
+	bz.LeaderboardActiveGames = 0
+	if d := newSiteData(bz, nil, nil); d.activeGames != 0 || d.activeDays != 0 {
+		t.Errorf("off: %d %d", d.activeGames, d.activeDays)
+	}
+	if only, err := bz.LeaderboardActive(""); only != nil || err != nil { // off and no store: everyone
+		t.Errorf("off: %v %v", only, err)
+	}
 }
 
 // Without a store: games, games/{id} and the leaderboard answer 503.

@@ -77,6 +77,9 @@ type Policy struct {
 	// server that checks passwords lets such a login give an account that This PC made without a password its first
 	// password; from anywhere else that account is refused, so nobody else can take it over.
 	ThisMachine func(netip.Addr) bool
+	// TokenLife is how long a kept login (the launcher's "Stay logged in", tokens.go) lives after its last use: 0 =
+	// DefaultTokenDays, TokenLifeOff = none issued or taken. dgserver --login-token-days sets it.
+	TokenLife time.Duration
 }
 
 // SignupFact is the sign-up mode as a server's tunnel tells it (tunnel.FactSignup): open, invite, closed, or local
@@ -440,7 +443,8 @@ func ResetPassword(st *store.Store, name string) (store.Credentials, string, err
 	if err != nil {
 		return c, "", err
 	}
-	return c, pw, st.SetPassword(c.UserID, h)
+	_, err = st.ChangePassword(c.UserID, h) // its kept logins end too (LAUNCH5)
+	return c, pw, err
 }
 
 // SetStatus sets the account's status (active, disabled, banned, deleted).

@@ -24,6 +24,11 @@ type folderMaps struct {
 	loaded bool
 	// left are the packages left out by a rule check, by map name (lower case): why (MapLine)
 	left map[string]string
+
+	// Setup.MapSet (mapset.go): off are the packages that pass but the set leaves out, absent the set's names the
+	// folder has no package for, read every package that read (an archive of any of them is the setup's own)
+	off, read []mapc.Package
+	absent    []string
 }
 
 // mapsRead reads Setup.Maps: the packages (mapc.ReadFolder), each checked with every rule (mapc.Check) against the
@@ -36,6 +41,7 @@ func (s *Setup) mapsRead() *folderMaps {
 	s.maps.built = map[string][]byte{}
 	s.maps.left = map[string]string{}
 	pkgs, errs := mapc.ReadFolder(s.Maps)
+	s.maps.read = pkgs
 	s.maps.any = len(pkgs)+len(errs) > 0
 	s.maps.errs = errs
 	for i, p := range pkgs {
@@ -60,6 +66,7 @@ func (s *Setup) mapsRead() *folderMaps {
 			}
 		}
 	}
+	s.maps.applySet(s.MapSet) // the launcher's set: only its maps are installed (nil: every package)
 	return &s.maps
 }
 
@@ -98,10 +105,12 @@ func (s *Setup) lobbyMap() string {
 // lobbyMaps are the maps folder's installed maps for the copy's locale package: each gets its line in
 // FE_CustomGameLobby, by which the patched client names it in the custom lobby and the game browser (exepatch's
 // maptable). The developers' Python setup takes every package whose map.json reads (patch_locale.py's folder_maps), so
-// only a package that fails a rule differs (a line nobody asks for).
+// only a package that fails a rule differs (a line nobody asks for). A map the launcher's set leaves out (MapSet) keeps
+// its line: the game browser still names the map of a game the player can't join (text only, no files).
 func (s *Setup) lobbyMaps() []localepatch.Map {
 	var out []localepatch.Map
-	for _, p := range s.mapsRead().pkgs {
+	fm := s.mapsRead()
+	for _, p := range fm.passing() {
 		out = append(out, localepatch.Map{Name: p.Map.Name, Display: p.Map.Display})
 	}
 	return out
@@ -116,6 +125,10 @@ func (s *Setup) stepFolderMaps(where, copy string) {
 	fm := s.mapsRead()
 	for _, err := range fm.errs {
 		s.report(Skipped, where+" maps", "left out: "+err.Error())
+	}
+	if s.MapSet != nil { // the launcher's set: its maps built, the others' archives removed, a record (mapset.go)
+		s.stepMapSet(where, copy)
+		return
 	}
 	for i, p := range fm.pkgs {
 		s.stepFolderMap(fmt.Sprintf("%s %s", where, p.Map.Name), copy, i)

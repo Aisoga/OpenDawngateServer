@@ -63,7 +63,7 @@ func TestSessionHelloFlags(t *testing.T) {
 	}
 	// unknown bits are dropped, a missing flags byte is an error
 	odd := h.encode()
-	odd[len(odd)-1] = 0xFE
+	odd[len(odd)-1] = 0xFC // bits 2-7 (bit 1 is flagContentChosen since LAUNCH2a: TestSessionHelloContentChosen)
 	r := bytes.NewReader(odd)
 	ver, _, _ := readHello(r)
 	if back, err := readSessionHello(r, ver); err != nil || back.flags != 0 {

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 32.5 180 180" width="512" height="512">
+  <title>OpenDawngate</title>
+  <!-- The gate at dawn: the project's own emblem (the programs' icon, dawngate.ico, drawn as vectors). -->
+  <defs>
+    <radialGradient id="light" cx="128" cy="146" r="66" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff07a"/><stop offset=".4" stop-color="#fecb32"/><stop offset=".78" stop-color="#fda61d"/><stop offset="1" stop-color="#fd8d16"/></radialGradient>
+    <radialGradient id="glow" cx="128" cy="140" r="56" gradientUnits="userSpaceOnUse"><stop offset=".5" stop-color="#e8680c" stop-opacity=".85"/><stop offset=".68" stop-color="#c8560f" stop-opacity=".38"/><stop offset="1" stop-color="#a0440f" stop-opacity="0"/></radialGradient>
+    <g id="side">
+      <path d="M110.3 54.5 L115.3 73 A45.8 45.8 0 0 0 85.7 99.7 H66.7 V83 Z"/>
+      <path d="M57.8 103 H89.1 V108.3 L84 112.4 V155.7 L86.3 159 V168.2 L64.5 189 H52.3 V177 L58.3 171.6 V163.7 L62.9 159.2 L64.6 112.4 L57.8 108.3 Z"/>
+      <path fill="#000" fill-opacity=".36" d="M64.5 112.2 H84 V115.2 H64.5 Z M58.3 168.2 H86.3 L82.5 171.8 H58.3 Z"/>
+    </g>
+  </defs>
+  <circle cx="128" cy="140" r="56" fill="url(#glow)"/>
+  <g fill="#b9aa99">
+    <path d="M128 36 L142.3 48 L134.7 78.5 H121.3 L113.7 48 Z"/>
+    <use href="#side"/><use href="#side" transform="matrix(-1 0 0 1 256 0)"/>
+  </g>
+  <path fill="url(#light)" d="M89.5 149 Q94 146.6 98.8 145.8 A29.7 29.7 0 1 1 157.2 145.8 Q162 146.6 166.5 149 H143 L195 199.8 H170.5 L136.5 149 H132.7 L147 208.8 H109 L123.3 149 H119.5 L85.5 199.8 H61 L113 149 Z"/>
+</svg>

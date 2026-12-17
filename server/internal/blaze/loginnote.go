@@ -127,6 +127,9 @@ func (s *Server) contentNoticeFor(c *Conn, a store.Account, p store.Persona) str
 	case s.Accounts.LocalTrust:
 		s.Log.Logf("blaze", "%s; not told: This PC (--local-trust)", head)
 		return ""
+	case contentChosen(c): // LAUNCH2a: what the copy lacks is the player's choice in the launcher
+		s.Log.Logf("blaze", "%s; not told: the player chose this server's content in Start-Client's launcher (its hello)", head)
+		return ""
 	case len(skins)+len(maps) == 0:
 		s.Log.Logf("blaze", "%s; not told: nothing a restart is known to fix", head)
 		return ""

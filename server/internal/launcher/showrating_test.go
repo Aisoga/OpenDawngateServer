@@ -17,12 +17,13 @@ func TestRatingKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"rating_leaderboard", "show_rating"} {
+	for _, k := range []string{"rating_leaderboard", "show_rating", "leaderboard_active_games", "leaderboard_active_days"} {
 		if !slices.Contains(serverKeys, k) {
 			t.Errorf("%s isn't a known key", k)
 		}
 	}
-	if got := strings.Join(RatingFlags(cfg), " "); got != "--rating-leaderboard=on --show-rating=on" {
+	if got := strings.Join(RatingFlags(cfg), " "); got != "--rating-leaderboard=on --show-rating=on "+
+		"--leaderboard-active-games=3 --leaderboard-active-days=28" {
 		t.Errorf("the template's flags: %s", got)
 	}
 	for _, k := range []string{"rating_leaderboard", "show_rating"} {
@@ -33,6 +34,19 @@ func TestRatingKeys(t *testing.T) {
 		}
 		if code := dgserver.Run(append(RatingFlags(Config{k: "maybe"}), "--print-ports"), dgserver.Hooks{}); code != 2 {
 			t.Errorf("%s = maybe: exit %d", k, code)
+		}
+	}
+	// LBACTIVE: the activity rule's numbers, checked by dgserver
+	for k, vals := range map[string][2][]string{
+		"leaderboard_active_games": {{"0", "3", "1000"}, {"-1", "1001", "three"}},
+		"leaderboard_active_days":  {{"1", "28", "3650"}, {"0", "3651", "4w"}},
+	} {
+		for i, want := range []int{0, 2} {
+			for _, v := range vals[i] {
+				if code := dgserver.Run(append(RatingFlags(Config{k: v}), "--print-ports"), dgserver.Hooks{}); code != want {
+					t.Errorf("%s = %s: exit %d, want %d", k, v, code, want)
+				}
+			}
 		}
 	}
 	if f := RatingFlags(Config{"address": "127.0.0.1"}); len(f) != 0 {

@@ -52,8 +52,8 @@ func TestHistorySeed(t *testing.T) {
 	if err != nil || len(mine) != 12 {
 		t.Fatalf("the player's matches: %d, %v", len(mine), err)
 	}
-	// PROFILE2: the stored profile (All Modes) holds the 11 matches that weren't made Unrated (the eighth was)
-	if acct, _, _ := st.PersonaByID(me.ID); acct.Stats[progress.PlayerStats]["PLAYED"] != "11" || len(acct.History.Shapers) == 0 {
+	// PROFILE2: the stored profile (All Modes) holds the 12 matches, the eighth, made Unrated, too (UNRATEDPROFILE)
+	if acct, _, _ := st.PersonaByID(me.ID); acct.Stats[progress.PlayerStats]["PLAYED"] != "12" || len(acct.History.Shapers) == 0 {
 		t.Errorf("the seeded profile: %v, shapers %v", acct.Stats[progress.PlayerStats], acct.History.Shapers)
 	}
 	for id := int64(1); id <= 12; id++ {

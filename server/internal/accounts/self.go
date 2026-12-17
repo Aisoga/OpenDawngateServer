@@ -48,7 +48,7 @@ func Authenticate(st *store.Store, name, password string) (store.Credentials, Re
 }
 
 // ChangePassword gives the account a new password chosen by its player (the website): the old one must be right and
-// the new one keep the rules. The old one stops working at once.
+// the new one keep the rules. The old one stops working at once, and so do the account's kept logins (LAUNCH5).
 func ChangePassword(st *store.Store, name, old, password string) Result {
 	cred, r := Authenticate(st, name, old)
 	if r.Code != 0 {
@@ -58,13 +58,18 @@ func ChangePassword(st *store.Store, name, old, password string) Result {
 		return refuseField(FieldNew, c, "account %d: the new password breaks the rules (%d characters)", cred.UserID, len([]rune(password)))
 	}
 	h, err := Hash(password)
+	ended := 0
 	if err == nil {
-		err = st.SetPassword(cred.UserID, h)
+		ended, err = st.ChangePassword(cred.UserID, h) // its kept logins end too (LAUNCH5)
 	}
 	if err != nil {
 		return refuse(CodeSystem, "account %d: storing the new password: %v", cred.UserID, err)
 	}
-	return Result{Note: fmt.Sprintf("account %d changed its password", cred.UserID)}
+	note := ""
+	if ended > 0 {
+		note = fmt.Sprintf(" (%d kept login(s) ended)", ended)
+	}
+	return Result{Note: fmt.Sprintf("account %d changed its password%s", cred.UserID, note)}
 }
 
 // DeleteAccount deletes the account by its player's wish (the website, confirmed by the password): its personal data

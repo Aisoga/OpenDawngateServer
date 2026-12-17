@@ -9,10 +9,8 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"dawngate/server/internal/mapedit"
@@ -52,6 +50,12 @@ gateway_port =
 ; then trusts it without stopping at the key's fingerprint. A key that differs from one you trusted before is not taken
 ; (the login screen shows KEY CHANGED). Empty: compare the fingerprint at the first login.
 gateway_pin =
+
+; The launcher: on (the default) opens the launcher's window before the game, with your servers: pick one, add, remove
+; or check their keys, choose its maps and skins, log in, then Play; the game's exit brings the window back, and
+; closing it ends Start-Client. off starts the game at once, with the server picker on its login screen. picker = off
+; and tunnel = off turn it off.
+launcher = on
 
 ; The server picker on the game's login screen: SERVER above the login lists your servers (the list is
 ; Dawngate-Data\servers\bookmarks.json), and you add or remove servers there. auto (the default) and on use it
@@ -120,7 +124,7 @@ var oldClientComments = map[string][][]string{
 		"; network) can't be picked: Start-Client then plays on it directly."}},
 }
 
-var clientKeys = []string{"server", "folder", "zip", "tunnel", "gateway_port", "picker", "local_trust", "update_check",
+var clientKeys = []string{"server", "folder", "zip", "tunnel", "gateway_port", "picker", "local_trust", "update_check", LauncherKey,
 	DiscordKey, DiscordAppIDKey, DiscordJoinKey,
 	GatewayPinKey}
 
@@ -163,6 +167,13 @@ func RunClient(args []string, o IO) int {
 	discordJoinFlag := fs.String("discord-join", "", "Join from Discord: on (the default) or off (Start-Client.ini discord_join)")
 	skinDownloadFlag := fs.String("skin-download", "", "skin delivery: on (the default) downloads the custom skins a server offers that the skins folder lacks, at the start from the server played on last and at the login, off never (Start-Client.ini skin_download)")
 	mapDownloadFlag := fs.String("map-download", "", "map delivery: on (the default) downloads a server's maps this copy lacks, at the start from the server played on last and at the login, off never (Start-Client.ini map_download)")
+	launcherFlag := fs.String("launcher", "", "the launcher: on (the default) opens the launcher's window before the game where you pick the server and press Play, "+
+		"off starts the game at once with the server picker on its login screen (Start-Client.ini launcher)")
+	launcherAddr := fs.String("launcher-addr", DefaultLauncherAddr, "the address the launcher's page is served on (this PC only)")
+	launcherURLFile := fs.String(LauncherURLFlag, "", "test hook: write the launcher's page address with its token into this file (a test client drives the page)")
+	coverNotes := fs.Bool(LoginNotesFlag, false, "test hook: in launcher mode the login screen's cover notes its facts in the game's log (asserts on purpose; tests only)")
+	coverOff := fs.Bool(LoginCoverOffFlag, false, "test hook: in launcher mode leave the login screen's cover off (the game's own form shows and nothing logs in; a control run)")
+	loginHold := fs.Int(LoginHoldFlag, 0, "test hook: in launcher mode hold each game's first login this many seconds before passing it on (the login screen's cover stays up for a picture)")
 	var ed editorOptions
 	fs.BoolVar(&ed.on, "editor", false, "the map editor instead of the game: its page in the browser, the game started by its Test button (Map Editor.cmd)")
 	fs.StringVar(&ed.addr, "editor-addr", DefaultEditorAddr, "--editor: the address the map editor's page is served on (this PC only)")
@@ -197,6 +208,14 @@ func RunClient(args []string, o IO) int {
 		}
 		fmt.Fprintf(o.Out, "  editor   the map editor (its page %s)\n", ed.pages)
 	}
+	if !ed.on && !*check && !*setupOnly {
+		// a second start while the launcher runs brings its window forward
+		pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
+		if on, err := launcherSetting(*launcherFlag, pre, *nonInteractive); err == nil && on && focusRunningLauncher(*launcherAddr) {
+			fmt.Fprintln(o.Out, "The launcher runs already: its window is brought forward.")
+			return 0
+		}
+	}
 	if *lane == "" && !*check && clientRunning() {
 		// a second Start-Client (e.g. Discord starting it for a Join while the game runs) changes nothing: the running
 		// one keeps the server list in memory and would write over what this one wrote
@@ -227,13 +246,22 @@ func RunClient(args []string, o IO) int {
 	for _, f := range update.CleanOld(o.ExeDir) { // what an update left: the old program, cut-short temporary files
 		fmt.Fprintf(o.Out, "  update   %s deleted (left by the update)\n", f)
 	}
-	if code, ran, err := offerUpdate(o, in, updateOptions{args: args, check: *check, setupOnly: *setupOnly,
-		nonInteractive: *nonInteractive, lane: *lane, setting: ccfg["update_check"], root: l.Root}); err != nil {
+	updOpts := updateOptions{args: args, check: *check, setupOnly: *setupOnly, nonInteractive: *nonInteractive, lane: *lane,
+		setting: ccfg["update_check"], root: l.Root}
+	updOpts.page = launcherPageWanted(*launcherFlag, ccfg, scfg, *nonInteractive, ed.on || *check || *setupOnly, *pickerFlag, *tunnelFlag)
+	if !updOpts.page {
+		showOwnConsole(true) // no launcher's window: the console is the program's face (hidden at a double-click until here)
+	}
+	if code, ran, err := offerUpdate(o, in, updOpts); err != nil {
 		return o.fail("%v", err)
 	} else if ran {
 		return code
 	}
 	pickerSet, err := pickerSetting(firstNonEmpty(*pickerFlag, ccfg["picker"]))
+	if err != nil {
+		return o.fail("%v", err)
+	}
+	launcherOn, err := launcherSetting(*launcherFlag, ccfg, *nonInteractive)
 	if err != nil {
 		return o.fail("%v", err)
 	}
@@ -277,6 +305,50 @@ func RunClient(args []string, o IO) int {
 	if err := checkIniGatewayPin(ccfg); err != nil {
 		return o.fail("%v", err)
 	}
+	launcherCopy := false // the copy gets the launcher's login movie though the launcher doesn't run (--check, --setup-only)
+	if launcherOn {
+		// the launcher needs the front (picker mode): picker = off and tunnel = off keep their flows
+		switch {
+		case ed.on:
+			launcherOn = false
+		case (*check || *setupOnly) && pickerSet != PickerOff && mode != TunnelOff:
+			// no page, but the copy is the launcher's: its login movie, not the server picker's
+			launcherOn, launcherCopy, pickerSet = false, true, PickerOn
+		case *check || *setupOnly:
+			launcherOn = false
+		case pickerSet == PickerOff:
+			launcherOn = false
+			fmt.Fprintln(o.Out, "  launcher off (picker = off: the launcher needs the server picker's front; the game starts at once)")
+		case mode == TunnelOff:
+			launcherOn = false
+			fmt.Fprintln(o.Out, "  launcher off (tunnel = off: the launcher needs the tunnel; the game starts at once)")
+		default:
+			pickerSet = PickerOn
+		}
+	}
+	var early *firstPhase // the launcher's page before main: the update offer, the first start (launcherfirst.go)
+	firstZip := ""
+	if launcherOn {
+		interrupt := make(chan os.Signal, 1)
+		notifyInterrupt(interrupt)
+		updOn, _ := updateCheckSetting(ccfg["update_check"])
+		gs, _ := newGameSources(*gameSourceFlag, firstNonEmpty(ccfg[GameSourcesKey], scfg[GameSourcesKey]), gameCopiesSpace)
+		gs.noDownloadsDir = *lane != ""
+		fr := launcherFirstStart(firstConfig{o: o, clientIni: clientIni, root: l.Root, zipConf: firstNonEmpty(*zipFlag, ccfg["zip"], scfg["zip"]),
+			sources: gs, test: *lane != "" || *park, updateOn: updOn, update: updOpts, addr: *launcherAddr, urlFile: *launcherURLFile,
+			window: !*nonInteractive, profile: filepath.Join(l.Root, "launcher", "edge"), quit: interrupt})
+		stopInterrupt(interrupt)
+		if fr.done {
+			return fr.code
+		}
+		if early = fr.early; early != nil {
+			defer early.stop()
+		}
+		if fr.root != "" {
+			l = setup.Layout{Root: fr.root}
+		}
+		firstZip = fr.zip
+	}
 	named := *serverFlag
 	if named == "" && len(positional) > 0 {
 		named = positional[0]
@@ -287,6 +359,10 @@ func RunClient(args []string, o IO) int {
 		return o.fail("%v", err)
 	}
 	picker, server := choice.picker, choice.server
+	if launcherOn && !picker {
+		launcherOn = false
+		fmt.Fprintln(o.Out, "  launcher off (no server picker for this server; the game starts at once)")
+	}
 	if ed.on && !picker {
 		return o.fail("%v", errNoPicker)
 	}
@@ -403,7 +479,7 @@ func RunClient(args []string, o IO) int {
 
 	fmt.Fprintln(o.Out, "\nChecking the game copy (the first start makes it: about half a minute and 1.5 GB):")
 	zipConf := firstNonEmpty(*zipFlag, ccfg["zip"], scfg["zip"])
-	zipUsed := "" // the archive this start found (This PC's setup takes it again)
+	zipUsed := firstZip // the archive this start found (This PC's setup takes it again)
 	sources, err := newGameSources(*gameSourceFlag, firstNonEmpty(ccfg[GameSourcesKey], scfg[GameSourcesKey]), gameCopiesSpace)
 	if err != nil {
 		return o.fail("%v", err)
@@ -431,7 +507,8 @@ func RunClient(args []string, o IO) int {
 	// (skinset.ForPlayer; with skin downloads off only the player's own), read from the skins folder each time
 	newSetup := func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error) {
 		s := &setup.Setup{Layout: l, Out: out, FindZip: findZip, Manifest: manifest, WebDomain: webDomain,
-			DataSuffix: *lane, Picker: picker, Maps: MapsDir(o.ExeDir), SkipFailedMaps: skipFailedMaps}
+			DataSuffix: *lane, Picker: picker && !launcherOn && !launcherCopy, LoginAuto: picker && (launcherOn || launcherCopy), Maps: MapsDir(o.ExeDir),
+			SkipFailedMaps: skipFailedMaps}
 		dir, sel, err := PlayerSkinSetup(o.ExeDir, skinsOn)
 		if err != nil {
 			return nil, err
@@ -439,7 +516,14 @@ func RunClient(args []string, o IO) int {
 		setupSkins(s, dir, sel)
 		return s, nil
 	}
-	s, err := newSetup(o.Out, func() (string, error) {
+	setupOut := o.Out
+	if early != nil { // the page shows the setup's lines while it says the launcher gets ready
+		setupOut = io.MultiWriter(o.Out, firstSink{early})
+	}
+	s, err := newSetup(setupOut, func() (string, error) {
+		if zipUsed != "" { // the first start's archive
+			return zipUsed, nil
+		}
 		p, err := findZip()
 		if err == nil {
 			zipUsed = p
@@ -481,6 +565,9 @@ func RunClient(args []string, o IO) int {
 		return 0
 	}
 	if err != nil {
+		if early != nil {
+			early.fatal("The game copy is not ready: " + strings.ReplaceAll(lines(s.Bad()), "\n", "; ") + " " + setupAdvice(s.Bad(), l.Root))
+		}
 		return o.fail("The game copy is not ready:\n%s\n\n%s", lines(s.Bad()), setupAdvice(s.Bad(), l.Root))
 	}
 	var md *MapDownload
@@ -494,7 +581,7 @@ func RunClient(args []string, o IO) int {
 		if sd, sdWhy, err = skinDownloadSetting(*skinDownloadFlag, ccfg, o.ExeDir, o.Out); err != nil {
 			return o.fail("%v", err)
 		}
-		if !ed.on && (md != nil || sd != nil) {
+		if !ed.on && !launcherOn && (md != nil || sd != nil) { // the launcher fetches at Play, for the selected server
 			// the start's fetch: the last server's skins and maps before the game starts, so a returning player needs
 			// no extra restart (prefetch.go); its lines go into the front's log too
 			if _, ok := prefetchServer(bookmarks, preselect); ok {
@@ -526,7 +613,7 @@ func RunClient(args []string, o IO) int {
 		}
 		return 0
 	}
-	if !picker {
+	if !picker || launcherOn {
 		if err := RemoveServerList(l.ClientCopy()); err != nil {
 			return o.fail("The server list of an earlier start can't be removed: %v (is the game running?)", err)
 		}
@@ -543,7 +630,7 @@ func RunClient(args []string, o IO) int {
 		if flog.f == nil {
 			flog = openFrontLog(l)
 		}
-		stop, frontLogger, front, err := startFront(o, l, flog, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd)
+		stop, frontLogger, front, err := startFront(o, l, flog, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd, launcherOn)
 		if err != nil {
 			return o.fail("The server picker didn't start: %v", err)
 		}
@@ -596,8 +683,8 @@ func RunClient(args []string, o IO) int {
 		c.Game = game
 		fmt.Fprintln(o.Out, "  discord  not used by the map editor")
 		interrupt := make(chan os.Signal, 1)
-		signal.Notify(interrupt, os.Interrupt, syscall.SIGTERM)
-		defer signal.Stop(interrupt)
+		notifyInterrupt(interrupt)
+		defer stopInterrupt(interrupt)
 		return runEditor(o, ed, c, game, !*nonInteractive && *lane == "" && !*park, interrupt)
 	}
 	fmt.Fprintf(o.Out, "  discord  %s\n", dc.why)
@@ -614,6 +701,28 @@ func RunClient(args []string, o IO) int {
 	var presence func(pid int) func()
 	if dc.on {
 		presence = func(pid int) func() { return startPresence(dc, pid, tracker, presenceLog, onJoin) }
+	}
+	if launcherOn {
+		if *loginHold > 0 && joinFront != nil && joinFront.Launcher != nil {
+			joinFront.Launcher.Hold = time.Duration(*loginHold) * time.Second
+			fmt.Fprintf(o.Out, "  test hook: each game's first login is held %d s (--%s)\n", *loginHold, LoginHoldFlag)
+		}
+		if *coverOff {
+			fmt.Fprintf(o.Out, "  test hook: the login screen's cover stays off: the game's own form shows (--%s)\n", LoginCoverOffFlag)
+		}
+		if *coverNotes {
+			fmt.Fprintf(o.Out, "  test hook: the login screen's cover notes its facts in the game's log (--%s)\n", LoginNotesFlag)
+		}
+		interrupt := make(chan os.Signal, 1)
+		notifyInterrupt(interrupt)
+		defer stopInterrupt(interrupt)
+		return runLauncher(o, launcherRun{addr: *launcherAddr, urlFile: *launcherURLFile, window: !*nonInteractive, early: early,
+			profile: filepath.Join(l.Root, "launcher", "edge"), front: joinFront, selected: launcherSelected(bookmarks, preselect),
+			art: newLauncherArt(filepath.Join(l.Root, "launcher", "art"), l.ClientCopy(), SkinsDir(o.ExeDir)),
+			game: launcherPlayGame(launcherPlaySetup{o: o, l: l, newSetup: newSetup, findZip: pc.findZip, patchFor: patchFor, ca: ca,
+				bookmarks: bookmarks, md: md, sd: sd, log: flog.log, front: joinFront, park: *park, gameArgs: gameArgs,
+				presence: presence, checkOther: *lane == "", browser: !*nonInteractive, coverOff: *coverOff, coverNotes: *coverNotes}),
+			quit: interrupt})
 	}
 	return play(o, l, *park, gameArgs, presence)
 }
@@ -782,8 +891,8 @@ func play(o IO, l setup.Layout, park bool, args string, presence func(pid int) f
 		go g.Park(stop, prev, parkEvents(o.Out))
 	}
 	interrupt := make(chan os.Signal, 1)
-	signal.Notify(interrupt, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(interrupt)
+	notifyInterrupt(interrupt)
+	defer stopInterrupt(interrupt)
 	done := make(chan uint32, 1)
 	go func() {
 		code, _ := g.Wait()

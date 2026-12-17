@@ -48,7 +48,18 @@ One JSON object per line, at most 64 KiB, on TCP port **10039** (`dgserver --ui-
 | Client → server | `{"call":"lobby.setReady","args":{"ready":true}}` (`args` may be left out) |
 | Server → client | `{"event":"lobby.state","data":{"players":[{"name":"alpha","rating":1612},{"name":"bravo","ready":false}]}}` (`data` may be left out) |
 
-A connection starts with a handshake: `{"call":"hello","args":{"protocol":1,"name":"<the player's name>"}}`, answered by `{"event":"hello","data":{"protocol":1}}` or by `{"event":"refused","data":{"reason":"..."}}` and the connection's end. Right after the hello every connection gets the events of the server's `Greet` hook, before any other event: today `region.state` (the regions and the player's Preferred Region), `leaderboard.state` (the Leaderboard's tab) and `profile.state` (the Profile's game type), so a class that needs one has it at every connect and reconnect without a call. A class ignores events it has no handler for.
+A connection starts with a handshake: `{"call":"hello","args":{"protocol":1,"name":"<the player's name>"}}`, answered by `{"event":"hello","data":{"protocol":1}}` or by `{"event":"refused","data":{"reason":"..."}}` and the connection's end. Right after the hello every connection gets the events of the server's `Greet` hook, before any other event and in this order: `guided.state` (whether the player's next solo practice is guided), `region.state` (the regions and the player's Preferred Region), `leaderboard.state` (the Leaderboard's tab) and `profile.state` (the Profile's game type), so a class that needs one has it at every connect and reconnect without a call. A class ignores events it has no handler for.
+
+The areas whose state comes in the greeting, with the call that changes each:
+
+| Area | Event (server → class) | Call (class → server) | A refused or repeated call |
+|---|---|---|---|
+| `guided` | `guided.state` `{"on": true}`: the player's next solo practice is guided. On while the account has finished no match, unless the player chose otherwise. | `guided.set` `{"on": false}`: the player's tick or untick of the play screen's box. `on` must be a boolean. | Every call is answered with `guided.state` on all the player's connections, also when nothing changed or the call was refused. |
+| `region` | `region.state` `{"regions": [{"id", "name"}], "home", "selected"}` | `region.set` `{"id": "na"}`: one of the state's ids. | A refused call is answered with the unchanged state; the same id again with nothing. |
+| `leaderboard` | `leaderboard.state` `{"board", "boards": [...]}`: the Leaderboard's tab. | `leaderboard.select` `{"board": "draft"}`: one of the state's boards. | Answered with the state, like `guided.set`. |
+| `profile` | `profile.state` `{"mode", "modes": [...]}`: the Profile's game type. | `profile.select` `{"mode": "standard"}`: one of the state's modes. | Answered with the state, like `guided.set`. |
+
+`guided.state` is the first event of the greeting, so a class that has `region.state` without it knows that the server has no `guided` area: an older server, or one started with `--ftue-required`, where the original's first-time screen decides and `guided.set` is refused without an answer. The server reads the player's choice when it makes the practice game, and decides the game's first-time flag itself, whatever the client sends. The channel and the game's own connection are separate, so a class holds the click that starts a practice game until `guided.state` has answered its `guided.set`.
 
 A connection is ended for a malformed line, a line over the limit, a player's calls going over 10 a second (bursts of 20, counted over all that player's connections and across reconnects), no hello within 10 s, a name in the hello over 64 bytes, or not reading its events (64 queued). A player may hold up to 8 connections at once, so classes in different movies don't have to share one; every connection gets the player's events.
 

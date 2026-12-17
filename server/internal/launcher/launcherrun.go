@@ -118,7 +118,7 @@ func runLauncher(o IO, r launcherRun) int {
 		win.Store(r.early.win)
 		closed = r.early.win.Closed()
 	} else if r.window {
-		w := openAppWindow(o.Out, page.URL(), r.profile)
+		w := launcherOpenWindow(o.Out, page.URL(), r.profile)
 		win.Store(w)
 		closed = w.Closed()
 	} else {

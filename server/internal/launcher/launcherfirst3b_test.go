@@ -158,20 +158,16 @@ func TestFirstStartRepair(t *testing.T) {
 }
 
 // A repair with Dawngate.zip next to the program: no question (Check, then Set up); zip = keeps the console's way; a
-// whole copy has no page.
+// whole copy has no question either (its page stays in loading for the rest of the start).
 func TestFirstStartRepairZipFound(t *testing.T) {
 	exe, body := firstCase(t)
 	root := filepath.Join(exe, DefaultFolder)
 	copyDir := wholeCopy(t, root, body)
 	c := firstConfig{o: IO{ExeDir: exe, Out: io.Discard}, root: root, addr: fsPage + ":0"}
-	if res := launcherFirstStart(c); res.early != nil || res.done {
-		t.Errorf("a page for a whole copy: %+v", res)
-	}
+	noQuestion(t, "a whole copy", launcherFirstStart(c))
 	breakCopy(t, copyDir)
 	c.zipConf = filepath.Join(exe, "named", archive.GameZipName)
-	if res := launcherFirstStart(c); res.early != nil || res.done {
-		t.Errorf("a page with zip =: %+v", res)
-	}
+	noQuestion(t, "zip =", launcherFirstStart(c))
 	os.WriteFile(filepath.Join(exe, archive.GameZipName), body, 0o644)
 	url, n := zipServer(t, body)
 	r := newFirstRig(t, firstConfig{o: IO{ExeDir: exe}, root: root, sources: gameSources{list: []string{url}}, test: true})

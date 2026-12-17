@@ -64,3 +64,68 @@ func TestForPlayerChoice(t *testing.T) {
 		t.Errorf("no skins: %s server %q", names(sel.Dirs), sel.Server)
 	}
 }
+
+// TestForCopy: the set a copy holds, taken from the skins folder again, is the set the launcher's Play installed
+// there (ForPlayerChoice): the same packages in the same order, the same versions asked for, the same server. So a
+// setup with it after a Play changes nothing in the copy, where ForPlayer brings a switched-off skin back. A recorded
+// skin whose package is gone is left out; a copy without a record holds none.
+func TestForCopy(t *testing.T) {
+	dir := folder(t, map[string]string{"kindra_own": "", "kindra_mine": "", "kindra_a": "A (127.0.0.4)",
+		"kindra_b": "A (127.0.0.4)", "kindra_z": "B (127.0.0.9)"})
+	a := Set{Server: "A (127.0.0.4)", Skins: []Skin{{"kindra_b", ver("b")}, {"kindra_own", ver("e")}, {"kindra_a", ver("a")}}}
+	play, err := ForPlayerChoice(dir, a, func(n string) bool { return n == "kindra_a" }, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the copy's record after that Play's setup: every package of the set, with the version its build gave
+	rec := Set{Server: play.Server}
+	for _, d := range play.Dirs {
+		n := filepath.Base(d)
+		v := play.Want[n]
+		if v == "" {
+			v = ver("1") // a player's own package: its own version
+		}
+		rec.Skins = append(rec.Skins, Skin{n, v})
+	}
+	kept, err := ForCopy(dir, rec)
+	if err != nil || names(kept.Dirs) != names(play.Dirs) || kept.Server != play.Server || len(kept.Want) != len(play.Want) {
+		t.Fatalf("the kept set %s (server %q, want %v), Play's %s (server %q, want %v): %v", names(kept.Dirs), kept.Server,
+			kept.Want, names(play.Dirs), play.Server, play.Want, err)
+	}
+	for n, v := range play.Want {
+		if kept.Want[n] != v {
+			t.Errorf("the version asked of %s: %q, Play's %q", n, kept.Want[n], v)
+		}
+	}
+	if leftNames(kept.Left) != "kindra_a,kindra_z" || !strings.Contains(kept.Left[0].Why, "Play installs") {
+		t.Errorf("the kept set's left: %+v", kept.Left)
+	}
+	// ForPlayer (the start without the launcher) is another set: the switched-off skin is in it again
+	if err := WriteServer(dir, a); err != nil {
+		t.Fatal(err)
+	}
+	if old, _ := ForPlayer(dir); names(old.Dirs) == names(play.Dirs) {
+		t.Errorf("ForPlayer gives Play's set (%s): the test shows nothing", names(old.Dirs))
+	}
+	// a server that offers no skin: Play's set is the own packages under no server, and so is the kept one, whatever
+	// last_server.txt says
+	play, _ = ForPlayerChoice(dir, Set{Server: "C"}, nil, true)
+	rec = Set{Server: play.Server}
+	for _, d := range play.Dirs {
+		rec.Skins = append(rec.Skins, Skin{filepath.Base(d), ver("1")})
+	}
+	if kept, _ = ForCopy(dir, rec); names(kept.Dirs) != names(play.Dirs) || kept.Server != "" || len(kept.Want) != 0 {
+		t.Errorf("no server's skins: the kept set %s (server %q), Play's %s", names(kept.Dirs), kept.Server, names(play.Dirs))
+	}
+	// a recorded skin without its package, and no record at all
+	kept, _ = ForCopy(dir, Set{Skins: []Skin{{"kindra_gone", ver("2")}, {"kindra_mine", ver("1")}}})
+	if names(kept.Dirs) != "kindra_mine" || kept.Left[0].Name != "kindra_gone" || !strings.Contains(kept.Left[0].Why, "is gone") {
+		t.Errorf("a recorded skin without a package: %s, left %+v", names(kept.Dirs), kept.Left)
+	}
+	if kept, err = ForCopy(dir, Set{}); err != nil || len(kept.Dirs) != 0 || len(kept.Left) != 5 {
+		t.Errorf("no record: %v %s, %d left", err, names(kept.Dirs), len(kept.Left))
+	}
+	if kept, err = ForCopy(filepath.Join(dir, "missing"), rec); err != nil || len(kept.Dirs) != 0 {
+		t.Errorf("no skins folder: %v %s", err, names(kept.Dirs))
+	}
+}

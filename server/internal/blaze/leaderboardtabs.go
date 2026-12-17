@@ -69,10 +69,11 @@ func (s *Server) leaderboardStateOf(user int64) LeaderboardState {
 	return st
 }
 
-// greetUI is the UI channel's Greet: every new connection hears the player's Preferred Region (PREF1), Leaderboard
-// board (MMR2) and Profile mode (PROFILE2).
+// greetUI is the UI channel's Greet: every new connection hears the player's Guided experience (GUIDED1, guided.go:
+// first, and only on a server with that area), Preferred Region (PREF1), Leaderboard board (MMR2) and Profile mode
+// (PROFILE2).
 func (s *Server) greetUI(user int64) []uichannel.Greeting {
-	return append(s.regionGreeting(user),
+	return append(append(s.guidedGreeting(user), s.regionGreeting(user)...),
 		uichannel.Greeting{Event: EventLeaderboardState, Data: s.leaderboardStateOf(user)},
 		uichannel.Greeting{Event: EventProfileState, Data: s.profileStateOf(user)})
 }

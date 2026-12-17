@@ -91,6 +91,7 @@ struct Stats {
   unsigned created = 0, createFailed = 0, deployed = 0, deployFailed = 0;
   unsigned frontUpdates = 0, minions = 0;
   unsigned calls[6] = {};  // AssignLane, GetLane, ClosestLane, LaneCenterAndDirection, IsFirstTimePlayer, foreign
+  unsigned firstTimeYes = 0;  // IsFirstTimePlayer answered true (a human of a game with the first-time bit)
   unsigned exceptions = 0;
 };
 Stats g_st;
@@ -772,6 +773,7 @@ int __cdecl LuaIsFirstTimePlayer(void* L) {
     int index = -1;
     ftue = g_opt.ftue && (match::Descriptors() & kDescriptorIsFtue) && SehHumanCreature(SehArgId(L, 1), &index) &&
            index >= 0 && index < gb::kMaxPlayerIndexes && !IsBotIndex(index);
+    if (ftue) ++g_st.firstTimeYes;
   } else {
     ++g_st.calls[5];
   }
@@ -2372,6 +2374,13 @@ void OnLevelStarted(void* sim) {
   if (g_opt.lua) LoadApi(sim);
 }
 
+bool FacesFirstTimePlayer(int team) {
+  if (!g_opt.ftue || !match::Enabled() || !(match::Descriptors() & kDescriptorIsFtue)) return false;
+  for (const auto& tr : g_humanRoles)
+    if (tr.first != team && !tr.second.empty()) return true;
+  return false;
+}
+
 const std::vector<Bot>& EnsurePlayers(void* sim, const std::vector<Human>& humans, const std::vector<Human>& waiting) {
   if (g_planned) return g_bots;
   g_planned = true;
@@ -2383,6 +2392,15 @@ const std::vector<Bot>& EnsurePlayers(void* sim, const std::vector<Human>& human
         g_opt.teamSize, g_fillTeams, desc);
     return g_bots;
   }
+  // The start line's "ftue" is only the host's switch ([host] bot_ftue); whether this game's humans are first-time
+  // players is the game's own bit, which the server decides for a solo practice (the Guided experience).
+  Log("bots: first-time rules %s for this game's humans (descriptors 0x%X: the first-time bit 0x%X %s; [host] bot_ftue "
+      "%d): %s",
+      g_opt.ftue && (desc & kDescriptorIsFtue) ? "on" : "off", desc, kDescriptorIsFtue,
+      (desc & kDescriptorIsFtue) ? "set" : "not set", g_opt.ftue ? 1 : 0,
+      g_opt.ftue && (desc & kDescriptorIsFtue)
+          ? "the bots don't harass or gank a human and engage one only at low health"
+          : "the bots treat a human as any enemy");
   if (!CodeMatches(0x00915D30, kReflectBotDataBytes, sizeof kReflectBotDataBytes)) {
     Log("bots: LabsPlayer_ReflectBotData at 00915D30 has other bytes; no bot players");
     return g_bots;
@@ -2721,10 +2739,12 @@ void FormatStats(char* buf, std::size_t size) {
   std::snprintf(buf, size,
                 "bots %zu (team 1 %d, team 2 %d; created %u, failed %u), deployed %d (failed %u); lane fronts: updates %u, "
                 "minions %u,%s nBotHost calls: AssignLane %u, GetLane %u, ClosestLane %u, LaneCenterAndDirection %u, "
-                "IsFirstTimePlayer %u, other simulator %u; exceptions %u; BOTLANESPLIT lane changes kept %u, taken %u",
+                "IsFirstTimePlayer %u (yes %u), other simulator %u; exceptions %u; BOTLANESPLIT lane changes kept %u, "
+                "taken %u",
                 g_bots.size(), team[1], team[2], g_st.created, g_st.createFailed, deployed, g_st.deployFailed,
                 g_st.frontUpdates, g_st.minions, fronts.empty() ? " none;" : fronts.c_str(), g_st.calls[0], g_st.calls[1],
-                g_st.calls[2], g_st.calls[3], g_st.calls[4], g_st.calls[5], g_st.exceptions, g_splitKept, g_splitTaken);
+                g_st.calls[2], g_st.calls[3], g_st.calls[4], g_st.firstTimeYes, g_st.calls[5], g_st.exceptions,
+                g_splitKept, g_splitTaken);
   std::size_t len = std::strlen(buf);
   // every bot: lane, position, HP, level, the brain step's plan / phase / leaf; D6b: mission, gold, items
   if (!g_sim || len + 1 >= size) return;

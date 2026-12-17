@@ -109,14 +109,64 @@ std::string Describe(const Event& e) {
       std::snprintf(buf, sizeof buf, "resuming in %d s", e.seconds);
       break;
     case EventKind::kResumed:
-      std::snprintf(buf, sizeof buf, "resumed after %d s%s (team %d, %s)", e.seconds,
-                    e.atEnd ? " by the match's end" : "", e.team, left.c_str());
+      std::snprintf(buf, sizeof buf, "resumed after %d s%s (team %d, %s)%s", e.seconds,
+                    e.atEnd ? " by the match's end" : "", e.team, left.c_str(),
+                    e.held ? "; a tip still holds the match" : "");
       break;
     default:
       std::snprintf(buf, sizeof buf, "player %d (team %d) refused: %s%s", e.index, e.team, RefusalName(e.reason),
                     e.reason == Refusal::kTooEarly ? (", " + std::to_string(e.seconds) + " s to wait").c_str() : "");
       break;
   }
+  return buf;
+}
+
+const char* HoldKindName(HoldKind k) {
+  switch (k) {
+    case HoldKind::kHeld:
+      return "held";
+    case HoldKind::kReleased:
+      return "released";
+    default:
+      return "ignored";
+  }
+}
+
+const char* HoldWhyName(HoldWhy w) {
+  switch (w) {
+    case HoldWhy::kTipOpened:
+      return "tip opened";
+    case HoldWhy::kTipClosed:
+      return "tip closed";
+    case HoldWhy::kLimit:
+      return "limit";
+    case HoldWhy::kDisconnect:
+      return "disconnect";
+    case HoldWhy::kRejoin:
+      return "rejoin";
+    case HoldWhy::kEnd:
+      return "end";
+    case HoldWhy::kNotSolo:
+      return "not a solo practice";
+    case HoldWhy::kNotPlayer:
+      return "not the solo player";
+    case HoldWhy::kOff:
+      return "off";
+    case HoldWhy::kNotRunning:
+      return "not running";
+    case HoldWhy::kSpent:
+      return "limit reached";
+    default:
+      return "";
+  }
+}
+
+std::string Describe(const HoldEvent& e) {
+  char buf[120];
+  if (e.kind == HoldKind::kReleased)
+    std::snprintf(buf, sizeof buf, "released: player %d, %s, after %d s", e.index, HoldWhyName(e.why), e.seconds);
+  else
+    std::snprintf(buf, sizeof buf, "%s: player %d, %s", HoldKindName(e.kind), e.index, HoldWhyName(e.why));
   return buf;
 }
 
@@ -135,6 +185,21 @@ void PauseRules::AddSeat(int index, int team, SeatKind kind) {
   seat.team = kind == SeatKind::kSpectator ? 0 : team;
   seat.kind = kind;
   flags_.erase(index);  // a new client (a rejoin) starts with no tip open
+  if (index == spentIndex_) spentIndex_ = -1;
+  // GUIDED2: a held match is released at the next Tick (no output here): the holder's rejoin, or a second human
+  if (held_ && holdPending_ == HoldWhy::kNone)
+    holdPending_ = index == holdIndex_ ? HoldWhy::kRejoin : HoldWhy::kNotSolo;
+}
+
+int PauseRules::SoloIndex() const {
+  if (mode_ != GameMode::kPractice) return -1;
+  int index = -1, humans = 0;
+  for (const auto& kv : seats_)
+    if (kv.second.kind == SeatKind::kHuman) {
+      index = kv.first;
+      ++humans;
+    }
+  return humans == 1 ? index : -1;
 }
 
 bool PauseRules::TeamHasHumans(int team) const {
@@ -143,13 +208,7 @@ bool PauseRules::TeamHasHumans(int team) const {
   return false;
 }
 
-bool PauseRules::Solo() const {
-  if (mode_ != GameMode::kPractice) return false;
-  int humans = 0;
-  for (const auto& kv : seats_)
-    if (kv.second.kind == SeatKind::kHuman) ++humans;
-  return humans == 1;
-}
+bool PauseRules::Solo() const { return SoloIndex() >= 0; }
 
 int PauseRules::PausesLeft(int team) const {
   if (Solo()) return -1;
@@ -164,9 +223,72 @@ double PauseRules::PausedTotalS(double nowS) const {
   return t;
 }
 
-void PauseRules::SetCode(uint8_t code, Output* out) {
-  code_ = code;
-  if (out) out->codes.push_back(code);
+double PauseRules::HeldTotalS(double nowS) const {
+  double t = heldDoneS_;
+  if (held_ && nowS > holdAt_) t += nowS - holdAt_;
+  return t;
+}
+
+double PauseRules::FrozenTotalS(double nowS) const {
+  double t = frozenDoneS_;
+  if (frozen_ && nowS > frozenAt_) t += nowS - frozenAt_;
+  return t;
+}
+
+void PauseRules::SetCode(double nowS, uint8_t code, Output* out) {
+  playerCode_ = code;
+  Sync(nowS, out);
+}
+
+void PauseRules::Sync(double nowS, Output* out) {
+  const bool paused = state_ != State::kRunning;
+  const uint8_t code = paused ? playerCode_ : held_ ? kCodePaused : kCodeRunning;
+  if (code != code_) {
+    code_ = code;
+    if (out) out->codes.push_back(code);
+  }
+  const bool frozen = paused || held_;
+  if (frozen == frozen_) return;
+  frozen_ = frozen;
+  if (frozen)
+    frozenAt_ = nowS;
+  else if (nowS > frozenAt_)
+    frozenDoneS_ += nowS - frozenAt_;
+  if (out) out->clock = frozen ? 1 : 0;
+}
+
+void PauseRules::UpdateHold(double nowS, HoldWhy why, Output* out) {
+  const int index = SoloIndex();
+  const auto f = index >= 0 ? flags_.find(index) : flags_.end();
+  const bool open = f != flags_.end() && f->second != 0;
+  const bool want = s_.tipHold && running_ && open && index != spentIndex_;  // not s_.on: see pause.h
+  if (want == held_) return;
+  HoldEvent e;
+  if (want) {
+    held_ = true;
+    holdIndex_ = index;
+    holdAt_ = nowS;
+    ++holds_;
+    e.kind = HoldKind::kHeld;
+    e.index = index;
+    e.why = why;
+  } else {
+    const double length = nowS > holdAt_ ? nowS - holdAt_ : 0;
+    heldDoneS_ += length;
+    held_ = false;
+    e.kind = HoldKind::kReleased;
+    e.index = holdIndex_;
+    e.why = why;
+    e.seconds = static_cast<int>(std::lround(length));
+  }
+  if (out) out->holds.push_back(e);
+  Sync(nowS, out);
+}
+
+void PauseRules::OnDisconnect(double nowS, int index, Output* out) {
+  flags_.erase(index);
+  if (index == spentIndex_) spentIndex_ = -1;
+  if (held_ && index == holdIndex_) UpdateHold(nowS, HoldWhy::kDisconnect, out);
 }
 
 void PauseRules::Refuse(int index, int team, Refusal why, int seconds, Output* out) const {
@@ -185,12 +307,28 @@ void PauseRules::SetRunning(bool running, double nowS, Output* out) {
   if (running == running_) return;
   running_ = running;
   if (!running && state_ != State::kRunning) Resume(nowS, true, out);
+  // GUIDED2: a tip still open when the match starts to run holds it then; the end releases a hold
+  UpdateHold(nowS, running ? HoldWhy::kTipOpened : HoldWhy::kEnd, out);
 }
 
 bool PauseRules::OnMessage(double nowS, int index, uint8_t flags, Output* out) {
   uint8_t& last = flags_[index];
   if (flags != last) {  // the tips' request API: its flags changed
     last = flags;
+    if (!flags && index == spentIndex_) spentIndex_ = -1;  // a closed tip arms the limit again
+    const int solo = SoloIndex();
+    if (index == solo) UpdateHold(nowS, flags ? HoldWhy::kTipOpened : HoldWhy::kTipClosed, out);
+    if (flags && !held_ && out) {  // a tip opened and holds nothing: say why in the host's log
+      HoldEvent e;
+      e.kind = HoldKind::kIgnored;
+      e.index = index;
+      e.why = solo < 0         ? HoldWhy::kNotSolo
+              : index != solo  ? HoldWhy::kNotPlayer
+              : !s_.tipHold    ? HoldWhy::kOff
+              : !running_      ? HoldWhy::kNotRunning
+                               : HoldWhy::kSpent;
+      out->holds.push_back(e);
+    }
     return false;
   }
   OnRequest(nowS, index, out);
@@ -233,7 +371,7 @@ void PauseRules::OnRequest(double nowS, int index, Output* out) {
     e.index = index;
     e.team = team;
     e.left = PausesLeft(team);
-    e.seconds = s_.countdownS;
+    e.seconds = CountdownS();
     if (out) out->events.push_back(e);
     StartCountdown(nowS, out);
     return;
@@ -250,9 +388,8 @@ void PauseRules::OnRequest(double nowS, int index, Output* out) {
   otherNoticed_ = false;
   ++used_[team];
   ++pauses_;
-  SetCode(solo ? kCodePaused : (team == 1 ? kCodePausedTeam1 : kCodePausedTeam2), out);
+  SetCode(nowS, solo ? kCodePaused : (team == 1 ? kCodePausedTeam1 : kCodePausedTeam2), out);  // frozen (if not held)
   if (!out) return;
-  out->clock = 1;
   Event e;
   e.kind = EventKind::kPaused;
   e.index = index;
@@ -266,31 +403,41 @@ void PauseRules::OnRequest(double nowS, int index, Output* out) {
 void PauseRules::StartCountdown(double nowS, Output* out) {
   state_ = State::kCountdown;
   countdownAt_ = nowS;
-  if (s_.countdownS <= 0) {
+  if (CountdownS() <= 0) {  // none set, or a Game Tip holds the match (GUIDED2): nothing runs on after a countdown
     Resume(nowS, false, out);
     return;
   }
   countdownShown_ = s_.countdownS;
-  SetCode(CountdownCode(s_.countdownS), out);
+  SetCode(nowS, CountdownCode(s_.countdownS), out);
 }
 
 void PauseRules::Resume(double nowS, bool atEnd, Output* out) {
   const double length = nowS > pausedAt_ ? nowS - pausedAt_ : 0;
   pausedDoneS_ += length;
   state_ = State::kRunning;
-  SetCode(kCodeRunning, out);
+  SetCode(nowS, kCodeRunning, out);  // runs again, or 0x01 while a tip holds (GUIDED2)
   if (!out) return;
-  out->clock = 0;
   Event e;
   e.kind = EventKind::kResumed;
   e.team = pauseTeam_;
   e.left = PausesLeft(pauseTeam_);
   e.seconds = static_cast<int>(std::lround(length));
   e.atEnd = atEnd;
+  e.held = held_ && !atEnd;
   out->events.push_back(e);
 }
 
 void PauseRules::Tick(double nowS, Output* out) {
+  // GUIDED2: a hold that AddSeat ended (a rejoin, a second human), then the hold's safety limit
+  if (holdPending_ != HoldWhy::kNone) {
+    const HoldWhy why = holdPending_;
+    holdPending_ = HoldWhy::kNone;
+    UpdateHold(nowS, why, out);
+  }
+  if (held_ && nowS - holdAt_ >= HoldLimitS()) {
+    spentIndex_ = holdIndex_;
+    UpdateHold(nowS, HoldWhy::kLimit, out);
+  }
   if (state_ == State::kPaused) {
     const double paused = nowS - pausedAt_;
     const int other = 3 - pauseTeam_;
@@ -310,7 +457,7 @@ void PauseRules::Tick(double nowS, Output* out) {
         e.kind = EventKind::kAutoResume;
         e.team = pauseTeam_;
         e.left = PausesLeft(pauseTeam_);
-        e.seconds = s_.countdownS;
+        e.seconds = CountdownS();
         e.limit = static_cast<int>(std::ceil(s_.maxS));
         out->events.push_back(e);
       }
@@ -327,7 +474,7 @@ void PauseRules::Tick(double nowS, Output* out) {
   const int left = s_.countdownS - static_cast<int>(std::floor(since));
   if (left != countdownShown_ && left >= 1) {
     countdownShown_ = left;
-    SetCode(CountdownCode(left), out);
+    SetCode(nowS, CountdownCode(left), out);
     if (out) {
       Event e;
       e.kind = EventKind::kCountdown;
@@ -350,7 +497,14 @@ std::string PauseRules::Describe(double nowS) const {
                 s_.on ? "on" : "off", GameModeName(mode_), Solo() ? ", solo" : "", state,
                 state_ == State::kRunning ? "" : (" by team " + std::to_string(pauseTeam_)).c_str(), used(1).c_str(),
                 used(2).c_str(), pauses_, PausedTotalS(nowS));
-  return buf;
+  std::string line = buf;
+  if (!s_.tipHold) line += "; tip hold off";
+  if (holds_ > 0 || held_) {  // GUIDED2: the tips' holds, only once there was one
+    std::snprintf(buf, sizeof buf, "; %s; %d tip hold(s), %.1f s held", held_ ? "a tip holds" : "no tip holds", holds_,
+                  HeldTotalS(nowS));
+    line += buf;
+  }
+  return line;
 }
 
 }  // namespace pause

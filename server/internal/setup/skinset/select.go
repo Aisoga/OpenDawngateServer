@@ -126,6 +126,48 @@ func ForPlayerChoice(dir string, srv Set, off func(name string) bool, downloads 
 	return forPlayerFrom(dir, srv, len(srv.Skins) > 0, nil, downloads, off)
 }
 
+// ForCopy is the set a player copy holds already (rec: the copy's record, ReadCopy), taken from the skins folder dir
+// again: the record's skins in its order, each a package of the folder (a delivered one with the recorded version as
+// the version its build must give, as ForPlayer's), under the record's server. A recorded skin whose package is gone
+// from the folder is left out, and so is every package the record doesn't name. Start-Client's launcher builds it at
+// its start (and for --check): the copy keeps what the last Play installed, and the next Play installs the selected
+// server's set (ForPlayerChoice), so the two don't undo each other. An empty record (or none: the zero Set) is no
+// skin at all.
+func ForCopy(dir string, rec Set) (Selection, error) {
+	sel := Selection{Dir: dir, Server: rec.Server, Want: map[string]string{}}
+	all, err := packages(dir)
+	if err != nil {
+		return sel, err
+	}
+	byName := map[string]pkg{}
+	for _, p := range all {
+		byName[p.name] = p
+	}
+	used := map[string]bool{}
+	for _, k := range rec.Skins {
+		p, ok := byName[k.Name]
+		if !ok {
+			sel.Left = append(sel.Left, Left{k.Name, "in the game copy, but its package is gone from " + dir +
+				" (the launcher's Play installs the selected server's skins)"})
+			continue
+		}
+		used[p.name] = true
+		sel.Dirs = append(sel.Dirs, p.dir)
+		if p.delivered {
+			sel.Want[p.name] = k.Version
+		}
+	}
+	for _, p := range all {
+		if !used[p.name] {
+			sel.Left = append(sel.Left, Left{p.name, keptWhy})
+		}
+	}
+	return sel, nil
+}
+
+// keptWhy is the reason a package is left out by ForCopy.
+const keptWhy = "not in the game copy now: the launcher's Play installs the selected server's skins and your own"
+
 // switchedOffWhy is the reason a skin is left out by ForPlayerChoice's off.
 const switchedOffWhy = "switched off for %s in the launcher; the package stays in the skins folder"
 

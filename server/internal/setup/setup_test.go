@@ -336,8 +336,9 @@ func TestClientForAnotherServer(t *testing.T) {
 	// UI channel (the copy's own server, not the default: a class dialling the default would reach nobody)
 	if b, err := os.ReadFile(filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.Collection.Rel))); err != nil {
 		t.Errorf("%s: %v", moviepatch.Collection.What, err)
-	} else if a, err := snap.Parse(b); err != nil || len(a.Entries) != 5 || a.Entries[1].Name != moviepatch.ItemsPath ||
-		a.Entries[2].Name != moviepatch.ChannelPath || a.Entries[4].Name != moviepatch.HudScaleSettingsPath {
+	} else if a, err := snap.Parse(b); err != nil || len(a.Entries) != 6 || a.Entries[1].Name != moviepatch.ItemsPath ||
+		a.Entries[2].Name != moviepatch.ChannelPath || a.Entries[4].Name != moviepatch.HudScaleSettingsPath ||
+		a.Entries[5].Name != moviepatch.WelcomeTipSettingsPath {
 		t.Errorf("%s: %v, %d entries", moviepatch.Collection.What, err, len(a.Entries))
 	} else if c, err := a.Read(a.Entries[2]); err != nil || string(c) != "dawngate-channel\t1\nhost\t192.168.1.20\nport\t10039\nend\n" {
 		t.Errorf("the channel file: %q, %v", c, err)

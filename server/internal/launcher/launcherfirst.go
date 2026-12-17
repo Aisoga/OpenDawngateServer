@@ -40,9 +40,14 @@ import (
 //	            runLauncher's (main), on the same address with the same token and window
 //	failed      the start failed after the first start (its text); Quit or the window's close ends Start-Client
 //
-// A zip found in the usual places skips the question: the page opens in setup (Check, Set up). A repair restores only
+// The page is served and its window opened at once, in loading, before anything slow: the look for a newer release
+// and for the player copy, then the rest of the start (the copy's setup with its lines and a bar, the front), so a
+// start never runs with nothing on the screen. A start that can't go on says why on the page (failed): another client
+// already running, the setup folder held by another setup, a copy that isn't ready (RunClient's fail, IO.onFail).
+//
+// A zip found in the usual places skips the question: the page goes to setup (Check, Set up). A repair restores only
 // the missing files, after the zip has passed its check (nothing of the copy changes before). With a whole player copy
-// and no update to offer nothing changes: the page opens in main (LAUNCH1). Nothing is downloaded before the player's
+// and no update to offer the page stays in loading until it is main's (LAUNCH1). Nothing is downloaded before the player's
 // confirm, and only from the addresses the page showed (the typed one, then the rest of the list); a test run
 // (--test-lane, --test-park) downloads only from a loopback address. launcher = off keeps the console's question and
 // AskZip unchanged (gamezip.go, server.go zipFinder).
@@ -98,11 +103,13 @@ type firstConfig struct {
 	window    bool   // open the window (false: --non-interactive, a test client drives the page)
 	profile   string // Edge's profile folder
 	quit      <-chan os.Signal
+	// blocked: this start can't go on (another client runs already): the page says so and Start-Client ends
+	blocked string
 }
 
 // firstResult is the first start's outcome for RunClient.
 type firstResult struct {
-	early *firstPhase // the page, handed to runLauncher (nil: none was needed)
+	early *firstPhase // the page, handed to runLauncher (nil only with done)
 	root  string      // the setup folder the player chose ("" = the configured one)
 	zip   string      // the archive the copy came from ("" = none)
 	done  bool        // Start-Client ends now with code (Quit, the window closed, the update's new program ran)
@@ -132,6 +139,8 @@ type pageFirst struct {
 	Repair  string `json:"repair"`
 	Profile string `json:"profile"`
 	Replace string `json:"replace"`
+	// Ready: how far the copy's setup is while the page says loading, in percent (-1: not begun, the bar just runs)
+	Ready int `json:"ready"`
 }
 
 // firstPageState is GET /api/state's answer before main: the fields the page's script reads in every state, and first.
@@ -173,6 +182,7 @@ type firstPhase struct {
 	repair   string // the configured folder's copy misses files: the page's lead says so
 	profile  string // the window's Edge profile folder (made under the configured folder before the question)
 	replace  string // the wrong Dawngate.zip next to the program
+	items    int    // the lines of the copy's setup so far (loading's bar)
 	decide   chan firstDecision
 	answer   chan bool
 	quit     chan struct{}
@@ -227,33 +237,16 @@ type offeredUpdate struct {
 	own string
 }
 
-// launcherFirstStart runs the page before main when the start needs it (an update to offer, no player copy); the page
-// then stays up for runLauncher. Without either it returns firstResult{} at once.
+// launcherFirstStart serves the page before main and opens its window at once (loading), then looks behind it for an
+// update to offer and for the player copy: with either the page asks (update, first) or works (setup) as the states
+// above say; without, it stays in loading. The page then stays up for runLauncher (firstResult.early).
 func launcherFirstStart(c firstConfig) firstResult {
-	need, found, gaps := needsFirstStart(c)
-	var upd *offeredUpdate
-	if c.updateOn {
-		if src, r, own, ok := findUpdate(c.o, c.update); ok {
-			upd = &offeredUpdate{src: src, r: r, own: own}
-		}
-	}
-	if !need && upd == nil {
-		return firstResult{}
-	}
-	f := &firstPhase{c: c, state: firstAsk, folder: c.root, steps: [3]int{stepNotBegun, stepNotBegun, stepNotBegun},
+	f := &firstPhase{c: c, state: firstLoading, message: textStarting, folder: c.root,
+		steps:  [3]int{stepNotBegun, stepNotBegun, stepNotBegun},
 		decide: make(chan firstDecision, 1), answer: make(chan bool, 1), quit: make(chan struct{})}
 	f.sources = append([]string(nil), c.sources.list...)
-	if len(gaps) > 0 {
-		f.repair = repairLine(c.root, gaps)
-	}
 	if c.window {
 		f.profile = c.profile
-	}
-	switch {
-	case upd != nil:
-		f.state, f.update = firstUpdate, &pageUpdate{Tag: capText(cleanLine(upd.r.Tag), 40), Own: capText(cleanLine(upd.own), 40)}
-	case found != "":
-		f.state = firstSetup
 	}
 	page, stop, err := serveLauncherPage(c.addr, func(host string) *launcherPage {
 		p := newLauncherPage(host, newLauncherToken(), nil, f.logf)
@@ -265,12 +258,6 @@ func launcherFirstStart(c firstConfig) firstResult {
 	}
 	f.page, f.stop = page, stop
 	fmt.Fprintf(c.o.Out, "\nThe launcher runs: http://%s/\n", page.host)
-	switch {
-	case need && found == "" && len(gaps) > 0:
-		fmt.Fprintf(c.o.Out, "  The game copy misses %d file(s): its window asks where to get Dawngate.zip from to restore them.\n", len(gaps))
-	case need && found == "":
-		fmt.Fprintln(c.o.Out, "  The game isn't set up yet: its window asks where to download it from and where to install it.")
-	}
 	if c.urlFile != "" {
 		if err := os.WriteFile(c.urlFile, []byte(page.URL()+"\n"), 0o600); err != nil {
 			f.logf("the test hook's file %s: %v", c.urlFile, err)
@@ -280,7 +267,7 @@ func launcherFirstStart(c firstConfig) firstResult {
 	}
 	var closed <-chan struct{}
 	if c.window {
-		f.win = openAppWindow(c.o.Out, page.URL(), c.profile)
+		f.win = launcherOpenWindow(c.o.Out, page.URL(), c.profile)
 		closed = f.win.Closed()
 	} else {
 		f.logf("no window (--non-interactive): the page waits for its calls")
@@ -303,6 +290,54 @@ func launcherFirstStart(c firstConfig) firstResult {
 		case <-c.quit:
 			return "Ctrl+C or the console closed", false
 		}
+	}
+	if c.blocked != "" { // nothing more to do but to say why
+		f.logf("state failed: %s", c.blocked)
+		f.fatal(c.blocked)
+		fmt.Fprintln(c.o.Out, "The launcher ends (it couldn't start).")
+		return firstResult{done: true, code: 1}
+	}
+	// behind the window: is the player copy there, is there a newer release
+	var need bool
+	var found string
+	var gaps []string
+	var upd *offeredUpdate
+	looked := make(chan struct{})
+	go func() {
+		defer close(looked)
+		need, found, gaps = needsFirstStart(c)
+		if c.updateOn {
+			if src, r, own, ok := findUpdate(c.o, c.update); ok {
+				upd = &offeredUpdate{src: src, r: r, own: own}
+			}
+		}
+	}()
+	if why, ok := wait(looked); !ok {
+		return end(why)
+	}
+	if !need && upd == nil {
+		f.setState(firstLoading, textGettingReady)
+		return firstResult{early: f}
+	}
+	f.mu.Lock()
+	if len(gaps) > 0 {
+		f.repair = repairLine(c.root, gaps)
+	}
+	switch {
+	case upd != nil:
+		f.state, f.message = firstUpdate, ""
+		f.update = &pageUpdate{Tag: capText(cleanLine(upd.r.Tag), 40), Own: capText(cleanLine(upd.own), 40)}
+	case found != "":
+		f.state, f.message = firstSetup, ""
+	default:
+		f.state, f.message = firstAsk, ""
+	}
+	f.mu.Unlock()
+	switch {
+	case need && found == "" && len(gaps) > 0:
+		fmt.Fprintf(c.o.Out, "  The game copy misses %d file(s): its window asks where to get Dawngate.zip from to restore them.\n", len(gaps))
+	case need && found == "":
+		fmt.Fprintln(c.o.Out, "  The game isn't set up yet: its window asks where to download it from and where to install it.")
 	}
 	if upd != nil {
 		f.logf("state update: %s is available (you have %s)", upd.r.Tag, upd.own)
@@ -353,7 +388,7 @@ func launcherFirstStart(c firstConfig) firstResult {
 		f.mu.Unlock()
 		switch {
 		case !need:
-			f.setState(firstLoading, "Getting the launcher ready")
+			f.setState(firstLoading, textGettingReady)
 			return firstResult{early: f}
 		case found != "":
 			f.setState(firstSetup, "")
@@ -412,10 +447,23 @@ func launcherFirstStart(c firstConfig) firstResult {
 		f.fail(err)
 		f.setState(firstAsk, "")
 	}
-	f.setState(firstLoading, "Getting the launcher ready")
+	f.setState(firstLoading, textGettingReady)
 	f.logf("the game copy is there: the launcher gets ready")
 	return res
 }
+
+// launcherOpenWindow opens the launcher's window (openAppWindow); the tests give a window that opens nothing.
+var launcherOpenWindow = openAppWindow
+
+// launcherBeforeSetup (tests only) runs in launcher mode just before the player copy's setup, with the page up.
+var launcherBeforeSetup func()
+
+// The page's lines while it says loading: before the look for the copy and for an update, and while the copy is set
+// up and the front starts.
+const (
+	textStarting     = "Starting"
+	textGettingReady = "Getting the game ready"
+)
 
 // firstRestartPause is how long the page gets to see restarting before its server stops.
 var firstRestartPause = 1500 * time.Millisecond
@@ -705,6 +753,9 @@ func downloadLine(g gamedl.Progress) string {
 func (f *firstPhase) setState(state, message string) {
 	f.mu.Lock()
 	f.state, f.message = state, message
+	if state == firstLoading { // its bar counts the steps of the setup that follows
+		f.items = 0
+	}
 	f.mu.Unlock()
 }
 
@@ -755,6 +806,11 @@ type firstSink struct{ f *firstPhase }
 func (w firstSink) Write(p []byte) (int, error) {
 	for _, l := range strings.FieldsFunc(string(p), func(r rune) bool { return r == '\n' || r == '\r' }) {
 		w.f.say(l)
+		if setupItem(l) != "" { // one of the setup's steps is through: loading's bar
+			w.f.mu.Lock()
+			w.f.items++
+			w.f.mu.Unlock()
+		}
 	}
 	return len(p), nil
 }
@@ -766,7 +822,10 @@ func (f *firstPhase) State() firstPageState {
 	st := firstPageState{State: f.state, Version: version.Clean(version.String()), Servers: []pageServer{}, Message: f.message,
 		Lines: append([]string{}, f.lines...), Error: f.errText}
 	st.First = pageFirst{Folder: f.folder, Zip: f.zip, Step: f.step, Steps: f.steps, Detail: f.detail, Dialog: f.dialog,
-		Then: []string{}, Repair: f.repair, Profile: f.profile, Replace: f.replace}
+		Then: []string{}, Repair: f.repair, Profile: f.profile, Replace: f.replace, Ready: -1}
+	if f.state == firstLoading && f.items > 0 {
+		st.First.Ready = min(f.items*100/playSetupItems, 99)
+	}
 	for i, s := range f.sources {
 		if i == 0 {
 			st.First.Source = showSource(s)
@@ -917,10 +976,13 @@ func (f *firstPhase) handOver(app *launcherApp, logf func(string, ...any)) *laun
 }
 
 // fatal shows a failure of the rest of the start on the page (failed) and, with a window, waits until the player has
-// read it (Quit or the window's close); then the page ends.
+// read it (Quit or the window's close); then the page ends. A page that is going already (Quit, the window closed)
+// shows nothing more.
 func (f *firstPhase) fatal(text string) {
 	f.mu.Lock()
-	f.state, f.message, f.errText = firstFailed, "", capText(cleanLine(text), 1200)
+	if f.state != firstQuitting {
+		f.state, f.message, f.errText = firstFailed, "", capText(cleanLine(text), 1200)
+	}
 	f.mu.Unlock()
 	if f.win != nil {
 		select {
@@ -929,8 +991,41 @@ func (f *firstPhase) fatal(text string) {
 		case <-f.c.quit:
 		case <-time.After(30 * time.Minute):
 		}
+		f.win.Close()
 	}
 	f.stop()
+}
+
+// gone says whether the player has left the page before main: its Quit, or the window closed. The start's setup
+// asks it after every step and stops there (setup.Setup.Stop); the next start goes on where it stopped.
+func (f *firstPhase) gone() bool {
+	select {
+	case <-f.quit:
+		return true
+	default:
+	}
+	if f.win != nil {
+		select {
+		case <-f.win.Closed():
+			return true
+		default:
+		}
+	}
+	return false
+}
+
+// leave ends the page and its window after the player left it before main (gone); it returns why.
+func (f *firstPhase) leave() string {
+	why := f.QuitReason()
+	if why == "" {
+		why = "the window was closed"
+	}
+	f.Quit(why)
+	if f.win != nil {
+		f.win.Close()
+	}
+	f.stop()
+	return why
 }
 
 // --- the page's calls before main

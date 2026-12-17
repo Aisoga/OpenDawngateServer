@@ -24,7 +24,7 @@ var testSkinList = []content.CustomSkin{
 // withSkins gives a setup a skins folder and the copy's build (the steps' tests: no game, no compiler).
 func withSkins(s *Setup, copy string, b *skinc.Built) {
 	s.Skins = "skins"
-	s.skinBuilds = map[string]*skinBuild{copy: {built: b}}
+	s.skinBuilds = map[string]*skinBuild{copy: {built: newProducts(b)}}
 }
 
 // With skins the step writes the string table package (missing, then current); a check without skins calls it stale,
@@ -137,9 +137,9 @@ func TestCustomSkinsGame(t *testing.T) {
 		t.Fatal(b.err)
 	}
 	// three packages of Kindra, who has room for two: the third by name is left out
-	if len(b.built.Skins) != 2 || b.built.Skins[0].Name != "kindra_fx" || b.built.Skins[1].Name != "kindra_kit" ||
+	if len(b.built.Names) != 2 || b.built.Names[0] != "kindra_fx" || b.built.Names[1] != "kindra_kit" ||
 		b.built.Locale == nil || b.built.Effects == nil || len(b.skipped) != 1 || b.skipped[0] != "kindra_swap" {
-		t.Fatalf("the set: %d skins, skipped %v", len(b.built.Skins), b.skipped)
+		t.Fatalf("the set: %d skins, skipped %v", len(b.built.Names), b.skipped)
 	}
 	if names := b.set.Names(); len(names) != 2 || names[0] != "kindra_fx" || names[1] != "kindra_kit" ||
 		!skinset.ValidVersion(b.set.Skins[0].Version) || len(b.left) != 1 || b.left[0].Name != "kindra_swap" ||
@@ -183,7 +183,7 @@ func TestCustomSkinsGame(t *testing.T) {
 	}
 
 	s = &Setup{Out: &bytes.Buffer{}, Skins: t.TempDir()}
-	if b := s.customSkins(t.TempDir()); b.err != nil || len(b.built.Skins) != 0 {
+	if b := s.customSkins(t.TempDir()); b.err != nil || len(b.built.Names) != 0 {
 		t.Errorf("an empty folder: %v", b.err)
 	}
 	// SKINFX: the whole good folder: Kindra's two format-1 skins by name past her room, her rule form, Basko's
@@ -238,7 +238,7 @@ func TestSkinSetChanges(t *testing.T) {
 		s := &Setup{Out: &bytes.Buffer{}, Check: p.check}
 		if p.list != nil {
 			s.Skins = "skins"
-			s.skinBuilds = map[string]*skinBuild{copy: {built: &skinc.Built{Skins: p.list, Locale: skins.LocalePackage(p.list)}, set: p.set}}
+			s.skinBuilds = map[string]*skinBuild{copy: {built: newProducts(&skinc.Built{Skins: p.list, Locale: skins.LocalePackage(p.list)}), set: p.set}}
 		}
 		s.stepSkinsSet("client", copy)
 		s.stepSkinsLocale("client skins' names", copy)

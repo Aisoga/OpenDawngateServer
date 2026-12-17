@@ -14,6 +14,7 @@ This guide is for whoever runs the server that other people play on. It uses the
 - [The match history](#the-match-history)
 - [Recording matches](#recording-matches)
 - [Pausing](#pausing)
+- [A new player's first practice match](#a-new-players-first-practice-match)
 - [The skin economy](#the-skin-economy)
 - [Custom skins](#custom-skins)
 - [Discord channel posts](#discord-channel-posts)
@@ -51,7 +52,7 @@ A match host has no window, graphics or sound. It needs about 100 MB of memory a
 
 To change your answers later, run `Start-Server.exe --configure`, or edit `Start-Server.ini` and start the program again. The file explains each setting, and [reference.md](reference.md#start-serverini) lists them all.
 
-Every start checks the setup and repairs anything missing, which usually takes a second. `Start-Server.exe --check` only reports what's missing.
+Every start checks the setup and repairs anything missing, which usually takes a second or two. Map and skin packages are built only when something they are made from changed (the package, the game's files, the program itself after an update): `Dawngate-Data\cache` holds the record of what was built, and deleting it only makes the next start build everything once. `Start-Server.exe --check` only reports what's missing; it builds every package again to compare, so it takes longer than a start.
 
 You can play on the same PC that runs the server: just start `Start-Client.exe` there too. **This PC**, the first row of the login screen's server list, is this server while it runs in the same folder, and `Start-Client.exe` knows its key. When `Start-Server.exe` isn't running, This PC is a server that `Start-Client.exe` runs itself on the same folder, with the same accounts and `Start-Server.ini`'s game options (`shaper_select`, `halloween`, `map`, `custom_maps`, `match_history_names`, `signup`, `server_flags`; never the website or the public settings), only for the player on this PC. A folder has one server at a time: `Start-Server.exe` refuses to start while `Start-Client.exe` runs the folder's server ("This folder's server already runs inside Start-Client.exe"); close the game first.
 
@@ -556,6 +557,24 @@ limit); the team that paused may resume at once, the other team after `pause_oth
 after `pause_max` (`0` = never), and the game counts `pause_countdown` seconds down before it runs again. A System line
 in the chat tells everyone who paused and when the game runs again, and nobody is disconnected for being idle while
 the game is paused. The keys are listed in [reference.md](reference.md#start-serverini).
+
+A practice match that one player plays alone also stands still while that player reads a gameplay tip
+([Guided experience](playing.md#guided-experience)). That isn't a pause of the player's: it writes no chat line, counts
+no pause, and `pause = off` doesn't switch it off. A tip left open holds its match for `pause_max` at most (5 minutes
+with `0`), so no match host waits for ever.
+
+## A new player's first practice match
+
+A new account's play screen has **Guided experience (solo)** ticked on its PRACTICE tab: its practice match alone
+against bots shows the game's gameplay tips, stands still while a tip is open, has the enemy bots go easier on the
+player, and pays the game's first-time loot bag for the first win
+([Guided experience](playing.md#guided-experience)). The box unticks itself after the account's first finished match
+and stays the player's to tick. There is nothing to set up and no setting for it. The server decides it per account:
+a practice group, a custom game and a matchmade game are never guided, whatever a client asks for. Accounts that
+played on your server before have the box unticked and can tick it.
+
+The tips were written for The Dawngate. With another `map` (below) some of them point the camera or a ping at places
+of The Dawngate, and the tips about the Locus and the cores don't come.
 
 ## The map
 
@@ -1065,6 +1084,60 @@ discord_webhook_server = https://discord.com/api/webhooks/1234567890/AbCdEf...
 - The server on a player's own PC (**This PC** in `Start-Client.exe`) never posts, whatever its folder's `Start-Server.ini` says.
 
 All keys are in [reference.md](reference.md#start-serverini).
+
+### Discord events on the website
+
+The website can list your Discord server's scheduled events (the *Events* entry at the top of its channel list): the
+upcoming ones and those running now. The server reads them from Discord with a bot of yours and serves them at
+`/api/site/events`, for the pages of [your own website](#your-own-website) to show; the server's own pages don't show
+them. It needs the website (`web_port`). The bot only reads: it posts nothing and needs no permission.
+
+1. **Make the bot.** In Discord's Developer Portal (`https://discord.com/developers/applications`) click
+   *New Application* and give it a name. On its *Bot* page click *Reset Token* and copy the token; turn *Public Bot*
+   off, so that only you can add it to a server. It needs none of the *Privileged Gateway Intents*.
+2. **Add it to your Discord server** (you need the *Manage Server* permission there). Open this address in your
+   browser, with your application's id (*General Information*, *Application ID*) in place of the number, choose your
+   server and confirm:
+   `https://discord.com/oauth2/authorize?client_id=123456789012345678&scope=bot&permissions=0`
+   The bot joins as a member without any permission of its own.
+3. **Let it see the events' channels.** Discord lists an event in a voice or stage channel only to members who may
+   see that channel. A channel that everyone sees needs nothing; for a private one give the bot *View Channel* there.
+   Events "somewhere else" (with a location instead of a channel) are always listed.
+4. **Copy your Discord server's id:** in Discord, *User Settings*, *Advanced*, *Developer Mode* on; then right-click
+   the server's icon, *Copy Server ID*.
+5. Put both into `Start-Server.ini` and start `Start-Server.exe` again:
+
+```ini
+discord_bot_token = <the token from step 1>
+discord_events_guild = 123456789012345678
+```
+
+- **Keep the token secret.** It is the bot's password. The server sends it only to Discord's API and never writes it
+  into its logs; the start-up line `discord events: server id … read every 2m0s with the bot token (not shown)` names
+  only your Discord server's id. If it leaks, click *Reset Token* again and paste the new one.
+- **What the list holds:** at most 25 events, the running ones first, then by start time. Each has its name,
+  description, start and end time, whether it is running, its kind (voice, stage, or somewhere else with its
+  location), how many members are interested, whether it repeats, its cover picture and a link. An event leaves the
+  list when Discord ends or cancels it, and at the latest at its end time, or without one three hours after its
+  start; one that Discord still reports as running stays. There is no archive of past events.
+- **No names:** the list never holds who made an event or any member's name. Mentions in a description read `@member`,
+  `@role` and `#channel`, a custom emoji `:name:`, and one of Discord's time stamps as a date and time in UTC. The
+  texts are plain text; a page should set them as text, never as HTML.
+- **The cover pictures** are the server's own copies (`/api/site/events/<id>/cover`), so your site's pages load
+  nothing from Discord. A picture over 4 MB, or one that is no PNG, JPEG or WebP, is left out.
+- **The link** opens the event in Discord. With `discord_invite` set to your server's own invite link it is that
+  invite with the event (`https://discord.gg/<code>?event=<id>`), which also works for a visitor who isn't a member
+  yet; otherwise it is `https://discord.com/events/…`, which opens only for members.
+- **When Discord can't be reached** the last list stays, also over a restart of the server (it is kept with the
+  covers in the data folder, `Dawngate-Data\data\discord_events`), and events still leave it at their end. The list
+  says `"stale": true` once it is older than three reading intervals. The server tries again by itself, less often
+  after repeated failures, and its log says once what is wrong (a refused token, a bot that isn't a member, Discord's
+  rate limit) and once when it works again.
+- `discord_events_poll` is the time between two readings (`2m`; at least `30s`). A change in Discord shows on your
+  site within that time plus the answer's 15 seconds of caching.
+- The server on a player's own PC (**This PC** in `Start-Client.exe`) never reads a Discord server's events.
+
+The answer's fields are in [reference.md](reference.md#the-websites-public-data).
 
 ## Backups
 

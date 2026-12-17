@@ -199,9 +199,26 @@ func (s *Server) applyRewards(userID int64, g progress.Game, hostRewards *gmshos
 // computes them (progress.Compute; the karma counts in the bag score). ECON4: with the income on, the server's own
 // Waypoints too (grantIncome, income.go; earnedToday is what the account got from games this UTC day), returned with
 // their log text. The skin drop (skindrop.go; drop nil = none) puts a skin first among the items, with its log text.
+// GUIDED1: the first-time bag (a won practice with bit 8) is paid once per account, SettingGuidedBag (guided.go).
 func (s *Server) grantRewards(a *store.Account, g progress.Game, hostRewards *gmshost.Rewards,
 	today string, earnedToday uint32, drop *skinDrop) (progress.Rewards, string, string) {
 	g.FirstWin = g.Won && a.FirstWinDay != today
+	// GUIDED1: the first-time bag once per account (guided.go). Once it is paid, a game with bit 8 is rewarded as one
+	// without it (the ordinary practice bag; a host's own rewards that say first-time are decided again here); a won
+	// practice with bit 8 marks it paid, in this same update. A lost one leaves it for the next guided win. Only g, the
+	// copy the rewards are decided by, loses the bit: the match keeps it.
+	if g.FTUE() && a.Settings[SettingGuidedBag] == guidedBagPaid {
+		g.Descriptors &^= progress.DescFTUE
+		if hostRewards != nil && hostRewards.FTUE {
+			hostRewards = nil
+		}
+	}
+	if g.Practice() && g.FTUE() && g.Won {
+		if a.Settings == nil {
+			a.Settings = map[string]string{}
+		}
+		a.Settings[SettingGuidedBag] = guidedBagPaid
+	}
 	owned := func(id uint32) uint32 { return a.Items[id] }
 	var r progress.Rewards
 	if hostRewards != nil {

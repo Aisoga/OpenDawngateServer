@@ -164,7 +164,20 @@ type Setup struct {
 	// set that doesn't fit the game's archive slots is refused; nil: every package, nothing removed (the flow without
 	// the launcher).
 	MapSet *MapSelection
+	// KeepContent (Start-Client's launcher mode at its start and for --check) makes the setup keep the maps the player
+	// copy holds instead of installing every package of the maps folder: the set of the copy's maps record (what the
+	// last Play installed, for its server), or without a record the folder's maps whose archive is in the copy. The
+	// launcher's Play then installs the selected server's set (MapSet), so the start and Play no longer undo each
+	// other's work. Ignored with a MapSet.
+	KeepContent bool
+	// NoCache makes every step build anew whatever the setup's build record says (buildcache.go).
+	NoCache bool
+	// Stop (optional) is asked after every step's line of Client: true ends the setup there, and Client returns
+	// ErrStopped. Every step leaves the copy in a state the next setup goes on from, so a setup stopped between two
+	// steps is finished by the next one (Start-Client's launcher: its window was closed while the copy was set up).
+	Stop func() bool
 
+	cache   buildCache
 	maps    folderMaps
 	lines   []Line
 	mapMM   []byte // the MM_Map_v3 archive this setup built (the second copy reuses it)
@@ -174,7 +187,14 @@ type Setup struct {
 	prog    progress
 
 	skinBuilds map[string]*skinBuild // the custom skins' build per copy (customskins.go)
+	stoppable  bool                  // Client runs: Stop is asked
 }
+
+// ErrStopped: Setup.Stop ended the setup before its last step.
+var ErrStopped = errors.New("the setup was stopped")
+
+// stopSetup unwinds Client from the step's line at which Stop said true.
+type stopSetup struct{}
 
 func (s *Setup) out() io.Writer {
 	if s.Out == nil {
@@ -226,6 +246,10 @@ func (s *Setup) report(st Status, step, detail string) bool {
 	l := Line{st, step, detail}
 	s.lines = append(s.lines, l)
 	fmt.Fprintln(s.out(), l.String())
+	if s.stoppable && s.Stop != nil && s.Stop() {
+		s.stoppable = false
+		panic(stopSetup{})
+	}
 	return !st.Bad()
 }
 
@@ -392,7 +416,17 @@ func (s *Setup) Server(o ServerOptions) error {
 // Client sets up (or checks) the player copy for a server: the copy, its exe patched for the server address with
 // the server's CA modulus ca (128 bytes), its config packages pointing at the server. Start-Client.exe runs it before
 // every start (a current copy costs a second).
-func (s *Setup) Client(server string, ca []byte) error {
+func (s *Setup) Client(server string, ca []byte) (err error) {
+	s.stoppable = true
+	defer func() {
+		s.stoppable = false
+		if r := recover(); r != nil {
+			if _, stopped := r.(stopSetup); !stopped {
+				panic(r)
+			}
+			err = ErrStopped
+		}
+	}()
 	opts, err := ClientOptions(server)
 	if err != nil {
 		s.report(Failed, "address", err.Error())

@@ -299,6 +299,14 @@ inline HybridDriver ChooseDriver(const HybridView& v, const Tuning& t) {
   if (v.driven && v.now - v.drivenSince < t.hybridHoldS) return HybridDriver::kV2Task;
   return HybridDriver::kClassic;
 }
+// A hybrid team that faces a first-time player (the game's first-time bit, which a server sets for a guided solo
+// practice) takes none of v2's pushes, parasite attempts or finishes: the classic brain's own team layer keeps the
+// data's rule for such a team (it only farms, defends and takes wells), and v2's plan knows no first-time player.
+// `wellTask` is the bot's own-side well retake or well defence, which stays, as does the idle rescue.
+inline void SoftenForFirstTime(HybridView* v, bool wellTask) {
+  v->teamTask = wellTask;
+  v->finish = false;
+}
 
 // The never-idle rule: true when the intent leaves a living bot outside its base without a move, attack or recall.
 inline bool IntentIdle(const Intent& in, bool alive, bool inBase) {

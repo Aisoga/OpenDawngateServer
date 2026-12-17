@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"dawngate/server/internal/content"
@@ -20,7 +21,7 @@ import (
 // source, the string tables, the effects), the skins left out on the way, or the error that stops it (the copy's game
 // files, never a package's). The copy's record of its skins before this setup comes with it (stepSkinsSet).
 type skinBuild struct {
-	built   *skinc.Built
+	built   *skinProducts
 	set     skinset.Set    // the built skins with their versions, in the set's order (the copy's new record)
 	left    []skinset.Left // left out: the selection's, a package's rule or build, the five-skin limit, a version
 	skipped []string       // left out by the five-skin limit (the bots line's note)
@@ -28,7 +29,8 @@ type skinBuild struct {
 	old     skinset.Set // the copy's record before this setup (stepSkinsSet)
 	hadOld  bool
 	begun   bool
-	mark    int // the setup's line count when stepSkinsSet ran: a FAILED line after it keeps the record out
+	kept    bool // taken from the build record instead of built (buildcache.go)
+	mark    int  // the setup's line count when stepSkinsSet ran: a FAILED line after it keeps the record out
 }
 
 // note is the build's addition to a step's line: the skins left out.
@@ -59,10 +61,33 @@ func (s *Setup) customSkins(copy string) *skinBuild {
 	}
 	s.skinBuilds[copy] = b
 	if s.Skins == "" {
-		b.built = &skinc.Built{}
+		b.built = &skinProducts{}
 		return b
 	}
-	b.built, b.err = s.buildSkins(copy, b)
+	sel, err := s.skinSelection()
+	if err != nil {
+		b.err = err
+		return b
+	}
+	// the build record (skinscache.go): a set built from the same before is taken from its kept result
+	key, sums := s.skinsKey(copy, sel)
+	if key != "" && s.skinsRecorded(copy, key, b) {
+		return b
+	}
+	if len(sel.Dirs) > 0 && !s.Check { // seconds a skin: say what the wait is for
+		s.say("building %d custom skin(s) ...", len(sel.Dirs))
+	}
+	built, reads, err := s.buildSkins(copy, sel, b)
+	if err != nil {
+		b.err = err
+		return b
+	}
+	kept := skinsKept{Products: productsOf(built), Set: b.set, Left: b.left, Skipped: b.skipped}
+	kept.normalize()
+	b.built, b.set, b.left, b.skipped = &kept.Products, kept.Set, kept.Left, kept.Skipped
+	if key != "" {
+		s.recordSkins(copy, key, sums, reads, kept)
+	}
 	return b
 }
 
@@ -79,19 +104,17 @@ func (s *Setup) skinSelection() (skinset.Selection, error) {
 	return skinset.Selection{Dir: s.Skins, Dirs: dirs}, nil
 }
 
-func (s *Setup) buildSkins(copy string, b *skinBuild) (*skinc.Built, error) {
-	sel, err := s.skinSelection()
-	if err != nil {
-		return nil, err
-	}
+// buildSkins builds the selection sel for a copy into b (its set, the skins left out); reads are the copy's files the
+// build read besides AssetData.snap, each checked against the manifest (game/Data/<name>).
+func (s *Setup) buildSkins(copy string, sel skinset.Selection, b *skinBuild) (built *skinc.Built, reads []string, err error) {
 	b.left = append(b.left, sel.Left...)
 	b.set.Server = sel.Server
 	if len(sel.Dirs) == 0 {
-		return &skinc.Built{}, nil
+		return &skinc.Built{}, nil, nil
 	}
 	g, err := skinc.OpenGame(filepath.Join(copy, "game", "Data"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	untouched := func(rel string, data []byte) error {
 		if h := sha256.Sum256(data); hex.EncodeToString(h[:]) != s.untouched(rel) {
@@ -101,9 +124,18 @@ func (s *Setup) buildSkins(copy string, b *skinBuild) (*skinc.Built, error) {
 		return nil
 	}
 	if err := untouched("game/Data/AssetData.snap", g.AssetData); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	g.Verify = func(name string, data []byte) error { return untouched("game/Data/"+name, data) }
+	g.Verify = func(name string, data []byte) error {
+		rel := "game/Data/" + name
+		if err := untouched(rel, data); err != nil {
+			return err
+		}
+		if !slices.Contains(reads, rel) {
+			reads = append(reads, rel)
+		}
+		return nil
+	}
 	var list []skinc.Skin
 	for _, sk := range skinc.Check(sel.Dirs, g) {
 		why := ""
@@ -130,7 +162,7 @@ func (s *Setup) buildSkins(copy string, b *skinBuild) (*skinc.Built, error) {
 		list = append(list, *sk)
 	}
 	if len(list) == 0 {
-		return &skinc.Built{}, nil
+		return &skinc.Built{}, reads, nil
 	}
 	defs := make([]content.CustomSkin, len(list))
 	versions := make([]skinset.Skin, len(list))
@@ -138,16 +170,16 @@ func (s *Setup) buildSkins(copy string, b *skinBuild) (*skinc.Built, error) {
 		defs[i] = sk.Skin
 		versions[i] = skinset.Skin{Name: sk.Name, Version: sk.Version}
 	}
-	built, err := skinc.BuildSet(g, defs)
+	built, err = skinc.BuildSet(g, defs)
 	if err != nil { // the set as a whole: none rather than a part
 		for _, sk := range list {
 			b.left = append(b.left, skinset.Left{Name: sk.Name, Why: "the set's build fails: " + err.Error()})
 		}
 		b.skipped = nil
-		return &skinc.Built{}, nil
+		return &skinc.Built{}, reads, nil
 	}
 	b.set.Skins = versions
-	return built, nil
+	return built, reads, nil
 }
 
 // stepSkinsSet starts a copy's custom skins (before its bot profiles' archive, which carries them): the set's build
@@ -335,7 +367,7 @@ func (s *Setup) stepSkinsLocale(step, copy string) bool {
 		if sb.err != nil {
 			return s.report(Failed, step, sb.err.Error())
 		}
-		if n = len(sb.built.Skins); n > 0 {
+		if n = len(sb.built.Names); n > 0 {
 			want = sb.built.Locale
 		}
 	}
@@ -358,7 +390,7 @@ func (s *Setup) stepSkinsEffects(step, copy string) bool {
 		if sb.err != nil {
 			return s.report(Failed, step, sb.err.Error())
 		}
-		want, n = sb.built.Effects, skins.EffectCount(sb.built.Skins)
+		want, n = sb.built.Effects, sb.built.EffectCount
 	}
 	h := sha256.Sum256(want)
 	line := fmt.Sprintf("%s: %d custom skin effect(s) (%s)", s.show(added), n, hex.EncodeToString(h[:])[:16])

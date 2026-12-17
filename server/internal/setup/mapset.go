@@ -207,6 +207,27 @@ func (fm *folderMaps) applySet(set *MapSelection) {
 	}
 }
 
+// keptMapSet is Setup.KeepContent's set: the maps of the player copy's maps record, under its server; without a
+// record (a copy no Play has set up yet, or one whose last setup stopped half-way) the folder's maps (read) whose
+// archive is in the copy. So the setup repairs what the copy holds and neither adds nor removes a map.
+func (s *Setup) keptMapSet(read []mapc.Package) *MapSelection {
+	copy := s.ClientCopy()
+	set := &MapSelection{Names: []string{}}
+	if rec, ok, err := ReadMapsRecord(copy); err == nil && ok {
+		set.Server = rec.Server
+		for _, m := range rec.Maps {
+			set.Names = append(set.Names, m.Name)
+		}
+		return set
+	}
+	for _, p := range read {
+		if isFile(filepath.Join(copy, "game", "Data", p.Label.Archive)) {
+			set.Names = append(set.Names, p.Map.Name)
+		}
+	}
+	return set
+}
+
 // passing are the packages that pass the rule checks, set or not, in the folder's order.
 func (fm *folderMaps) passing() []mapc.Package {
 	ok := map[string]bool{}

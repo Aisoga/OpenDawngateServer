@@ -722,8 +722,10 @@ struct HybridState {
 std::map<std::uint32_t, HybridState> g_hybrid;
 struct HybridCounters {
   unsigned thinksV2 = 0, thinksClassic = 0, takeoversTask = 0, takeoversRescue = 0, releases = 0, backoffs = 0;
+  unsigned firstTimeRefused = 0;  // thinks in which a team facing a first-time player had a v2 push, parasite or finish
 };
 HybridCounters g_hc;
+bool g_firstTimeSaid[3] = {};  // the "faces a first-time player" line, once per team
 unsigned g_hybridLines = 0;
 
 // Who drives hybrid bot `b` this think (core ChooseDriver); a takeover drops v2's stale tactics, a release stops v2's
@@ -742,10 +744,10 @@ bool HybridTurn(const b2::World& w, const bots::Bot& b, const b2::Shaper& me) {
   // round 8: the push's task is its push group's only (the rest farm with the classic brain), and only grouped, with
   // the advantage or behind the own wave; of the wells an own-side retake and a defence (no walk into the enemy half)
   const bool inGroup = std::find(p.pushGroup.begin(), p.pushGroup.end(), b.creature) != p.pushGroup.end();
-  v.teamTask = (p.push && inGroup && (p.grouped || p.advantage || p.rallySafe)) || p.parasite ||
-               (p.wellBot == b.creature && p.wellKind == b2::TeamPlan::kWellRetake) ||
-               (p.wellThreat && std::find(p.wellDefenders.begin(), p.wellDefenders.end(), b.creature) !=
-                                    p.wellDefenders.end());
+  const bool wellTask = (p.wellBot == b.creature && p.wellKind == b2::TeamPlan::kWellRetake) ||
+                        (p.wellThreat && std::find(p.wellDefenders.begin(), p.wellDefenders.end(), b.creature) !=
+                                             p.wellDefenders.end());
+  v.teamTask = (p.push && inGroup && (p.grouped || p.advantage || p.rallySafe)) || p.parasite || wellTask;
   const auto cb = g_census.Bots().find(b.creature);
   v.idleRunS = cb != g_census.Bots().end() ? cb->second.idleRunS : 0.0;
   v.driven = hs.driven;
@@ -754,6 +756,19 @@ bool HybridTurn(const b2::World& w, const bots::Bot& b, const b2::Shaper& me) {
   v.backoff = w.now < hs.backoffUntil;
   // round 9: the base's siege with its edge; round 11: the Guardian phase, every living bot (a v2 takeover that holds)
   v.finish = (p.siege && p.siegeEdge && inGroup) || p.guard != b2::TeamPlan::kGuardOff;
+  // a team that faces a first-time player: no push, parasite attempt or finish of v2's (the classic brain's team layer
+  // keeps the first-time rules; v2's plan has none)
+  if (bots::FacesFirstTimePlayer(b.team)) {
+    if (v.finish || (v.teamTask && !wellTask)) ++g_hc.firstTimeRefused;
+    b2::SoftenForFirstTime(&v, wellTask);
+    if (b.team >= 0 && b.team < 3 && !g_firstTimeSaid[b.team]) {
+      g_firstTimeSaid[b.team] = true;
+      Log("bots2: team %d faces a first-time player: the hybrid takes none of v2's pushes, parasite attempts or "
+          "finishes for it (the classic brain's team layer keeps the first-time rules; own-side wells and the idle "
+          "rescue stay)",
+          b.team);
+    }
+  }
   v.now = w.now;
   const b2::HybridDriver d = b2::ChooseDriver(v, g_tuning);
   const bool v2 = d != b2::HybridDriver::kClassic;
@@ -1053,7 +1068,8 @@ bool FormatExtraStats(char* buf, std::size_t size) {
                 "stays at the Binding %u, Hunter stays in the jungle %u, first-wave waits in base %u; hybrid: v2 "
                 "drove %u of %u thinks, takeovers for a task %u, rescues %u, releases %u, task back-offs %u; guardian: "
                 "phases %u, engages %u with %u bots in all, back-offs %u; botsflip: threats remembered %u, holds %u, "
-                "route switches %u, walks asked again %u, re-aims held %u, unstuck hits %u",
+                "route switches %u, walks asked again %u, re-aims held %u, unstuck hits %u; first-time player: v2 "
+                "tasks refused in %u thinks",
                 BrainLabel(), s.extras[ks], g_c.spells, g_c.spellsStarted, n ? spells : "none",
                 s.extras[kp], g_c.potionsUsed, g_c.potions, s.extras[kw], g_c.wards, g_c.wardsStarted, s.wardDetours,
                 s.wellThreats, s.wellTasks[1], s.wellTasks[2], s.wellTasks[3], g_c.workerKills[1], g_c.workerKills[2],
@@ -1062,7 +1078,7 @@ bool FormatExtraStats(char* buf, std::size_t size) {
                 s.tradeToKill, s.backOffs, s.laneStays, s.jungleStays, s.firstWaveWaits, g_hc.thinksV2,
                 g_hc.thinksV2 + g_hc.thinksClassic, g_hc.takeoversTask, g_hc.takeoversRescue, g_hc.releases,
                 g_hc.backoffs, s.guardPhases, s.guardEngages, s.guardEngageBots, s.guardBackOffs, s.fleeMemories,
-                s.fleeHolds, s.routeSwitches, g_c.walkStuck, g_c.reaimsHeld, s.unstuckHits);
+                s.fleeHolds, s.routeSwitches, g_c.walkStuck, g_c.reaimsHeld, s.unstuckHits, g_hc.firstTimeRefused);
   return true;
 }
 

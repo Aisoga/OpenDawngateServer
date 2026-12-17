@@ -776,6 +776,8 @@ func (a *launcherApp) run(s pageServer) {
 		if a.exitWhy != "" && !crashCode(code) { // a crash is told as one
 			why = a.exitWhy
 		}
+		quit := a.loggedOutInGame && a.exitWhy == "" // logged out and ended without a login in between: the game's Quit
+		tag := a.gameTag
 		a.g, a.gdone, a.gameTag, a.gameName = nil, nil, "", ""
 		a.exit = why
 		quitAfter := a.quitAfter
@@ -789,6 +791,9 @@ func (a *launcherApp) run(s pageServer) {
 			}
 		}
 		close(done)
+		if quit {
+			a.logf("the game ended after its logout without logging in again: the login on %s stays", tag)
+		}
 		a.logf("%s: back to the page (exit code %d, 0x%08X)", strings.TrimSuffix(why, "."), int32(code), code)
 		a.wakeProbe()
 		if quitAfter {

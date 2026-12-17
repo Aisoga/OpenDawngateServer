@@ -552,8 +552,8 @@
 		"id": "BT8",
 		"area": "Bots",
 		"title": "Softer bots in a first-time game",
-		"assumed": "In a player's first practice game the bots play softer against the human.",
-		"lookFor": "Whether practice bots play softer in a player's first game than later.",
+		"assumed": "The original's bots held back against a player in their first practice game (no harassing, an attack only when the player is low on health, no ganks, no gathering for the parasite, no group pushes), which here happens in a practice match played alone while its Guided experience box is ticked.",
+		"lookFor": "Whether the original's practice bots held back like this in a new player's first game, and for how many games.",
 		"top": false,
 		"order": 62
 	},

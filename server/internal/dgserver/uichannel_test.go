@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"dawngate/server/internal/blaze"
 	"dawngate/server/internal/redirector"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
@@ -23,7 +24,7 @@ func TestUIChannelThroughTunnel(t *testing.T) {
 	const srvIP, hostsIP = "127.0.9.40", "127.0.9.41"
 	certs := testCerts(t)
 	in, err := start(config{bind: srvIP, certs: certs, logDir: t.TempDir(), redirectorPort: redirector.Port, tunnel: TunnelOn,
-		plain: PlainOff, gmsBind: hostsIP})
+		plain: PlainOff, gmsBind: hostsIP, policy: blaze.DefaultPolicy()}) // the default policy: the guided area is on
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,10 @@ func TestUIChannelThroughTunnel(t *testing.T) {
 		fmt.Fprintf(c, `{"call":"hello","args":{"protocol":1,"name":%q}}`+"\n", name)
 		c.SetReadDeadline(time.Now().Add(5 * time.Second))
 		line := readLine(t, c)
-		if strings.Contains(line, `"event":"hello"`) { // PREF1: the greeting follows
+		if strings.Contains(line, `"event":"hello"`) { // the greeting follows: GUIDED1's event first, then PREF1's
+			if g := readLine(t, c); g != `{"event":"guided.state","data":{"on":true}}` { // an account without a finished match
+				t.Errorf("GUIDED1's greeting %s", g)
+			}
 			if g := readLine(t, c); !strings.HasPrefix(g, `{"event":"region.state","data":{"regions":[{"id":"local","name":"Local"}]`) {
 				t.Errorf("greeting %s", g)
 			}

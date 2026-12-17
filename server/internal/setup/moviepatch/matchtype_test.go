@@ -33,10 +33,12 @@ func TestMatchTypeTags(t *testing.T) {
 	if !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(sp.Depth, sp.CharID), []byte{0})) {
 		t.Errorf("PlaceObject3 %x: not character %d at depth %d without a name", d, sp.CharID, sp.Depth)
 	}
-	// the class reads the channel file this package writes, speaks the region area's names and names its player in
-	// the hello by the chat's native
+	// the class reads the channel file this package writes, speaks the region area's and the guided area's names,
+	// names its player in the hello by the chat's native, and writes the Practice tab's box as Guided experience
+	// through the game's own tips option, and tells the Welcome tip's opener (its marker on the stage) the same state
 	for _, s := range []string{"Channel/dgchannel.json", "region.state", "region.set", "PREFERRED REGION", "mcMatchType",
-		"MaxisChat.GetLocalUser", "m_persona"} {
+		"MaxisChat.GetLocalUser", "m_persona", "guided.state", "guided.set", "Guided experience (solo)",
+		"SetGameTipsEnabled", "tooltipText", "dgWelcomeTip", "getChildByName"} {
 		if !bytes.Contains(sp.Tags, []byte(s)) {
 			t.Errorf("the class has no %q", s)
 		}

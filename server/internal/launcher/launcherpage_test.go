@@ -963,6 +963,13 @@ func TestRunClientLauncher(t *testing.T) {
 		t.Fatalf("close: %d %s", code, raw)
 	}
 	wait(launcherMain)
+	// This PC's own server has been starting in the background since the login, and its setup writes into the test's
+	// folder: it has to be through before Start-Client ends and the folder is removed
+	for until := time.Now().Add(60 * time.Second); time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
+		if text := out.String(); strings.Contains(text, "the server runs on") || strings.Contains(text, "FAILED:") {
+			break
+		}
+	}
 	if code, _, raw := call("POST", "/api/quit"); code != 200 {
 		t.Fatalf("quit: %d %s", code, raw)
 	}

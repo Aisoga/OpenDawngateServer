@@ -165,6 +165,7 @@ func TestThisPCFlags(t *testing.T) {
 		t.Errorf("without local trust: %s, mode %q", f, pc.signupMode())
 	}
 	ini := Config{"address": "192.168.1.20", "shaper_select": "off", "signup": "invite", "discord_webhook_server": "https://discord.com/api/webhooks/1/t",
+		"discord_bot_token": "MTIz.ini-token", "discord_events_guild": "1000000000000000001",
 		"server_flags": "--owned starter --web-port 443 --discord-webhook=https://discord.com/api/webhooks/2/t"}
 	pc = newThisPC(IO{}, l, "127.0.0.1", "host", ini, bm, true, false)
 	if pc.signupMode() != signupInvite {
@@ -181,8 +182,10 @@ func TestThisPCFlags(t *testing.T) {
 		!strings.Contains(f, "--owned starter --web-port 443 --discord-webhook=https://discord.com/api/webhooks/2/t --bind 127.0.1.11") || !strings.Contains(f, "--gms-bind 127.0.1.11") {
 		t.Errorf("with the folder's Start-Server.ini: %s", f)
 	}
-	// never a Discord post from This PC: the ini's keys aren't passed, and server_flags' webhook is turned off after it
-	if strings.Contains(f, "webhooks/1/") || !strings.HasSuffix(f, "--discord-webhook= --discord-webhook-queue= --discord-webhook-result= --discord-webhook-server=") {
+	// never a Discord post from This PC, nor a read of a Discord server's events: the ini's keys aren't passed, and
+	// server_flags' webhook, bot token and server id are turned off after it
+	if strings.Contains(f, "webhooks/1/") || strings.Contains(f, "ini-token") || strings.Contains(f, "--discord-events-guild=1") ||
+		!strings.HasSuffix(f, "--discord-webhook= --discord-webhook-queue= --discord-webhook-result= --discord-webhook-server= --discord-bot-token= --discord-events-guild=") {
 		t.Errorf("This PC's Discord flags: %s", f)
 	}
 }

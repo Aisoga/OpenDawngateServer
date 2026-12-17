@@ -1,0 +1,50 @@
+{
+ "v": 1,
+ "on": true,
+ "updated": "2026-12-23T12:00:00Z",
+ "stale": false,
+ "events": [
+  {
+   "id": "1100000000000000001",
+   "name": "Community game night",
+   "text": "",
+   "start": "2026-12-23T11:20:00Z",
+   "end": null,
+   "live": true,
+   "kind": "voice",
+   "place": null,
+   "interested": 14,
+   "repeats": false,
+   "cover": null,
+   "link": "https://discord.gg/abc123?event=1100000000000000001"
+  },
+  {
+   "id": "1100000000000000002",
+   "name": "5v5 tournament: season finals",
+   "text": "Sign up in #channel before 2026-12-24 18:00 UTC (2026-12-24 18:00 UTC).\n\nPrizes for the **best** team, ask @member or @role. :trophy::party:\nRun /signup team and read Server Guide.",
+   "start": "2026-12-24T18:00:00Z",
+   "end": "2026-12-24T22:00:00Z",
+   "live": false,
+   "kind": "external",
+   "place": "The tournament realm #channel",
+   "interested": 57,
+   "repeats": false,
+   "cover": "/api/site/events/1100000000000000002/cover?h=6d2a1f0c9b8e7d6c5b4a39281706f5e4",
+   "link": "https://discord.gg/abc123?event=1100000000000000002"
+  },
+  {
+   "id": "1100000000000000003",
+   "name": "Weekly balance talk",
+   "text": "",
+   "start": "2026-12-26T19:30:00Z",
+   "end": null,
+   "live": false,
+   "kind": "stage",
+   "place": null,
+   "interested": null,
+   "repeats": true,
+   "cover": "/api/site/events/1100000000000000003/cover?h=0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+   "link": "https://discord.gg/abc123?event=1100000000000000003"
+  }
+ ]
+}

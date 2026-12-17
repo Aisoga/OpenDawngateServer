@@ -622,6 +622,10 @@
       $("wait").classList.toggle("failed", failed);
       $("wtext").textContent = failed ? (state.error || "Start-Client stopped.") : (state.message || "Getting the launcher ready");
       $("wline").textContent = failed ? "" : last;
+      // the copy's setup counts its steps: the bar shows how far it is; before that it just runs
+      var ready = s === "loading" && f && f.ready >= 0 ? f.ready : -1, bar = $("wbar");
+      bar.classList.toggle("run", ready < 0);
+      bar.firstElementChild.style.width = ready < 0 ? "" : ready + "%";
       $("wclosebtn").hidden = !failed;
       if (s === "restarting" && !leaving) {
         leaving = true;

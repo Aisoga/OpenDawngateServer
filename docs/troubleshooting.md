@@ -79,7 +79,10 @@ A kept login ends 30 days after its last use (or sooner, if the server's operato
 That's your first visit to this server. Click **Review key**, compare the fingerprint with the one the server's operator gives you, and click **Trust this key** only if they match.
 
 **You logged out in the game, and the game closed**
-With the launcher that is how you change the account or the server: pick them in the launcher and press **Play** again.
+With the launcher that is how you change the account or the server: pick them in the launcher and press **Play** again. Logging out in the game ends the login in the launcher too, also a kept one (*Stay logged in on this PC*); quitting the game keeps it.
+
+**The launcher says *Getting the game ready* for a long time, or Play takes long**
+Normally that is a second or two. It builds your maps and skins anew when something they are made from changed: after an update of `Start-Client.exe`, when a server changed a map or skin, when you switched one on, or when a file of the game copy was replaced. That happens once, about half a minute with many maps, and the line under the bar names the map or the skins it is building. If it happens at every start, the record of what was built can't be written: check that `Dawngate-Data\cache` isn't read-only. Deleting that folder is harmless (the next start builds everything once).
 
 **"The login name or password you entered is incorrect"**
 Check the password. On a server with open sign-up, a new login name creates a new account, so a typo in the name logs you into a different, new account.

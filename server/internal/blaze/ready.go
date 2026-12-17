@@ -118,6 +118,7 @@ func (s *Server) AttachUI(ui *uichannel.Server) {
 	ui.Handle(CallRegionSet, s.regionSet)                 // PREF1
 	ui.Handle(CallLeaderboardSelect, s.leaderboardSelect) // MMR2 (leaderboardtabs.go)
 	ui.Handle(CallProfileSelect, s.profileSelect)         // PROFILE2 (profilemodes.go)
+	ui.Handle(CallGuidedSet, s.guidedSet)                 // GUIDED1 (guided.go)
 	ui.Handle(CallLobbyEnter, func(user int64, _ json.RawMessage) error { return s.lobbyEnter(user) })
 	ui.Handle(CallLobbySetRules, func(user int64, args json.RawMessage) error { return s.lobbySetRules(user, args) })
 	s.attachDraftCalls(ui) // RULES5b, DRAFT1 (draft.go)

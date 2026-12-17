@@ -44,7 +44,8 @@ const settingDraftMusic = "DraftMusic"
 // ourSetting tells the account settings the server keeps for itself, which the client's settings calls never read or
 // write.
 func ourSetting(key string) bool {
-	return key == SettingPreferredRegion || key == settingDraftMusic || key == SettingLobbyKeep // LOBBYKEEP: lobbykeep.go
+	return key == SettingPreferredRegion || key == settingDraftMusic || key == SettingLobbyKeep || // LOBBYKEEP: lobbykeep.go
+		key == SettingGuided || key == SettingGuidedBag // GUIDED1: guided.go
 }
 
 // The region area's call and event on the UI channel.

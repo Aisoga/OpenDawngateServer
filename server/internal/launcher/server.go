@@ -346,6 +346,19 @@ discord_result_style = text
 ; Discord), off (no box), or an invite link of yours (https://discord.gg/...).
 discord_invite = community
 
+; Your Discord server's scheduled events on the website (the hosting guide, "Discord events on the website"): the
+; address /api/site/events lists the upcoming and running events for your own site's pages. It needs a website
+; (web_port) and a Discord bot of yours that is a member of the server; the bot only reads. Its token is a password:
+; keep this file private. Empty: no events.
+;   discord_bot_token     the bot's token (Discord's Developer Portal: your application, Bot, Reset Token)
+;   discord_events_guild  the Discord server's id, digits only (Discord with Developer Mode on: right-click the
+;                         server, Copy Server ID)
+;   discord_events_poll   how often the events are read from Discord (at least 30s)
+; With discord_invite set to your own invite link, an event's link invites a visitor who is not a member yet.
+discord_bot_token =
+discord_events_guild =
+discord_events_poll = 2m
+
 ; Regions: host machines in other regions run this server's matches near their players (the hosting guide, "Host
 ; machines in other regions"). Each player picks a Preferred Region on the play screen: a custom game runs in its
 ; creator's, practice in its player's, a practice group and a PvP match in the one most of its players prefer (a tie:
@@ -391,7 +404,7 @@ var serverKeys = []string{"address", "bind", RiskAckKey, "profile", "tunnel", "g
 	"signups_per_address", "log_days", "web_port", "web_domain", "web_email", "web_proxy", "web_site_dir", "web_pages", "folder", "zip", "server_flags",
 	"wine", ClientPackageKey, "discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server", "discord_queue_ping",
 	"discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit", "discord_result_modes",
-	"discord_result_style", "discord_invite", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
+	"discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild", "discord_events_poll", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
 	"pause_countdown", "map", "custom_maps",
 	"match_record", "rating_leaderboard", "show_rating", "leaderboard_active_games", "leaderboard_active_days", "issues", "rule_presets", "default_rules"}
 
@@ -403,6 +416,9 @@ type IO struct {
 	Live        bool // Out is a console (progress in place)
 	OwnConsole  bool // the window closes with the program: wait for Enter after an error
 	ExeDir      string
+	// onFail (Start-Client's launcher, once its page is up) gets a failure's text instead of the console's wait for
+	// Enter: the page shows it until the player has read it.
+	onFail func(text string)
 }
 
 // StdIO is the console's IO for the program in exeDir.
@@ -413,6 +429,10 @@ func StdIO(nonInteractive bool) IO {
 
 func (o IO) fail(format string, a ...any) int {
 	fmt.Fprintf(o.Out, "\n"+format+"\n", a...)
+	if o.onFail != nil {
+		o.onFail(fmt.Sprintf(format, a...))
+		return 1
+	}
 	o.pause()
 	return 1
 }

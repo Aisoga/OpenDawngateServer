@@ -42,14 +42,14 @@ func TestMeasureSkinSetSwitch(t *testing.T) {
 		rules, _ := botprofiles.RulesFeedback()
 		zap, _ := botprofiles.LocusZapSound(data)
 		srcs := append(s.mapCatalogs(), rules, zap)
-		if len(b.built.Skins) > 0 {
+		if len(b.built.Names) > 0 {
 			srcs = append(srcs, b.built.Source)
 		}
 		if _, err := botprofiles.Build(data, srcs...); err != nil {
 			t.Fatal(err)
 		}
 		t.Logf("set %v: %d skin(s) built in %s, with the bot profiles' archive %s (effects %d KB, string tables %d KB)",
-			set, len(b.built.Skins), built.Round(time.Millisecond), time.Since(start).Round(time.Millisecond),
+			set, len(b.built.Names), built.Round(time.Millisecond), time.Since(start).Round(time.Millisecond),
 			len(b.built.Effects)>>10, len(b.built.Locale)>>10)
 	}
 }

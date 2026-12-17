@@ -444,8 +444,22 @@ func textEndedWait(server string) string {
 // endedWait is how long after a lost connection the page's line turns to textEndedWait when no login passed since.
 var endedWait = 45 * time.Second
 
-// relogoutGrace is how long after the game's logout Start-Client waits for the front to refuse the game's next login
-// (the cover presses it) before it closes the game itself.
+// The game's logout (LauncherLogout) alone doesn't say what the player did. The game sends Authentication::logout
+// when it quits (its menu's Quit, the window's close: the process is gone a second or two later and opens no new
+// connection) and when the player logs out in it (its menu's Log out, and the AFK kick's own logout: the process
+// stays, connects again within a second and the cover presses LOGIN, which the front refuses with
+// FrontErrLoggedOut). So the logout only arms what follows:
+//
+//	the refused login      the player logged out in the game: the login ends here (a kept one on the server too,
+//	                       and its file), the game is closed and the page shows its Log in form
+//	the game's end         the player quit the game: the login stays, in this run and (kept) for the next start
+//	neither in relogoutGrace  the game hangs after its logout: it is closed; it never came back to its login, so the
+//	                       login stays as after a quit
+//
+// A launcher that is closed in between changes nothing either way: nothing was ended yet.
+
+// relogoutGrace is how long after the game's logout Start-Client waits for the game to end or to come back to its
+// login (the front's refusal) before it closes the game itself.
 var relogoutGrace = 20 * time.Second
 
 // loginEvent is the front's report about the game's login (LauncherLogin.Report): it must not block.
@@ -483,20 +497,20 @@ func (a *launcherApp) loginEvent(ev LauncherEvent) {
 		})
 		return
 	case LauncherLogout:
-		a.loggedOutInGame = true
-		a.exitWhy = textLoggedOut
-		if l := a.accounts[tag]; l != nil && l.kept { // the logout ends "Stay logged in" too
-			if k, ok := a.logins.(launcherKeptLogins); ok {
-				go k.launcherLogOutKept(tag)
-			}
-		}
-		a.forget(tag)
+		a.loggedOutInGame = true // a quit or a log out: what follows says which
 		closeLater = true
 	case LauncherRefused:
 		text := loginCodeText(ev.Code, server)
 		switch {
 		case ev.Front && ev.Code == FrontErrLoggedOut && a.loggedOutInGame:
-			// the cover's press after the logout: expected, the page shows Log in
+			// the cover's press after the logout: the game came back to its login, so the player logged out in it
+			// (or the AFK kick did). The login ends, "Stay logged in" too; the page shows Log in
+			a.exitWhy = textLoggedOut
+			if l := a.accounts[tag]; l != nil && l.kept {
+				if k, ok := a.logins.(launcherKeptLogins); ok {
+					go k.launcherLogOutKept(tag)
+				}
+			}
 		default:
 			a.errText = text
 			a.exitWhy = "The game was closed: its login was refused."
@@ -514,16 +528,17 @@ func (a *launcherApp) loginEvent(ev LauncherEvent) {
 			map[bool]string{true: ", the front's", false: ""}[ev.Front], g.ID())
 		go a.game.closeGame(g, false)
 	case closeLater:
-		a.logf("the game logged out of %s: its next login is refused and the game closed", tag)
+		a.logf("the game logged out of %s: a quit keeps the login, a login after it (refused) ends it", tag)
 		time.AfterFunc(relogoutGrace, func() {
 			a.mu.Lock()
-			same := a.g == g
+			same := a.g == g && !a.closeAsked
 			if same {
 				a.closeAsked = true
 			}
 			a.mu.Unlock()
 			if same {
-				a.logf("the game still runs %s after its logout: closing it (pid %d)", relogoutGrace, g.ID())
+				a.logf("the game still runs %s after its logout and never came back to its login: closing it (pid %d); the login stays",
+					relogoutGrace, g.ID())
 				a.game.closeGame(g, false)
 			}
 		})

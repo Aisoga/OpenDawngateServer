@@ -123,6 +123,9 @@ type Config struct {
 	// Public is the running server's data for the public JSON under /api/site/ (sitedata.go: home, games, leaderboard;
 	// nil = those answer 503, status and download still answer).
 	Public PublicData
+	// Events is the community's Discord events for /api/site/events and the covers (sitedata.go; dgserver's
+	// discordevents.Poller; nil = the list answers "on": false and every cover 404).
+	Events EventsData
 	// LoadoutArt is the loadout editor's pictures under /api/site/loadoutart/ (loadoutart.go; dgserver fills it from
 	// the pictures beside its content file; nil = every name 404).
 	LoadoutArt *LoadoutArt
@@ -355,7 +358,7 @@ func (s *Site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	rec := &recorder{ResponseWriter: w, gzip: acceptsGzip(r)}
 	r, https := s.fromProxy(r)
-	folder := s.folderFile(r) || isLoadoutArt(r) // static files: no request rate, no connection held
+	folder := s.folderFile(r) || isLoadoutArt(r) || isEventCover(r) // static files: no request rate, no connection held
 	switch {
 	case !https && s.cfg.PublicURL != "":
 		rec.note = "plain HTTP at the proxy: redirected to HTTPS"

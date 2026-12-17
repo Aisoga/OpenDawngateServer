@@ -374,17 +374,28 @@ func TestFirstStartZipFound(t *testing.T) {
 	if out := r.out.String(); strings.Contains(out, "state first") || !strings.Contains(out, "Dawngate.zip found: ") {
 		t.Errorf("the question was shown:\n%s", out)
 	}
-	// with a copy and no update to offer there's no page before main at all
+	// with a copy and no update to offer the page has no question: it stays in loading for the rest of the start
 	c := firstConfig{o: IO{ExeDir: exe, Out: io.Discard}, root: filepath.Join(exe, DefaultFolder), sources: gameSources{list: []string{url}},
 		addr: fsPage + ":0"}
-	if res := launcherFirstStart(c); res.early != nil || res.done {
-		t.Errorf("a page with the copy there: %+v", res)
-	}
-	// zip = names the archive: the console's way, no page
+	noQuestion(t, "the copy there", launcherFirstStart(c))
+	// zip = names the archive: the console's way, no question
 	c.root = filepath.Join(exe, "elsewhere")
 	c.zipConf = "D:\\x\\Dawngate.zip"
-	if res := launcherFirstStart(c); res.early != nil || res.done {
-		t.Errorf("a page with zip =: %+v", res)
+	noQuestion(t, "zip =", launcherFirstStart(c))
+}
+
+// noQuestion checks a first phase that has nothing to ask: its page is up in loading (no update offer, no first start),
+// ready to be handed to the launcher; then it ends the page.
+func noQuestion(t *testing.T, what string, res firstResult) {
+	t.Helper()
+	if res.done || res.early == nil {
+		t.Fatalf("%s: %+v", what, res)
+	}
+	defer res.early.stop()
+	st := res.early.State()
+	if st.State != firstLoading || st.Message != textGettingReady || st.First.Update != nil || st.Error != "" ||
+		st.First.Ready != -1 || res.zip != "" || res.root != "" {
+		t.Errorf("%s: the page %+v, result %+v", what, st, res)
 	}
 }
 

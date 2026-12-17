@@ -106,7 +106,7 @@ func TestStepSkinsPortraits(t *testing.T) {
 	// none left: two to none); the same set as recorded keeps it
 	changed := func(list []content.CustomSkin, old, now skinset.Set, check bool) Status {
 		s := &Setup{Out: &bytes.Buffer{}, Check: check, Skins: "skins", skinBuilds: map[string]*skinBuild{copy: {
-			built: &skinc.Built{Skins: list}, set: now, old: old, hadOld: true}}}
+			built: newProducts(&skinc.Built{Skins: list}), set: now, old: old, hadOld: true}}}
 		s.stepSkinsPortraits("cards", copy)
 		return s.lines[len(s.lines)-1].Status
 	}

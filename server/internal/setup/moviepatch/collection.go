@@ -32,7 +32,9 @@ var collectionTagsHex string
 // 2003, the role's vim in the match HUD's role icon tooltip (client_ui/roletip, RoleVimTip: the front end's movie
 // also runs the match HUD), 2004, with its default settings (RoleVimSettingsPath: no script package; the setup's role
 // vim tooltip step adds the archive that says otherwise, RoleVimArchive), and the HUD scale (client_ui/hudscale,
-// HudScale), 2005, with its settings (HudScaleSettingsPath). Another class of the front end's movie is one
+// HudScale), 2005, with its settings (HudScaleSettingsPath), and the class that opens the Welcome tip by itself in a
+// guided practice (client_ui/welcometip, WelcomeTip), 2006, with its settings (WelcomeTipSettingsPath). Another class
+// of the front end's movie is one
 // more Part in More (the next free id and depth), with its tags file embedded here and the same Part in
 // re/scripts/patch_login_movie.py's SPECS["collection"].
 var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.snap",
@@ -42,9 +44,31 @@ var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.sn
 		{Class: "LeaderboardRating", CharID: 2002, Depth: 2002, Tags: LeaderboardTags},
 		{Class: "ProfileModes", CharID: 2003, Depth: 2003, Tags: ProfileTags},
 		{Class: "RoleVimTip", CharID: 2004, Depth: 2004, Tags: RoleVimTags},
-		{Class: "HudScale", CharID: 2005, Depth: 2005, Tags: HudScaleTags}},
+		{Class: "HudScale", CharID: 2005, Depth: 2005, Tags: HudScaleTags},
+		{Class: "WelcomeTip", CharID: 2006, Depth: 2006, Tags: WelcomeTipTags}},
 	Extra: []snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(false)},
-		{Name: HudScaleSettingsPath, Data: HudScaleSettings()}}}
+		{Name: HudScaleSettingsPath, Data: HudScaleSettings()},
+		{Name: WelcomeTipSettingsPath, Data: WelcomeTipSettings()}}}
+
+// WelcomeTipTags are the four tags of the class that opens the Welcome tip by itself at the start of a guided
+// practice (client_ui/welcometip, WelcomeTip: the tips' own open call, the one a click on the tip's entry makes, once;
+// the play screen's class tells it through a marker on the stage whether the next solo practice is guided):
+// DefineSprite 2006, DoABC (the class), SymbolClass 2006 -> WelcomeTip, PlaceObject3 of 2006 at depth 2006 without an
+// instance name.
+var WelcomeTipTags = mustHex(welcomeTipTagsHex)
+
+//go:embed welcometip_tags.hex
+var welcomeTipTagsHex string
+
+// WelcomeTipSettingsPath is the Welcome tip opener's settings file, which client_ui/welcometip/WelcomeTip.as reads as
+// Collection/dgwelcometip.json: "on 1" (a test archive may say "debug 1", or "on 0" for the class off). The class asks
+// for it at every start, so zz_CollectionItems.snap always holds it (a missing file costs a FileDepot.cpp 138 assert).
+const WelcomeTipSettingsPath = "UI/Scaleform/Collection/dgwelcometip.json"
+
+// WelcomeTipSettings is the settings file the setup writes: the class on.
+func WelcomeTipSettings() []byte {
+	return []byte("dawngate-welcometip\t1\non\t1\nend\n")
+}
 
 // HudScaleTags are the HUD scale's four tags (client_ui/hudscale, HudScale: the Options menu's HUD Scale choice
 // applied to the match HUD, read through the game's Options.GetGameSettings): DefineSprite 2005, DoABC (the class),

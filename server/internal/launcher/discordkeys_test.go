@@ -49,7 +49,7 @@ func TestDiscordFlags(t *testing.T) {
 		}
 	}
 	f := DiscordFlags(cfg)
-	want := "--discord-ping-cooldown=15m --discord-ping-min-wait=30s --discord-names=on --discord-queue-edit=on --discord-result-modes=pvp,custom --discord-result-style=text --discord-invite=community"
+	want := "--discord-ping-cooldown=15m --discord-ping-min-wait=30s --discord-names=on --discord-queue-edit=on --discord-result-modes=pvp,custom --discord-result-style=text --discord-invite=community --discord-events-poll=2m"
 	if got := strings.Join(f, " "); got != want {
 		t.Errorf("the template's flags:\n got %s\nwant %s", got, want)
 	}
@@ -67,6 +67,21 @@ func TestDiscordFlags(t *testing.T) {
 	if code := dgserver.Run(append(f, "--print-ports"), dgserver.Hooks{}); code != 0 {
 		t.Errorf("dgserver refuses %v (exit %d)", f, code)
 	}
+	// the events' keys: the bot token and the server id as dgserver's flags, checked by dgserver
+	cfg["discord_bot_token"], cfg["discord_events_guild"], cfg["discord_events_poll"] = " MTIz.abc_DEF-123 ", "1000000000000000001", "5m"
+	f = DiscordFlags(cfg)
+	if !slices.Contains(f, "--discord-bot-token=MTIz.abc_DEF-123") || !slices.Contains(f, "--discord-events-guild=1000000000000000001") ||
+		!slices.Contains(f, "--discord-events-poll=5m") {
+		t.Errorf("flags %v", f)
+	}
+	if code := dgserver.Run(append(f, "--print-ports"), dgserver.Hooks{}); code != 0 {
+		t.Errorf("dgserver refuses %v (exit %d)", f, code)
+	}
+	cfg["discord_events_guild"] = "my server"
+	if code := dgserver.Run(append(DiscordFlags(cfg), "--print-ports"), dgserver.Hooks{}); code != 2 {
+		t.Errorf("a server id that is no number: exit %d", code)
+	}
+	cfg["discord_events_guild"] = "1000000000000000001"
 	cfg["discord_webhook"] = "https://example.com/api/webhooks/1/t"
 	if code := dgserver.Run(append(DiscordFlags(cfg), "--print-ports"), dgserver.Hooks{}); code != 2 {
 		t.Errorf("a webhook elsewhere than Discord: exit %d", code)

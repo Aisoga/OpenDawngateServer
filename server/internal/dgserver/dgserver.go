@@ -27,6 +27,7 @@ import (
 	"dawngate/server/internal/blaze"
 	"dawngate/server/internal/clientpkg"
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/discordevents"
 	"dawngate/server/internal/discordhook"
 	"dawngate/server/internal/gms"
 	"dawngate/server/internal/gmshost"
@@ -196,6 +197,8 @@ type config struct {
 	quiet bool
 	// the Discord webhooks (secrets: never logged) and the posts' options (--discord-...)
 	discord discordhook.Settings
+	// the community's Discord events on the website (events.go; the bot token is a secret: never logged)
+	events discordevents.Settings
 
 	// REGION1: --region, --host-machine, --agent-tls, --agent-pin (hostmachines.go)
 	regions regionFlags
@@ -594,6 +597,8 @@ type instance struct {
 	stopStatus func()
 	// the Discord webhooks (--discord-webhook...; no hook and no goroutine without a URL)
 	discord *discordhook.Hooks
+	// the Discord events' poller (--discord-bot-token with --discord-events-guild and a website; nil without)
+	events *discordevents.Poller
 	// matches counts the running games with a match host (the "going down" post)
 	matches func() int
 	// the website (--web-port; nil without)
@@ -959,6 +964,16 @@ func start(cfg config) (*instance, error) {
 		httpSrv.Download, cfg.web.download = webDownload(pkg), siteDownload(pkg)
 	}
 	cfg.web.public = newSiteData(bz, homeStatus(home), hist) // SITEDATA: the website's public JSON (sitedata.go)
+	// the Discord events (events.go): made before the website, which serves them; started after the start-up lines
+	var eventsNote string
+	if in.events, eventsNote, err = openEvents(cfg, func(f string, a ...any) { log.Logf("stub", f, a...) }); err != nil {
+		in.close()
+		log.Close()
+		return nil, err
+	}
+	if in.events != nil { // never a nil *Poller in the interface
+		cfg.web.events = in.events
+	}
 	log.Logf("stub", "issue tracker (M22): %s", syncIssues(cfg, st, bz.Now()))
 	if cfg.web.port > 0 { // the website, before the HTTP port serves (its redirects)
 		if in.website, err = startWebsite(cfg, log, st, in.limits, websiteStatus(bz, in.hosts), websiteAdmin(bz),
@@ -1107,6 +1122,8 @@ func start(cfg config) (*instance, error) {
 		return nil, err
 	}
 	log.Log("stub", in.discord.Describe())
+	log.Log("stub", "discord events: "+eventsNote)
+	in.events.Start()
 	var draw func(blaze.ResultImage) ([]byte, error)
 	if in.discord.Hook(discordhook.Result) != nil { // DISCORD4b: the image style's renderer
 		var drawNote string
@@ -1357,6 +1374,7 @@ func (in *instance) close() {
 		in.stopStatus()
 	}
 	in.discord.Close(0) // the "going down" post had its flush before (Run)
+	in.events.Close()
 	if in.hosts != nil {
 		in.hosts.Close() // kills running hosts
 	}
@@ -1469,6 +1487,7 @@ func Run(args []string, h Hooks) int {
 	fs.BoolVar(&cfg.mmRefuse, "mm-refuse", false, "PvP matchmaking test aid: refuse every startMatchmaking (GAMEMANAGER_ERR_INVALID_MATCHMAKING_CRITERIA)")
 	fs.BoolVar(&cfg.mmBots, "mm-bots", true, "PvP matchmaking with match hosts: a game that starts with open seats (after --mm-fill-after) gets bots in them, up to --mm-team-size a team (B10d); --mm-bots=false leaves them empty")
 	discordOpts := addDiscordFlags(fs)
+	eventsOpts := addEventsFlags(fs)
 	fs.IntVar(&cfg.leaderboardMinGames, "leaderboard-min-games", blaze.LeaderboardMinGames, "the main menu's Leaderboard lists the accounts with at least this many rated games (with --rating-leaderboard off: PvP and custom games; the screen says 10)")
 	fs.IntVar(&cfg.leaderboardActive[0], "leaderboard-active-games", blaze.LeaderboardActiveGamesDefault, "the main menu's Leaderboard lists only the accounts with at least this many rated games of any type (balanced PvP and custom games; Standard, Draft and Custom together) in the last --leaderboard-active-days days, on every board and with --rating-leaderboard off too; the ratings are never changed by it; 0 = no such rule (the screen's text says 3)")
 	fs.IntVar(&cfg.leaderboardActive[1], "leaderboard-active-days", blaze.LeaderboardActiveDaysDefault, "the days (UTC, today included) in which --leaderboard-active-games counts rated games, 1 to 3650 (the screen's text says 28)")
@@ -1858,6 +1877,12 @@ func Run(args []string, h Hooks) int {
 		return 2
 	} else {
 		cfg.discord = d
+	}
+	if ev, err := eventsOpts.settings(cfg.discord.AllowLocal); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	} else {
+		cfg.events = ev
 	}
 	if codes, err := parseLoginErrors(*testLoginErrors); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --test-login-errors:", err)

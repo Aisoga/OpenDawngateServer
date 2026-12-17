@@ -22,9 +22,9 @@ import (
 // pins the same hashes (COLLECTION_LIST_SHA, COLLECTION_SYNTH_SHA).
 const (
 	collectionList  = "60ed944ce678df5c0caea1bf3ff28d8f8f6ebce6f392082d3158fd1c78a5f9ea"
-	collectionSynth = "68e53c192509ccf68e14e749060eb5d3a4e58196b1fdf2303cd128d2e7736f36"
+	collectionSynth = "1285191cb22c588e30ece5118dd0dccd9722fc8884035446e36765454f20e955"
 	// the same with a second class, tags "MORETAGS" as LobbyReady at 2001/2001
-	collectionSynthTwo = "8fea70c7ab74d3149e578f16a77eee88f70479c171536739de4a7ede40423e13"
+	collectionSynthTwo = "847d79f8cf761672d8e5ec55ef4ae69325502ed30e11f20bb59bcec6cc76e629"
 )
 
 func madeUpContent(t *testing.T) *content.Content {
@@ -196,9 +196,9 @@ func TestCollectionTags(t *testing.T) {
 		t.Fatal(err)
 	}
 	arc, err := snap.Parse(out)
-	if err != nil || len(arc.Entries) != 5 || arc.Entries[0].Name != sp.MoviePath || arc.Entries[1].Name != ItemsPath ||
+	if err != nil || len(arc.Entries) != 6 || arc.Entries[0].Name != sp.MoviePath || arc.Entries[1].Name != ItemsPath ||
 		arc.Entries[2].Name != ChannelPath || arc.Entries[3].Name != RoleVimSettingsPath ||
-		arc.Entries[4].Name != HudScaleSettingsPath {
+		arc.Entries[4].Name != HudScaleSettingsPath || arc.Entries[5].Name != WelcomeTipSettingsPath {
 		t.Fatalf("the archive: %v, %d entries", err, len(arc.Entries))
 	}
 	// the role-vim tooltip's default settings: no script package (the role vim step's archive says otherwise)
@@ -208,6 +208,10 @@ func TestCollectionTags(t *testing.T) {
 	// the HUD scale's settings: on
 	if b, err := arc.Read(arc.Entries[4]); err != nil || string(b) != "dawngate-hudscale\t1\non\t1\nend\n" {
 		t.Errorf("the HUD scale's settings in the archive %q, %v", b, err)
+	}
+	// the Welcome tip opener's settings: on
+	if b, err := arc.Read(arc.Entries[5]); err != nil || string(b) != "dawngate-welcometip\t1\non\t1\nend\n" {
+		t.Errorf("the Welcome tip opener's settings in the archive %q, %v", b, err)
 	}
 	if b, err := arc.Read(arc.Entries[2]); err != nil || string(b) != "dawngate-channel\t1\nhost\t127.0.0.1\nport\t10039\nend\n" {
 		t.Errorf("the channel file in the archive %q, %v", b, err)
@@ -448,6 +452,61 @@ func TestRoleVimTags(t *testing.T) {
 	}
 }
 
+func TestWelcomeTipTags(t *testing.T) {
+	// DefineSprite 2006, DoABC "welcometip", SymbolClass 2006 -> WelcomeTip, PlaceObject3 at depth 2006
+	p := Collection.More[5]
+	if p.Class != "WelcomeTip" || p.CharID != 2006 || p.Depth != 2006 || !bytes.Equal(p.Tags, WelcomeTipTags) {
+		t.Fatalf("the seventh Part: %s %d/%d", p.Class, p.CharID, p.Depth)
+	}
+	tags, err := tagsOf(p.Tags, 0, len(p.Tags))
+	if err != nil || len(tags) != 4 || tags[3].end != len(p.Tags) {
+		t.Fatalf("welcometip_tags.hex: %d tags, %v", len(tags), err)
+	}
+	for i, code := range []int{39, 82, 76, 70} {
+		if tags[i].code != code {
+			t.Errorf("tag %d: code %d, want %d", i, tags[i].code, code)
+		}
+	}
+	if d := p.Tags[tags[1].start:tags[1].end]; !bytes.HasPrefix(d, []byte("\x01\x00\x00\x00welcometip\x00")) {
+		t.Errorf("DoABC %x…: not lazy and named welcometip", d[:16])
+	}
+	// the one call it makes (the tip entry's own click call), what it looks for, its settings and the marker the play
+	// screen's class writes
+	for _, s := range []string{"GameTips.OnTipSelected", "maxis.Hud::GameTips", "TipStackEntry", "mcTipScreen",
+		"mcSelectButton", "popups", "Collection/dgwelcometip.json", "dawngate-welcometip", "dgWelcomeTip"} {
+		if !bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class lacks %q", s)
+		}
+	}
+	// no socket, no UI channel, no chat; no listener on a game object (its only listeners are its own frame's and its
+	// settings loader's), no other call into the tips (it never pages, closes or removes one) and no synthetic click
+	for _, s := range []string{"Socket", "ServerChannel", "Channel/dgchannel.json", "ChatManager", "XMLSocket",
+		"OnNextCloseSelected", "OnPrevSelected", "OnTipStackClosed", "OnTipScreenClosed", "dispatchEvent",
+		"MouseEvent", "ButtonEvent", "REMOVED_FROM_STAGE"} {
+		if bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class holds %q", s)
+		}
+	}
+	if n := bytes.Count(p.Tags, []byte("addEventListener")); n != 1 {
+		t.Errorf("addEventListener is named %d times in the class's constants, want once", n)
+	}
+	ps, err := pairs(p.Tags, tags[2].start, tags[2].end)
+	if err != nil || len(ps) != 1 || ps[0] != (pair{2006, "WelcomeTip"}) {
+		t.Errorf("SymbolClass %+v, %v: want 2006 -> WelcomeTip", ps, err)
+	}
+	d := p.Tags[tags[3].start:tags[3].end]
+	if !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(2006, 2006), []byte{0})) {
+		t.Errorf("PlaceObject3 %x: not character 2006 at depth 2006 without a name", d)
+	}
+	if got := string(WelcomeTipSettings()); got != "dawngate-welcometip\t1\non\t1\nend\n" {
+		t.Errorf("the settings %q", got)
+	}
+	// the play screen's class names the same marker
+	if !bytes.Contains(MatchType.Tags, []byte("dgWelcomeTip")) {
+		t.Errorf("the play screen's class doesn't name the opener's marker")
+	}
+}
+
 func TestHudScaleTags(t *testing.T) {
 	// DefineSprite 2005, DoABC "hudscale", SymbolClass 2005 -> HudScale, PlaceObject3 at depth 2005
 	p := Collection.More[4]
@@ -541,9 +600,9 @@ func TestBuildCollection854(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, err := snap.Parse(out)
-	if err != nil || len(a.Entries) != 5 || a.Entries[0].Name != sp.MoviePath || a.Entries[1].Name != ItemsPath ||
+	if err != nil || len(a.Entries) != 6 || a.Entries[0].Name != sp.MoviePath || a.Entries[1].Name != ItemsPath ||
 		a.Entries[2].Name != ChannelPath || a.Entries[3].Name != RoleVimSettingsPath ||
-		a.Entries[4].Name != HudScaleSettingsPath {
+		a.Entries[4].Name != HudScaleSettingsPath || a.Entries[5].Name != WelcomeTipSettingsPath {
 		t.Fatalf("the archive: %v, %d entries", err, len(a.Entries))
 	}
 	movie, err := a.Read(a.Entries[0])
@@ -554,7 +613,8 @@ func TestBuildCollection854(t *testing.T) {
 	if err != nil || !s.names["CollectionItems"] || !s.ids[2000] || !s.depths[2000] || !s.names["LobbyReady"] ||
 		!s.ids[2001] || !s.depths[2001] || !s.names["LeaderboardRating"] || !s.ids[2002] || !s.depths[2002] ||
 		!s.names["ProfileModes"] || !s.ids[2003] || !s.depths[2003] || !s.names["RoleVimTip"] || !s.ids[2004] ||
-		!s.depths[2004] || !s.names["HudScale"] || !s.ids[2005] || !s.depths[2005] {
+		!s.depths[2004] || !s.names["HudScale"] || !s.ids[2005] || !s.depths[2005] || !s.names["WelcomeTip"] ||
+		!s.ids[2006] || !s.depths[2006] {
 		t.Errorf("the patched movie: %v", err)
 	}
 	// for a byte-for-byte comparison with the Python twin: the archive, and beside it the content it was made from

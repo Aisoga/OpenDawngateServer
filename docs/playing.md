@@ -6,6 +6,7 @@ This guide covers installing the game, playing your first match, and playing wit
 - [Installing](#installing)
 - [The launcher](#the-launcher)
 - [Your first match](#your-first-match)
+  - [Guided experience](#guided-experience)
 - [Controls](#controls)
 - [What's in a match](#whats-in-a-match)
 - [The main menu](#the-main-menu)
@@ -42,16 +43,16 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 
 ## The launcher
 
-`Start-Client.exe` opens the launcher, a window of its own. While it loads you see only its logo.
+`Start-Client.exe` opens the launcher, a window of its own: first its logo, then the window. While it says *Getting the game ready* it checks your game copy, which takes a second or two. After an update, or when your maps or skins changed, it builds them anew once; that can take half a minute, and the window shows each step.
 
 - **Left: your servers.** Select the one to play on. **Add a server** takes an address; **Remove** (top right) takes the selected server out of the list. **This PC** is the server on your own PC and is always there.
 - **Right: the selected server**, with its state (*Online*, *Not reachable*, *Other version*, ...), how many match host servers it has and in which regions, and its key.
 - **Maps and skins:** what this server adds to your game, each with a switch. Everything starts switched on. What you switch off is never downloaded and stays out of your game. Each server has its own switches.
 - **Bottom: who plays, what happens, and one button.** The button is **Log in**, **Review key**, **Play**, **Cancel** (while something is downloaded) or **Close game** (while the game runs).
 
-**Log in** asks for your account on the selected server. On a server with open sign-up, a new name and a password make the account right there; **Create an account** opens the server's sign-up page in your browser, and **Forgot password** its page for that. With **Stay logged in on this PC** ticked you don't type the password again: the login is kept for 30 days from its last use (a server's operator can change that), and it ends when you click **Log out** or change your password. What is kept is not your password; it is encrypted for your Windows user and works only for that server. This PC needs no account, only a player name (**Change name** changes it).
+**Log in** asks for your account on the selected server. On a server with open sign-up, a new name and a password make the account right there; **Create an account** opens the server's sign-up page in your browser, and **Forgot password** its page for that. With **Stay logged in on this PC** ticked you don't type the password again: the login is kept for 30 days from its last use (a server's operator can change that), and it ends when you click **Log out** (in the launcher or in the game) or change your password. Quitting the game does not end it. What is kept is not your password; it is encrypted for your Windows user and works only for that server. This PC needs no account, only a player name (**Change name** changes it).
 
-**Play** downloads what is switched on and missing, gets your game copy ready for that server and starts the game, already logged in. When the game ends, the launcher comes back. If you log out inside the game, the game closes and you are back in the launcher, where you can pick another server.
+**Play** downloads what is switched on and missing, gets your game copy ready for that server and starts the game, already logged in. When the game ends, the launcher comes back and you are still logged in: **Play** starts the next game without typing. If you log out inside the game, the game closes and you are back in the launcher, logged out, where you can pick another server or account.
 
 **A new server's key.** The first time you select a server you added, the button says **Review key**. It shows the server's fingerprint, 16 hex digits such as `25edc74b8876bbbc`: compare it with the one the server's operator gives you, and click **Trust this key** only if they match. From then on every connection checks it.
 
@@ -63,7 +64,7 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 
 1. **Log in and press Play.** On **This PC** there is nothing to sign up for: the launcher plays with your Windows user name, and **Change name** picks another (3–32 letters, digits or `. _ - @`). The name is your profile on this PC: if you played on This PC before version 1.1, type the login name you used then to get that profile back. On another server, click **Log in** and type a login name and a password of 8 to 63 characters: on a server with open sign-up, the first login with a new name creates the account, and after that you use the same password (one you don't use anywhere else). Other servers need an account first ([Signing up](#signing-up)). Then click **Play**: the game opens in its main menu.
 2. **The news overlay.** The first time you log in, a news overlay with three pages appears. Click its right arrow twice, then OK. Escape doesn't close it. It doesn't come back for that account.
-3. **PLAY, then PRACTICE, then PRACTICE DAWNGATE.** The server starts a match for you ("Creating game, please wait.").
+3. **PLAY, then PRACTICE, then PRACTICE DAWNGATE.** The server starts a match for you ("Creating game, please wait."). Under the two practice buttons is the check box **Guided experience (solo)**, ticked for a new account: your first practice match then shows gameplay tips, stands still while you read one, and has the enemy bots go easier on you ([Guided experience](#guided-experience) below). Untick it if you'd rather play a normal practice match.
 4. **Shaper select:**
    - **Select your Shaper:** click a shaper card, then **Choose <name>** at the bottom right. The **?** card at the end of the list picks a random shaper. To say which role you want, tick it under **Preferred Roles** before you choose, or click its role card on the next page. The bots wait for you (their rows show *BOT 1*, *BOT 2* and so on, still selecting), then pick shapers and roles around yours: no bot teammate takes your shaper or your role. The enemy team's picks stay hidden until the reveal.
    - **Loadout and role:** pick a perk page under *Choose your Loadout* and a role card (Gladiator, Tactician, Hunter or Predator), then click **Finalize your selections!**
@@ -71,6 +72,24 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 
    If you don't pick in time, the game picks for you. The game remembers your skin and perk page for each shaper, and your ward and announcer pack for the next match. The ward you pick is the one you place in the match. You pick among the skins and wards you own (The Lantern always) and every announcer pack; others are bought in the Collection ([The main menu](#the-main-menu)).
 5. **Play.** The match loads after about 30 seconds. It's five against five: you and four bot teammates against five bots.
+
+### Guided experience
+
+The check box **Guided experience (solo)** on the play screen's **PRACTICE** tab makes **PRACTICE DAWNGATE** a gentler match. It is the same map with the same bots; three things change:
+
+- **Gameplay tips.** Tips queue up above the minimap as the match goes on (the shop, your role, your abilities, the lanes, the Bindings and so on). The first one, **Gameplay Tips**, opens by itself a moment after the match starts and explains how the tips work; every later tip opens when you click it. Arrows turn a tip's pages and a check mark on the last page closes it.
+- **A tip pauses the match.** While a tip is open the world turns grey, a line under the score bar says "The game is paused", and nothing moves until you close the tip. A tip left open holds the match for five minutes at most, then the match runs on.
+- **The enemy bots go easier on you.** They don't harass you in your lane, they attack you only when you are low on health, their jungler doesn't gank you, and their team doesn't gather for the parasite or group up to push against you. Minions and Bindings fight as always, and your own bots play as always.
+
+How the box behaves:
+
+- It is **ticked for a new account** and **unticks itself after your first finished match** of any kind (practice, custom or PvP; a match you leave early doesn't count). You can tick it again whenever you like, and from then on it stays as you set it.
+- It belongs to your account on that server, not to your PC.
+- It is for **solo practice** only. A practice group, a custom game and a PvP match have no tips and no softer bots.
+- **It decides the tips of a solo practice.** The Options menu's **Game Tips** switch no longer does: whenever the PRACTICE tab shows, the game's tips are set to what the box says. Tips without the softer bots aren't offered.
+- Your first win with the box ticked pays the game's first-time loot bag (a Platinum bag with a perk shape and two gems; what you own already becomes crafting currency), once per account. Later guided wins pay the normal practice bag.
+
+A server from before this feature has no such box: there the same check box reads *Show Gameplay Tips* and only switches the tips, and every tip waits for your click.
 
 ## Controls
 
@@ -93,7 +112,7 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 
 The gear icon above the minimap opens the Options menu (Escape doesn't). It has *Surrender game* and *Leave current match*.
 
-**Pausing.** In a custom or practice match, press the keyboard's **Pause** key to pause the game, and press it again to resume. The in-match menu (the gear icon above the minimap) has a **PAUSE / UNPAUSE** button at the bottom that does the same: it closes the menu and pauses a running game or resumes a paused one. The button is there in every match except for spectators; in a matchmade game the chat answers that the game can't be paused. While the game is paused everything stands still: the shapers, the minions, the match clock and the cooldowns. You can still chat, look at the shop and zoom the camera, but no orders are carried out. The chat says who paused, how many pauses each team has left and when the game runs again, and the game counts down a few seconds before it moves again. The team that paused may resume at once, the other team after a minute, and a pause ends by itself after five minutes; each team has three pauses per match, and a player alone in a practice match may pause as often as they like (a server's operator can change these numbers). Matchmade games can't be paused, and spectators can't pause. Nobody is disconnected for being idle while the game is paused. While the game is paused a line under the score bar says so ("The game is paused", or which team paused), and during the countdown it says "Resuming in 3", "2", "1"; it disappears the moment the game runs again.
+**Pausing.** In a custom or practice match, press the keyboard's **Pause** key to pause the game, and press it again to resume. The in-match menu (the gear icon above the minimap) has a **PAUSE / UNPAUSE** button at the bottom that does the same: it closes the menu and pauses a running game or resumes a paused one. The button is there in every match except for spectators; in a matchmade game the chat answers that the game can't be paused. While the game is paused everything stands still: the shapers, the minions, the match clock and the cooldowns. You can still chat, look at the shop and zoom the camera, but no orders are carried out. The chat says who paused, how many pauses each team has left and when the game runs again, and the game counts down a few seconds before it moves again. The team that paused may resume at once, the other team after a minute, and a pause ends by itself after five minutes; each team has three pauses per match, and a player alone in a practice match may pause as often as they like (a server's operator can change these numbers). Matchmade games can't be paused, and spectators can't pause. Nobody is disconnected for being idle while the game is paused. In a practice match you play alone, an open gameplay tip pauses the game too, without a chat line or a countdown, whether or not the server allows the Pause key ([Guided experience](#guided-experience)). While the game is paused a line under the score bar says so ("The game is paused", or which team paused), and during the countdown it says "Resuming in 3", "2", "1"; it disappears the moment the game runs again.
 
 **Recall and wards.** Placing a ward while you recall ends the recall, as in the original game. A server can change that: with its match host option `ward_keeps_recall=1`, a ward within reach doesn't interrupt the recall (one farther away still makes your shaper walk to it, which ends the recall).
 

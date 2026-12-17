@@ -283,7 +283,8 @@ func registerGameManager(s *Server) {
 		if p.Team, _ = r.Body.Int("TIDX"); p.Team < 0 || p.Team > SpectatorTeam {
 			p.Team = 0
 		}
-		practiceFlags(&g) // access.go
+		practiceFlags(&g)                         // access.go
+		r.Server.decideGuided(&g, r.Conn.Session) // GUIDED1: a solo practice's bit 8 is the server's (guided.go)
 		ext, in := requestHostAddress(r.Body)
 		p.Ext, p.Int = r.Server.ClientAddr(ext), r.Server.ClientAddr(in)
 		if IsLobbyGame(int64(g.descriptors())) { // B15: CREATE GAME's custom game (or a practice group): a lobby first

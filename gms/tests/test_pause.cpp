@@ -1,7 +1,9 @@
 // gms/core/pause (PAUSE1): the pause's bytes and rules: requests by
 // player index and team, the three pauses, the other team's 60 s, the 5 minutes, the countdown, solo practice,
-// spectators, bots, a matchmade game's refusal, the rules' clock.
+// spectators, bots, a matchmade game's refusal, the rules' clock. GUIDED2: a Game Tip's hold in a solo practice (open
+// and close, with the Pause key in every order, where it is ignored, what ends it).
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -376,7 +378,11 @@ GMS_TEST(PauseTipsAreNoRequest) {
   CHECK(!r.Paused());
   CHECK(!r.OnMessage(11.5, 0, 0, &o));  // it closes
   CHECK(!r.Paused());
-  CHECK(o.Empty());
+  CHECK(o.codes.empty());
+  CHECK_EQ(o.clock, -1);
+  CHECK(o.events.empty());
+  CHECK_EQ(o.holds.size(), 1u);  // a custom game: the open tip holds nothing, logged as ignored (GUIDED2)
+  o.holds.clear();
   CHECK(r.OnMessage(20, 0, 0, &o));  // the toggle: flags as before
   CHECK(r.Paused());
   // a toggle while a tip is open carries the tip's flags
@@ -399,4 +405,458 @@ GMS_TEST(PauseDescribe) {
                                    "resumes by itself after 300 s");
   CHECK_STR(EventName(EventKind::kOtherMayResume), "otherMayResume");
   CHECK_STR(RefusalName(Refusal::kNoPausesLeft), "noPausesLeft");
+}
+
+// GUIDED2: a Game Tip's hold in a solo practice
+namespace {
+
+// a solo practice: human 0 (team 1), bots 1-9; running from 0
+PauseRules SoloGame(Settings s = Settings()) {
+  s.on = true;
+  PauseRules r(s, GameMode::kPractice);
+  r.AddSeat(0, 1, SeatKind::kHuman);
+  for (int i = 1; i < 10; ++i) r.AddSeat(i, i < 5 ? 1 : 2, SeatKind::kBot);
+  Output o;
+  r.SetRunning(true, 0, &o);
+  return r;
+}
+
+const HoldEvent* FindHold(const Output& o, HoldKind k) {
+  for (const HoldEvent& e : o.holds)
+    if (e.kind == k) return &e;
+  return nullptr;
+}
+
+// A solo practice driven step by step: every code the host would send ("01 13 12 11 00"), every clock change ("1 0"),
+// the events dgserver would get and the holds, in order.
+struct Run {
+  PauseRules r = SoloGame();
+  std::string codes, clocks;
+  std::vector<Event> events;
+  std::vector<HoldEvent> holds;
+  void Take(const Output& o) {
+    char b[8];
+    for (uint8_t c : o.codes) {
+      std::snprintf(b, sizeof b, "%s%02x", codes.empty() ? "" : " ", c);
+      codes += b;
+    }
+    if (o.clock >= 0) clocks += std::string(clocks.empty() ? "" : " ") + (o.clock ? "1" : "0");
+    events.insert(events.end(), o.events.begin(), o.events.end());
+    holds.insert(holds.end(), o.holds.begin(), o.holds.end());
+  }
+  bool Msg(double t, uint8_t flags) {
+    Output o;
+    const bool toggle = r.OnMessage(t, 0, flags, &o);
+    Take(o);
+    return toggle;
+  }
+  void Open(double t) { CHECK(!Msg(t, 1)); }
+  void Close(double t) { CHECK(!Msg(t, 0)); }
+  // the Pause key: the flags as they are (1 while a tip is open)
+  void Key(double t, uint8_t flags) { CHECK(Msg(t, flags)); }
+  void Tick(double t) {
+    Output o;
+    r.Tick(t, &o);
+    Take(o);
+  }
+  void Countdown(double from) {  // the 3 s countdown's ticks
+    Tick(from + 1);
+    Tick(from + 2);
+    Tick(from + 3);
+  }
+  // the events dgserver would get, in order: "paused resuming countdown countdown resumed"; a resumed event the host
+  // keeps to itself (a tip still holds) reads "resumed(held)"
+  std::string Events() const {
+    std::string line;
+    for (const Event& e : events)
+      line += std::string(line.empty() ? "" : " ") + EventName(e.kind) + (e.held ? "(held)" : "");
+    return line;
+  }
+};
+
+}  // namespace
+
+GMS_TEST(PauseTipHoldsSolo) {
+  PauseRules r = SoloGame();
+  Output o;
+  CHECK(!r.OnMessage(10, 0, 1, &o));  // a tip opens: no request, a hold
+  CHECK(r.Held());
+  CHECK(r.Frozen());
+  CHECK(!r.Paused());
+  CHECK_EQ(o.codes.size(), 1u);
+  if (!o.codes.empty()) CHECK_EQ(o.codes[0], kCodePaused);
+  CHECK_EQ(o.clock, 1);
+  CHECK(o.events.empty());  // nothing for dgserver: no chat line
+  const HoldEvent* h = FindHold(o, HoldKind::kHeld);
+  CHECK(h != nullptr);
+  if (h) {
+    CHECK_EQ(h->index, 0);
+    CHECK(h->why == HoldWhy::kTipOpened);
+  }
+  CHECK_EQ(r.CodeNow(), kCodePaused);
+  CHECK_EQ(r.Pauses(), 0);  // no pause counted
+  CHECK_EQ(r.RuleClockS(14), 10.0);
+  Output t;
+  r.Tick(14, &t);  // no countdown, no notice
+  CHECK(t.Empty());
+  Output c;
+  CHECK(!r.OnMessage(15, 0, 0, &c));  // it closes: released at once
+  CHECK(!r.Held());
+  CHECK(!r.Frozen());
+  CHECK_EQ(c.codes.size(), 1u);
+  if (!c.codes.empty()) CHECK_EQ(c.codes[0], kCodeRunning);
+  CHECK_EQ(c.clock, 0);
+  CHECK(c.events.empty());
+  const HoldEvent* rel = FindHold(c, HoldKind::kReleased);
+  CHECK(rel != nullptr);
+  if (rel) {
+    CHECK(rel->why == HoldWhy::kTipClosed);
+    CHECK_EQ(rel->seconds, 5);
+  }
+  CHECK_EQ(r.Holds(), 1);
+  CHECK_EQ(r.HeldTotalS(20), 5.0);
+  CHECK_EQ(r.PausedTotalS(20), 0.0);
+  CHECK_EQ(r.RuleClockS(20), 15.0);
+  CHECK_EQ(r.Pauses(), 0);
+  Output d;
+  r.OnMessage(30, 0, 1, &d);  // the next tip holds again
+  CHECK(r.Held());
+  CHECK_EQ(r.Holds(), 2);
+}
+
+GMS_TEST(PauseTipOpenKeyCloseKey) {
+  // tip open, Pause key, tip closed: still paused; the Pause key resumes with the countdown
+  Run x;
+  x.Open(10);
+  x.Key(12, 1);
+  CHECK(x.r.Paused());
+  x.Close(14);
+  CHECK(!x.r.Held());
+  CHECK(x.r.Frozen());
+  CHECK_EQ(x.r.CodeNow(), kCodePaused);
+  x.Key(16, 0);
+  x.Countdown(16);
+  CHECK(!x.r.Frozen());
+  CHECK_STR(x.codes, "01 13 12 11 00");
+  CHECK_STR(x.clocks, "1 0");
+  CHECK_STR(x.Events(), "paused resuming countdown countdown resumed");  // the key's only
+  CHECK_EQ(x.r.Pauses(), 1);
+  CHECK_EQ(x.r.RuleClockS(29), 20.0);  // frozen 10..19 once
+}
+
+GMS_TEST(PauseTipOpenKeyKeyClose) {
+  // tip open, Pause key, Pause key: the player's pause ends at once and without a countdown (nothing runs on after
+  // it), the code stays 01 for the tip; the tip's close runs the game
+  Run x;
+  x.Open(10);
+  x.Key(12, 1);
+  x.Key(14, 1);
+  CHECK(!x.r.Paused());
+  CHECK(!x.r.CountingDown());
+  CHECK(x.r.Held());
+  CHECK(x.r.Frozen());
+  x.Countdown(14);
+  CHECK_STR(x.codes, "01");
+  CHECK_STR(x.clocks, "1");
+  CHECK_STR(x.Events(), "paused resuming resumed(held)");
+  CHECK_EQ(x.events[1].seconds, 0);  // "resumes the game.", no "in 3..."
+  CHECK_EQ(x.events[2].seconds, 2);
+  x.Close(20);
+  CHECK(!x.r.Frozen());
+  CHECK_STR(x.codes, "01 00");
+  CHECK_STR(x.clocks, "1 0");
+  CHECK_EQ(x.r.RuleClockS(20), 10.0);
+  CHECK_EQ(x.r.Pauses(), 1);
+  CHECK_EQ(x.r.PausedTotalS(30), 2.0);
+  // the Pause key again while the same tip is open: a new pause, and it outlives the tip
+  Run y;
+  y.Open(10);
+  y.Key(11, 1);
+  y.Key(12, 1);
+  y.Key(13, 1);
+  CHECK(y.r.Paused());
+  y.Close(14);
+  CHECK(y.r.Frozen());
+  CHECK_STR(y.codes, "01");
+  CHECK_STR(y.Events(), "paused resuming resumed(held) paused");
+  CHECK_EQ(y.r.Pauses(), 2);
+}
+
+GMS_TEST(PauseKeyOpenCloseKey) {
+  // Pause key, tip open, tip closed: no code and no clock change; the Pause key resumes
+  Run x;
+  x.Key(10, 0);
+  x.Open(12);
+  CHECK(x.r.Held());
+  x.Close(14);
+  CHECK(x.r.Paused());
+  CHECK(x.r.Frozen());
+  CHECK_STR(x.codes, "01");
+  CHECK_STR(x.clocks, "1");
+  x.Key(16, 0);
+  x.Countdown(16);
+  CHECK_STR(x.codes, "01 13 12 11 00");
+  CHECK_STR(x.clocks, "1 0");
+  CHECK_EQ(x.r.Holds(), 1);
+  CHECK_EQ(x.r.HeldTotalS(30), 2.0);
+  CHECK_EQ(x.r.PausedTotalS(30), 9.0);
+}
+
+GMS_TEST(PauseKeyOpenKeyClose) {
+  // Pause key, tip open, Pause key (the flags as the tip left them): the pause ends without a countdown, 01 stays;
+  // the close runs the game
+  Run x;
+  x.Key(10, 0);
+  x.Open(12);
+  x.Key(14, 1);
+  x.Countdown(14);
+  CHECK(!x.r.Paused());
+  CHECK(x.r.Held());
+  CHECK_STR(x.codes, "01");
+  CHECK_STR(x.clocks, "1");
+  x.Close(20);
+  CHECK_STR(x.codes, "01 00");
+  CHECK_STR(x.clocks, "1 0");
+  CHECK_STR(x.Events(), "paused resuming resumed(held)");
+  CHECK_EQ(x.r.RuleClockS(25), 15.0);
+}
+
+GMS_TEST(PauseTipOpensInTheCountdown) {
+  // Pause key, Pause key, a tip opens during the countdown: it counts on, then 01 until the tip closes
+  Run x;
+  x.Key(10, 0);
+  x.Key(12, 0);
+  x.Open(12.5);
+  x.Countdown(12);
+  CHECK(x.r.Held());
+  CHECK_STR(x.codes, "01 13 12 11 01");
+  CHECK_STR(x.Events(), "paused resuming countdown countdown resumed(held)");
+  CHECK_EQ(x.events[1].seconds, 3);
+  x.Close(16);
+  CHECK_STR(x.codes, "01 13 12 11 01 00");
+  CHECK_STR(x.clocks, "1 0");
+  // and a tip that opens and closes while the game runs: 01, 00
+  x.Open(30);
+  x.Close(31);
+  CHECK_STR(x.codes, "01 13 12 11 01 00 01 00");
+  CHECK_EQ(x.r.Pauses(), 1);
+}
+
+GMS_TEST(PauseTipIgnoredOutsideSoloPractice) {
+  Settings s;
+  s.on = true;
+  auto ignored = [](PauseRules& r, int index, HoldWhy why) {
+    Output o;
+    CHECK(!r.OnMessage(5, index, 1, &o));
+    CHECK(!r.Frozen());
+    CHECK(o.codes.empty());
+    CHECK_EQ(o.clock, -1);
+    CHECK(o.events.empty());
+    const HoldEvent* e = FindHold(o, HoldKind::kIgnored);
+    CHECK(e != nullptr);
+    if (e) CHECK_STR(HoldWhyName(e->why), HoldWhyName(why));
+  };
+  Output o;
+  // two humans (a practice group)
+  PauseRules g(s, GameMode::kPractice);
+  g.AddSeat(0, 1, SeatKind::kHuman);
+  g.AddSeat(1, 1, SeatKind::kHuman);
+  g.SetRunning(true, 0, &o);
+  ignored(g, 0, HoldWhy::kNotSolo);
+  // a custom game with one human, a matchmade game
+  PauseRules c(s, GameMode::kCustom);
+  c.AddSeat(0, 1, SeatKind::kHuman);
+  c.SetRunning(true, 0, &o);
+  ignored(c, 0, HoldWhy::kNotSolo);
+  PauseRules m(s, GameMode::kMatchmade);
+  m.AddSeat(0, 1, SeatKind::kHuman);
+  m.SetRunning(true, 0, &o);
+  ignored(m, 0, HoldWhy::kNotSolo);
+  // a spectator of a solo practice: its tip holds nothing, the player's does
+  PauseRules r = SoloGame();
+  r.AddSeat(10, 0, SeatKind::kSpectator);
+  ignored(r, 10, HoldWhy::kNotPlayer);
+  Output p;
+  r.OnMessage(6, 0, 1, &p);
+  CHECK(r.Held());
+  // pause = off (also a createGame without pause): the player's own pause is off, a tip holds all the same
+  PauseRules f(Settings(), GameMode::kPractice);
+  f.AddSeat(0, 1, SeatKind::kHuman);
+  f.SetRunning(true, 0, &o);
+  Output fo;
+  CHECK(!f.OnMessage(5, 0, 1, &fo));
+  CHECK(f.Held());
+  CHECK_EQ(fo.clock, 1);
+  CHECK_EQ(fo.codes.size(), 1u);
+  CHECK(fo.events.empty());
+  Output fk;
+  CHECK(f.OnMessage(6, 0, 1, &fk));  // the Pause key with the tip open: refused, pausing is off
+  CHECK(!f.Paused());
+  const Event* off = Find(fk, EventKind::kRefused);
+  CHECK(off != nullptr);
+  if (off) CHECK(off->reason == Refusal::kOff);
+  Output fc;
+  CHECK(!f.OnMessage(7, 0, 0, &fc));
+  CHECK(!f.Frozen());
+  CHECK_EQ(fc.clock, 0);
+  // [host] tip_hold=0: no hold, with pausing on
+  Settings th = s;
+  th.tipHold = false;
+  PauseRules t(th, GameMode::kPractice);
+  t.AddSeat(0, 1, SeatKind::kHuman);
+  t.SetRunning(true, 0, &o);
+  ignored(t, 0, HoldWhy::kOff);
+  CHECK(t.OnMessage(6, 0, 1, &o));  // the player's own pause still works
+  CHECK(t.Paused());
+  // before the match runs: ignored, and held once it runs with the tip still open
+  PauseRules pre(s, GameMode::kPractice);
+  pre.AddSeat(0, 1, SeatKind::kHuman);
+  ignored(pre, 0, HoldWhy::kNotRunning);
+  Output run;
+  pre.SetRunning(true, 8, &run);
+  CHECK(pre.Held());
+  CHECK_EQ(run.clock, 1);
+  CHECK_EQ(run.codes.size(), 1u);
+}
+
+GMS_TEST(PauseTipHoldEnds) {
+  auto released = [](const Output& o, HoldWhy why) {
+    CHECK_EQ(o.clock, 0);
+    CHECK_EQ(o.codes.size(), 1u);
+    if (!o.codes.empty()) CHECK_EQ(o.codes[0], kCodeRunning);
+    const HoldEvent* e = FindHold(o, HoldKind::kReleased);
+    CHECK(e != nullptr);
+    if (e) CHECK_STR(HoldWhyName(e->why), HoldWhyName(why));
+  };
+  Output o;
+  // a disconnect
+  PauseRules d = SoloGame();
+  d.OnMessage(10, 0, 1, &o);
+  Output od;
+  d.OnDisconnect(12, 0, &od);
+  CHECK(!d.Frozen());
+  released(od, HoldWhy::kDisconnect);
+  // a rejoin: the new client's flags start at 0; the next Tick releases
+  PauseRules j = SoloGame();
+  j.OnMessage(10, 0, 1, &o);
+  j.AddSeat(0, 1, SeatKind::kHuman);
+  CHECK(j.Held());
+  Output oj;
+  j.Tick(12, &oj);
+  CHECK(!j.Frozen());
+  released(oj, HoldWhy::kRejoin);
+  // a second human: no longer a solo practice
+  PauseRules h = SoloGame();
+  h.OnMessage(10, 0, 1, &o);
+  h.AddSeat(1, 1, SeatKind::kHuman);
+  Output oh;
+  h.Tick(11, &oh);
+  released(oh, HoldWhy::kNotSolo);
+  // the match's end
+  PauseRules e = SoloGame();
+  e.OnMessage(10, 0, 1, &o);
+  Output oe;
+  e.SetRunning(false, 20, &oe);
+  released(oe, HoldWhy::kEnd);
+  CHECK(oe.events.empty());
+  // the match's end while paused and held: one release, the pause's resumed event
+  PauseRules b = SoloGame();
+  b.OnMessage(10, 0, 1, &o);
+  b.OnMessage(11, 0, 1, &o);
+  CHECK(b.Paused());
+  Output ob;
+  b.SetRunning(false, 20, &ob);
+  released(ob, HoldWhy::kEnd);
+  const Event* res = Find(ob, EventKind::kResumed);
+  CHECK(res != nullptr);
+  if (res) {
+    CHECK(res->atEnd);
+    CHECK(!res->held);
+  }
+  // the limit (maxS 300): released; the same tip holds no more; closed and opened again it holds
+  Settings s;
+  s.maxS = 300;
+  PauseRules l = SoloGame(s);
+  l.OnMessage(10, 0, 1, &o);
+  Output ol;
+  l.Tick(309, &ol);
+  CHECK(ol.Empty());
+  l.Tick(310, &ol);
+  released(ol, HoldWhy::kLimit);
+  Output later;
+  l.Tick(900, &later);
+  CHECK(later.Empty());
+  CHECK(!l.Frozen());
+  Output cl;
+  l.OnMessage(901, 0, 0, &cl);  // closed: nothing to release
+  CHECK(cl.Empty());
+  l.OnMessage(902, 0, 1, &cl);
+  CHECK(l.Held());
+  // a spent tip, then a disconnect and a rejoin: the new client's first tip holds
+  PauseRules sp = SoloGame(s);
+  sp.OnMessage(10, 0, 1, &o);
+  Output osp;
+  sp.Tick(310, &osp);
+  released(osp, HoldWhy::kLimit);
+  Output o2;
+  sp.OnMessage(320, 0, 1, &o2);  // the Pause key with the spent tip open: the player's own pause, as ever
+  CHECK(sp.Paused());
+  sp.OnMessage(321, 0, 1, &o2);
+  sp.Tick(325, &o2);
+  CHECK(!sp.Frozen());
+  sp.OnDisconnect(330, 0, &o2);
+  sp.AddSeat(0, 1, SeatKind::kHuman);
+  sp.Tick(340, &o2);
+  CHECK(!sp.Frozen());
+  sp.OnMessage(350, 0, 1, &o2);
+  CHECK(sp.Held());
+  // the player's pause reaches its limit while a later tip holds: no countdown, the hold goes on to its own limit
+  PauseRules a = SoloGame(s);
+  a.OnMessage(10, 0, 0, &o);
+  a.OnMessage(100, 0, 1, &o);
+  Output oa;
+  a.Tick(310, &oa);
+  CHECK(!a.Paused());
+  CHECK(a.Held());
+  CHECK(oa.codes.empty());
+  CHECK_EQ(oa.clock, -1);
+  const Event* au = Find(oa, EventKind::kAutoResume);
+  CHECK(au != nullptr);
+  if (au) CHECK_EQ(au->seconds, 0);
+  const Event* ar = Find(oa, EventKind::kResumed);
+  CHECK(ar != nullptr);
+  if (ar) CHECK(ar->held);
+  Output oa2;
+  a.Tick(400, &oa2);
+  released(oa2, HoldWhy::kLimit);
+  // maxS 0 (a pause never ends by itself): the hold still has a limit, kTipHoldMaxS
+  s.maxS = 0;
+  PauseRules n = SoloGame(s);
+  CHECK_EQ(n.HoldLimitS(), kTipHoldMaxS);
+  n.OnMessage(10, 0, 1, &o);
+  Output on;
+  n.Tick(10 + kTipHoldMaxS - 1, &on);
+  CHECK(n.Held());
+  CHECK(on.Empty());
+  n.Tick(10 + kTipHoldMaxS, &on);
+  released(on, HoldWhy::kLimit);
+}
+
+GMS_TEST(PauseTipDescribe) {
+  PauseRules r = SoloGame();
+  Output o;
+  r.OnMessage(10, 0, 1, &o);
+  CHECK_STR(Describe(o.holds[0]), "held: player 0, tip opened");
+  CHECK_STR(r.Describe(12), "pause on (practice game, solo): running; team 1 0 used (no limit), team 2 0 used (no "
+                            "limit); 0 pause(s), 0.0 s paused; a tip holds; 1 tip hold(s), 2.0 s held");
+  Output c;
+  r.OnMessage(15, 0, 0, &c);
+  CHECK_STR(Describe(c.holds[0]), "released: player 0, tip closed, after 5 s");
+  CHECK_STR(HoldKindName(HoldKind::kIgnored), "ignored");
+  Event e;
+  e.kind = EventKind::kResumed;
+  e.team = 1;
+  e.seconds = 2;
+  e.held = true;
+  CHECK_STR(Describe(e), "resumed after 2 s (team 1, no limit); a tip still holds the match");
 }

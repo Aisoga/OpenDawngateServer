@@ -9,9 +9,12 @@ package site
 //	/api/site/leaderboard?type=&n=&q=               the main menu's Leaderboard ranking
 //	/api/site/download                              the client package as /download shows it
 //	/api/site/status                                /status.json's fields
+//	/api/site/events                                the community's Discord events, upcoming and live
+//	/api/site/events/{id}/cover?h=                  an event's cover picture, the server's own copy
 //
 // The site answers status and download itself; the rest comes from the running server through PublicData (dgserver
-// fills it in: dgserver/sitedata.go), which decides what a player's name shows as. No answer carries a login name, an
+// fills it in: dgserver/sitedata.go), which decides what a player's name shows as, and the events through EventsData
+// (internal/discordevents). No answer carries a login name, an
 // account or persona id, an address or an e-mail address. A refusal is {"error": "<text>"} with its status. A 200 gets
 // Cache-Control: public, max-age=<the endpoint's seconds> and is kept that long in memory (siteCache), so a busy page
 // costs the store one query per address and period; every other answer keeps the site's no-store.
@@ -35,6 +38,14 @@ type PublicData interface {
 	Games(q GamesQuery) (any, error)
 	Game(id int64) (any, error)
 	Leaderboard(q LeaderboardQuery) (any, error)
+}
+
+// EventsData is what /api/site/events reads: a Discord server's scheduled events as the running server keeps them
+// (internal/discordevents.Poller). Events returns the list's value for encoding/json; Cover an event's cover picture
+// with its Content-Type and the hash it has in the list (ok false: none).
+type EventsData interface {
+	Events() any
+	Cover(id string) (body []byte, contentType, hash string, ok bool)
 }
 
 // GamesQuery is /api/site/games' parameters, read and range-checked by the site.
@@ -65,6 +76,12 @@ const (
 	siteNoPackage      = "this server hands out no client package"
 	siteNoData         = "this server has no match history or leaderboard (no account store)"
 	siteInternalFailed = "the server could not read its data just now"
+	siteNoCover        = "no such cover"
+	// a cover asked for by its current hash never changes at that address: cached for a day; without the hash (or
+	// with an older one) for a minute
+	eventCoverMaxAge     = "public, max-age=86400, immutable"
+	eventCoverMaxAgeOdd  = "public, max-age=60"
+	maxEventID, maxHashQ = 20, 64
 )
 
 // DataError is a refusal PublicData returns: the status and the {"error"} text.
@@ -91,6 +108,7 @@ type siteEndpoint struct {
 var SiteMaxAge = map[string]time.Duration{
 	"home": 5 * time.Second, "games": 10 * time.Second, "games/{id}": 10 * time.Second,
 	"leaderboard": 10 * time.Second, "download": 10 * time.Second, "status": 5 * time.Second,
+	"events": 15 * time.Second,
 }
 
 // siteDataRoutes mounts /api/site/ (New calls it always: without Config.Public, home, games and leaderboard answer 503).
@@ -103,20 +121,22 @@ func (s *Site) siteDataRoutes(m *http.ServeMux) {
 		"leaderboard": {params: []string{"type", "n", "q"}, answer: s.siteLeaderboard},
 		"download":    {params: nil, answer: s.siteDownload},
 		"status":      {params: nil, answer: s.siteStatus},
+		"events":      {params: nil, answer: s.siteEvents},
 	}
 	for name, ep := range eps {
 		ep.maxAge = SiteMaxAge[name]
 		m.HandleFunc("GET "+sitePrefix+name, s.siteServe(ep))
 	}
+	m.HandleFunc("GET "+sitePrefix+"events/{id}/cover", s.siteEventCover)
 	m.HandleFunc(sitePrefix, func(w http.ResponseWriter, r *http.Request) {
 		rest := strings.TrimPrefix(r.URL.Path, sitePrefix)
-		if _, known := eps[rest]; known || isGamePath(rest) {
+		if _, known := eps[rest]; known || isGamePath(rest) || isCoverPath(rest) {
 			w.Header().Set("Allow", "GET, HEAD")
 			siteError(w, http.StatusMethodNotAllowed, "only GET and HEAD")
 			return
 		}
 		siteError(w, http.StatusNotFound, "no such data: GET /api/site/home, games, games/{id}, leaderboard, download, "+
-			"status")
+			"status, events, events/{id}/cover")
 	})
 }
 
@@ -319,6 +339,90 @@ func (s *Site) siteStatus(r *http.Request, q url.Values) (any, error) {
 	st := s.statusNow()
 	return StatusJSON{PlayersOnline: st.Online, MatchesRunning: st.Matches, Version: s.cfg.Version, Signup: st.Mode,
 		Since: s.started.UTC().Format(time.RFC3339)}, nil
+}
+
+// siteEventsOff is /api/site/events on a server without the events' settings (discordevents.Off's JSON).
+type siteEventsOff struct {
+	V       int      `json:"v"`
+	On      bool     `json:"on"`
+	Updated *string  `json:"updated"`
+	Stale   bool     `json:"stale"`
+	Events  []string `json:"events"`
+}
+
+func (s *Site) siteEvents(r *http.Request, q url.Values) (any, error) {
+	if s.cfg.Events == nil {
+		return siteEventsOff{V: 1, Events: []string{}}, nil
+	}
+	return s.cfg.Events.Events(), nil
+}
+
+// isCoverPath is events/<id>/cover: the cover route's path whatever the id.
+func isCoverPath(rest string) bool {
+	id, ok := strings.CutPrefix(rest, "events/")
+	id, ok2 := strings.CutSuffix(id, "/cover")
+	return ok && ok2 && id != "" && !strings.Contains(id, "/")
+}
+
+// isEventCover says whether r asks for an event's cover (GET or HEAD): a picture like the site folder's, so it is not
+// counted against the request rate (a page shows up to 25 of them at once).
+func isEventCover(r *http.Request) bool {
+	rest, ok := strings.CutPrefix(r.URL.Path, sitePrefix)
+	return ok && (r.Method == http.MethodGet || r.Method == http.MethodHead) && isCoverPath(rest)
+}
+
+// siteEventCover answers /api/site/events/{id}/cover: the server's own copy of an event's cover (EventsData.Cover)
+// with the picture's Content-Type and an ETag (its hash at Discord; 304 on a matching If-None-Match). The only
+// parameter is h, the hash the list gave: with the current one the answer is cacheable for a day, otherwise for a
+// minute (the picture is the current one either way). Anything else is a refusal as everywhere under /api/site/.
+func (s *Site) siteEventCover(w http.ResponseWriter, r *http.Request) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		siteError(w, http.StatusBadRequest, "the query can't be read")
+		return
+	}
+	for k, v := range q {
+		if k != "h" {
+			siteError(w, http.StatusBadRequest, "unknown parameter "+strconv.Quote(clip(k, 32)))
+			return
+		}
+		if len(v) > 1 {
+			siteError(w, http.StatusBadRequest, "parameter "+k+" given more than once")
+			return
+		}
+	}
+	id, asked := r.PathValue("id"), q.Get("h")
+	if len(id) > maxEventID || strings.Trim(id, "0123456789") != "" || len(asked) > maxHashQ {
+		siteError(w, http.StatusBadRequest, "the id must be an event id")
+		return
+	}
+	if s.cfg.Events == nil {
+		siteError(w, http.StatusNotFound, siteNoCover)
+		return
+	}
+	body, ctype, hash, ok := s.cfg.Events.Cover(id)
+	if !ok {
+		siteError(w, http.StatusNotFound, siteNoCover)
+		return
+	}
+	etag := `"` + hash + `"`
+	h := w.Header()
+	if asked == hash {
+		h.Set("Cache-Control", eventCoverMaxAge)
+	} else {
+		h.Set("Cache-Control", eventCoverMaxAgeOdd)
+	}
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	h.Set("Content-Type", ctype)
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		w.Write(body)
+	}
 }
 
 // siteCache keeps each 200 answer until its max-age ends; at most siteCacheEntries (when full, the stale ones go,

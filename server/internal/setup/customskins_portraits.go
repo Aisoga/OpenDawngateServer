@@ -37,7 +37,7 @@ func (s *Setup) stepSkinsPortraits(step, copy string) bool {
 	if sb.err != nil {
 		return s.report(Failed, step, sb.err.Error())
 	}
-	list := sb.built.Skins
+	list := sb.built.Names
 	changed := sb.changed()
 	if len(list) == 0 && !changed {
 		return s.report(OK, step, "nothing to do (no custom skins)")
@@ -87,7 +87,7 @@ func (s *Setup) stepSkinsPortraits(step, copy string) bool {
 
 // portraitCacheStale says why the cache at path should be baked anew for the custom skins: "" current, "none" no
 // cache, else the reason (a skin's picture missing, older than the archive at archive, unreadable).
-func portraitCacheStale(path, archive string, list []content.CustomSkin) string {
+func portraitCacheStale(path, archive string, list []string) string {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return "none"
@@ -105,9 +105,9 @@ func portraitCacheStale(path, archive string, list []content.CustomSkin) string 
 		have[strings.ToLower(e.Name)] = true
 	}
 	var missing []string
-	for _, sk := range list {
-		if !have[skins.PortraitName(sk)] {
-			missing = append(missing, sk.Name)
+	for _, name := range list {
+		if !have[skins.PortraitName(content.CustomSkin{Name: name})] {
+			missing = append(missing, name)
 		}
 	}
 	if len(missing) > 0 {

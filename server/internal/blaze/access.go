@@ -242,12 +242,21 @@ func practiceFlags(g *Game) {
 	if want == f {
 		return
 	}
+	setGameFlags(g, want)
+}
+
+// setGameFlags writes a game's GameFlags attribute (the value createGame.descriptors and NotifyGameSetup carry, and
+// progress.Game.Descriptors at the end). A request without the attribute gets it: the game's client always sends it,
+// and a game without it would be no practice game for the rewards.
+func setGameFlags(g *Game, flags uint32) {
+	v := strconv.FormatUint(uint64(flags), 10)
 	for i, a := range g.Attrs {
 		if k, _ := a.Key.(string); k == "GameFlags" {
-			g.Attrs[i].Value = strconv.FormatUint(uint64(want), 10)
+			g.Attrs[i].Value = v
 			return
 		}
 	}
+	g.Attrs = append(g.Attrs, tdf.KV("GameFlags", v))
 }
 
 // capAttrs keeps a set of attributes within its bounds: values over the limit are refused one by one, and so are new keys

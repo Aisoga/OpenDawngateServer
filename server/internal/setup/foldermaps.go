@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"dawngate/server/internal/setup/botprofiles"
@@ -29,7 +30,18 @@ type folderMaps struct {
 	// folder has no package for, read every package that read (an archive of any of them is the setup's own)
 	off, read []mapc.Package
 	absent    []string
+
+	// the build record (buildcache.go): each package folder's content as it was before it was read (by folder), and
+	// the copy's archives a map's build read besides mapc.Sources (by map name)
+	sums  map[string]string
+	reads map[string][]string
 }
+
+// The compiler's two slow calls; the build record's tests count them.
+var (
+	mapCheck = mapc.Check
+	mapBuild = mapc.Build
+)
 
 // mapsRead reads Setup.Maps: the packages (mapc.ReadFolder), each checked with every rule (mapc.Check) against the
 // others, so a package that can't be built is left out of the archives, the catalog, the dialog and the lobby line.
@@ -40,19 +52,14 @@ func (s *Setup) mapsRead() *folderMaps {
 	s.maps.loaded = true
 	s.maps.built = map[string][]byte{}
 	s.maps.left = map[string]string{}
+	s.maps.reads = map[string][]string{}
+	s.maps.sums = s.mapFolderSums() // before the packages are read: what the record's keys stand for
 	pkgs, errs := mapc.ReadFolder(s.Maps)
 	s.maps.read = pkgs
 	s.maps.any = len(pkgs)+len(errs) > 0
 	s.maps.errs = errs
 	for i, p := range pkgs {
-		if r, _ := mapc.Check(p.Map, mapc.Others(pkgs, i)); !r.OK {
-			first := ""
-			for _, f := range r.Findings {
-				if f.Severity == mapc.Error {
-					first = f.Rule + ": " + f.Message
-					break
-				}
-			}
+		if ok, first := s.checkFolderMap(pkgs, i); !ok {
 			s.maps.errs = append(s.maps.errs, fmt.Errorf("map %s (%s) fails a rule check: %s (mapc check)", p.Map.Name,
 				p.Dir, first))
 			continue
@@ -66,8 +73,78 @@ func (s *Setup) mapsRead() *folderMaps {
 			}
 		}
 	}
+	if s.MapSet == nil && s.KeepContent {
+		s.MapSet = s.keptMapSet(pkgs)
+	}
 	s.maps.applySet(s.MapSet) // the launcher's set: only its maps are installed (nil: every package)
 	return &s.maps
+}
+
+// mapFolderSums are the maps folder's package folders with their content (hashDir), read before the packages are:
+// a build's record is written only when the folder is still the same after the build. None without the record.
+func (s *Setup) mapFolderSums() map[string]string {
+	out := map[string]string{}
+	if !s.cacheOn() || s.Maps == "" {
+		return out
+	}
+	ents, err := os.ReadDir(s.Maps)
+	if err != nil {
+		return out
+	}
+	for _, e := range ents {
+		sub := filepath.Join(s.Maps, e.Name())
+		if !e.IsDir() || !isFile(filepath.Join(sub, mapc.FileName)) {
+			continue
+		}
+		if sum, err := hashDir(sub); err == nil {
+			out[sub] = sum
+		}
+	}
+	return out
+}
+
+// checkFolderMap is package i's rule check against the others (mapc.Check): whether it passes, else its first error.
+// The record keeps the verdict for the package's content and the others' names and tags (the uniqueness rules), so an
+// unchanged folder isn't checked again at every setup.
+func (s *Setup) checkFolderMap(pkgs []mapc.Package, i int) (ok bool, first string) {
+	p := pkgs[i]
+	others := mapc.Others(pkgs, i)
+	name, key := s.cacheName("map check", p.Dir), ""
+	if sum := s.maps.sums[p.Dir]; sum != "" {
+		k := newKey("map check", buildID(), sum)
+		k.num(len(others))
+		for _, o := range others {
+			k.str(o.Name, o.Tag)
+		}
+		key = k.sum()
+		if e, hit := s.cacheGet(name, key); hit {
+			return e.Note == "", e.Note
+		}
+	}
+	r, _ := mapCheck(p.Map, others)
+	if !r.OK {
+		first = "a rule fails"
+		for _, f := range r.Findings {
+			if f.Severity == mapc.Error {
+				first = f.Rule + ": " + f.Message
+				break
+			}
+		}
+	}
+	if key != "" && s.folderUnchanged(p.Dir) {
+		s.cachePut(name, cacheEntry{Key: key, Out: "checked", Note: first})
+	}
+	return r.OK, first
+}
+
+// folderUnchanged says whether a package folder still has the content it had before the packages were read.
+func (s *Setup) folderUnchanged(dir string) bool {
+	before := s.maps.sums[dir]
+	if before == "" {
+		return false
+	}
+	now, err := hashDir(dir)
+	return err == nil && now == before
 }
 
 // FolderMaps are the maps folder's packages the setup installs (Setup.Maps; none without one).
@@ -143,6 +220,17 @@ func (s *Setup) stepFolderMap(step, copy string, i int) bool {
 			return s.report(Skipped, step, "this build has no "+rel)
 		}
 	}
+	lineOf := func(sum string) string {
+		return fmt.Sprintf("%s: the map %s, %q (~#%s) from %s (%s)", s.show(added), p.Map.Name, p.Label.Display,
+			p.Label.Tag, s.show(p.Dir), sum[:16])
+	}
+	key := s.mapKey(p)
+	if sum, ok := s.mapRecorded(copy, added, key); ok { // built from the same inputs before, and still in the copy
+		return s.report(OK, step, lineOf(sum))
+	}
+	if _, built := s.maps.built[p.Map.Name]; !built && !s.Check { // seconds: say what the wait is for
+		s.say("building the map %s ...", p.Map.Name)
+	}
 	want, err := s.buildFolderMap(copy, i)
 	if err != nil {
 		if s.Check {
@@ -153,10 +241,10 @@ func (s *Setup) stepFolderMap(step, copy string, i int) bool {
 		}
 		return s.report(Failed, step, err.Error())
 	}
-	line := fmt.Sprintf("%s: the map %s, %q (~#%s) from %s (%s)", s.show(added), p.Map.Name, p.Label.Display,
-		p.Label.Tag, s.show(p.Dir), digest(want)[:16])
+	line := lineOf(digest(want))
 	have, haveErr := os.ReadFile(added)
 	if haveErr == nil && bytes.Equal(have, want) {
+		s.recordMap(added, key, p, want)
 		return s.report(OK, step, line)
 	}
 	if s.Check {
@@ -175,7 +263,53 @@ func (s *Setup) stepFolderMap(step, copy string, i int) bool {
 	if haveErr != nil {
 		why = "not there"
 	}
+	s.recordMap(added, key, p, want)
 	return s.report(Done, step, fmt.Sprintf("%s (was: %s)", line, why))
+}
+
+// mapKey is the key of a map's build in the record: the compiler, the package's content and the game files every
+// build reads (mapc.Sources, by the manifest's SHA-256: a build takes no others). "" without the record. The other
+// maps aren't in it: a build takes only their names and tags, for the uniqueness rules every package in the folder
+// has passed already (ReadFolder, checkFolderMap).
+func (s *Setup) mapKey(p mapc.Package) string {
+	sum := s.maps.sums[p.Dir]
+	if sum == "" || !s.cacheOn() {
+		return ""
+	}
+	k := newKey("map", buildID(), sum)
+	for _, rel := range mapc.Sources {
+		k.str(rel, s.untouched(rel))
+	}
+	return k.sum()
+}
+
+// mapRecorded says whether the archive at added is the one a build with key gave: the record has the key, the copy's
+// files that build read are still the build's own, and the archive has the recorded SHA-256 (which it returns).
+func (s *Setup) mapRecorded(copy, added, key string) (string, bool) {
+	if key == "" {
+		return "", false
+	}
+	e, ok := s.cacheGet(s.cacheName("map", added), key)
+	if !ok || !isSum(e.Out) {
+		return "", false
+	}
+	for _, rel := range append(append([]string{}, mapc.Sources...), e.Reads...) {
+		if !s.inputOK(copy, rel) {
+			return "", false
+		}
+	}
+	if sum, err := fileSum(added); err != nil || sum != e.Out {
+		return "", false
+	}
+	return e.Out, true
+}
+
+// recordMap records a map's build once its archive is in the copy, unless the package's folder changed meanwhile.
+func (s *Setup) recordMap(added, key string, p mapc.Package, built []byte) {
+	if key == "" || !s.folderUnchanged(p.Dir) {
+		return
+	}
+	s.cachePut(s.cacheName("map", added), cacheEntry{Key: key, Out: digest(built), Reads: s.maps.reads[p.Map.Name]})
 }
 
 // MapLine is the line this setup reported for the maps folder's map name in one copy (where: "client" or "host", as
@@ -232,9 +366,12 @@ func (s *Setup) buildFolderMap(copy string, i int) ([]byte, error) {
 		if digest(b) != s.untouched(rel) {
 			return nil, fmt.Errorf("%s is not the untouched file of the build (docs/file_manifest.csv)", s.show(path))
 		}
+		if !slices.Contains(s.maps.reads[p.Map.Name], rel) { // the record's check reads it again
+			s.maps.reads[p.Map.Name] = append(s.maps.reads[p.Map.Name], rel)
+		}
 		return b, nil
 	}
-	b, _, err := mapc.Build(p.Map, in, mapc.SharedMesh{}, mapc.Others(s.maps.pkgs, i))
+	b, _, err := mapBuild(p.Map, in, mapc.SharedMesh{}, mapc.Others(s.maps.pkgs, i))
 	if err != nil {
 		return nil, err
 	}

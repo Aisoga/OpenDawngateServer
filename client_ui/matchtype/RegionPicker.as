@@ -26,6 +26,27 @@
 // buttons right after a pick could be read first. While a pick waits for the server's answer the class holds such a
 // click and gives it to the game once the answer is there (or after HOLD_MS without one).
 //
+// The Practice tab's check box is the account's "Guided experience" where the server has that area (the UI channel's
+// `guided` area):
+//     server -> class  guided.state {on}   the first event after every connect's hello (before region.state), and
+//                                          after every guided.set
+//     class -> server  guided.set {on}     the player ticked or unticked the box
+// The box is the game's own (mcCheckbox, "Show Gameplay Tips" on this tab: the game sets its label and state at each
+// tab click, and its click sets the game's tips option). With the server's guided.state the class writes its own
+// label and the account's state into it while the Practice tab shows, sets the game's tips option to that state (the
+// box rules the tips: guided practice is the tips, a match that pauses for them and softer bots together), gives it a
+// hover text through the widget's own tooltipText, and sends a click to the server. A click on an action button is
+// held as for a region pick, since the server decides a solo practice's first-time bit when the game is made. A
+// greeting whose region.state comes without a guided.state before it is a server without the area (an earlier one,
+// or one with the original's first-time screen): then the box stays the game's in everything.
+//
+// The same state goes to the class that opens the Welcome tip by itself in a guided practice
+// (client_ui/welcometip/WelcomeTip.as, in the front end's code movie): that class keeps an invisible marker on the
+// stage, a Sprite named OPENER, and this class writes into the marker's x whether the next solo practice is guided
+// (1: the server has the guided area and the box is ticked; else 0), at the screen's start and at every change. One
+// plain number, no listener and no call between the two movies; without the marker (a copy without that class)
+// nothing happens.
+//
 // The names are the server's text: drawn with .text only, never htmlText (ui-channel.md *Security*).
 package {
     import flash.display.DisplayObject;
@@ -53,6 +74,18 @@ package {
         private static const OPEN_MS:int = 10000; // the channel stays open at most this long for a state or an answer
         private static const HOLD_MS:int = 3000;  // a held click goes on after this without the server's answer
         private static const MAX_ASSERTS:int = 3;
+        // the Practice tab's check box where the server has the guided area: its label, and its hover text beside it
+        // (the widget's tooltipText, the game's own tooltip)
+        private static const GUIDED:String = "Guided experience (solo)";
+        private static const GUIDED_TIP:String = "Practice Dawngate shows gameplay tips, pauses the match while a " +
+            "tip is open and has A.I. opponents go easier on you. Solo practice only.";
+        private static const GUIDED_TIP_ALIGN:String = "right";
+        // to the right by this much more (the widget's tooltipOffset): the box's bounds are its label field's, which
+        // ends a little left of PRACTICE WITH GROUP's right edge, and the tooltip would lie over that button's corner.
+        // Only x: the container slides a new tooltip in along y and ends where it placed it
+        private static const GUIDED_TIP_DX:Number = 32;
+        private static const OPENER:String = "dgWelcomeTip"; // the Welcome tip opener's marker on the stage
+        private static const COMMON:String = "maxis.constants.Common";
 
         // where things go, in the screen's coordinates (the movie is 1024 x 576): the game's region panel (its
         // unnamed sprite at depth 54) is x 18-284, y 420-520; its title field is at y 425, its buttons at y 456, 484
@@ -89,7 +122,17 @@ package {
         private var wanted:String = null;      // a pick that waits for the server's answer
         private var wantedSince:int = 0;
         private var skipStates:int = 0;        // states still to come before the answer (the connect's greeting)
-        private var held:Object = null;        // the action button whose click waits for that answer
+        private var guidedKnown:Boolean = false; // the server has the guided area (it sent a guided.state)
+        private var guidedOn:Boolean = false;  // the box as it is to show: the server's state, or the player's click
+        private var guidedPending:Boolean = false; // a click on the box waits for the server's answer
+        private var guidedSince:int = 0;
+        private var guidedCalls:int = 0;       // guided.set calls on this connection whose answers are still to come
+        private var guidedGreeting:Boolean = false; // this connection's greeting may still bring its guided.state
+        private var regionGreeted:Boolean = false;  // this connection's greeting is through (its region.state came)
+        private var boxBroken:Boolean = false; // the check box didn't keep what the class wrote: left alone since
+        private var hoverBroken:Boolean = false; // its hover text couldn't be set: none since
+        private var openerTold:int = -1;       // what the Welcome tip's opener was last told (1 guided, 0 not; -1 nothing yet)
+        private var held:Object = null;        // the action button whose click waits for an answer
         private var releasing:Boolean = false;
         private var ended:Boolean = false;
         private var asserts:int = 0;
@@ -99,6 +142,7 @@ package {
             mouseEnabled = false;
             mouseChildren = false;
             channel.on("hello", onHello);
+            channel.on("guided.state", onGuided);
             channel.on("region.state", onState);
             addEventListener(Event.ENTER_FRAME, onFrame, false, 0, false);
             addEventListener(Event.REMOVED_FROM_STAGE, onGone, false, 0, false);
@@ -173,9 +217,88 @@ package {
             } else {
                 skipStates = 0;
             }
+            // a new connection: its greeting is still to come, and answers the last one owed are lost
+            guidedGreeting = true;
+            regionGreeted = false;
+            guidedCalls = 0;
+            if (guidedPending) {
+                sendGuided();
+            }
+        }
+
+        private function sendGuided():void {
+            if (channel.call("guided.set", {on: guidedOn})) {
+                guidedCalls++;
+            }
+        }
+
+        // guided.state {on}: the connection's greeting (the first event after the hello), or the answer to a
+        // guided.set (every call gets one, also an unchanged or a refused one)
+        private function onGuided(data:Object):void {
+            if (data == null || !(data.on is Boolean)) {
+                return;
+            }
+            var on:Boolean = Boolean(data.on);
+            if (guidedGreeting) {
+                guidedGreeting = false;
+                guidedKnown = true;
+                if (!guidedPending) {
+                    guidedOn = on;
+                }
+                return; // with a click waiting: sent before the server read the call, the click stays drawn
+            }
+            guidedKnown = true;
+            if (guidedCalls > 0 && --guidedCalls > 0) {
+                return; // the answer to an earlier click; the last click's is still to come
+            }
+            guidedOn = on; // the answer: taken, or refused (then the server's state is drawn again)
+            if (guidedPending) {
+                guidedPending = false;
+                if (wanted == null) {
+                    release();
+                    if (regionGreeted) {
+                        closeChannel();
+                    }
+                }
+            }
+        }
+
+        // the player clicked the check box (the game's own handler ran before this one and switched it)
+        private function onBoxToggle(e:Event):void {
+            if (ended || !guidedKnown || boxBroken || mt == null) {
+                return;
+            }
+            try {
+                if (!practiceShown()) {
+                    return;
+                }
+                guidedOn = Boolean(mt.mcCheckbox.selected); // drawn at once; the server's answer confirms it
+            } catch (err:Error) {
+                say("box: " + err.message);
+                return;
+            }
+            guidedPending = true;
+            guidedSince = getTimer();
+            if (channel.isOpen) {
+                sendGuided();
+            } else {
+                openChannel(); // onHello sends it
+            }
         }
 
         private function onState(data:Object):void {
+            if (guidedGreeting) {
+                // the greeting's region.state without a guided.state before it: this server has no guided area
+                guidedGreeting = false;
+                guidedCalls = 0;
+                if (guidedPending) {
+                    guidedPending = false;
+                    if (wanted == null) {
+                        release();
+                    }
+                }
+            }
+            regionGreeted = true;
             var rs:Array = readRegions(data);
             if (rs == null) {
                 return;
@@ -195,7 +318,7 @@ package {
             }
             selected = sel;
             redraw();
-            if (wanted == null) {
+            if (wanted == null && !guidedPending) {
                 release();
                 closeChannel();
             }
@@ -262,14 +385,17 @@ package {
                 return;
             }
             enforce();
+            tellOpener();
             var now:int = getTimer();
-            if (wanted != null && now - wantedSince > HOLD_MS) {
+            if ((wanted != null && now - wantedSince > HOLD_MS) || (guidedPending && now - guidedSince > HOLD_MS)) {
                 release(); // no answer: the click goes on (the server reads whatever it has)
             }
             if (openSince >= 0 && now - openSince > OPEN_MS) {
-                closeChannel(); // the server isn't answering: try again at the next pick or visit
-                if (wanted != null) {
+                closeChannel(); // the server isn't answering: try again at the next pick, click or visit
+                guidedCalls = 0;
+                if (wanted != null || guidedPending) {
                     wanted = null;
+                    guidedPending = false; // the box stays as the player set it; the next visit's greeting tells
                     release();
                 }
             }
@@ -321,6 +447,8 @@ package {
                     listen(s[t], CLICK, onTabClick, false, -1000);
                 }
             }
+            // the check box's click, after the game's own handler (which switches it and sets the tips option)
+            listen(s["mcCheckbox"], CLICK, onBoxToggle, false, -1000);
             // the action buttons' clicks, before the game's (priority 0 on the same target)
             for each (var n:String in ["mcTile0", "mcTile1", "mcTile2"]) {
                 var tile:Object = s[n];
@@ -380,6 +508,7 @@ package {
                 if (!shown) {
                     closeList();
                 }
+                enforceGuided();
                 // as the game's own region buttons: not while queued for a match (the check box follows that state)
                 var on:Boolean = Boolean(mt.mcCheckbox.enabled);
                 if (box.mouseEnabled != on) {
@@ -397,6 +526,102 @@ package {
         private function onTabClick(e:Event):void {
             closeList();
             enforce();
+        }
+
+        // ---- the Practice tab's check box: Guided experience ----
+
+        private function practiceShown():Boolean {
+            return Boolean(mt.mcPlayTab1.selected) && Boolean(mt.mcPlayTab1.visible);
+        }
+
+        // The game writes its own label and the tips option's state into the box at each tab click and each show of the
+        // screen; with the server's state the class writes its own over them while the Practice tab shows, and sets the
+        // game's tips option to the same. On the other tabs the box is the game's (and hidden by enforce on Versus).
+        private function enforceGuided():void {
+            if (!guidedKnown || boxBroken) {
+                return;
+            }
+            try {
+                var cb:Object = mt.mcCheckbox;
+                if (!practiceShown()) {
+                    hover(cb, "");
+                    return;
+                }
+                if (cb.label != GUIDED || Boolean(cb.selected) != guidedOn) {
+                    cb.label = GUIDED;
+                    cb.selected = guidedOn;
+                    if (cb.label != GUIDED || Boolean(cb.selected) != guidedOn) {
+                        boxBroken = true; // not at every frame
+                        say("the check box doesn't keep its label or state");
+                        return;
+                    }
+                    setTips();
+                }
+                hover(cb, GUIDED_TIP);
+            } catch (err:Error) {
+                boxBroken = true;
+                say("box: " + err.message);
+            }
+        }
+
+        // the Welcome tip's opener learns whether the next solo practice is guided: the marker's x, written when this
+        // screen first knows and at every change (a server without the area, or a box this class can't rule: 0)
+        private function tellOpener():void {
+            var want:int = guidedKnown && !boxBroken && guidedOn ? 1 : 0;
+            if (want == openerTold) {
+                return;
+            }
+            try {
+                var m:DisplayObject = stage != null ? stage.getChildByName(OPENER) : null;
+                if (m == null) {
+                    return; // no opener (yet): asked again at the next frame
+                }
+                m.x = want;
+                openerTold = want;
+            } catch (err:Error) {
+                openerTold = want;
+                say("opener: " + err.message);
+            }
+        }
+
+        // the game's tips option (per PC, also in the Options menu) follows the box
+        private function setTips():void {
+            try {
+                var x:Object = mt.ext;
+                if (x != null) {
+                    x.SetGameTipsEnabled(guidedOn);
+                }
+            } catch (err:Error) {
+                say("tips: " + err.message);
+            }
+        }
+
+        // the box's hover text, shown by the game's own button code (maxis.controls.Button.tooltipText) through the
+        // front end's container; without a container the button's roll-over would fail, so then none is set
+        private function hover(cb:Object, text:String):void {
+            if (hoverBroken) {
+                return;
+            }
+            try {
+                if (cb.tooltipText == text) {
+                    return;
+                }
+                if (text != "") {
+                    var c:Object = getDefinitionByName(COMMON);
+                    if (c == null || c.GetContainer() == null) {
+                        return;
+                    }
+                    cb.tooltipAlign = GUIDED_TIP_ALIGN;
+                    cb.tooltipOffset = {x: GUIDED_TIP_DX};
+                } else {
+                    cb.tooltipOffset = null; // as the game made the widget
+                    cb.tooltipAlign = "top";
+                }
+                cb.tooltipText = text;
+            } catch (err:Error) {
+                hoverBroken = true;
+                say("hover: " + err.message);
+            }
         }
 
         // ---- the dropdown ----
@@ -551,10 +776,18 @@ package {
             closeList();
         }
 
-        // ---- holding an action while a pick travels ----
+        // ---- holding an action while a pick or a click on the box travels ----
 
         private function onAction(e:Event):void {
-            if (releasing || wanted == null) {
+            if (releasing || (wanted == null && !guidedPending)) {
+                if (guidedKnown && !boxBroken && !ended) {
+                    try {
+                        if (practiceShown()) {
+                            setTips(); // the option as the box says, whatever the Options menu did since the tab showed
+                        }
+                    } catch (err:Error) {
+                    }
+                }
                 return;
             }
             e.stopImmediatePropagation(); // the game's handler doesn't see it now

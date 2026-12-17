@@ -771,6 +771,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     auto it = players_.find(conn);
     if (it == players_.end()) return;  // also a connection a rejoin superseded (OnRejoin took its entry)
     const int index = it->second.index;
+    if (index >= 0) pause_.OnDisconnect(NowS(), index, &pauseOut_);  // GUIDED2: its tip's hold ends (PauseStep sends)
     if (it->second.spectator) {
       // B15b: the server spectator keeps its index with 0x4 (GameSimulator_GetPlayerMaskForTeams leaves it out when
       // asked to skip 0x4) and its seat for the user's return; nothing of it stays in the world
@@ -1677,6 +1678,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
   // pause (0/1), pause_per_team, pause_other_after_s, pause_max_s, pause_countdown_s.
   struct PauseKeys {
     int on = -1, perTeam = -1, otherAfterS = -1, maxS = -1, countdownS = -1;
+    int tipHold = 1;  // GUIDED2: [host] tip_hold (1; 0 = an open Game Tip holds nothing)
     // test aid pause_test_seats=<index>:<team>[,...]: seats the pause's rules count as humans (team 0 = a spectator)
     // without a client, so one client's session can show the other team's rules; their requests come from the
     // commands file's "pausereq <index>"
@@ -3810,6 +3812,8 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
       st.countdownS = k.countdownS;
       tests += " pause_countdown_s=" + std::to_string(k.countdownS);
     }
+    st.tipHold = k.tipHold != 0;  // GUIDED2: not createGame's: the hold doesn't depend on the server's pause switch
+    if (!st.tipHold) tests += " tip_hold=0";
     const uint32_t desc = match::Descriptors();
     const gms::postgame::Mode mode = gms::postgame::ModeOf(desc);
     const gms::pause::GameMode gm = mode == gms::postgame::Mode::kPractice   ? gms::pause::GameMode::kPractice
@@ -3823,10 +3827,12 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     }
     const gms::pause::Settings& c = pause_.Config();
     gms::Logf("%s match: pause (PAUSE1) %s (%s settings%s%s; descriptors 0x%X: %s game): %d per team, the other team "
-              "after %.0f s, by itself after %.0f s, countdown %d s; events to dgserver %s",
+              "after %.0f s, by itself after %.0f s, countdown %d s; events to dgserver %s; a Game Tip's hold in a "
+              "solo practice (GUIDED2) %s, at most %.0f s",
               gms::Clock().c_str(), c.on && gm != gms::pause::GameMode::kMatchmade ? "on" : "off", from,
               tests.empty() ? "" : "; test keys:", tests.c_str(), desc, gms::pause::GameModeName(gm), c.perTeam,
-              c.otherAfterS, c.maxS, c.countdownS, pauseReport_ ? "on" : "off (createGame had no pause)");
+              c.otherAfterS, c.maxS, c.countdownS, pauseReport_ ? "on" : "off (createGame had no pause)",
+              c.tipHold ? "on" : "off", pause_.HoldLimitS());
   }
 
   // PAUSE1: a player's (or a spectator's) CD 00 <flags>, from its client or the commands file: the rules decide;
@@ -3842,10 +3848,13 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     const uint8_t flags = n >= 2 ? body[1] : 0;
     const size_t before = pauseOut_.events.size();
     const bool toggle = pause_.OnMessage(NowS(), index, flags, &pauseOut_);
+    // GUIDED2: a flags change is a Game Tip opening (non-zero) or closing (0); in a solo practice it holds or releases
+    // the match (PauseStep logs the hold's line)
     gms::Logf("%s match: %s CD %s from player %d at match %.1f s: %s; %s", gms::Clock().c_str(), source,
               gms::Hex(body, n).c_str(), index, match::MatchSeconds(),
-              toggle ? (pauseOut_.events.size() > before ? "a toggle request" : "a toggle request, no change")
-                     : "the Game Tips' flags changed: no request",
+              toggle  ? (pauseOut_.events.size() > before ? "a toggle request" : "a toggle request, no change")
+              : flags ? "the Game Tips' flags changed (a tip opened): no request"
+                      : "the Game Tips' flags changed (a tip closed): no request",
               pause_.Describe(NowS()).c_str());
   }
 
@@ -3869,15 +3878,25 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
                 gms::Clock().c_str(), o.clock == 1 ? "frozen" : "runs again", o.clock, ok ? "" : ": FAILED", before,
                 match::MatchSeconds());
     }
+    // GUIDED2: a Game Tip's hold goes to the host's log only (no pauseEvent: no chat line)
+    for (const gms::pause::HoldEvent& h : o.holds)
+      gms::Logf("%s match: tip hold %s (GUIDED2): %s; at match %.1f s; %s", gms::Clock().c_str(),
+                gms::pause::HoldKindName(h.kind), gms::pause::Describe(h).c_str(), match::MatchSeconds(),
+                pause_.Describe(now).c_str());
     for (const gms::pause::Event& e : o.events) {
       ++pauseEvents_;
       int64_t user = 0;
       for (const auto& kv : players_)
         if (e.index >= 0 && kv.second.index == e.index) user = static_cast<int64_t>(kv.second.user);
+      // GUIDED2: a player's pause that ended while a Game Tip holds the match isn't reported: dgserver's line for
+      // "resumed" is "The game runs again", and it doesn't yet
+      const bool held = e.kind == gms::pause::EventKind::kResumed && e.held;
       gms::Logf("%s match: pause event %s: %s (user %lld)%s", gms::Clock().c_str(), gms::pause::EventName(e.kind),
                 gms::pause::Describe(e).c_str(), static_cast<long long>(user),
-                pauseReport_ ? "" : "; not reported (createGame had no pause)");
-      if (!pauseReport_) continue;
+                !pauseReport_ ? "; not reported (createGame had no pause)"
+                : held        ? "; not reported (the tip's hold goes on)"
+                              : "");
+      if (!pauseReport_ || held) continue;
       dggms::control::PauseEvent m;
       m.kind = gms::pause::EventName(e.kind);
       m.user = user;
@@ -5158,6 +5177,7 @@ bool GmsHostStart(void* sim, void* levelAsset, const char* levelName, unsigned s
     k.otherAfterS = HostOptionInt("pause_other_after_s", -1);
     k.maxS = HostOptionInt("pause_max_s", -1);
     k.countdownS = HostOptionInt("pause_countdown_s", -1);
+    k.tipHold = HostOptionInt("tip_hold", 1);
     char seats[128] = "";
     HostOptionString("pause_test_seats", "", seats, sizeof seats);
     for (const char* q = seats; *q;) {
@@ -5169,8 +5189,8 @@ bool GmsHostStart(void* sim, void* levelAsset, const char* levelName, unsigned s
     }
     g->match->SetPauseKeys(k);
     Log("host: pause (PAUSE1): [host] pause %d, pause_per_team %d, pause_other_after_s %d, pause_max_s %d, "
-        "pause_countdown_s %d (-1 = createGame's settings), pause_test_seats '%s' (%zu)",
-        k.on, k.perTeam, k.otherAfterS, k.maxS, k.countdownS, seats, k.testSeats.size());
+        "pause_countdown_s %d (-1 = createGame's settings), pause_test_seats '%s' (%zu); GUIDED2: tip_hold %d",
+        k.on, k.perTeam, k.otherAfterS, k.maxS, k.countdownS, seats, k.testSeats.size(), k.tipHold);
   }
   skinfallhost::Start();  // SKINFALL2: createGame's table, the start check, [host] skin_fallback
   g->tx.ep = &g->ep;  // Q3c: the session sends through the timed transport (perf's traffic and answers)

@@ -197,12 +197,12 @@ func TestLauncherLogin(t *testing.T) {
 	if r.lastStatus() != "false  " {
 		t.Errorf("the cover after the game: %q", r.lastStatus())
 	}
-	// the in-game logout: the account forgotten at once; the cover's press after it refused by the front: closed, the
-	// page's Log in form with no error
+	// the in-game Log out: the game's logout alone ends nothing (a quit sends it too); the cover's press after it,
+	// refused by the front, does: closed, the page's Log in form with no error
 	g = r.play(pw)
 	r.app.loginEvent(LauncherEvent{Kind: LauncherLoggedIn, Server: "a"})
 	r.app.loginEvent(LauncherEvent{Kind: LauncherLogout, Server: "a"})
-	if st := r.app.State(); st.Account != nil || st.State != launcherInGame {
+	if st := r.app.State(); st.Account == nil || st.State != launcherInGame {
 		t.Errorf("after the logout: %+v", st)
 	}
 	r.app.loginEvent(LauncherEvent{Kind: LauncherRefused, Code: FrontErrLoggedOut, Front: true})
@@ -210,13 +210,14 @@ func TestLauncherLogin(t *testing.T) {
 	if st.Error != "" || st.Exit != textLoggedOut || st.Account != nil {
 		t.Errorf("after the logout's refusal: %+v", st)
 	}
-	// a logout without the refusal after it (no press): closed after the grace
+	// a logout with neither the game's end nor a login after it (the game hangs): closed after the grace, and the
+	// login stays, as after a quit (TestLauncherQuitKeepsLogin has the cases)
 	old := relogoutGrace
 	relogoutGrace = 50 * time.Millisecond
 	t.Cleanup(func() { relogoutGrace = old })
 	g = r.play(pw)
 	r.app.loginEvent(LauncherEvent{Kind: LauncherLogout, Server: "a"})
-	if st := r.waitState(launcherMain); st.Exit != textLoggedOut || g.closes != 1 {
+	if st := r.waitState(launcherMain); st.Exit != "The game was closed." || g.closes != 1 || st.Account == nil {
 		t.Errorf("a logout without a refusal: %+v", st)
 	}
 	// the re-login cap, and a front refusal at the first login (the server gone)

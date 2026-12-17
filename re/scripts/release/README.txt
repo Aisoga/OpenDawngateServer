@@ -75,9 +75,9 @@ is always This PC, the server on this PC (it can't be removed).
    operator (see "When something goes wrong").
 3. "Maps and skins" lists what the server adds to your game, each with a switch. What is off is never downloaded.
 4. "Log in" asks for your account there (with open sign-up a new name makes one); "Stay logged in on this PC"
-   keeps the login for 30 days from its last use, "Log out" ends it.
+   keeps the login for 30 days from its last use, "Log out" ends it. Quitting the game keeps you logged in.
 5. "Play" downloads what is missing, gets the game ready and starts it, already logged in. Logging out in the game
-   closes it and brings you back to the launcher.
+   closes it and brings you back to the launcher, logged out.
 The list is the file Dawngate-Data\servers\bookmarks.json.
 With launcher = off in Start-Client.ini the same list is on the game's login screen instead: SERVER above the
 login opens it; click a server, then DONE, and log in. A new server's first login stops with "New server key"

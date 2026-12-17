@@ -6,7 +6,8 @@ import "strings"
 // --discord-webhook).
 var discordKeys = []string{"discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server",
 	"discord_queue_ping", "discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit",
-	"discord_result_modes", "discord_result_style", "discord_invite"}
+	"discord_result_modes", "discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild",
+	"discord_events_poll"}
 
 // onlineCountKeys are Start-Server.ini's keys of the players-online count in the main menu's marquee, each dgserver's
 // flag of the same name (online_count → --online-count).
@@ -85,12 +86,12 @@ func keyFlags(cfg Config, keys []string) []string {
 	return f
 }
 
-// noDiscordFlags turn every webhook off: Start-Client's server for This PC never posts to Discord, whatever
-// Start-Server.ini's server_flags say (later flags win).
+// noDiscordFlags turn every webhook and the events' bot off: Start-Client's server for This PC never posts to Discord
+// and never reads from it, whatever Start-Server.ini's server_flags say (later flags win).
 func noDiscordFlags() []string {
 	var f []string
 	for _, k := range discordKeys {
-		if strings.HasPrefix(k, "discord_webhook") {
+		if strings.HasPrefix(k, "discord_webhook") || k == "discord_bot_token" || k == "discord_events_guild" {
 			f = append(f, "--"+strings.ReplaceAll(k, "_", "-")+"=")
 		}
 	}

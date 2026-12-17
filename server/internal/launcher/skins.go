@@ -90,6 +90,21 @@ func PlayerSkinSetup(exeDir string, downloads bool) (dir string, sel *skinset.Se
 	return dir, &s, nil
 }
 
+// KeptSkinSetup is the setup's skins for the launcher's player copy at Start-Client's start (and for --check and
+// --setup-only of such a copy): the set the copy holds, by its record (what the last Play installed), taken from the
+// skins folder again (skinset.ForCopy). So the start changes no skin; the launcher's Play installs the selected
+// server's set (PlayerContentSetup). A copy without a record (a new one, or one whose last setup stopped half-way)
+// holds no skin until then.
+func KeptSkinSetup(exeDir, copy string) (dir string, sel *skinset.Selection, err error) {
+	dir = SkinsDir(exeDir)
+	rec, _, _ := skinset.ReadCopy(copy) // none, or one that doesn't read: no skin (the setup writes the record anew)
+	s, err := skinset.ForCopy(dir, rec)
+	if err != nil {
+		return "", nil, fmt.Errorf("the skins folder %s: %v", dir, err)
+	}
+	return dir, &s, nil
+}
+
 // SkinsFlags are dgserver's --skins and --skins-free after the setup: --skins=<dir> when the match-host copy holds
 // at least one custom skin (rec, the setup's record: dgserver offers exactly those), and skins_free's names among
 // them (a name it doesn't hold is a note, not a stop: the setup may have left its package out) or all. Nothing

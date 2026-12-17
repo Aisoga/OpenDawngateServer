@@ -31,8 +31,9 @@ import (
 // The front's launcher-mode refusals (after FrontErrAdded; the game's LOGIN ERROR panel, under the cover, shows
 // "*** [00ED0001]": the locale package has no line for them, the cover says "see the launcher").
 const (
-	// FrontErrLoggedOut: launcher mode, the player logged out in the game (or Start-Client holds no login): the next
-	// login is refused, Start-Client closes the game and the page shows its Log in form.
+	// FrontErrLoggedOut: launcher mode, the game logs in again after its own logout (the player logged out in it, or
+	// the AFK kick did; a game that quits sends the logout too but no login after it), or Start-Client holds no
+	// login: the login is refused, Start-Client closes the game and the page shows its Log in form.
 	FrontErrLoggedOut uint16 = 0x00ED
 	// FrontErrRelogins: launcher mode, MaxRelogins automatic logins within ReloginWindow already: refused, so a server
 	// that ends every session meets no endless loop; the page explains.
@@ -67,7 +68,8 @@ const (
 	// LauncherRefused: the login was refused, by the server (its Authentication code) or by the front (Front true: its
 	// own code, FrontErr*); Start-Client closes the game and the page shows the code's text.
 	LauncherRefused LauncherEventKind = "refused"
-	// LauncherLogout: the game sent Authentication::logout (the player's Log out, or the AFK kick's own logout).
+	// LauncherLogout: the game sent Authentication::logout: its Quit (the process ends next), or the player's Log out
+	// or the AFK kick's own logout (the game logs in again next, which the front refuses: FrontErrLoggedOut).
 	LauncherLogout LauncherEventKind = "logout"
 	// LauncherEnded: the game's Blaze connection of a login that passed has ended (the game closed or crashed, or the
 	// connection dropped: the game then reconnects and its next login is a re-login).
@@ -480,6 +482,8 @@ func (bc *blazeConn) launcherLogout() {
 	if _, s := bc.upstreamOf(); s != nil {
 		tag = s.b.Tag
 	}
+	bc.f.logf("launcher mode: the game logged out of %s: a game that ends now was quit and keeps its login; a login after "+
+		"this is refused and ends it", tag)
 	l.report(LauncherEvent{Kind: LauncherLogout, Server: tag})
 }
 

@@ -60,8 +60,10 @@ movie also runs the match HUD), with its default settings UI/Scaleform/Collectio
 (ROLEVIM_SETTINGS_OFF, "package 0": the class asks the game for the role-vim script only when the settings say the
 script package is installed; the setup's role vim tooltip step adds zz_RoleVim.snap, role_vim_archive(), whose entry
 the game's file depot takes over this one) and the HUD scale, client_ui/hudscale/HudScale.as (hudscale_tags.hex, after
-the role tooltip's, 2005), with its settings UI/Scaleform/Collection/dghudscale.json (HUDSCALE_SETTINGS, "on 1"): a
-spec's `more` Parts are
+the role tooltip's, 2005), with its settings UI/Scaleform/Collection/dghudscale.json (HUDSCALE_SETTINGS, "on 1"), and
+the class that opens the Welcome tip by itself in a guided practice, client_ui/welcometip/WelcomeTip.as
+(welcometip_tags.hex, after the HUD scale's, 2006), with its settings UI/Scaleform/Collection/dgwelcometip.json
+(WELCOMETIP_SETTINGS, "on 1"): a spec's `more` Parts are
 further classes of its movie, each with its own id and depth, their tags in order (another class of that movie is one more Part, here and in Go's
 moviepatch.Collection.More). --tags <file> replaces all of a spec's tags.
 And for the Options menu's grab-style drag scroll check box (--spec options): client_ui/options/DragGrabOption.as,
@@ -176,10 +178,13 @@ SPECS = {
                              Part("LeaderboardRating", 2002, 2002, os.path.join(MOVIEPATCH, "leaderboard_tags.hex")),
                              Part("ProfileModes", 2003, 2003, os.path.join(MOVIEPATCH, "profile_tags.hex")),
                              Part("RoleVimTip", 2004, 2004, os.path.join(MOVIEPATCH, "roletip_tags.hex")),
-                             Part("HudScale", 2005, 2005, os.path.join(MOVIEPATCH, "hudscale_tags.hex"))),
+                             Part("HudScale", 2005, 2005, os.path.join(MOVIEPATCH, "hudscale_tags.hex")),
+                             Part("WelcomeTip", 2006, 2006, os.path.join(MOVIEPATCH, "welcometip_tags.hex"))),
                        extra=(("UI/Scaleform/Collection/dgrolevim.json",
                                b"dawngate-rolevim\t1\npackage\t0\nend\n"),
-                              ("UI/Scaleform/Collection/dghudscale.json", b"dawngate-hudscale\t1\non\t1\nend\n"))),
+                              ("UI/Scaleform/Collection/dghudscale.json", b"dawngate-hudscale\t1\non\t1\nend\n"),
+                              ("UI/Scaleform/Collection/dgwelcometip.json",
+                               b"dawngate-welcometip\t1\non\t1\nend\n"))),
     "options": Spec("the Options menu's drag scroll check box", "game/Data/Options.snap", "game/Data/zz_Options.snap",
                     "UI/Scaleform/Options/Options_GameSettings.gfx", os.path.join(MOVIEPATCH, "options_tags.hex"),
                     "DragGrabOption",
@@ -238,6 +243,11 @@ ROLEVIM_ARCHIVE = "zz_RoleVim.snap"
 # A test archive that sorts after zz_CollectionItems.snap can override it (debug lines, a forced choice).
 # moviepatch.HudScaleSettingsPath, HudScaleSettings.
 HUDSCALE_SETTINGS_PATH, HUDSCALE_SETTINGS = SPECS["collection"].extra[1]
+# The Welcome tip opener's settings file (client_ui/welcometip/WelcomeTip.as reads it as Collection/dgwelcometip.json):
+# "on 1"; the class asks for it at every start, so the archive always holds it. A test archive that sorts after
+# zz_CollectionItems.snap can override it (debug lines, or "on 0": the class off). moviepatch.WelcomeTipSettingsPath,
+# WelcomeTipSettings.
+WELCOMETIP_SETTINGS_PATH, WELCOMETIP_SETTINGS = SPECS["collection"].extra[2]
 
 
 def role_vim_archive():

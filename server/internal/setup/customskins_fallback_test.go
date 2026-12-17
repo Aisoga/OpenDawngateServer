@@ -42,7 +42,7 @@ func TestSkinsFallbackStep(t *testing.T) {
 		s := &Setup{Out: &bytes.Buffer{}, Check: p.check}
 		if p.list != nil {
 			s.Skins = "skins"
-			s.skinBuilds = map[string]*skinBuild{copy: {built: &skinc.Built{Skins: p.list, Fallback: p.fallback}, set: p.set}}
+			s.skinBuilds = map[string]*skinBuild{copy: {built: newProducts(&skinc.Built{Skins: p.list, Fallback: p.fallback}), set: p.set}}
 		}
 		s.stepSkinsSet("host", copy)
 		s.stepSkinsFallback("host", copy)

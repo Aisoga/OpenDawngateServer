@@ -80,7 +80,9 @@ func (s *Setup) stepAfterAction(step, copy, host string) bool {
 // movie (from Battlegrounds.snap, which must be the build's) with the dropdown's class added (moviepatch.MatchType) and
 // where the server host the copy is set up for has its UI channel (moviepatch.ChannelFile). Every player copy gets it:
 // the play screen shows a Preferred Region dropdown of the server's regions instead of the game's region buttons (none
-// on a server with one region).
+// on a server with one region), and the same class makes the Practice tab's check box the account's Guided experience
+// on a server that has it. A copy set up by an earlier release gets the new archive at its next setup (stepMovie
+// compares the bytes), so a player needs nothing but the new Start-Client.
 func (s *Setup) stepMatchType(step, copy, host string) bool {
 	sp := moviepatch.MatchType
 	sp.WebHost = host

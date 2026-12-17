@@ -41,9 +41,9 @@ ITEMSHOP_SYNTH_SHA = "5094c226d16433e5616eaede8b29ea86fb503aa34bb508d9b2a017b9cc
 # the item list of the made-up content (server/testdata/collection/content.json), and a made-up code.snap (the synth
 # movie) with the tags b"OURTAGS" and that list through the collection spec, as collection_test.go pins them
 COLLECTION_LIST_SHA = "60ed944ce678df5c0caea1bf3ff28d8f8f6ebce6f392082d3158fd1c78a5f9ea"
-COLLECTION_SYNTH_SHA = "68e53c192509ccf68e14e749060eb5d3a4e58196b1fdf2303cd128d2e7736f36"
+COLLECTION_SYNTH_SHA = "1285191cb22c588e30ece5118dd0dccd9722fc8884035446e36765454f20e955"
 # the same with a second class's tags b"MORETAGS" after them (the lobby's ready check's Part), as collection_test.go
-COLLECTION_SYNTH_TWO_SHA = "8fea70c7ab74d3149e578f16a77eee88f70479c171536739de4a7ede40423e13"
+COLLECTION_SYNTH_TWO_SHA = "847d79f8cf761672d8e5ec55ef4ae69325502ed30e11f20bb59bcec6cc76e629"
 # the role-vim tooltip's archive zz_RoleVim.snap (its settings saying "package 1"), as collection_test.go pins it
 ROLEVIM_ARCHIVE_SHA = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
 
@@ -483,9 +483,11 @@ def main(argv):
     check(mtags[mtt[3][2]:mtt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2000, 2000) + b"\0",
           "its PlaceObject3: character 2000 at depth 2000, no name")
     check(all(w in mtags for w in (b"Channel/dgchannel.json", b"region.state", b"region.set", b"PREFERRED REGION",
-                                   b"MaxisChat.GetLocalUser", b"m_persona")),
-          "the class reads Channel/dgchannel.json, speaks region.state and region.set, names its player by the chat's "
-          "native")
+                                   b"MaxisChat.GetLocalUser", b"m_persona", b"guided.state", b"guided.set",
+                                   b"Guided experience (solo)", b"SetGameTipsEnabled", b"tooltipText",
+                                   b"dgWelcomeTip", b"getChildByName")),
+          "the class reads Channel/dgchannel.json, speaks region.state, region.set, guided.state and guided.set, names "
+          "its player by the chat's native, writes the Practice tab's box as Guided experience")
     with tempfile.TemporaryDirectory() as d:
         bsnap = os.path.join(d, "Battlegrounds.snap")
         with open(bsnap, "wb") as f:
@@ -646,9 +648,10 @@ def main(argv):
                                                                   ("LeaderboardRating", 2002, 2002),
                                                                   ("ProfileModes", 2003, 2003),
                                                                   ("RoleVimTip", 2004, 2004),
-                                                                  ("HudScale", 2005, 2005)],
+                                                                  ("HudScale", 2005, 2005),
+                                                                  ("WelcomeTip", 2006, 2006)],
           "the collection spec's classes: CollectionItems 2000/2000, LobbyReady 2001/2001, LeaderboardRating 2002/2002, "
-          "ProfileModes 2003/2003, RoleVimTip 2004/2004, HudScale 2005/2005")
+          "ProfileModes 2003/2003, RoleVimTip 2004/2004, HudScale 2005/2005, WelcomeTip 2006/2006")
     ltags = plm.read_tags(parts[1].tags)
     lt = plm.tags_of(ltags, 0, len(ltags))
     check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags) and
@@ -727,12 +730,36 @@ def main(argv):
     check(all(w not in htags for w in (b"Socket", b"ServerChannel", b"Channel/dgchannel.json", b"ChatManager",
                                        b"PositionOnScreen", b"setSize")),
           "hudscale_tags.hex: no socket, UI channel or chat, no part's own layout call")
-    check(cs.extra[1] == (plm.HUDSCALE_SETTINGS_PATH, b"dawngate-hudscale\t1\non\t1\nend\n") and len(cs.extra) == 2 and
+    check(cs.extra[1] == (plm.HUDSCALE_SETTINGS_PATH, b"dawngate-hudscale\t1\non\t1\nend\n") and len(cs.extra) == 3 and
           plm.HUDSCALE_SETTINGS_PATH == "UI/Scaleform/Collection/dghudscale.json",
           "the HUD scale's settings in the front end's archive: on 1 (moviepatch.HudScaleSettings)")
-    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags,
+    # the Welcome tip's opener: the seventh class (character and depth 2006; GUIDED5), its settings "on 1" in the archive
+    wtags = plm.read_tags(parts[6].tags)
+    wt = plm.tags_of(wtags, 0, len(wtags))
+    check([c for c, *_ in wt] == [39, 82, 76, 70] and wt[-1][3] == len(wtags) and
+          plm._pairs(wtags, wt[2][2], wt[2][3]) == [(2006, "WelcomeTip")] and
+          wtags[wt[3][2]:wt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2006, 2006) + b"\0" and
+          wtags[wt[1][2]:wt[1][2] + 15] == b"\x01\0\0\0welcometip\0" and
+          all(s in wtags for s in (b"GameTips.OnTipSelected", b"maxis.Hud::GameTips", b"TipStackEntry", b"mcTipScreen",
+                                   b"mcSelectButton", b"popups", b"Collection/dgwelcometip.json",
+                                   b"dawngate-welcometip", b"dgWelcomeTip")),
+          "welcometip_tags.hex: DefineSprite, DoABC, SymbolClass 2006 -> WelcomeTip, PlaceObject3 at 2006")
+    # nothing that can take the client down, and nothing but the one open call: no socket, UI channel or chat, no
+    # listener on a game object (addEventListener is named once: its own frame's and its settings loader's), no other
+    # call into the tips, no synthetic click
+    check(all(w not in wtags for w in (b"Socket", b"ServerChannel", b"Channel/dgchannel.json", b"ChatManager",
+                                       b"OnNextCloseSelected", b"OnPrevSelected", b"OnTipStackClosed",
+                                       b"OnTipScreenClosed", b"dispatchEvent", b"MouseEvent", b"ButtonEvent",
+                                       b"REMOVED_FROM_STAGE")) and wtags.count(b"addEventListener") == 1,
+          "welcometip_tags.hex: no socket, UI channel or chat, no listener on a game object, only the open call")
+    check(cs.extra[2] == (plm.WELCOMETIP_SETTINGS_PATH, b"dawngate-welcometip\t1\non\t1\nend\n") and
+          plm.WELCOMETIP_SETTINGS_PATH == "UI/Scaleform/Collection/dgwelcometip.json",
+          "the Welcome tip opener's settings in the front end's archive: on 1 (moviepatch.WelcomeTipSettings)")
+    check(b"dgWelcomeTip" in plm.read_tags(plm.SPECS["matchtype"].tags),
+          "the play screen's class names the opener's marker (dgWelcomeTip)")
+    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags + wtags,
           "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, the Profile's, the "
-          "role-vim tooltip's, then the HUD scale's")
+          "role-vim tooltip's, the HUD scale's, then the Welcome tip opener's")
     if game and os.environ.get("DAWNGATE_COLLECTION_GO"):
         # moviepatch's TestBuildCollection854 output and the content it was made from (<file>.content.json)
         go_out = os.environ["DAWNGATE_COLLECTION_GO"]

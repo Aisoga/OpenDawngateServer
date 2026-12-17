@@ -31,6 +31,9 @@ as it is; re/scripts/patch_login_movie.py and its Go port, server/internal/setup
     roletip       client_ui/roletip/RoleVimTip.as, the role's vim in the match HUD's role icon tooltip (the
                   role's bonuses read through the game's own GetAbilityDescription), in the same movie as collection,
                   after profile's tags (character and depth 2004)
+    welcometip    client_ui/welcometip/WelcomeTip.as, which opens the Welcome tip by itself at the start of a guided
+                  practice (the tips' own open call, once; told by the play screen's class, matchtype), in the same
+                  movie as collection, after the HUD scale's tags (hudscale; character and depth 2006)
     options       client_ui/options/DragGrabOption.as, the Options menu's "Grab-style drag scroll (middle mouse)" check
                   box (one of the gameplay tab's own, OptionDragGrab), in UI/Scaleform/Options/Options_GameSettings.gfx
     loginauto     client_ui/loginauto/LoginAuto.as, the login without a form (Start-Client's launcher mode): a cover over
@@ -108,6 +111,7 @@ SPECS = {
     "profile": Spec("profile", "ProfileModes", "profile_tags.hex", char_id=2003, depth=2003),
     "roletip": Spec("roletip", "RoleVimTip", "roletip_tags.hex", char_id=2004, depth=2004),
     "hudscale": Spec("hudscale", "HudScale", "hudscale_tags.hex", char_id=2005, depth=2005),
+    "welcometip": Spec("welcometip", "WelcomeTip", "welcometip_tags.hex", char_id=2006, depth=2006),
     "options": Spec("options", "DragGrabOption", "options_tags.hex", symbols=((74, "OptPanelBody"), (77, "OptPanelBar"))),
     "optionsmm": Spec("options", "PauseMenuButton", "optionsmm_tags.hex"),
     "pauseline": Spec("pauseline", "PauseLine", "pauseline_tags.hex"),

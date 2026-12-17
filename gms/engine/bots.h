@@ -171,6 +171,10 @@ struct Bot {
 const std::vector<Bot>& EnsurePlayers(void* sim, const std::vector<Human>& humans, const std::vector<Human>& waiting);
 const std::vector<Bot>& Players();
 bool IsBotIndex(int index);
+// True when `team`'s bots play against a first-time player: the game has the first-time bit (nGameDescriptors.IsFTUE;
+// a server sets it for a guided solo practice), [host] bot_ftue is on and a human sits in another team. The same
+// source as nBotHost.IsFirstTimePlayer, for code that plans a team outside the Lua tree.
+bool FacesFirstTimePlayer(int team);
 // BOTS2c: what the next step of the bot's build costs (its shop plan, as the shop visit would buy it): 0 when there is
 // nothing to buy (the build done or blocked), -1 unknown (no such bot, shopping off). Server simulator bound.
 int NextItemPrice(std::uint32_t creature);

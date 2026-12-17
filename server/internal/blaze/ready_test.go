@@ -43,6 +43,7 @@ type uiClient struct {
 	greeting   string // the region.state line after the hello
 	lbGreeting string // the leaderboard.state line after it
 	pfGreeting string // the profile.state line after that (PROFILE2)
+	gdGreeting string // the guided.state line before them all (GUIDED1; "" on a server without the guided area)
 }
 
 // uiConnect opens tc's channel and says hello.
@@ -56,7 +57,22 @@ func uiConnect(t *testing.T, addr string, tc *tcpClient) *uiClient {
 	u := &uiClient{t: t, nc: nc, r: bufio.NewReader(nc)}
 	u.call(uichannel.CallHello, `{"protocol":1,"name":"`+tc.name+`"}`)
 	u.want(`{"event":"hello","data":{"protocol":1}}`)
-	u.greeting = u.event(EventRegionState)        // PREF1: every connection's greeting (preferred.go)
+	// GUIDED1: guided.state first, on a server with that area (guided.go); then PREF1's region.state (preferred.go)
+	next := func() string {
+		nc.SetReadDeadline(time.Now().Add(3 * time.Second))
+		line, err := u.read()
+		if err != nil {
+			t.Fatalf("no greeting: %v", err)
+		}
+		return line
+	}
+	first := next()
+	if strings.HasPrefix(first, `{"event":"`+EventGuidedState+`"`) {
+		u.gdGreeting, first = first, next()
+	}
+	if u.greeting = first; !strings.HasPrefix(first, `{"event":"`+EventRegionState+`"`) {
+		t.Fatalf("the greeting's region.state: %s", first)
+	}
 	u.lbGreeting = u.event(EventLeaderboardState) // MMR2's (leaderboardtabs.go)
 	u.pfGreeting = u.event(EventProfileState)     // PROFILE2's (profilemodes.go)
 	return u

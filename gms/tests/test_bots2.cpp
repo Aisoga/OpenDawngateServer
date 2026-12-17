@@ -1410,6 +1410,29 @@ GMS_TEST(Bots2cHybridDriver) {
   v.idleRunS = 3.5;
   v.backoff = true;
   CHECK(ChooseDriver(v, t) == HybridDriver::kV2Rescue);
+  // a team that faces a first-time player: no push, parasite attempt or finish of v2's, enemies near or not; its
+  // own-side well task and the idle rescue stay
+  HybridView s;
+  s.alive = true;
+  s.hp = 0.9f;
+  s.now = 1000.0;
+  s.teamTask = true;
+  s.finish = true;
+  s.nearestEnemy = 10.f;
+  CHECK(ChooseDriver(s, t) == HybridDriver::kV2Task);  // the finish commits with enemies near
+  SoftenForFirstTime(&s, false);
+  CHECK(!s.teamTask && !s.finish);
+  CHECK(ChooseDriver(s, t) == HybridDriver::kClassic);
+  s.nearestEnemy = 1.0e30f;
+  CHECK(ChooseDriver(s, t) == HybridDriver::kClassic);  // calm: still no task
+  s.teamTask = true;
+  s.finish = true;
+  SoftenForFirstTime(&s, true);
+  CHECK(s.teamTask && !s.finish);
+  CHECK(ChooseDriver(s, t) == HybridDriver::kV2Task);  // the well task
+  SoftenForFirstTime(&s, false);
+  s.idleRunS = 3.5;
+  CHECK(ChooseDriver(s, t) == HybridDriver::kV2Rescue);  // the rescue
 }
 
 // Round 9: the finish. In the push group of the base's siege with its edge v2 keeps the bot with enemies near; hurt, the

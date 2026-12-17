@@ -17,6 +17,7 @@ import (
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/certs"
 	"dawngate/server/internal/setup/moviepatch"
+	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/tunnel"
 	"dawngate/server/internal/update"
 	"dawngate/server/internal/version"
@@ -219,8 +220,21 @@ func RunClient(args []string, o IO) int {
 	if *lane == "" && !*check && clientRunning() {
 		// a second Start-Client (e.g. Discord starting it for a Join while the game runs) changes nothing: the running
 		// one keeps the server list in memory and would write over what this one wrote
-		return o.fail("A Dawngate client is already running (only one can run at a time): close it, then start " +
-			"Start-Client.exe again. A Join from Discord goes to the running game while its Discord status is on.")
+		const text = "A Dawngate client is already running (only one can run at a time): close it, then start " +
+			"Start-Client.exe again. A Join from Discord goes to the running game while its Discord status is on."
+		pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
+		srv, _ := ReadConfig(filepath.Join(o.ExeDir, ServerConfigName))
+		if !launcherPageWanted(*launcherFlag, pre, srv, *nonInteractive, ed.on || *setupOnly, *pickerFlag, *tunnelFlag) {
+			return o.fail(text)
+		}
+		// the launcher's start: its window says so (no console shows there)
+		fmt.Fprintln(o.Out, "\n"+text)
+		interrupt := make(chan os.Signal, 1)
+		notifyInterrupt(interrupt)
+		defer stopInterrupt(interrupt)
+		root := Resolve(o.ExeDir, clientFolder(pre, srv))
+		return launcherFirstStart(firstConfig{o: o, root: root, addr: *launcherAddr, urlFile: *launcherURLFile,
+			window: !*nonInteractive, profile: filepath.Join(root, "launcher", "edge"), quit: interrupt, blocked: text}).code
 	}
 
 	clientIni := filepath.Join(o.ExeDir, ClientConfigName)
@@ -343,6 +357,13 @@ func RunClient(args []string, o IO) int {
 		}
 		if early = fr.early; early != nil {
 			defer early.stop()
+			// whatever stops the start from here on is said in the launcher's window, which waits until it was read
+			o.onFail = func(text string) {
+				if early.gone() {
+					return
+				}
+				early.fatal(pageFailText(text))
+			}
 		}
 		if fr.root != "" {
 			l = setup.Layout{Root: fr.root}
@@ -514,11 +535,23 @@ func RunClient(args []string, o IO) int {
 	// newSetup is the player copy's setup, made anew for each pass (the first, the second after the start's fetch, the
 	// map editor's Test): the custom skins are the last server's that offers skins and the player's own
 	// (skinset.ForPlayer; with skin downloads off only the player's own), read from the skins folder each time
+	// The launcher's copy (the launcher's start, and --check or --setup-only for it) keeps the maps and skins it holds:
+	// what the last Play installed for its server (setup.Setup.KeepContent, KeptSkinSetup). Play then installs the
+	// selected server's set (PlayerContentSetup), so the start and Play don't undo each other's work. Without the
+	// launcher the copy gets every package of the maps folder and the player's skin set, as before.
+	keepContent := launcherOn || launcherCopy
 	newSetup := func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error) {
 		s := &setup.Setup{Layout: l, Out: out, FindZip: findZip, Manifest: manifest, WebDomain: webDomain,
 			DataSuffix: *lane, Picker: picker && !launcherOn && !launcherCopy, LoginAuto: picker && (launcherOn || launcherCopy), Maps: MapsDir(o.ExeDir),
-			SkipFailedMaps: skipFailedMaps}
-		dir, sel, err := PlayerSkinSetup(o.ExeDir, skinsOn)
+			SkipFailedMaps: skipFailedMaps, KeepContent: keepContent}
+		var dir string
+		var sel *skinset.Selection
+		var err error
+		if keepContent {
+			dir, sel, err = KeptSkinSetup(o.ExeDir, l.ClientCopy())
+		} else {
+			dir, sel, err = PlayerSkinSetup(o.ExeDir, skinsOn)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -526,7 +559,7 @@ func RunClient(args []string, o IO) int {
 		return s, nil
 	}
 	setupOut := o.Out
-	if early != nil { // the page shows the setup's lines while it says the launcher gets ready
+	if early != nil { // the page shows the setup's lines and its bar while it says the game gets ready
 		setupOut = io.MultiWriter(o.Out, firstSink{early})
 	}
 	s, err := newSetup(setupOut, func() (string, error) {
@@ -543,6 +576,9 @@ func RunClient(args []string, o IO) int {
 		return o.fail("%v", err)
 	}
 	s.Live, s.Check = o.Live, *check
+	if early != nil { // the window closed or Quit pressed meanwhile: the setup stops after the step it is at
+		s.Stop = early.gone
+	}
 	if ed.on { // the editor saves its maps there (and This PC's server gets --maps only for a folder that exists)
 		if err := os.MkdirAll(s.Maps, 0o755); err != nil {
 			return o.fail("The maps folder %s: %v", s.Maps, err)
@@ -561,9 +597,20 @@ func RunClient(args []string, o IO) int {
 		return o.fail("A Dawngate client is already running (only one can run at a time): close it, then start " +
 			"Start-Client.exe again.")
 	}
+	if early != nil && launcherBeforeSetup != nil {
+		launcherBeforeSetup()
+	}
+	setupBegan := time.Now()
 	err = s.Client(patchFor, ca)
 	if release != nil {
 		release()
+	}
+	if early != nil {
+		fmt.Fprintf(o.Out, "  launcher the start's steps: the copy's setup %s\n", time.Since(setupBegan).Round(time.Millisecond))
+	}
+	if early != nil && early.gone() { // left before the launcher was ready: the next start goes on with the copy
+		fmt.Fprintf(o.Out, "The launcher ends (%s).\n", early.leave())
+		return 0
 	}
 	if *check {
 		if err != nil {
@@ -574,9 +621,6 @@ func RunClient(args []string, o IO) int {
 		return 0
 	}
 	if err != nil {
-		if early != nil {
-			early.fatal("The game copy is not ready: " + strings.ReplaceAll(lines(s.Bad()), "\n", "; ") + " " + setupAdvice(s.Bad(), l.Root))
-		}
 		return o.fail("The game copy is not ready:\n%s\n\n%s", lines(s.Bad()), setupAdvice(s.Bad(), l.Root))
 	}
 	var md *MapDownload
@@ -734,6 +778,16 @@ func RunClient(args []string, o IO) int {
 			quit: interrupt})
 	}
 	return play(o, l, *park, gameArgs, presence)
+}
+
+// pageFailText is a failure's console text as the launcher's page shows it: one paragraph (a list's lines joined by
+// semicolons, the columns' blanks taken out).
+func pageFailText(text string) string {
+	text = strings.ReplaceAll(strings.TrimSpace(text), "\r", "")
+	text = strings.ReplaceAll(text, ":\n", ": ")
+	text = strings.ReplaceAll(text, "\n\n", " ")
+	text = strings.ReplaceAll(text, "\n", "; ")
+	return strings.Join(strings.Fields(text), " ")
 }
 
 // ownServerDomain is the web domain the player copy's login links use: Start-Server.ini's web_domain when the

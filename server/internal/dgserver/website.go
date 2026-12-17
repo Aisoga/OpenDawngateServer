@@ -50,6 +50,8 @@ type websiteConfig struct {
 
 	// public is the running server's data for the public JSON under /api/site/ (sitedata.go; nil: none)
 	public site.PublicData
+	// events is the community's Discord events under /api/site/events (events.go; nil: none)
+	events site.EventsData
 	// loadoutArt is the loadout editor's pictures under /api/site/loadoutart/ (loadoutart.go; nil: none)
 	loadoutArt *site.LoadoutArt
 }
@@ -219,7 +221,7 @@ func startWebsite(cfg config, lg *logging.Log, st *store.Store, lim *limits.Limi
 	}
 	sc := site.Config{Store: st, Policy: cfg.accounts, Status: status, Pages: dir, HSTS: wc.domain != "", Admin: admin,
 		EndSessions: endSessions, Download: wc.download, Issues: cfg.issues, SiteDir: wc.siteDir, PagesOff: wc.pagesOff,
-		Public: wc.public, LoadoutArt: wc.loadoutArt,
+		Public: wc.public, Events: wc.events, LoadoutArt: wc.loadoutArt,
 		Log: func(format string, a ...any) { lg.Logf("web", format, a...) }}
 	if lim != nil { // not a nil *Limiter in the interface: the site skips the calls without limits
 		sc.Limits = lim
@@ -270,7 +272,7 @@ func startProxiedWebsite(cfg config, lg *logging.Log, st *store.Store, lim *limi
 	ws := &website{url: webURL(wc.domain, 443)}
 	sc := site.Config{Store: st, Policy: cfg.accounts, Status: status, Pages: dir, HSTS: true, Admin: admin,
 		EndSessions: endSessions, Proxy: true, PublicURL: ws.url, Download: wc.download, Issues: cfg.issues,
-		SiteDir: wc.siteDir, PagesOff: wc.pagesOff, Public: wc.public, LoadoutArt: wc.loadoutArt,
+		SiteDir: wc.siteDir, PagesOff: wc.pagesOff, Public: wc.public, Events: wc.events, LoadoutArt: wc.loadoutArt,
 		Log: func(format string, a ...any) { lg.Logf("web", format, a...) }}
 	if lim != nil { // not a nil *Limiter in the interfaces: the site skips the calls without limits
 		sc.Limits, sc.Conns = lim, lim

@@ -429,6 +429,15 @@ func RunClient(args []string, o IO) int {
 				pinFlag, pinFrom = iniGatewayPin(o, l, ccfg, server), iniPinSource
 			}
 			if !*check {
+				if pinFlag == "" { // the release's key for the default server, when none is trusted for it yet
+					p, stored, err := trustReleasePin(l, server)
+					if err != nil {
+						return o.fail("%v", err)
+					}
+					if stored {
+						fmt.Fprintf(o.Out, "  tunnel   %s's tunnel key %s trusted (%s)\n", server, p.Fingerprint(), releasePinSource)
+					}
+				}
 				if pin, err = trustedGatewayPin(o, in, l, server, gw, pinFlag, pinFrom, *trust); err != nil {
 					return o.fail("%v", err)
 				}

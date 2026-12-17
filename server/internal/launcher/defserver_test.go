@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"dawngate/server/internal/setup"
+	"dawngate/server/internal/tunnel"
 )
 
 // testDefault is the default server in these tests: a name that never resolves (nothing here dials it: its key
@@ -16,9 +17,104 @@ const testDefault = "play.example.invalid"
 
 func withDefault(t *testing.T, address string) {
 	t.Helper()
-	old := DefaultServer
-	DefaultServer = address
-	t.Cleanup(func() { DefaultServer = old })
+	withDefaultPin(t, address, "") // no key of the release for it: withDefaultPin sets one
+}
+
+// withDefaultPin sets the default server and the key the release trusts for it ("" for none).
+func withDefaultPin(t *testing.T, address, pin string) {
+	t.Helper()
+	old, oldPin := DefaultServer, DefaultServerPin
+	DefaultServer, DefaultServerPin = address, pin
+	t.Cleanup(func() { DefaultServer, DefaultServerPin = old, oldPin })
+}
+
+// The release's key for the default server (DEFSERVER2): the first start stores it as the address's trusted key and
+// says so, so the first login doesn't stop at "New server key"; a second start says nothing; --check stores nothing;
+// a key trusted before stays, and the server's key then meets that one.
+func TestDefaultServerPin(t *testing.T) {
+	pin := strings.Repeat("5e", 32)
+	withDefaultPin(t, testDefault, pin)
+	dir := release(t)
+	l := setup.Layout{Root: filepath.Join(dir, DefaultFolder)}
+	store := TrustedGateway(l, testDefault)
+	trusted := testDefault + "'s tunnel key 5e5e5e5e5e5e5e5e trusted (this release's key for the project's public server)"
+	args := []string{"--non-interactive", "--setup-only", "--tunnel-address", frontLocal, "--skin-download", "off", "--map-download", "off"}
+
+	run(t, RunClient, dir, "--non-interactive", "--check", "--tunnel-address", frontLocal)
+	if _, err := os.Stat(store); err == nil {
+		t.Fatal("--check stored the release's key")
+	}
+	code, out := run(t, RunClient, dir, args...)
+	if b, _ := os.ReadFile(store); code != 0 || string(b) != pin+"\n" || !strings.Contains(out, trusted) {
+		t.Fatalf("first start: exit %d, stored %q\n%s", code, b, out)
+	}
+	if code, out = run(t, RunClient, dir, args...); code != 0 || strings.Contains(out, "trusted (") {
+		t.Errorf("second start: exit %d\n%s", code, out)
+	}
+
+	// the front: the release's key is the trusted one, so the server's own key passes without the confirming login
+	// and another key is refused as changed, never offered as a new one
+	f := &Front{Layout: l}
+	b := Bookmark{Address: testDefault, GatewayPort: 42128}
+	want, _ := tunnel.ParsePin(pin)
+	other, _ := tunnel.ParsePin(strings.Repeat("a1", 32))
+	if err := f.trustKey(b, want); err != nil {
+		t.Errorf("the server's key: %v", err)
+	}
+	if err := f.trustKey(b, other); asFrontError(err).code != FrontErrKeyChanged {
+		t.Errorf("another key: %v", err)
+	}
+
+	// a server added in a run (the login screen's ADD SERVER, the launcher's page): stored at the first look
+	if err := os.Remove(store); err != nil {
+		t.Fatal(err)
+	}
+	if known, ok := f.trustedPin(b); !ok || !tunnel.SamePin(known, want) {
+		t.Errorf("the key of a default server added in a run: %v %v", known.Fingerprint(), ok)
+	}
+	if err := f.trustKey(b, other); asFrontError(err).code != FrontErrKeyChanged {
+		t.Errorf("another key after the add: %v", err)
+	}
+	if _, ok := f.trustedPin(Bookmark{Address: "203.0.113.31", GatewayPort: 42128}); ok {
+		t.Error("a server that isn't the default got a key")
+	}
+
+	// a key trusted before (a login, --gateway-pin, the ini's gateway_pin) stays
+	if err := os.WriteFile(store, []byte(other.String()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out = run(t, RunClient, dir, args...)
+	if b, _ := os.ReadFile(store); code != 0 || string(b) != other.String()+"\n" || strings.Contains(out, "trusted (") {
+		t.Errorf("a key trusted before: exit %d, stored %q\n%s", code, b, out)
+	}
+	if err := f.trustKey(b, other); err != nil {
+		t.Errorf("the key trusted before: %v", err)
+	}
+	if err := f.trustKey(b, want); asFrontError(err).code != FrontErrKeyChanged {
+		t.Errorf("the release's key against the one trusted before: %v", err)
+	}
+
+	// no key of the release: nothing is stored (the tests' other default servers)
+	withDefaultPin(t, testDefault, "")
+	os.Remove(store)
+	if _, ok := f.trustedPin(b); ok {
+		t.Error("a key without one in the release")
+	}
+}
+
+// The release's key is a tunnel key (64 hex digits) and belongs to the release's default server.
+func TestReleaseDefaultServerPin(t *testing.T) {
+	p, err := tunnel.ParsePin(ReleaseDefaultServerPin)
+	if err != nil || p.String() != ReleaseDefaultServerPin || p.IsZero() {
+		t.Fatalf("ReleaseDefaultServerPin %q: %v", ReleaseDefaultServerPin, err)
+	}
+	withDefaultPin(t, ReleaseDefaultServer, ReleaseDefaultServerPin)
+	if got, ok := releasePin("OpenDawngate.com"); !ok || !tunnel.SamePin(got, p) {
+		t.Errorf("releasePin for the default server: %v", ok)
+	}
+	if _, ok := releasePin("example.org"); ok {
+		t.Error("releasePin for another server")
+	}
 }
 
 // The release's default server at a first start without Start-Client.ini: put into the new list and selected, the

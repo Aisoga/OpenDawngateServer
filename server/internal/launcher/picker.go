@@ -205,7 +205,8 @@ func ownBookmark(address string, gwPort int, scfg Config) Bookmark {
 // (preselected: a login without a pick goes there; without one, the ini's server while no server of the list has
 // been used yet).
 // --gateway-pin with that address stores the operator's key as its trusted one; Start-Client.ini's gateway_pin does
-// so for the ini's server when no other key is trusted for it (trustIniGatewayPin). It returns the tag to preselect;
+// so for the ini's server when no other key is trusted for it (trustIniGatewayPin), and the release's key is stored
+// for the default server in the list when none is trusted for it (trustReleasePin). It returns the tag to preselect;
 // check changes nothing.
 func pickerBookmarks(o IO, l setup.Layout, c serverChoice, pinFlag string, check bool, pc *thisPC) (string, error) {
 	bm := c.bm
@@ -284,6 +285,17 @@ func pickerBookmarks(o IO, l setup.Layout, c serverChoice, pinFlag string, check
 				return "", err
 			}
 			fmt.Fprintf(o.Out, "  picker   %s's tunnel key %s trusted (--gateway-pin)\n", b.Address, p.Fingerprint())
+		}
+	}
+	if !check { // the release's key for the default server in the list, after the keys named above (they stay)
+		for _, b := range bm.List() {
+			pin, stored, err := trustReleasePin(l, b.Address)
+			if err != nil {
+				return "", err
+			}
+			if stored {
+				fmt.Fprintf(o.Out, "  picker   %s's tunnel key %s trusted (%s)\n", b.Address, pin.Fingerprint(), releasePinSource)
+			}
 		}
 	}
 	if last, ok := bm.Last(); preselect == "" && firstNonEmpty(iniAddr, defAddr) != "" && (!ok || last.LastUsed == "") {

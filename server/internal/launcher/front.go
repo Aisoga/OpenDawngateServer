@@ -897,9 +897,22 @@ func (f *Front) classifyDial(b Bookmark, err error, timeout time.Duration) *fron
 	return frontErr(FrontErrNoGateway, "%s answers, but with no Dawngate tunnel: %v", gw, err)
 }
 
+// storedPin reads the file of the key trusted for a server. For the release's default server with none stored yet
+// (one added to the list on the login screen or the launcher's page in this run: pickerBookmarks stores it for the
+// list's at the start) the release's key is stored first (trustReleasePin).
+func (f *Front) storedPin(b Bookmark) ([]byte, error) {
+	if pin, stored, err := trustReleasePin(f.Layout, b.Address); err != nil {
+		f.logf("storing the release's tunnel key for %s: %v", b.Address, err)
+	} else if stored {
+		f.logf("trusting %s's tunnel key %s from now on (%s; %s)", b.Address, pin.Fingerprint(), releasePinSource,
+			TrustedGateway(f.Layout, b.Address))
+	}
+	return os.ReadFile(TrustedGateway(f.Layout, b.Address))
+}
+
 // pinState compares a served key with the one trusted for a server: "ok", "new" (none trusted yet) or "changed".
 func (f *Front) pinState(b Bookmark, served tunnel.Pin) (string, tunnel.Pin) {
-	raw, err := os.ReadFile(TrustedGateway(f.Layout, b.Address))
+	raw, err := f.storedPin(b)
 	if err != nil {
 		return "new", tunnel.Pin{}
 	}
@@ -912,7 +925,7 @@ func (f *Front) pinState(b Bookmark, served tunnel.Pin) (string, tunnel.Pin) {
 
 // trustedPin is the key trusted for a server (false: none, or a file that doesn't parse).
 func (f *Front) trustedPin(b Bookmark) (tunnel.Pin, bool) {
-	raw, err := os.ReadFile(TrustedGateway(f.Layout, b.Address))
+	raw, err := f.storedPin(b)
 	if err != nil {
 		return tunnel.Pin{}, false
 	}

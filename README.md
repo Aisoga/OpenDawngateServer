@@ -21,9 +21,9 @@ See [What you can do in a match](docs/playing.md#whats-in-a-match) for details a
 
 The fastest way into a match with other people is the project's own public server, **`opendawngate.com`**. The maintainer runs it for everyone, with match hosts in Europe and North America, and every release has it in its server list from the start. You need Windows 10 or 11 (64-bit) and about 5 GB of free disk space.
 
-1. Download the latest **release zip** from this repository's *Releases* page and unpack it into a folder of its own (or the ready client from **<https://opendawngate.com/download>**, which also trusts the server's key).
+1. Download the latest **release zip** from this repository's *Releases* page and unpack it into a folder of its own (or the ready client from **<https://opendawngate.com/download>**).
 2. Start **`Start-Client.exe`**. The launcher downloads the game itself (1.3 GB, from archive.org): click **Install**. Then it opens with `opendawngate.com` selected.
-3. Click **Review key**, then **Trust this key** (once). Click **Log in** and type a new login name and a password of 8 or more characters that you use nowhere else: that makes your account. Then click **Play**.
+3. Click **Log in** and type a new login name and a password of 8 or more characters that you use nowhere else: that makes your account. Then click **Play**. (The release knows this server's key, so there is no key to review.)
 
 Looking for people to play with? Find other players on the community's Discord: **<https://discord.gg/Yhptg3QJUH>**.
 

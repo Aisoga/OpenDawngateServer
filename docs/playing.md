@@ -276,8 +276,10 @@ Everyone on a server needs their own account. The ways to play together:
 
 `opendawngate.com` is the project's own server, run by its maintainer for everyone. A release's `Start-Client.exe` puts it into your server list at its first start and selects it, so you can play there without typing an address:
 
-1. The first time, click **Review key**, then **Trust this key** ([The launcher](#the-launcher) says how to compare it). Then click **Log in** and type a new login name and a password of 8 or more characters that you use nowhere else: that makes your account. Then click **Play**.
+1. Click **Log in** and type a new login name and a password of 8 or more characters that you use nowhere else: that makes your account. Then click **Play**.
 2. If the launcher says *Not reachable* (you have no internet connection, or the server is down), nothing is broken: try again later, or select **This PC** or add another server.
+
+There is no key to review for it: the release carries this server's key and trusts it from the first start, unless you trusted a key for `opendawngate.com` before. If the launcher ever says *Key changed* for it, don't log in: see [troubleshooting.md](troubleshooting.md).
 
 It is put into your list only once, and only into a list without servers of your own: a list you already have stays as it is, and if you remove it, it doesn't come back (add it again with **Add a server** and `opendawngate.com`). A `Start-Client.ini` that names a server, such as the one in a server's ready package ([hosting.md](hosting.md#hand-out-a-ready-package)), keeps its server instead.
 

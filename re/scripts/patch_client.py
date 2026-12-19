@@ -239,6 +239,23 @@ Patches (each checks the original bytes first):
            (SystemParametersInfoA(SPI_GETWORKAREA)), the size becomes the largest exact 16:9 (16k x 9k) that fits. A
            size that fits stays exactly as it is; Preferences.prop is never written. Any failed call keeps the size.
            The match host's copy leaves it out. The assembly is front_fit_code()'s docstring.
+  rankgate Since MOD5a, with .dgx (--rank-gate off leaves it out; --dgx off too): ability ranks open at the levels a
+           map's LevelUpTuning asks for. LabsPlayer_GetMaxAbilityRank (0x009136A0), the only reader of the tuning's
+           abilityRankFrequency and ultimateRankFrequency, divides by the whole word; every classic tuning holds 2 and 5
+           there (high halves 0). Its Q/W/E division (0x0091378F) jumps to .dgx's rankgate_qwe piece (0x01C84FC0):
+           cap min(maxAbilityRank, (level + 1 + hi) / lo) of the word's halves; its R division (0x00913723) to the
+           rankgate_r piece (0x01C84F80): with the high half kR 0 the shipped instructions and path, else
+           min(maxUltimateRank + s, (level - 1 + kR) / lo + s) without the level count - 2 case. Classic's caps stay
+           exactly as shipped; a mod's 0x00020002 / 0x00010005 open Q/W/E rank r at level 2r - 3 and R's ranks 1-4 at
+           5, 10, 15, 20. The bytes are the ones a live test proved (MOD0). The match host's copy carries it too. The assembly is rank_gate_q_code()'s and rank_gate_r_code()'s docstrings.
+  rankpips Since MOD7, with .dgx (--rank-pips off leaves it out; --dgx off too): the ability bar's rank pips show the
+           rank minus the tuning's ranks beyond the bar's pips. FUN_00407EB0 hands the slot's rank to the pip helper
+           FUN_00402E60 (visible = i < rank on five clips; R's symbol draws three); at 0x004080AD it jumps to .dgx's
+           rankpips piece (0x01C84F50) and its tail (0x01C84FE0): offset = maxAbilityRank - 5 for Q/W/E,
+           maxUltimateRank - 3 for R, never below 0, and 0 when the active tuning's handle or data is null; the rank
+           pushed is rank - offset, never below 0. Classic's tuning (5, 3) gives offset 0: its pips as shipped. A
+           mod's (6, 4): rank 6 shows five pips, R rank 4 three. The match host's copy carries it too (inert). The
+           assembly is rank_pips_code()'s and rank_pips_tail_code()'s docstrings.
 
 Profiles (roadmap A5, docs/RUNNING_THE_CLIENT.md "Playing across machines (A5)"):
   local    (default) everything above; redirector host 127.0.0.1 (or a loopback address given as [host]
@@ -796,6 +813,10 @@ DGX_LAYOUT = (
     ("options2", 0x9D0, 0x280),    # HUDSCALE2: drag_options_piece() (the 19-entry gameplay table, then the names; 275 bytes)
     ("monitor", 0xC50, 0x200),     # MONITORSEL: monitor_code() (five entries: size, place, work area, two mode getters)
     ("frontfit", 0xE50, 0x100),    # FRONTFIT: front_fit_code() (the front end's window fits the work area)
+    ("rankpips", 0xF50, 0x030),    # MOD7: rank_pips_code() (the ability bar's pips, the head; 45 bytes)
+    ("rankgate_r", 0xF80, 0x040),  # MOD5a: rank_gate_r_code() (R's rank cap; 46 bytes)
+    ("rankgate_qwe", 0xFC0, 0x020),  # MOD5a: rank_gate_q_code() (Q/W/E's rank cap; 21 bytes; room 0x40 until MOD7)
+    ("rankpips_tail", 0xFE0, 0x020),  # MOD7: rank_pips_tail_code() (the ability bar's pips, the tail; 29 bytes)
 )
 SECURITY_DIR = 4                   # IMAGE_DIRECTORY_ENTRY_SECURITY: EA's Authenticode certificate, at the file's end
 
@@ -1832,6 +1853,122 @@ def front_fit_site():
     return FIT_SITE, FIT_ORIG, b"\xe8" + rel32(FIT_SITE + 5, dgx_piece("frontfit")[0]) + b"\x90" * 7
 
 
+# --- MOD5a: rankgate, ability ranks open at the levels a map's LevelUpTuning asks for (MOD0's bytes, proven live)
+# LabsPlayer_GetMaxAbilityRank (0x009136A0) is the only reader of the tuning's abilityRankFrequency (+0x10) and
+# ultimateRankFrequency (+0x14); every classic tuning holds 2 and 5, high halves 0. Each piece reads a high half; with
+# 0 there the caps are exactly the shipped ones.
+RANK_GATE_Q_SITE = 0x0091378F             # xor edx,edx; lea eax,[ebx+1]; div dword [ecx+0x10]
+RANK_GATE_Q_ORIG = bytes.fromhex("33d2" "8d4301" "f77110")
+RANK_GATE_Q_BACK = 0x00913797             # mov [esp+0xc],eax: the shipped path on
+RANK_GATE_R_SITE = 0x00913723             # xor edx,edx; lea eax,[ebx-1]; div dword [ecx+0x14]
+RANK_GATE_R_ORIG = bytes.fromhex("33d2" "8d43ff" "f77114")
+RANK_GATE_R_BACK_CLASSIC = 0x0091372B     # add eax,edi: the shipped path on (kR = 0)
+RANK_GATE_R_BACK_DONE = 0x009137A9        # pop edi; mov eax,esi; ...; ret (kR > 0)
+
+
+def rank_gate_q_code():
+    """The rankgate_qwe piece (21 bytes): min(maxAbilityRank, (level + 1 + hi) / lo), lo/hi = abilityRankFrequency's
+    low/high 16 bits (ebx = the player's level, ecx = the tuning's data; the min is the shipped code's):
+        0F B7 41 12    movzx eax, word [ecx+0x12]   ; hi
+        8D 44 03 01    lea eax, [ebx+eax+1]         ; level + 1 + hi
+        0F B7 49 10    movzx ecx, word [ecx+0x10]   ; lo
+        31 D2          xor edx, edx
+        F7 F1          div ecx
+        E9 <rel32>     jmp 0x00913797"""
+    va = dgx_piece("rankgate_qwe")[0]
+    code = bytes.fromhex("0fb74112" "8d440301" "0fb74910" "31d2" "f7f1")
+    return code + b"\xe9" + rel32(va + len(code) + 5, RANK_GATE_Q_BACK)
+
+
+def rank_gate_r_code():
+    """The rankgate_r piece (46 bytes); kR = ultimateRankFrequency's high 16 bits, s = edi (1 with startWithAbility4),
+    esi = maxUltimateRank + s:
+        0F B7 41 16    movzx eax, word [ecx+0x16]   ; kR
+        85 C0          test eax, eax
+        75 0D          jne .mod
+        33 D2 8D 43 FF F7 71 14                     ; kR = 0: the three shipped instructions
+        E9 <rel32>     jmp 0x0091372B               ; the shipped path (the min, the level count - 2 case)
+      .mod:
+        8D 44 03 FF    lea eax, [ebx+eax-1]         ; level - 1 + kR
+        0F B7 49 14    movzx ecx, word [ecx+0x14]   ; lo
+        33 D2          xor edx, edx
+        F7 F1          div ecx
+        03 C7          add eax, edi                 ; + s
+        3B F0          cmp esi, eax
+        72 02          jb .keep
+        8B F0          mov esi, eax                 ; esi = min(maxUltimateRank + s, (level - 1 + kR) / lo + s)
+      .keep:
+        E9 <rel32>     jmp 0x009137A9               ; return esi (no level count - 2 case)"""
+    va = dgx_piece("rankgate_r")[0]
+    code = bytes.fromhex("0fb74116" "85c0" "750d") + RANK_GATE_R_ORIG
+    code += b"\xe9" + rel32(va + len(code) + 5, RANK_GATE_R_BACK_CLASSIC)
+    code += bytes.fromhex("8d4403ff" "0fb74914" "33d2" "f7f1" "03c7" "3bf0" "7202" "8bf0")
+    return code + b"\xe9" + rel32(va + len(code) + 5, RANK_GATE_R_BACK_DONE)
+
+
+def rank_gate_patches():
+    """The two pieces as (name, code, ((site, original, patched),), what): each site a jmp to its piece, three nops."""
+    def site(va, orig, piece):
+        return ((va, orig, b"\xe9" + rel32(va + 5, dgx_piece(piece)[0]) + b"\x90" * 3),)
+    return (("rankgate_qwe", rank_gate_q_code(), site(RANK_GATE_Q_SITE, RANK_GATE_Q_ORIG, "rankgate_qwe"),
+             "Q/W/E's rank cap in LabsPlayer_GetMaxAbilityRank"),
+            ("rankgate_r", rank_gate_r_code(), site(RANK_GATE_R_SITE, RANK_GATE_R_ORIG, "rankgate_r"),
+             "R's rank cap in LabsPlayer_GetMaxAbilityRank"))
+
+
+# --- MOD7: rankpips, the ability bar's pips show the rank minus the tuning's ranks beyond the bar's pips
+# FUN_00408130 (the ability panel's update, vtable entry 0x011BA814) calls FUN_00407EB0 for slots 3-6 only with the
+# local player and its abilities there; at 0x004080AD that function pushes the slot's rank for the pip helper
+# FUN_00402E60 (visible = i < rank on its five clips) and loads the helper. MOD7PIPS: the piece saves and restores
+# every register and the flags, so at 0x004080B4 only the value pushed differs from the shipped path's (the evidence:
+# the mods notes' *The mod in the client's UI (MOD7)*).
+RANK_PIPS_SITE = 0x004080AD               # mov ecx,[esp+0x40]; push ecx; mov ecx,[eax]
+RANK_PIPS_ORIG = bytes.fromhex("8b4c2440" "51" "8b08")
+RANK_PIPS_BACK = 0x004080B4               # call 0x00402E60
+RANK_PIPS_TUNE = 0x009106D0               # LabsLevel_GetActiveLevelUpTuning (cdecl, no arguments; may return null)
+
+
+def rank_pips_code():
+    """The rankpips piece (45 bytes), the head:
+        push eax                    ; the place of the value to push (the shipped push ecx's)
+        pushfd ; pushad             ; every register and the flags, restored by the tail
+        call 0x009106D0             ; eax = the active LevelUpTuning's handle (the level's, else Tuning.LevelUpTuning's)
+        xor ecx,ecx                 ; offset 0
+        test eax,eax ; jz .tail     ; no handle: 0
+        mov eax,[eax+0x68]          ; its data
+        test eax,eax ; jz .tail     ; no data: 0
+        mov ecx,[eax+8] ; sub ecx,5 ; Q/W/E: maxAbilityRank - the bar's five pips
+        cmp dword [esp+4],6 ; jne .tail ; pushad's esi: the slot (FUN_00407EB0's third argument)
+        mov ecx,[eax+0xc] ; sub ecx,3   ; R (slot 6): maxUltimateRank - its three
+      .tail: jmp rankpips_tail"""
+    va = dgx_piece("rankpips")[0]
+    code = b"\x50\x9c\x60\xe8" + rel32(va + 8, RANK_PIPS_TUNE)
+    code += bytes.fromhex("31c9" "85c0" "741a" "8b4068" "85c0" "7413" "8b4808" "83e905" "837c240406" "7506" "8b480c"
+                          "83e903")
+    return code + b"\xe9" + rel32(va + len(code) + 5, dgx_piece("rankpips_tail")[0])
+
+
+def rank_pips_tail_code():
+    """The rankpips_tail piece (29 bytes):
+        test ecx,ecx ; jg .rank ; xor ecx,ecx     ; offset never below 0 (signed)
+      .rank: mov eax,[esp+0x68]                   ; the rank (the site's [esp+0x40]; the head went 40 bytes deeper)
+        sub eax,ecx ; jae .keep ; xor eax,eax     ; the rank shown, never below 0 (unsigned)
+      .keep: mov [esp+0x24],eax                   ; into the place push eax made
+        popad ; popfd                             ; every register and the flags as at the site
+        mov ecx,[eax]                             ; as shipped: the helper in ecx
+        jmp 0x004080B4"""
+    va = dgx_piece("rankpips_tail")[0]
+    code = bytes.fromhex("85c9" "7f02" "31c9" "8b442468" "2bc1" "7302" "31c0" "89442424" "61" "9d" "8b08")
+    return code + b"\xe9" + rel32(va + len(code) + 5, RANK_PIPS_BACK)
+
+
+def rank_pips_patches():
+    """The two parts as (name, code, sites, what): the head with its site (a jmp to it, two nops), the tail without."""
+    site = (RANK_PIPS_SITE, RANK_PIPS_ORIG, b"\xe9" + rel32(RANK_PIPS_SITE + 5, dgx_piece("rankpips")[0]) + b"\x90" * 2)
+    return (("rankpips", rank_pips_code(), (site,), "the ability bar's rank pips (FUN_00407EB0)"),
+            ("rankpips_tail", rank_pips_tail_code(), (), "the ability bar's rank pips, the piece's tail"))
+
+
 def lan_address(text, what):
     """The IPv4 address of a server on another machine: not loopback, wildcard, multicast or reserved. A public
     address is accepted too (the operator's own risk, docs/hosting.md)."""
@@ -1891,10 +2028,11 @@ def check_data_suffix(suffix):
 def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, client_bind=None, data_suffix=None,
                 laa=True, preload=True, maptable=True, rating=True, heaplocks=True, numfmt=True, averages=True,
                 fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True, fpscap=True, pausekey=True,
-                pausemenu=True, afkhold=True, pauseline=True, skinrow=True, monitor=True, frontfit=True):
+                pausemenu=True, afkhold=True, pauseline=True, skinrow=True, monitor=True, frontfit=True,
+                rankgate=True, rankpips=True):
     """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab, fpscap, pausekey,
-    pausemenu, afkhold, pauseline, monitor and frontfit need dgx (without the section they are left out: their caves
-    live there)."""
+    pausemenu, afkhold, pauseline, monitor, frontfit, rankgate and rankpips need dgx (without the section they are left out:
+    their caves live there)."""
     pause_on = {"pausekey": pausekey, "pausemenu": pausemenu, "afkhold": afkhold, "pauseline": pauseline}
     server, cave_address = resolve_profile(profile, host, server_host, client_bind)
     check_data_suffix(data_suffix)
@@ -2156,6 +2294,32 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
         piece_va = dgx_place(data, "frontfit", front_fit_code())
         data[off(fit_va):off(fit_va) + len(fit_new)] = fit_new
         summary += f"; the front end's window fits the screen's work area, 16:9 (cave at {piece_va:#010x})"
+    # --- MOD5a: the rank caps follow a map's LevelUpTuning (rankgate), classic's as shipped
+    gates = rank_gate_patches()
+    for _name, _code, sites, what in gates:
+        for va, want, _new in sites:
+            expect(va, want, what)
+    if dgx and rankgate:
+        vas = []
+        for name, code, sites, _what in gates:
+            vas.append(dgx_place(data, name, code))
+            for va, _want, new in sites:
+                data[off(va):off(va) + len(new)] = new
+        summary += (f"; ability ranks open at the levels a map's LevelUpTuning asks for, classic's as shipped "
+                    f"(caves at {vas[0]:#010x} and {vas[1]:#010x})")
+    # --- MOD7: the ability bar's pips, the rank minus the tuning's ranks beyond the bar's pips (classic's: none)
+    pips = rank_pips_patches()
+    for _name, _code, sites, what in pips:
+        for va, want, _new in sites:
+            expect(va, want, what)
+    if dgx and rankpips:
+        vas = []
+        for name, code, sites, _what in pips:
+            vas.append(dgx_place(data, name, code))
+            for va, _want, new in sites:
+                data[off(va):off(va) + len(new)] = new
+        summary += (f"; the ability bar's pips show a rank beyond the bar's pips as the rank minus the extra ranks, "
+                    f"classic's as shipped (caves at {vas[0]:#010x} and {vas[1]:#010x})")
     if dgx:
         summary += f"; an executable section .dgx at {DGX_VA:#010x} ({DGX_SIZE} bytes) for later patches"
     # --- PROFILE2: the Profile loads the same player again when asked (its mode tabs)
@@ -2321,7 +2485,38 @@ def describe(data):
         out["frontfit"] = "on"
     else:
         out["frontfit"] = "unknown"
+    out["rankgate"] = describe_rank_gate(at, out["dgx"])  # MOD5a
+    out["rankpips"] = describe_rank_pips(at, out["dgx"])  # MOD7
     return out
+
+
+def describe_rank_pips(at, dgx):
+    """describe()'s rankpips: "on" (the site jumps to the head, both parts hold rank_pips_patches()' bytes),
+    "as-shipped" (the site as shipped) or "unknown"."""
+    (name, code, sites, _w), (tname, tcode, _s, _tw) = rank_pips_patches()
+    va, want, new = sites[0]
+    got = at(va, len(want))
+    if got == want:
+        return "as-shipped"
+    if (dgx == "on" and got == new and at(dgx_piece(name)[0], len(code)) == code
+            and at(dgx_piece(tname)[0], len(tcode)) == tcode):
+        return "on"
+    return "unknown"
+
+
+def describe_rank_gate(at, dgx):
+    """describe()'s rankgate: "on" (both sites jump to their pieces, both pieces hold rank_gate_patches()' bytes),
+    "as-shipped" (both sites as shipped) or "unknown"."""
+    states = []
+    for name, code, sites, _what in rank_gate_patches():
+        got = tuple(at(va, len(want)) for va, want, _new in sites)
+        if got == tuple(want for _va, want, _new in sites):
+            states.append("as-shipped")
+        elif dgx == "on" and got == tuple(new for _va, _want, new in sites) and at(dgx_piece(name)[0], len(code)) == code:
+            states.append("on")
+        else:
+            states.append("unknown")
+    return states[0] if len(set(states)) == 1 and states[0] != "unknown" else "unknown"
 
 
 def main(argv):
@@ -2394,11 +2589,19 @@ def main(argv):
                     help="FRONTFIT: the front end's window fits the primary monitor's work area (the stored or computed "
                          "size, when too big, becomes the largest 16:9 that fits; a size that fits stays); needs .dgx; "
                          "on with --dgx on")
+    ap.add_argument("--rank-gate", choices=("on", "off"), default=None,
+                    help="MOD5a: ability ranks open at the levels a map's LevelUpTuning asks for (the high halves of "
+                         "its two rank frequencies; classic's tuning keeps the shipped caps); needs .dgx; on with "
+                         "--dgx on, the match host's copy too")
+    ap.add_argument("--rank-pips", choices=("on", "off"), default=None,
+                    help="MOD7: the ability bar's rank pips show the rank minus the tuning's ranks beyond the bar's "
+                         "five and three pips (classic's tuning: as shipped); needs .dgx; on with --dgx on")
     args = ap.parse_args(argv[1:])
     for flag, value in (("--drag-grab", args.drag_grab), ("--fps-cap", args.fps_cap), ("--pause-key", args.pause_key),
                         ("--pause-menu", args.pause_menu), ("--afk-hold", args.afk_hold),
                         ("--pause-line", args.pause_line), ("--monitor", args.monitor),
-                        ("--front-fit", args.front_fit)):
+                        ("--front-fit", args.front_fit), ("--rank-gate", args.rank_gate),
+                        ("--rank-pips", args.rank_pips)):
         if value == "on" and args.dgx == "off":
             sys.exit(f"{flag} on needs the section .dgx (--dgx on)")
     exe = os.path.abspath(args.exe)
@@ -2430,7 +2633,8 @@ def main(argv):
                                     fpscap=args.fps_cap != "off", pausekey=args.pause_key != "off",
                                     pausemenu=args.pause_menu != "off", afkhold=args.afk_hold != "off",
                                     pauseline=args.pause_line != "off", skinrow=args.skin_row == "on",
-                                    monitor=args.monitor != "off", frontfit=args.front_fit != "off")
+                                    monitor=args.monitor != "off", frontfit=args.front_fit != "off",
+                                    rankgate=args.rank_gate != "off", rankpips=args.rank_pips != "off")
     except PatchError as e:
         sys.exit(str(e))
     with open(exe, "wb") as f:

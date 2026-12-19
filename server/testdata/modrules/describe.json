@@ -1,0 +1,31 @@
+{
+  "about": "DescribeMod's vectors (server/internal/setup/modc/describe.go): the lines players read about each good fixture of server/testdata/mods, at most 200 characters each.",
+  "cases": [
+    {
+      "mod": "tm_maps",
+      "lines": [
+        "Played only on its own maps: Mod Map."
+      ]
+    },
+    {
+      "mod": "tm_ranks",
+      "lines": [
+        "A test mod: Q, W and E learned from the start, the ultimate ranks by itself every five levels.",
+        "Q/W/E start at rank 1 and go to rank 6 (rank 2 from level 2, 3 from 3, 4 from 5, 5 from 7, 6 from 9).",
+        "The ultimate ranks by itself at levels 5, 10, 15, 20.",
+        "Ability points: none at levels 1, 5, 10, 15, 20, one at every other level (15 in all).",
+        "Max health +20% at level 1, classic's at level 20.",
+        "Shaper attributes: baseMovementSpeed x1.05 for alpha; basePower set to 10 for every shaper.",
+        "Ability numbers resampled to the new ranks (1 table set by the mod, 1 table kept as classic's).",
+        "Played on every map."
+      ]
+    },
+    {
+      "mod": "tm_rules",
+      "lines": [
+        "Rules: First to 20 kills wins; respawn 8 s; XP x1.5.",
+        "Played on every map."
+      ]
+    }
+  ]
+}

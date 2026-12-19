@@ -193,6 +193,9 @@ type Front struct {
 	// SkinDownload is skin delivery (front_skindist.go; nil: off): at a login, the server's skins the skins folder lacks.
 	SkinDownload *SkinDownload
 	skinDL       frontSkinDL
+	// ModDownload is mod delivery (moddist.go; nil: off): at a login, the server's mods the mods folder lacks.
+	ModDownload *ModDownload
+	modDL       frontModDL
 	// SkinDownloadsOff (Start-Client's skin_download = off) is said in each login's session hello: the copy holds only
 	// the player's own skin packages, and the server's login notice says nothing about skins.
 	SkinDownloadsOff bool
@@ -854,7 +857,8 @@ func (f *Front) connect(b Bookmark) (*frontSession, error) {
 	}
 	s := &frontSession{b: b, facts: r.facts}
 	s.c = &tunnel.Client{Log: f.Log, Gateway: gw, Pin: served, TunnelIP: f.TunnelIP, External: true, DialTimeout: f.ConnectTimeout,
-		Release: f.releaseFor(b, r.version), Maps: f.installedMaps(), Skins: f.installedSkins(), SkinDownloadsOff: f.SkinDownloadsOff}
+		Release: f.releaseFor(b, r.version), Maps: f.installedMaps(), Skins: f.installedSkins(), SkinDownloadsOff: f.SkinDownloadsOff,
+		Mods: f.installedMods(), RankGate: f.rankGate()}
 	s.c.Deliver = f.deliverFor(s)
 	s.c.ContentChosen = f.ContentChosen
 	f.hookAway(s) // away and home: front_away.go

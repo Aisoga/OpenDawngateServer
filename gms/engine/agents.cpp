@@ -40,6 +40,7 @@
 #include "hunterroute.h"
 #include "log.h"
 #include "matchrec.h"
+#include "mods.h"
 #include "wells.h"
 
 using namespace game;
@@ -3216,7 +3217,7 @@ void BotTowerFrame(unsigned long long nowMs) {
 const gms::bots::ShaperKit* KitOf(AgentState& st) {
   if (!st.kitRead && st.noun && st.noun[0] != '?') {
     st.kitRead = true;
-    st.kit = gms::bots::KitForNoun(st.noun);
+    st.kit = gms::bots::KitForNoun(mods::BaseName(st.noun).c_str());  // MOD5b: a variant Noun has its base's kit
   }
   return st.kit;
 }
@@ -3362,9 +3363,10 @@ unsigned SehDesecFlags(void* o) {
       const char* n = sa ? *reinterpret_cast<const char**>(sa) : nullptr;
       if (!n || std::strncmp(n, "modifier_Desecrator_", 20) != 0) continue;
       const char* r = n + 20;
-      if (!std::strcmp(r, "E_Root")) f |= 1u;
-      else if (!std::strcmp(r, "Q_Knockup")) f |= 2u;
-      else if (!std::strcmp(r, "R_MortarIcon")) f |= 4u;
+      // MOD5b: a variant (modifier_Desecrator_E_Root_mod_<id>) is its base's (no mod: exactly the base's name)
+      if (mods::NameIs(r, "E_Root")) f |= 1u;
+      else if (mods::NameIs(r, "Q_Knockup")) f |= 2u;
+      else if (mods::NameIs(r, "R_MortarIcon")) f |= 4u;
     }
     return f;
   } __except (SehNote(GetExceptionInformation(), "Desecrator modifiers")) {

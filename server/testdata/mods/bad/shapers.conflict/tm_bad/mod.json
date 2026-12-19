@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "shapers": {
+    "health": {
+      "level1": 1.1
+    },
+    "edits": [
+      {
+        "member": "baseHealth",
+        "scale": 2
+      }
+    ]
+  }
+}

@@ -256,6 +256,10 @@ type CreateGame struct {
 	// host then passes every message unchanged).
 	SkinFallback []SkinFallback `json:"skinFallback,omitempty"`
 
+	// Mod (MOD4, mods.go) is the mod the game is played with (only to a host that names FeatureMods; omitted when nil:
+	// a classic game).
+	Mod *GameMod `json:"mod,omitempty"`
+
 	// Pause (PAUSE1, pause.go) are the pause's settings for this game (only to a host that names FeaturePause; written
 	// last, omitted when nil: the host's pause is then off and it sends no pauseEvent).
 	Pause *PauseRules `json:"pause,omitempty"`
@@ -671,6 +675,9 @@ type AgentAuth struct {
 	// SKINHOSTM, the TLS link only: its host copy's custom skins with their versions, from the copy's setup record
 	// (skinset; at most MaxOfferedSkins, each name once). Not in the proof (link.go checkLinkOffer). Absent = none.
 	Skins []OfferedSkin `json:"skins,omitempty"`
+	// MOD4, the TLS link only: its host copy's mods with their builds' versions (mods.go; at most MaxOfferedMods, each
+	// id once). Not in the proof. Absent = none: a modded game never runs on such a machine.
+	Mods []OfferedMod `json:"mods,omitempty"`
 }
 
 // OfferedSkin is a custom skin and its version (skinc's per-skin SHA-256, 64 lower-case hex) as a host machine's

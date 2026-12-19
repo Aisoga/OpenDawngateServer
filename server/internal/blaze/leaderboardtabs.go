@@ -31,10 +31,47 @@ const (
 const leaderboardSelectGap = 250 * time.Millisecond
 
 // LeaderboardState is EventLeaderboardState's data: the board the player's Leaderboard requests are answered from,
-// and the boards there are, in the tabs' order (none: the wins ranking, no tabs).
+// and the boards there are, in the tabs' order (none: the wins ranking, no tabs). Since MODRATE Mods are the mods'
+// boards there are (LeaderboardMods: the class's Mods tab; left out when there are none), and Board may be one of them.
 type LeaderboardState struct {
-	Board  string   `json:"board"`
-	Boards []string `json:"boards,omitempty"`
+	Board  string           `json:"board"`
+	Boards []string         `json:"boards,omitempty"`
+	Mods   []LeaderboardMod `json:"mods,omitempty"`
+}
+
+// LeaderboardMod is one mod's board on the Leaderboard (MODRATE): its board id ("mod:<id>", leaderboard.select's
+// board) and the mod's title.
+type LeaderboardMod struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// LeaderboardMods are the mods' boards a player can open (MODRATE), in the offer's order: each mod this server offers
+// for play (a version in the host copy, and a custom game's pick or --test-mod's) whose board has at least one rated
+// account (store.RatedModBoards); the website's JSON lists the same (dgserver's sitedata.go). None without the rating Leaderboard or a store; a store that fails lists none (and
+// logs it).
+func (s *Server) LeaderboardMods() []LeaderboardMod {
+	if !s.RatingLeaderboard || s.Store == nil || len(s.Mods) == 0 {
+		return nil
+	}
+	rated, err := s.Store.RatedModBoards()
+	if err != nil {
+		s.Log.Logf("blaze", "   (leaderboard: the mods' boards not read: %v; none listed)", err)
+		return nil
+	}
+	var out []LeaderboardMod
+	for _, pm := range s.Mods {
+		if pm.Version == "" || (!pm.Custom && pm != s.TestMod) || !slices.Contains(rated, pm.ID) {
+			continue
+		}
+		out = append(out, LeaderboardMod{ID: store.ModBoard(pm.ID), Title: pm.Title})
+	}
+	return out
+}
+
+// listedModBoard reports whether board is one of LeaderboardMods'.
+func (s *Server) listedModBoard(board string) bool {
+	return slices.ContainsFunc(s.LeaderboardMods(), func(m LeaderboardMod) bool { return m.ID == board })
 }
 
 // leaderboardChoices are the players' boards (persona id -> a board other than the standard), kept while the player
@@ -46,18 +83,20 @@ type leaderboardChoices struct {
 }
 
 // leaderboardBoard is the board persona's Leaderboard requests are answered from: standard without the rating
-// Leaderboard, without a choice or before a login (0).
+// Leaderboard, without a choice or before a login (0), and since MODRATE for a chosen mod's board that is no longer
+// listed (LeaderboardMods: the mod no longer offered, or its board reset).
 func (s *Server) leaderboardBoard(persona int64) string {
 	if !s.RatingLeaderboard || persona == 0 {
 		return store.ModeStandard
 	}
 	c := &s.lbChoice
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if b, ok := c.board[persona]; ok {
-		return b
+	b, ok := c.board[persona]
+	c.mu.Unlock()
+	if !ok || (store.IsModBoard(b) && !s.listedModBoard(b)) {
+		return store.ModeStandard
 	}
-	return store.ModeStandard
+	return b
 }
 
 // leaderboardStateOf is user's leaderboard.state.
@@ -65,6 +104,7 @@ func (s *Server) leaderboardStateOf(user int64) LeaderboardState {
 	st := LeaderboardState{Board: s.leaderboardBoard(user)}
 	if s.RatingLeaderboard {
 		st.Boards = rating.Modes()
+		st.Mods = s.LeaderboardMods()
 	}
 	return st
 }
@@ -79,9 +119,11 @@ func (s *Server) greetUI(user int64) []uichannel.Greeting {
 }
 
 // leaderboardSelect is leaderboard.select {board}: board must be one of the state's boards (rating.Modes, with the
-// rating Leaderboard on). A new board is kept for the player and every connection of the player hears the new state;
-// the same board again, or a refused call (an unknown board, the tabs off, a change within leaderboardSelectGap of
-// the last), sends the player its state again (every connection of it), so its tabs show what its requests get.
+// rating Leaderboard on) or since MODRATE one of its mods' boards (LeaderboardMods). A new board is kept for the player
+// and every connection of the player hears the new state; the same board again, or a refused call (an unknown board,
+// the tabs off, a change within leaderboardSelectGap of the last), sends the player its state again (every connection
+// of it), so its tabs show what its requests get. A mod's board that is no longer listed (its mod no longer offered,
+// or its board reset) isn't an error: the player's board goes back to standard and the state says so.
 func (s *Server) leaderboardSelect(user int64, args json.RawMessage) error {
 	var a struct {
 		Board *string `json:"board"`
@@ -97,7 +139,10 @@ func (s *Server) leaderboardSelect(user int64, args json.RawMessage) error {
 		return refuse("the Leaderboard ranks by wins here (--rating-leaderboard off): no boards")
 	}
 	board := *a.Board
-	if !slices.Contains(rating.Modes(), board) {
+	gone := false
+	if store.IsModBoard(board) && !s.listedModBoard(board) { // MODRATE: no longer listed: back to standard
+		board, gone = store.ModeStandard, true
+	} else if !slices.Contains(rating.Modes(), board) && !store.IsModBoard(board) {
 		return refuse("an unknown board") // the value as it came stays out of the log
 	}
 	c := &s.lbChoice
@@ -105,6 +150,14 @@ func (s *Server) leaderboardSelect(user int64, args json.RawMessage) error {
 	old, ok := c.board[user]
 	if !ok {
 		old = store.ModeStandard
+	}
+	if gone {
+		delete(c.board, user)
+		c.mu.Unlock()
+		s.Log.Logf("blaze", "   leaderboard: persona %d's board standard (was %s; the mod's board asked for isn't listed)",
+			user, old)
+		s.UI.Send(user, EventLeaderboardState, s.leaderboardStateOf(user))
+		return nil
 	}
 	if board == old {
 		c.mu.Unlock()
@@ -155,11 +208,15 @@ func (s *Server) ShownRatingIn(h store.History, mode string) (int64, bool) {
 }
 
 // tilesModeLocked is the game type whose rating the lobby's tiles show (MMR2; hg.mu held): the type of the lobby's
-// rules now (rating.ModeOfRules; standard for a game without rules). When it changed since the tiles' ratings were
-// read (the admin's lobby.setRules), they are read again.
+// rules now (rating.ModeOfRules; standard for a game without rules), and since MODRATE the board of the game's mod for
+// a game with one (whatever its rules: it rates only there). When it changed since the tiles' ratings were read (the
+// admin's lobby.setRules), they are read again. BALANCE stays on the standard rating (DMAP[0x00070035] is the
+// player's, not the lobby's: MMR2's rule, kept for a mod's lobby by the orchestrator's decision of 2026-12-18).
 func (hg *hostedGame) tilesModeLocked() string {
 	mode := store.ModeStandard
-	if hg.rulesOnLocked() {
+	if hg.mod != nil {
+		mode = hg.modBoardLocked()
+	} else if hg.rulesOnLocked() {
 		mode = rating.ModeOfRules(hg.custom.rules)
 	}
 	if mode != hg.tilesMode {

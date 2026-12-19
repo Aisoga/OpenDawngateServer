@@ -81,9 +81,9 @@ func TestSessionHelloFlags(t *testing.T) {
 	if back, err := readSessionHello(r, ver); err != nil || back.flags != 0 || back.skins != nil || r.Len() != 0 {
 		t.Errorf("version 4: %+v, %v", back, err)
 	}
-	// a version 7 hello is answered StatusVersion (a later release)
-	if _, _, err := readHello(bytes.NewReader([]byte("DGTN\x07\x01"))); err != errVersion {
-		t.Errorf("version 7: %v", err)
+	// a version 8 hello is answered StatusVersion (a later release; 7 is the mods' since MOD6)
+	if _, _, err := readHello(bytes.NewReader([]byte("DGTN\x08\x01"))); err != errVersion {
+		t.Errorf("version 8: %v", err)
 	}
 }
 

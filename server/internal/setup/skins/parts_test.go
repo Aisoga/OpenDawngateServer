@@ -308,7 +308,9 @@ func checkDrop(t *testing.T, ot, nt *bmdl.Tree, bones []string) {
 	if at != len(ni) {
 		t.Fatalf("mesh 0's index list isn't the shipped one less whole triangles (%d of %d bytes matched)", at, len(ni))
 	}
-	if dropped < 100 || dropped > 400 || touching*4 < dropped*3 { // the flap's top rows sit on the hip bone
+	// Build 854 has two flap islands and five hair islands including the fringe.
+	const expected = 2*109 + 343 + 113 + 76 + 69 + 35
+	if dropped != expected || touching*4 < dropped*3 {
 		t.Errorf("dropped %d triangles, %d touching the dropped bones", dropped, touching)
 	}
 	t.Logf("drop: %d of %d triangles, %d touching %v", dropped, len(me.Indices)/3, touching, bones)
@@ -342,4 +344,19 @@ func windingAgainst(pf partFile) int {
 		}
 	}
 	return n
+}
+
+func TestDropIslandPercent(t *testing.T) {
+	if dropIsland(14, 69, 0) || !dropIsland(1, 2, 0) {
+		t.Error("default should require at least half the triangles")
+	}
+	if !dropIsland(14, 69, 20) || dropIsland(13, 69, 20) || !dropIsland(1, 5, 20) {
+		t.Error("custom threshold must include exactly 20 percent")
+	}
+	for _, percent := range []int{-1, 101} {
+		m := partsManifest{Mesh: "test", DropPercent: percent}
+		if err := m.check(); err == nil || !strings.Contains(err.Error(), "dropPercent") {
+			t.Errorf("dropPercent %d: %v", percent, err)
+		}
+	}
 }

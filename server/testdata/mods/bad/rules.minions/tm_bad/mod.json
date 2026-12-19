@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "rules": {
+    "minions": {
+      "every": 5
+    }
+  }
+}

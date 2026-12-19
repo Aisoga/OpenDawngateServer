@@ -31,6 +31,7 @@ const (
 	FellBackFull    = "full"    // every GMS port of the region's machines taken
 	FellBackVersion = "version" // the region's machine was refused for running another release
 	FellBackMap     = "map"     // no machine of the region offers the game's map
+	FellBackMod     = "mod"     // MOD4: no machine of the region holds the game's mod in its version
 	FellBackFailed  = "failed"  // its launchHost failed or wasn't answered in time, or its host ended before gameReady
 )
 
@@ -51,6 +52,7 @@ type regionState struct {
 	refused  map[string]string            // an agent's name -> why its last registration was refused (FellBackVersion)
 	server   []OfferedSkin                // SKINHOSTM: this server's skins and versions (SetServerSkins)
 	skins    map[string]map[string]string // SKINHOSTM: an agent's name -> its host copy's skins (name -> version; absent: none)
+	mods     map[string]map[string]string // MOD4: an agent's name -> its host copy's mods (id -> version; absent: none)
 	names    map[string]string            // PREF1: a region's display name (SetRegionNames; absent: DefaultRegionName)
 	limit    time.Duration                // RegionLaunchTimeout (tests set it shorter)
 }
@@ -229,6 +231,10 @@ func (mt *Match) RegionPlacement() (region, wanted, fellBack string) {
 // game's map and the most free ports, launched within RegionLaunchTimeout; if that region can't take the game it starts
 // at home (Start) and the match records why (Match.FellBack, logged as "game N: wanted R, runs on S (H): why").
 func (m *Manager) StartIn(game CreateGame, ev Events, want Want) (*Match, error) {
+	if err := checkGameMod(game.Mod); err != nil { // MOD4FIX: as Start's (mods.go)
+		m.log.Logf(who, "game %d: not started: %v", game.GameID, err)
+		return nil, err
+	}
 	region := NormRegion(want.Region)
 	m.mu.Lock()
 	home, known := m.reg.home, m.knownRegion(region)
@@ -274,13 +280,13 @@ func (m *Manager) startAway(game CreateGame, ev Events, region string) (*Match, 
 		return nil, "", errors.New("gmshost: control listener not started")
 	}
 	m.expireQuarantines()
-	pick, why := m.awaySite(region, game.Level)
+	pick, why := m.awaySite(region, game.Level, game.Mod)
 	if pick == nil {
 		m.mu.Unlock()
 		m.log.Logf(who, "game %d: no machine in region %s can take it: %s", game.GameID, region, why)
 		return nil, why, nil
 	}
-	st, port, err := m.takePort(pick, "")
+	st, port, err := m.takePort(pick, "", nil)
 	if err != nil {
 		m.mu.Unlock()
 		m.log.Logf(who, "game %d: no port on %s in region %s: %v", game.GameID, pick.name, region, err)
@@ -304,9 +310,10 @@ func (m *Manager) startAway(game CreateGame, ev Events, region string) (*Match, 
 	return mt, "", nil
 }
 
-// awaySite picks region's machine for a game on level (m.mu held): of those that offer the map, the one with the most
-// free ports (ties to the earlier registration). nil and why when there is none.
-func (m *Manager) awaySite(region, level string) (*site, string) {
+// awaySite picks region's machine for a game on level (m.mu held): of those that offer the map (and since MOD4 hold the
+// game's mod in its version), the one with the most free ports (ties to the earlier registration). nil and why when
+// there is none.
+func (m *Manager) awaySite(region, level string, mod *GameMod) (*site, string) {
 	var in, withMap []*site
 	for _, s := range m.sites {
 		if (s.agent != nil || s.name != LocalSite) && m.siteRegion(s) == region {
@@ -328,6 +335,20 @@ func (m *Manager) awaySite(region, level string) (*site, string) {
 	}
 	if len(withMap) == 0 {
 		return nil, FellBackMap
+	}
+	if mod != nil { // MOD4: a machine whose copy lacks the mod in the game's version isn't chosen (mods.go)
+		var withMod []*site
+		for _, s := range withMap {
+			if why := m.siteLacksMod(s, mod); why != "" {
+				m.log.Logf(who, "host machine %s not chosen for a game with mod %s: %s", s.name, mod.ID, why)
+				continue
+			}
+			withMod = append(withMod, s)
+		}
+		if len(withMod) == 0 {
+			return nil, FellBackMod
+		}
+		withMap = withMod
 	}
 	var best *site
 	for _, s := range withMap {

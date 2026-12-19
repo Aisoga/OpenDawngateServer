@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "rules": {
+    "wells": {
+      "relock": 5
+    }
+  }
+}

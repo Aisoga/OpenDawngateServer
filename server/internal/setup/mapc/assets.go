@@ -243,19 +243,8 @@ func uval(o *assetdata.Object, k string) uint64 {
 	return 0
 }
 
-func fval(v any) float64 {
-	switch x := v.(type) {
-	case float32:
-		return float64(x)
-	case float64:
-		return x
-	case int64:
-		return float64(x)
-	case uint64:
-		return float64(x)
-	}
-	return 0
-}
+// fval is a parsed number as a float64 (assetdata.Num).
+func fval(v any) float64 { return assetdata.Num(v) }
 
 // vec is a vector member's components.
 func vec(o *assetdata.Object, k string) []float64 {
@@ -282,27 +271,10 @@ func sub(o *assetdata.Object, k string) *assetdata.Object {
 	return s
 }
 
-// clone is a deep copy of a parsed value.
-func clone(v any) any {
-	switch x := v.(type) {
-	case *assetdata.Object:
-		o := assetdata.NewObject()
-		for _, k := range x.Keys() {
-			e, _ := x.Get(k)
-			o.Set(k, clone(e))
-		}
-		return o
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = clone(e)
-		}
-		return out
-	}
-	return v
-}
+// clone is a deep copy of a parsed value (assetdata.Clone).
+func clone(v any) any { return assetdata.Clone(v) }
 
-func cloneObj(o *assetdata.Object) *assetdata.Object { return clone(o).(*assetdata.Object) }
+func cloneObj(o *assetdata.Object) *assetdata.Object { return assetdata.CloneObject(o) }
 
 // ---------------------------------------------------------------- the markers
 

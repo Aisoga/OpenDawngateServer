@@ -90,7 +90,7 @@ type reader struct {
 	p   int
 	err error
 	// rate is the offset of the last particle()'s rate curve (+0x68), speed that of its rate by speed (+0x80)
-	rate, speed int
+	rate, speed, sizeCurve int
 }
 
 func (r *reader) skip(n int) {
@@ -139,9 +139,10 @@ func (r *reader) particle() (color int) {
 	r.skip(4 + 2) // +0x78, +0x7C
 	r.speed = r.p // +0x80: particles per distance the emitter moves (a big-endian float; Kindra's band 5880: 200)
 	r.skip(4)
-	r.vec(4)   // +0x84
-	r.skip(4)  // +0x94
-	r.vec(4)   // +0x98
+	r.vec(4)          // +0x84
+	r.skip(4)         // +0x94
+	r.sizeCurve = r.p // +0x98: particle size over its life
+	r.vec(4)
 	r.skip(4)  // +0xA8
 	r.vec(4)   // +0xAC
 	r.skip(12) // +0xBC, +0xD0, +0xD4

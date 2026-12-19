@@ -196,7 +196,8 @@ def expected_exe(lane, root):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on"}
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
+            "rankgate": "on", "rankpips": "on"}  # MOD5aFIX, MOD7: a lane patched before them is not current
     if os.path.exists(ca):
         with open(ca, "rb") as f:
             want["ca_sha256"] = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -204,8 +205,9 @@ def expected_exe(lane, root):
 
 
 # lane a's host copy predates A4 (its sockets are the harness's: block_sockets=1, the D1 bind hook), so only these are
-# checked there; the host copy of lane b, c or d is a copy of that lane's client copy and carries every lane patch
-HOST_KEYS = ("redirector", "appdata", "documents")
+# checked there (since MOD5aFIX also rankgate, since MOD7 rankpips, which every host copy carries); the host copy of lane b, c or d is a
+# copy of that lane's client copy and carries every lane patch
+HOST_KEYS = ("redirector", "appdata", "documents", "rankgate", "rankpips")
 
 
 def exe_state(exe, lane, root, keys=None, host=False):
@@ -634,7 +636,8 @@ def expected_extra(name, root):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on"}
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
+            "rankgate": "on", "rankpips": "on"}  # MOD5aFIX, MOD7
     sha = ca_sha(os.path.join(root, *lane["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -649,7 +652,8 @@ def expected_lan(address, root):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on"}
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
+            "rankgate": "on", "rankpips": "on"}  # MOD5aFIX, MOD7
     sha = ca_sha(os.path.join(root, *LAN["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha

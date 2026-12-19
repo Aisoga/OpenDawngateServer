@@ -15,7 +15,7 @@ package skins
 // diffuse map by their alpha, times their "gate" on the shipped texel if they have one (and, with "spec", that
 // colour over the specular map). Alpha stays the shipped one, but for "emit" (SKIN5c, a layer's or an overlay's, 0..1):
 // the diffuse map's alpha is labsHero's emission mask (the material's EmissiveLevel lights those texels; shipped
-// skins mark their glowing parts so, e.g. Cleansing Fire Lillin's), so the alpha becomes the maximum of the shipped
+// skins mark their glowing parts so, e.g. planeswalker_gargoyle's), so the alpha becomes the maximum of the shipped
 // one and each weight (an overlay's: its alpha times its gate) times its emit. The recipe's "material" sets
 // parameters of the material whose diffuse map it paints (makeArt; e.g. {"EmissiveLevel": [1]}).
 

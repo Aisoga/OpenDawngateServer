@@ -25,6 +25,7 @@
 #include "hook.h"
 #include "log.h"
 #include "matchrec.h"
+#include "mods.h"
 #include "matchstats.h"
 #include "perf.h"
 #include "refund.h"
@@ -170,7 +171,8 @@ int SehGroundCast(void* sim, void* player, const gms::ActionCommand& c, float* z
   __try {
     std::uint32_t guid = c.slot != -1 ? GetAbilityInSlot(player, c.slot, 0) : c.guid;
     bool wanted = false;
-    for (std::uint32_t g : kGroundedAbilities) wanted = wanted || g == guid;
+    const std::uint32_t base = mods::BaseKey(guid);  // MOD5b: a variant of Sakari's W is hers (no mod: as is)
+    for (std::uint32_t g : kGroundedAbilities) wanted = wanted || g == base;
     if (!wanted || !sim) return 0;
     void* ground = Field<void*>(sim, sim::kGround);
     if (!ground) return 0;
@@ -1505,6 +1507,84 @@ bool GrantXpNow(void* sim, unsigned index, float amount, const char* source) {
   }
   Log("commands: %s xp %.0f for player %u FAILED", source, amount, index);
   return false;
+}
+
+bool ReadRanks(void* sim, unsigned index, unsigned* level, unsigned* points, unsigned ranks[4], bool* hasCreature) {
+  PlayerInfo pi;
+  if (!SehReadPlayer(sim, index, &pi)) return false;
+  *level = pi.level;
+  *points = pi.points;
+  for (int s = 0; s < 4; ++s) ranks[s] = pi.ranks[s];
+  *hasCreature = pi.object != nullptr;
+  return true;
+}
+
+namespace {
+// MOD5b (from MOD0): LabsAbilities_FireOnRankUpAbility (0x00907B20, cdecl (creature id, ability key, new rank)): what
+// LabsPlayer_RankUpAbility calls on a server after it raised the player's rank (the creature's abilities hear
+// OnAbilityRankUp, event 31).
+using FireOnRankUpFn = void(__cdecl*)(std::uint32_t creature, std::uint32_t ability, unsigned rank);
+constexpr std::uintptr_t kFireOnRankUp = 0x00907B20;
+constexpr unsigned char kFireOnRankUpBytes[] = {0x64, 0xA1, 0x00, 0x00, 0x00, 0x00, 0x6A, 0xFF, 0x68, 0x9C, 0x44, 0x0A, 0x01};
+
+bool SehWriteRank(void* player, int slot, unsigned rank, std::uint32_t creature, std::uint32_t* ability) {
+  __try {
+    Field<unsigned>(player, player::kAbilityRanks + slot * 4) = rank;
+    *ability = GetAbilityInSlot(player, slot, 0);
+    if (creature && *ability) At<FireOnRankUpFn>(kFireOnRankUp)(creature, *ability, rank);
+    return true;
+  } __except (SehNote(GetExceptionInformation(), "mods WriteRank")) {
+    return false;
+  }
+}
+}  // namespace
+
+bool WriteRankNow(void* sim, unsigned index, int slot, unsigned rank, const char* why) {
+  static int checked = -1;  // the prologue, once
+  if (checked < 0) checked = std::memcmp(reinterpret_cast<const void*>(kFireOnRankUp), kFireOnRankUpBytes,
+                                         sizeof kFireOnRankUpBytes) == 0;
+  // MODFIX2 R1: never above 8, whatever the caller asks (the engine's per-ability arrays hold 8 ranks:
+  // core/mods/schedule.h kMaxRank; the mod's own maximum is the caller's, gms::mods::PlanRanks)
+  constexpr unsigned kMaxRank = 8;
+  PlayerInfo before;
+  if (!checked || slot < 3 || slot > 6 || rank > kMaxRank || !SehReadPlayer(sim, index, &before)) {
+    Log("mods: player %u: rank %u for slot %d (%s) not written (%s)", index, rank, slot, why,
+        !checked          ? "LabsAbilities_FireOnRankUpAbility's prologue differs"
+        : rank > kMaxRank ? "a rank above 8, the engine's per-ability arrays' size"
+                          : "no server player or a bad slot");
+    return false;
+  }
+  std::uint32_t ability = 0;
+  const bool ok = SehWriteRank(before.player, slot, rank, before.creature, &ability);
+  Log("mods: player %u: slot %d (%c) rank %u -> %u written by the host (%s), level %u, ability points %u, ability "
+      "%08X, OnRankUpAbility %s",
+      index, slot, "QWER"[slot - 3], before.ranks[slot - 3], rank, why, before.level, before.points, ability,
+      ok ? (before.creature && ability ? "fired" : "not fired (no creature or ability)") : "FAILED");
+  if (ok) SendFowUpdate(sim, index, why);
+  return ok;
+}
+
+bool RankUpByGameNow(void* sim, unsigned index, int slot, bool grantPoint, const char* why) {
+  PlayerInfo before;
+  if (slot < 3 || slot > 6 || !SehReadPlayer(sim, index, &before)) {
+    Log("mods: player %u: slot %d (%s) not ranked by the game (no server player or a bad slot)", index, slot, why);
+    return false;
+  }
+  const unsigned s = static_cast<unsigned>(slot - 3);
+  if (grantPoint && !SehGrantPoints(before.player, before.points + 1)) return false;
+  PlayerInfo after;
+  const bool ok = SehRankUp(before.player, slot) && SehReadPlayer(sim, index, &after);
+  const bool ranked = ok && after.ranks[s] == before.ranks[s] + 1;
+  if (!ranked && grantPoint) SehGrantPoints(before.player, before.points);  // the granted point back out
+  // MODFIX2 R1: a refused R (grantPoint) is the caller's one line ("R NOT ranked", once per level)
+  if (grantPoint && ok && !ranked) return false;
+  Log("mods: player %u: slot %d (%c) rank %u -> %u by LabsPlayer_RankUpAbility (%s%s): %s; level %u, ability points "
+      "%u -> %u",
+      index, slot, "QWER"[s], before.ranks[s], ok ? after.ranks[s] : before.ranks[s], why,
+      grantPoint ? ", one point granted first" : "", ranked ? "ranked up" : ok ? "refused (cap or points)" : "FAILED",
+      before.level, before.points, ok && ranked ? after.points : before.points);
+  if (ranked) SendFowUpdate(sim, index, why);
+  return ranked;
 }
 
 bool GrantGoldNow(void* sim, unsigned index, float amount, const char* source) {

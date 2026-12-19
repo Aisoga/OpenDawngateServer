@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "abilities": {
+    "exceptions": [
+      {
+        "script": "ability_Alpha_Q_SoulTear",
+        "table": "damage",
+        "values": [
+          1,
+          2
+        ],
+        "keep": true
+      }
+    ]
+  }
+}

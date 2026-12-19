@@ -74,7 +74,7 @@ void Remember(bool ok, const char* out) {
   g_pending = ok && std::strstr(out, "(pending ") != nullptr;
 }
 
-void LoadChunk(void* sim, bool wanted, bool wardKeepsRecall, bool killStackOnce) {
+void LoadChunk(void* sim, bool wanted, bool wardKeepsRecall, bool killStackOnce, bool butterflyOnce) {
   char path[MAX_PATH];
   GetModuleFileNameA(nullptr, path, MAX_PATH);
   if (char* slash = std::strrchr(path, '\\')) *slash = 0;
@@ -82,13 +82,14 @@ void LoadChunk(void* sim, bool wanted, bool wardKeepsRecall, bool killStackOnce)
   std::ifstream in(path, std::ios::binary);
   if (!in) {
     Log("mapfix: %s not found (setup_server_copy.py installs gms/engine/lua/*.lua); MM_Map_v3's scripts stay as "
-        "they are, a ward ends a recall, and a kill may give Might, Strife or Decay two stacks",
+        "they are, a ward ends a recall, a kill may give Might, Strife or Decay two stacks, and Zeri's W may send two "
+        "butterflies at once",
         path);
     return;
   }
   const std::string chunk((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   char out[1024];
-  const std::string pre = mf::PreChunk(wanted, wardKeepsRecall, killStackOnce);
+  const std::string pre = mf::PreChunk(wanted, wardKeepsRecall, killStackOnce, butterflyOnce);
   SehRunLua(sim, pre.c_str(), static_cast<unsigned>(pre.size()), "dgsim_mapfix_pre", out, sizeof out);
   const bool ok =
       SehRunLua(sim, chunk.c_str(), static_cast<unsigned>(chunk.size()), "dgsim_mapfix.lua", out, sizeof out);
@@ -196,7 +197,9 @@ void OnLevelStarted(void* sim) {
   const bool wardKeepsRecall = HostOptionInt("ward_keeps_recall", 0) != 0;
   // KILLSTACK (2026-12-15): Might, Strife and Decay give one stack per kill; 0 = the scripts as shipped.
   const bool killStackOnce = HostOptionInt("kill_stack_once", 1) != 0;
-  LoadChunk(sim, wanted, wardKeepsRecall, killStackOnce);
+  // ZERIBFLY (2026-12-18): Zeri's W sends no second butterfly while one is in the air; 0 = the script as shipped.
+  const bool butterflyOnce = HostOptionInt("butterfly_once", 1) != 0;
+  LoadChunk(sim, wanted, wardKeepsRecall, killStackOnce, butterflyOnce);
   MmBaseRegen(sim);
 }
 

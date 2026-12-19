@@ -98,28 +98,14 @@ func (s *assetSource) compileTuning(lv *assetdata.Object, k TuningKind, r *Rules
 	return shipped, compiled, nil
 }
 
-// setNum sets a scalar member to v in its type's Go value (float32, int64, uint64, bool; ParseExact's).
+// setNum sets a scalar member to v in its type's Go value (assetdata.SetNum).
 func setNum(t *assetdata.Type, o *assetdata.Object, k string, v float64) error {
-	typ := ""
-	for _, m := range t.Members {
-		if m.Name == k {
-			typ = m.Type
-		}
-	}
-	switch {
-	case typ == "float":
-		o.Set(k, float32(v))
-	case typ == "bool":
-		o.Set(k, v != 0)
-	case strings.HasPrefix(typ, "uint"):
-		o.Set(k, uint64(math.Round(v)))
-	case strings.HasPrefix(typ, "int"):
-		o.Set(k, int64(math.Round(v)))
-	default:
-		return fmt.Errorf("%s.%s: no number member (%q)", t.Name, k, typ)
-	}
-	return nil
+	return assetdata.SetNum(t, o, k, v)
 }
+
+// ApplyRules is applyRules for the other compilers (modc's variant tunings, MOD2): a tuning asset's members (a copy of
+// a tuning level's, of t's class) set from a rules section; every member the rules leave out keeps its value.
+func ApplyRules(t *assetdata.Type, o *assetdata.Object, r *Rules) error { return applyRules(t, o, r) }
 
 // applyRules sets a tuning asset's members (a copy of the tuning level's) from the rules; every member they leave out
 // keeps its value. The class is t's.

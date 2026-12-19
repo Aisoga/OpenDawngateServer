@@ -312,6 +312,9 @@ func registerReconnect(s *Server) {
 		if r.Server.mapJoinRefused(r, gid, gname, level) {
 			return nil
 		}
+		if r.Server.modJoinRefused(r, hg, gid, gname) { // MOD4: the game's mod (a --test-mod practice game's; modguard.go)
+			return nil
+		}
 		if r.Server.skinJoinRefused(r, hg, gid, gname) { // the skin guard: the skins in use there (skinguard.go)
 			return nil
 		}

@@ -8,7 +8,7 @@ package skins
 // environment map) with the atlas's diffuse and specular maps and a flat normal map in the skin's folder.
 //
 // The manifest's "drop" bones take shipped geometry away (a code rule, no stored mesh): the body mesh's UV islands
-// where at least half the triangles have their dominant bone (dropBones) among them are left out of its index list
+// where enough triangles have their dominant bone (dropBones) among them are left out of its index list
 // (Vesper: the default's hanging flap on the ribbon chain, which her skirt replaces).
 //
 // SKINGEO: everything follows the shaper's body (Body: its mesh, material, vertex form, bone palettes and flat normal
@@ -40,14 +40,15 @@ import (
 )
 
 type partsManifest struct {
-	Mesh     string               `json:"mesh"`     // the new mesh's name
-	Base     int                  `json:"base"`     // the model's material the pieces' material copies
-	Diffuse  string               `json:"diffuse"`  // the atlas's diffuse map (an RGBA PNG; alpha the emission mask)
-	Specular string               `json:"specular"` // its specular map (an RGBA PNG)
-	Material map[string][]float32 `json:"material"` // parameters set on the copy (by name)
-	Parts    []string             `json:"parts"`    // the piece files
-	Drop     []string             `json:"drop"`     // bones whose islands of mesh 0 are dropped
-	Swell    []partsSwell         `json:"swell"`    // SKINB: bones whose vertices of mesh 0 are moved away from a centre
+	Mesh        string               `json:"mesh"`                  // the new mesh's name
+	Base        int                  `json:"base"`                  // the model's material the pieces' material copies
+	Diffuse     string               `json:"diffuse"`               // the atlas's diffuse map (an RGBA PNG; alpha the emission mask)
+	Specular    string               `json:"specular"`              // its specular map (an RGBA PNG)
+	Material    map[string][]float32 `json:"material"`              // parameters set on the copy (by name)
+	Parts       []string             `json:"parts"`                 // the piece files
+	DropPercent int                  `json:"dropPercent,omitempty"` // minimum dominant triangle share per island, 0 defaults to 50
+	Drop        []string             `json:"drop"`                  // bones whose islands of mesh 0 are dropped
+	Swell       []partsSwell         `json:"swell"`                 // SKINB: bones whose vertices of mesh 0 are moved away from a centre
 }
 
 // partsSwell reshapes the shipped body by a rule (SKINB; a shipped mesh is never stored): every vertex of mesh 0 with
@@ -132,6 +133,9 @@ func (m *partsManifest) check() error {
 			return fmt.Errorf("the piece %.40q twice", p)
 		}
 		seen[strings.ToLower(p)] = true
+	}
+	if m.DropPercent < 0 || m.DropPercent > 100 {
+		return fmt.Errorf("dropPercent: expected 0..100, got %d", m.DropPercent)
 	}
 	if len(m.Drop) > skinlimit.DropBones {
 		return fmt.Errorf("drop: %d bones, at most %d", len(m.Drop), skinlimit.DropBones)
@@ -258,10 +262,17 @@ func unit(x, y, z float64) [3]float64 {
 	return [3]float64{x / l, y / l, z / l}
 }
 
-// dropBones leaves out of the body mesh's index list (and its submeshes' ranges) the UV islands where at least half
-// the triangles have their dominant bone in bones; me is the body mesh decoded with skeleton joints (skeletonMesh).
+func dropIsland(matches, total, percent int) bool {
+	if percent == 0 {
+		percent = 50
+	}
+	return 100*matches >= percent*total
+}
+
+// dropBones leaves out of the body mesh's index list (and its submeshes' ranges) the UV islands where the specified percentage
+// of triangles have their dominant bone in bones; me is the body mesh decoded with skeleton joints (skeletonMesh).
 // It returns the number of triangles dropped.
-func dropBones(tree *bmdl.Tree, me *bmdl.Mesh, mesh int, boneNames, bones []string) (int, error) {
+func dropBones(tree *bmdl.Tree, me *bmdl.Mesh, mesh int, boneNames, bones []string, percent int) (int, error) {
 	model, _ := tree.Root.F["model"].(*bmdl.Node)
 	meshes, _ := model.F["meshes"].([]*bmdl.Node)
 	parts, _ := model.F["parts"].([]*bmdl.Node)
@@ -293,7 +304,7 @@ func dropBones(tree *bmdl.Tree, me *bmdl.Mesh, mesh int, boneNames, bones []stri
 				hit++
 			}
 		}
-		if 2*hit >= len(isl) {
+		if dropIsland(hit, len(isl), percent) {
 			for _, ti := range isl {
 				drop[ti] = true
 				n++
@@ -509,7 +520,7 @@ func addParts(tree *bmdl.Tree, dm *bmdl.Model, hero *heroArchive, fsys fs.FS, di
 	}
 	boneNames := dm.BoneNames
 	if len(man.Drop) > 0 {
-		if _, err := dropBones(tree, &bm, body.Mesh, boneNames, man.Drop); err != nil {
+		if _, err := dropBones(tree, &bm, body.Mesh, boneNames, man.Drop, man.DropPercent); err != nil {
 			return nil, err
 		}
 	}

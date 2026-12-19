@@ -9,6 +9,7 @@
 
 #include "bots.h"
 #include "commands.h"
+#include "mods.h"
 #include "game.h"
 #include "log.h"
 #include "match.h"
@@ -89,8 +90,10 @@ void GrantStartLevel(void* sim, int index) {
   bool ok = true;
   for (float s : steps) {
     // one level a grant: a bot's LabsPlayer_GrantXP ranks the next entry of its skill order at each level gained
+    mods::BeforeLevelStep(sim, static_cast<unsigned>(index));  // MOD5b: each step applies the mod's schedule
     if (cmds::GrantXpNow(sim, static_cast<unsigned>(index), s, "map rule start level")) {
       ++g_st.grants;
+      mods::AfterLevelStep(sim, static_cast<unsigned>(index));
     } else {
       ++g_st.grantsFailed;
       ok = false;

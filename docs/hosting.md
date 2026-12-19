@@ -429,6 +429,7 @@ lists the players with at least 10 rated games (`--leaderboard-min-games`), high
 and wins; the arrows compare with the ranking at the end of the day before (UTC). Each game type has its own rating and
 its own tab on the screen: Standard (PvP games and custom games with the standard rules), Draft (custom games with the
 Draft rules) and Custom (any other rules); a rated game changes only its type's rating, and the minimum holds per tab.
+A custom game played with a mod rates only in that mod's own board, under the *Mods* tab ([Mods](#mods)).
 
 The Leaderboard lists only active players: besides their 10 rated games, a player needs 3 rated games in the last 28
 days (UTC, today included). Rated games of every type count together, on every tab, so a regular of Standard games stays
@@ -669,6 +670,80 @@ change a package, give every player the new one. The start-up log lists each map
 version`), and each refusal names the player's and yours. Players connecting without the tunnel can't report their
 maps; they are checked as for Anshavar Pass (`--trust-maps`). The lobby's map line and the browser's Map column
 name each map whose package the player has (its `display` name); a map the player lacks has an empty Map column.
+
+### Mods
+
+A mod changes how a custom game plays on top of its map: the match rules, how abilities rank up, the shapers' health
+and other numbers, the ability tables that follow new ranks, and the maps it may be played on. A custom game's creator
+picks at most one mod beside the map. A mod is a folder in the `mods` folder beside `Start-Server.exe` (for example
+`mods\my_mod`, with its `mod.json`); it holds only settings and its maker's own maps, no program and no game files. Its
+format is described in [mod-packages.md](development/mod-packages.md).
+
+```ini
+custom_mods = my_mod
+```
+
+- `custom_mods` lists the mods a custom game's creator may pick (their folders' names, comma-separated, or `all`;
+  empty: none, the default). `Start-Server.exe` passes the `mods` folder to the server when there is one.
+- **The setup builds every mod of the folder** into the match hosts' copy of the game at each start. Its window's
+  `host mods` line names each mod built, with its version (`1 mod(s): my_mod (…)`). A mod that breaks a rule of the format, or whose
+  build fails on the game's files, is left out with a `[skipped] host mods` line that names it and the first rule it
+  breaks; the others are built all the same. A copy holds at most 16 mods.
+- **The server's start-up log** lists the mods it offers: `mods folder …: my_mod "My Mod" (version 1a2b3c4d, maps
+  SM_Map_v5, custom games); custom games may pick my_mod (--custom-mods)`. It names each mod it leaves out with a
+  `WARNING` line: a mod that fails a check (with its first failed rule), a mod none of whose maps the server offers, a
+  mod whose own map has the name or tag of one of your maps or of another mod's map, and an id in `custom_mods` that
+  the folder doesn't offer. A mod the match hosts' copy has no build of has the line `mod my_mod: no host copy version
+  …`: the create dialog lists it to nobody, and no game plays it until a start of `Start-Server.exe` has built it.
+- A mod is offered on the maps that its `maps` allows: The Dawngate, the maps of `map` and `custom_maps`, and its own
+  maps. On each, its rules are merged with the map's own (each rule the mod sets wins); a map on which the merged rules
+  fail a check is left out of that mod's maps, with a line in the log.
+- **What players see.** The CREATE GAME dialog gets a *Mod:* list under the map, with *None* and the mods the player's
+  game holds in your server's version; a mod the picked map doesn't allow is greyed. The game browser shows the mod's
+  title in front of the game's name (`[My Mod] Friday`), the lobby's rules show *Mod: My Mod* and its description, and
+  early in the match the chat prints the mod's text as *System* lines. The match history, the website and the Discord
+  result name the mod.
+- When the creator's game can't play the mod (it lacks it, has another version of it, lacks the game update a mod with
+  a levelling block needs, or didn't say which mods it has), or the map isn't one the mod allows, the game is created
+  without the mod. A *System* line tells the creator why and what to do, and the lobby shows *Mod: none* with the same
+  text. A player whose game doesn't hold the mod can't join a game with it; a *System* line names the mod and says
+  what to do. The log has a `mod check` line for each.
+- A player's game holds a mod only when it tells the server which mods it has, at your server's version: their
+  `Start-Client.exe` does that at each login. A game that doesn't say holds none.
+- Players connecting without the tunnel hold every mod you have built only when `--trust-maps` names their address
+  (meant for testing); the others hold none.
+- **A mod can bring its own maps** (map packages in its `maps` folder, for example `mods\my_mod\maps\My_Map`). Such a
+  map is played only with its mod: it isn't one of the server's maps (`map` and `custom_maps` can't name it), and a
+  game without the mod never gets it. In the create dialog, picking the mod adds its maps to the map list; a mod
+  whose `maps` is `"own"` leaves only its own maps there. The map travels in the mod: it is built into the game copies
+  with the mod, the mod's version covers it, and a player who holds the mod holds its maps. It needs no slot of its
+  own in a game copy; the limits are the mod's (64 maps and variants, 64 MB of built files). A map whose name or tag is
+  already one of your server's maps, or another mod's, keeps its mod from being offered, and the start-up log names
+  the map. The browser, the lobby, the history and the website show the map's own name.
+- **Players get your mods by themselves.** Each mod that a custom game may pick and that is built into your server's
+  game copy is handed to the players' `Start-Client.exe` through the tunnel, before their game starts: in the launcher
+  they see it under *Mods* with a switch. Their PC builds it from their own game files and keeps it only when the
+  build gives your server's version, so nothing of the game is sent. The start-up log says `mod delivery: hands out
+  my_mod (…)`. A mod whose folder holds anything a mod may not (any other file, or a bundled skin with a whole
+  texture: pack it with `skinc pack`) is not handed out, with a `WARNING: mod delivery: my_mod isn't handed out: …`
+  line. The server reads every mod's folder at its start: if you change a mod's folder, restart `Start-Server.exe`,
+  which builds it again; players then get the new version at their next login or start. There is no setting to turn
+  mod delivery off.
+- **Host machines** use the `mods` folder beside their own `Start-Server.exe`: copy it from the main server, as the
+  maps and skins folders. They never download it. A host machine tells the main server which mods its game copy holds,
+  and a game with a mod goes only to a machine that holds it in your server's version.
+- **Each mod has its own rating and its own board on the Leaderboard.** A custom game played with a mod is rated
+  only there, by the same rule as any custom game (a winner, the same number of human players on both teams, the
+  lobby's *Rated*, never with a kill race, a Binding race or a time limit); it never changes the Standard, Draft or
+  Custom rating. Bots filling the open seats don't count as players, as in any custom game. The lobby's *Rated: My Mod*
+  and the match's *System* line follow the same rule: *Mod: My Mod* when the game counts there once it has a winner,
+  *Mod: My Mod (Unrated)* when it won't (for example with more players on one team). The Leaderboard gets a *Mods* tab once one of your offered mods has a rated game; the website's
+  leaderboard data lists the same boards. A new version of a mod keeps its ratings. After changing a mod's balance you
+  can clear its board, once per version of the mod, with `server_flags = --reset-mod-rating my_mod` (several ids
+  comma-separated). The log says how many players lost their rating in it; the flag may stay, a later start at the same
+  version clears nothing. Back up the database first ([Backups](#backups)).
+- **Testing:** `server_flags = --test-mod my_mod` plays every custom and practice game with that mod, as far as its map
+  and the creator's game allow; the mod must be built into the match hosts' copy, or the server doesn't start.
 
 ## The skin economy
 
@@ -1217,6 +1292,8 @@ On the **host machine** (Windows or Linux, set up like any server: [Linux server
 If the main server uses maps from its `maps` folder, copy the same map packages into the host machine's `maps` folder. A host machine without a map doesn't get that map's games; they play on the main server.
 
 **Custom skins on a host machine.** A host machine builds its match hosts' custom skins from its own `skins` folder beside its `Start-Server.exe`, by its own `custom_skins` setting; it never downloads them from the main server. Copy the main server's `skins` folder to the host machine (as you copy the maps folder), give both the same `custom_skins` value (the host machine's `Start-Server.ini` has that key, `on` by default), and start the host machine again: its setup builds the skins, and the host machine tells the main server which skins it holds, with their versions, each time it connects. `skins_free` and `serve_skins` belong to the main server alone, which applies them to every game, also the ones on host machines; in a host machine's `Start-Server.ini` they are ignored with the note `<ini>: serve_skins, skins_free: the main server decides these for every game, also the ones that run here (ignored on a host machine; its custom_skins is read)`. Copy the folder again whenever you add, remove or change a skin on the main server, and update both machines to the same release together. A game that may run on the host machine offers a custom skin only when the host machine holds it in the main server's version ([When a player's game lacks a skin](#when-a-players-game-lacks-a-skin)). After a start, both logs say what the host machine holds: the main server's `host machine "na1": its host copy's custom skins: holds …; lacks …; another version: …`, and the host machine's `this host copy's custom skins: …; against the main server's: holds …`. *lacks* means the host machine's `skins` folder misses that package; *another version* (both versions are named) means the same package was built from other files or by another release: copy the main server's folder again and check that both machines run the same release.
+
+**Mods on a host machine.** A host machine builds every mod of the `mods` folder beside its own `Start-Server.exe` into its match hosts' copy; it never downloads them. Copy the main server's `mods` folder to it and start it again. At each connection it tells the main server which mods it holds, with their versions (its log: `this host copy's mods named to the main server: …`). A game with a mod goes only to a host machine that holds it in the main server's version; the main server's log says `host machine na1 not chosen for a game with mod my_mod: …` otherwise, and the game runs elsewhere. Copy the folder again whenever a mod changes.
 
 ### Firewalls
 

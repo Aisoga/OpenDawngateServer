@@ -110,6 +110,10 @@ The texts take letters, digits, spaces and plain punctuation only: no markup, pl
 
 `skinc effects --copy <game> <shaper>` lists a shaper's abilities, effects and textures and says when the shaper can't take effect colours. Format 1 writes every event and effect out instead (the structures `SkinEvent` and `SkinFire` in `server/internal/content`); it is kept for older packages. The compiler warns (`effects.advice`) about colours the game draws badly, such as a warm, pale smoke that reads khaki over the grass.
 
+Set `fire.flame_particles` to `true` to replace wispy smoke in copied effects with the Blazing Waystone fire material and replace cloud and dust puffs with additive sparks. These particles shrink and last at most 0.46 seconds. The option defaults to `false` and leaves the original effects untouched.
+
+In format 1, set `fire.model_hot_core` to `true` for pale highlights on bright, coloured bands of textures generated from effect models. It defaults to `false`. This preserves texture alpha and leaves shared particle textures and palettes alone. Rebuild the client setup and compiler before using this option with an older checkout.
+
 ## The compiler, skinc
 
 `skinc` is part of the source code (`server/tools/skinc`); the release doesn't include it. Run it from the checkout's `server` folder with Go ([building.md](building.md)), with `<game>` the `Dawngate` folder of an untouched copy of the game (or its `game\Data`):

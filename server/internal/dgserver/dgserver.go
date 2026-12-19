@@ -34,6 +34,8 @@ import (
 	"dawngate/server/internal/limits"
 	"dawngate/server/internal/logging"
 	"dawngate/server/internal/matchmaker"
+	"dawngate/server/internal/moddist"
+	"dawngate/server/internal/mods"
 	"dawngate/server/internal/rating"
 	"dawngate/server/internal/redirector"
 	"dawngate/server/internal/rules"
@@ -88,6 +90,7 @@ type config struct {
 	testHomeJSON         string              // test aid: home.json from this file (--test-home-json)
 	testHistorySeed      string              // test aid: N[:<login name>] made-up matches in an empty history (--test-history-seed)
 	testRating           string              // test aid: <login name>=<rating>[,...] set at the start (--test-rating)
+	modResets            []string            // MODRATE: the mods whose boards are reset at the start (--reset-mod-rating)
 	testPreferred        string              // PREF3's test aid: <login name>[|<password>]=<region>[,...] set at the start (--test-preferred-region)
 	testAdmin            string              // SYSCHAT's test aid: <login name>[|<password>] made an admin at the start (--test-admin)
 	mmBots               bool                // B10d: bots in a matchmade game's open seats (--mm-bots, on by default)
@@ -138,6 +141,17 @@ type config struct {
 	mapVersionNotes []string
 	clientMaps      map[netip.Addr][]tunnel.InstalledMap
 	tunnelMaps      string
+
+	// MOD4 (mods.go, modsources.go): the mods folder (--mods), the mods a custom game's creator may pick
+	// (--custom-mods), --test-mod's id; the offered mods, --test-mod's, their versions' sources and the start-up lines
+	modsDir     string
+	customMods  mods.Selection
+	testModID   string
+	mods        []*mods.PlayableMod
+	testMod     *mods.PlayableMod
+	modVersions mods.ModVersions
+	modNotes    []string
+	modServed   *moddist.Served // MOD6: the mods it hands out (moddist.go; nil: none)
 
 	// MAPED-DIST: map delivery (mapdist.go; --serve-maps, --serve-maps-max-mb)
 	mapServe mapServe
@@ -825,6 +839,11 @@ func start(cfg config) (*instance, error) {
 	bz.MapTrust, bz.Release = cfg.mapTrust, version.String()
 	bz.MapVersions, bz.ClientMaps = cfg.mapVersions, cfg.clientMaps
 	bz.MapServed = cfg.mapServe.served.Serves // MAPED-DIST: the refusals' text names the download
+	// MOD4 (blaze/modguard.go): the offered mods, --test-mod's, what each client holds
+	bz.Mods, bz.TestMod, bz.ModVersions = cfg.mods, cfg.testMod, cfg.modVersions
+	for _, note := range cfg.modNotes {
+		log.Logf("stub", "%s", note)
+	}
 	bz.Halloween = cfg.halloween
 	bz.Pause = cfg.pause
 	bz.ShaperSelect = cfg.shaperSelect
@@ -875,6 +894,9 @@ func start(cfg config) (*instance, error) {
 	}
 	if cfg.skinServe.served != nil { // SKINDIST1: the skins it hands out (skindist.go)
 		httpSrv.Skins = cfg.skinServe.served
+	}
+	if cfg.modServed != nil { // MOD6: the mods it hands out (moddist.go)
+		httpSrv.Mods = cfg.modServed
 	}
 	home := homeSourceOf(bz)
 	home.discord = cfg.discordInvite
@@ -932,6 +954,9 @@ func start(cfg config) (*instance, error) {
 			log.Logf("stub", "draft and custom ratings: the seed from the stored matches FAILED (ratings as they are): %v", err)
 		} else {
 			log.Logf("stub", "draft and custom ratings (MMR1): %s", rep)
+		}
+		for _, line := range resetModRatings(bz.Store, cfg.modResets, cfg.mods, bz.Now()) { // MODRATE (modrating.go)
+			log.Logf("stub", "%s", line)
 		}
 		if cfg.testRating != "" { // RATING2's test aid (testrating.go), after the seed
 			if note, err := applyTestRating(bz.Store, cfg.testRating, bz.Now()); err != nil {
@@ -1480,7 +1505,7 @@ func Run(args []string, h Hooks) int {
 	fs.DurationVar(&cfg.mm.MaxWait, "mm-max-wait", 0, "PvP matchmaking: the longest a player waits in the queue before it gives up (SESSION_TIMED_OUT; 0 = the client's 3 h)")
 	testLoginErrors := fs.String("test-login-errors", "", "test aid: comma-separated 16-bit error codes (hex 0x.. or decimal); the n-th login gets the n-th as its error reply (0 = answered as usual), later logins are answered as usual; e.g. 0x0C,0x4072,0")
 	fs.StringVar(&cfg.testHistorySeed, "test-history-seed", "", "test aid: N[:<login name>[|<password>]]: an empty match history gets N made-up matches of every game type at the start (the login's account in every one, made when missing and given the password, default dawngate1, when it has none), for looking at the history page")
-	fs.StringVar(&cfg.testRating, "test-rating", "", "test aid: <login name>=<rating>[:<type>][,...]: each account (made without a password when missing) gets this skill rating at the start, after the seed from the stored matches; the type is standard (the default), draft or custom")
+	fs.StringVar(&cfg.testRating, "test-rating", "", "test aid: <login name>=<rating>[:<type>][,...]: each account (made without a password when missing) gets this skill rating at the start, after the seed from the stored matches; the type is standard (the default), draft, custom or a mod's board mod:<id>")
 	fs.StringVar(&cfg.testPreferred, "test-preferred-region", "", "test aid: <login name>[|<password>]=<region>[,...]: each account (made with that password when missing) gets this Preferred Region stored at the start, as the play screen's region.set would")
 	fs.StringVar(&cfg.testAdmin, "test-admin", "", "test aid: <login name>[|<password>]: the account (made with that password when missing; default dawngate1) gets the admin role at the start, for the website's /admin page; refused with the limits on (a public address)")
 	fs.StringVar(&cfg.testHomeJSON, "test-home-json", "", "test aid: answer the home page's home.json with this file's bytes, read anew at every request (the live data while it can't be read)")
@@ -1498,12 +1523,16 @@ func Run(args []string, h Hooks) int {
 	fs.StringVar(&cfg.mapsDir, "maps", "", "a folder of map packages (a sub-folder with map.json each) this server may host besides SM_Map_v5 and MM_Map_v3, by --map and --custom-maps with their names or tags; every player's copy and the host copy need each map's archive, which their setup compiles from the same folder")
 	cfg.mapServe.flags(fs)  // MAPED-DIST: --serve-maps, --serve-maps-max-mb
 	cfg.skinServe.flags(fs) // SKINDIST1: --serve-skins, --serve-skins-max-mb
-	trustMaps := fs.String("trust-maps", "none", "the players without the tunnel who may play a map beside SM_Map_v5 (MM_Map_v3): none (the server can't check their copies; they can't join or queue for its games, and their own games play on SM_Map_v5), all, or comma-separated addresses and networks (192.168.1.7,10.0.0.0/8); through the tunnel a player may when its Start-Client is this server's release")
+	trustMaps := fs.String("trust-maps", "none", "the players without the tunnel who may play a map beside SM_Map_v5 (MM_Map_v3), and a mod: none (the server can't check their copies; they can't join or queue for its games, and their own games play on SM_Map_v5 and without the mod), all, or comma-separated addresses and networks (192.168.1.7,10.0.0.0/8); through the tunnel a player may when its Start-Client is this server's release")
 	trustSkins := fs.String("trust-skins", "none", "the players without the tunnel whose copies the skin guard takes as holding the host copy's custom skins (as --trust-maps): none (the default: such a player holds none, so a game with one offers no custom skin), all, or comma-separated addresses and networks; through the tunnel each Start-Client names its copy's skins with their versions")
 	clientSkins := fs.String("client-skins", "", "test aid: the custom skins in the copies of players without the tunnel, by address, as a Start-Client names them in its tunnel hello: <address>=<skin>:<version>+<skin>:<version>,... (an address with nothing after = holds none); wins over --trust-skins")
 	clientMaps := fs.String("client-maps", "", "test aid: the maps installed in the copies of players without the tunnel, by address, as a Start-Client names them in its tunnel hello: <address>=<archive>:<sha256>+<archive>:<sha256>,... (an address with nothing after = has none); such a player plays a map of --maps only with the host copy's version of its archive, whatever --trust-maps says")
 	fs.StringVar(&cfg.tunnelMaps, "tunnel-maps", "", "--tunnel-client: the player copy (the folder with game\\Data) whose installed maps (MM_Map_v3's and --maps' archives, with their SHA-256) the session hello names, as Start-Client names its copy's; default none named (the server then goes by the release)")
 	fs.StringVar(&cfg.tunnelRelease, "tunnel-release", "", "--tunnel-client test aid: the release name its session hello gives instead of this build's (a server with --allow-any-client lets it in as another release)")
+	fs.StringVar(&cfg.modsDir, "mods", "", "a folder of mod packages (a sub-folder with mod.json each); a package that fails a check of the mod compiler is left out with its finding; --custom-mods names the ones a custom game's creator may pick (\"\" = none)")
+	customMods := fs.String("custom-mods", "", `the mods of --mods a custom game's creator may pick in the create dialog: their ids, comma-separated, or all; "" or "none" = none`)
+	modResets := fs.String("reset-mod-rating", "", "the mods (ids, comma-separated) whose own rating and Leaderboard are cleared at the start, once per version of the mod (a later start with the same flag and version does nothing): after changing a mod's balance")
+	fs.StringVar(&cfg.testModID, "test-mod", "", "test aid: every custom and practice game is played with this mod of --mods (its id), as far as its map and its creator's game allow")
 	customMaps := fs.String("custom-maps", "", `the maps a custom game's creator may pick with a tag at the end of the game's name ("~#mm" MM_Map_v3, "~#sm" SM_Map_v5), comma-separated, besides SM_Map_v5 and --map; "" or "none" = only those`)
 	helloCheck := fs.String("gms-hello-check", "on", "whether a match host may seat a connection only after the server confirmed it may claim that player: on, or off for a NAT between the tunnel gateway and an agent's hosts, where the source address names no flow (off: whoever reaches a host's port can take a seat)")
 	fs.DurationVar(&cfg.leftLossAfter, "left-loss-after", blaze.DefaultLeftLossAfter, "a game a player left counts as that player's loss when it ended by a surrender or the Guardian's death, or ran at least this long (match time; a game every player left within a minute of each other counts for nobody)")
@@ -1717,6 +1746,30 @@ func Run(args []string, h Hooks) int {
 		cfg.clientMaps = cm
 	}
 	cfg.mapVersions, cfg.mapVersionNotes = mapVersions(cfg.mapsDir, cfg.gmsDir)
+	if sel, err := mods.ParseSelection(*customMods); err != nil { // MOD4 (mods.go)
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	} else {
+		cfg.customMods = sel
+	}
+	if ids, err := parseModResets(*modResets); err != nil { // MODRATE (modrating.go)
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	} else {
+		cfg.modResets = ids
+	}
+	src, srcNotes := newModSources(cfg.gmsDir) // the host copy's builds (modsources.go)
+	cfg.modVersions = src
+	if offered, test, notes, err := offerMods(cfg.modsDir, cfg.customMods, cfg.testModID, cfg.level, cfg.customLevels,
+		cfg.mapsDir, cfg.modVersions); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	} else {
+		cfg.mods, cfg.testMod, cfg.modNotes = offered, test, append(srcNotes, notes...)
+		var served []string
+		cfg.modServed, served = serveMods(cfg.modsDir, offered, test) // MOD6 (moddist.go)
+		cfg.modNotes = append(cfg.modNotes, served...)
+	}
 	if err := cfg.mapServe.start(&cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2

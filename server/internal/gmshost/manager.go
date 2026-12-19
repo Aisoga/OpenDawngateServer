@@ -303,12 +303,18 @@ var ErrClosed = errors.New("gmshost: manager closed")
 
 // pickSite chooses where the next host runs: the machine with the most free GMS ports, ties going
 // to the earlier one (this machine, then the agents in registration order). region "" = any machine, else
-// only that region's (M27, region.go).
-func (m *Manager) pickSite(region string) (*site, error) {
+// only that region's (M27, region.go). MOD4: a game with mod runs only on a machine whose copy holds it in the game's
+// version (siteLacksMod; this machine always does), each machine left out logged.
+func (m *Manager) pickSite(region string, mod *GameMod) (*site, error) {
 	var best *site
-	bestFree, stuck, n := 0, 0, 0
+	bestFree, stuck, n, lack := 0, 0, 0, 0
 	for _, s := range m.sites {
 		if region != "" && m.siteRegion(s) != region {
+			continue
+		}
+		if why := m.siteLacksMod(s, mod); why != "" {
+			m.log.Logf(who, "host machine %s not chosen for a game with mod %s: %s", s.name, mod.ID, why)
+			lack++
 			continue
 		}
 		n++
@@ -320,6 +326,8 @@ func (m *Manager) pickSite(region string) (*site, error) {
 	switch {
 	case best != nil:
 		return best, nil
+	case n == 0 && lack > 0:
+		return nil, fmt.Errorf("%w (no machine's copy holds mod %s in the server's version)", ErrNoSite, mod.ID)
 	case n == 0:
 		return nil, ErrNoSite
 	case stuck > 0:
@@ -331,13 +339,13 @@ func (m *Manager) pickSite(region string) (*site, error) {
 // takePort picks a machine (pickSite in region; only: that one) and takes a port there, m.mu held (PORTSTUCK). The
 // quarantines that are over end first (logged). With Config.ProbePorts a port of this machine that the
 // server can't bind itself is quarantined (logged) and the next one taken.
-func (m *Manager) takePort(only *site, region string) (*site, int, error) {
+func (m *Manager) takePort(only *site, region string, mod *GameMod) (*site, int, error) {
 	m.expireQuarantines()
 	for {
 		st := only
 		if st == nil {
 			var err error
-			if st, err = m.pickSite(region); err != nil {
+			if st, err = m.pickSite(region, mod); err != nil {
 				return nil, 0, err
 			}
 		}
@@ -380,6 +388,10 @@ func onSite(s *site) string {
 // background. The caller hears back through ev. Errors: ErrNoPort (every pool exhausted), ErrNoSite,
 // the launcher's error, ErrClosed.
 func (m *Manager) Start(game CreateGame, ev Events) (*Match, error) {
+	if err := checkGameMod(game.Mod); err != nil { // MOD4FIX: no createGame.mod without a version (mods.go)
+		m.log.Logf(who, "game %d: not started: %v", game.GameID, err)
+		return nil, err
+	}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -405,7 +417,7 @@ func (m *Manager) Start(game CreateGame, ev Events) (*Match, error) {
 	}
 	m.nextID++
 	id := m.nextID
-	st, port, err := m.takePort(nil, m.reg.home) // M27: the home region's machines (StartIn for another region)
+	st, port, err := m.takePort(nil, m.reg.home, game.Mod) // M27: the home region's machines (StartIn for another region)
 	if err != nil {
 		m.mu.Unlock()
 		m.log.Logf(who, "match %d (game %d): not started: %v", id, game.GameID, err)
@@ -481,7 +493,7 @@ func (m *Manager) FillWarm() {
 			m.mu.Unlock()
 			return
 		}
-		st, port, err := m.takePort(m.sites[0], "")
+		st, port, err := m.takePort(m.sites[0], "", nil)
 		if err != nil {
 			m.mu.Unlock()
 			m.log.Logf(who, "warm pool: no port for another warm host (%v)", err)
@@ -1368,7 +1380,7 @@ func (m *Manager) restart(mt *Match) error {
 		m.mu.Unlock()
 		return ErrClosed
 	}
-	st, port, err := m.takePort(nil, m.reg.home) // M27: a game starts again at home (region.go)
+	st, port, err := m.takePort(nil, m.reg.home, mt.Game.Mod) // M27: a game starts again at home (region.go)
 	if err != nil {
 		m.mu.Unlock()
 		return err

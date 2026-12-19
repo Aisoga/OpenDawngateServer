@@ -14,6 +14,7 @@
 #include "host/control.h"
 #include "host/host.h"
 #include "log.h"
+#include "mods.h"
 
 using namespace game;
 namespace sf = gms::skinfall;
@@ -95,6 +96,8 @@ void Start() {
       sf::Skin k;
       k.name = s.name;
       for (const auto& p : s.pairs) k.pairs.push_back(sf::Pair{p.first, p.second});
+      // MOD5b: the host deploys the variants of the Nouns in a game with a mod, so their pairs too (no mod: none)
+      for (const auto& p : mods::VariantPairs(s.pairs)) k.pairs.push_back(sf::Pair{p.first, p.second});
       table.push_back(std::move(k));
     }
   g_filter.SetTable(table);

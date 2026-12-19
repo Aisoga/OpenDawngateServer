@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"time"
 
 	"dawngate/server/internal/logging"
@@ -32,6 +33,7 @@ type prefetchConfig struct {
 	Maps      []moviepatch.Map // the maps folder's create-dialog entries (folderDialogMaps)
 	Map       *MapDownload
 	Skin      *SkinDownload
+	Mod       *ModDownload  // MOD6: mod delivery (moddist.go; nil: none)
 	Out       io.Writer     // Start-Client's window
 	Log       *logging.Log  // the front's log (nil: none)
 	Version   string        // this Start-Client's version ("": version.String())
@@ -81,7 +83,7 @@ func prefetchServer(bm *Bookmarks, preselect string) (Bookmark, bool) {
 // off, of a server whose key isn't trusted yet (the login confirms it), of one presenting another key or of another
 // release; every skip, failure or the time limit is one line, and the login's delivery tries again.
 func prefetch(c prefetchConfig) (changed bool) {
-	if c.Map == nil && c.Skin == nil {
+	if c.Map == nil && c.Skin == nil && c.Mod == nil {
 		return false
 	}
 	b, ok := prefetchServer(c.Bookmarks, c.Preselect)
@@ -92,13 +94,7 @@ func prefetch(c prefetchConfig) (changed bool) {
 	if c.Limit == 0 {
 		c.Limit = PrefetchLimit
 	}
-	what := "skins and maps"
-	switch {
-	case c.Map == nil:
-		what = "skins"
-	case c.Skin == nil:
-		what = "maps"
-	}
+	what := contentWords(c)
 	say := func(format string, a ...any) {
 		fmt.Fprintf(c.Out, "  fetch    %s\n", cleanLine(fmt.Sprintf(format, a...)))
 	}
@@ -179,9 +175,15 @@ func openFetch(c prefetchConfig, f *Front, b Bookmark, known tunnel.Pin) (*fetch
 		s.BeforeStart = true
 		f.SkinDownload = &s
 	}
+	if c.Mod != nil {
+		m := *c.Mod
+		m.BeforeStart = true
+		f.ModDownload = &m
+	}
 	cl := &tunnel.Client{Log: c.Log, Gateway: gw, Pin: info.Pin, TunnelIP: f.TunnelIP, External: true, DialTimeout: c.Dial,
-		Release: c.Version, Maps: f.installedMaps(), Skins: f.installedSkins(),
-		Deliver: func(int, *net.UDPAddr, []byte) {}} // no game runs yet: nothing comes for it
+		Release: c.Version, Maps: f.installedMaps(), Skins: f.installedSkins(), Mods: InstalledMods(copy),
+		RankGate: setup.CopyHasRankGate(copy),
+		Deliver:  func(int, *net.UDPAddr, []byte) {}} // no game runs yet: nothing comes for it
 	if err := cl.Start(); err != nil {
 		return nil, fmt.Errorf("%s: the tunnel to %s didn't start (%v)", b.Tag, gw, err)
 	}
@@ -195,10 +197,12 @@ func (fc *fetchConn) deliver(limit time.Duration, stop <-chan struct{}) (changed
 	f := fc.f
 	f.deliverMaps(fc.s)
 	f.deliverSkins(fc.s)
+	f.deliverMods(fc.s)
 	done := make(chan struct{})
 	go func() {
 		f.WaitMapDelivery()
 		f.WaitSkinDelivery()
+		f.WaitModDelivery()
 		close(done)
 	}()
 	var timeout <-chan time.Time
@@ -222,5 +226,29 @@ func (fc *fetchConn) deliver(limit time.Duration, stop <-chan struct{}) (changed
 	f.skinDL.mu.Lock()
 	changed = changed || f.skinDL.changed
 	f.skinDL.mu.Unlock()
+	f.modDL.mu.Lock()
+	changed = changed || f.modDL.changed
+	f.modDL.mu.Unlock()
 	return changed, cut
+}
+
+// contentWords names what the start's fetch asks for ("skins, maps and mods", "skins", ...).
+func contentWords(c prefetchConfig) string {
+	var w []string
+	if c.Skin != nil {
+		w = append(w, "skins")
+	}
+	if c.Map != nil {
+		w = append(w, "maps")
+	}
+	if c.Mod != nil {
+		w = append(w, "mods")
+	}
+	switch len(w) {
+	case 0:
+		return "content"
+	case 1:
+		return w[0]
+	}
+	return strings.Join(w[:len(w)-1], ", ") + " and " + w[len(w)-1]
 }

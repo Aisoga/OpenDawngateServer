@@ -47,7 +47,7 @@ func TestContentChoiceFile(t *testing.T) {
 	if other, err := LoadContentChoice(l, "127.0.0.4"); err != nil || !other.MapOn("CM_Ring") {
 		t.Errorf("another server: %+v, %v", other, err)
 	}
-	for _, bad := range []string{"not json", `{"format": 2}`, `{"format": 1, "mods": {}}`, `{"format": 1, "maps": {"../x": true}}`,
+	for _, bad := range []string{"not json", `{"format": 2}`, `{"format": 1, "items": {}}`, `{"format": 1, "mods": {"../x": true}}`, `{"format": 1, "maps": {"../x": true}}`,
 		`{"format": 1, "maps": {"a": "yes"}}`, `{"format": 1} {}`} {
 		if err := os.WriteFile(path, []byte(bad), 0o644); err != nil {
 			t.Fatal(err)

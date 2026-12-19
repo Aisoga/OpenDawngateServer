@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"dawngate/server/internal/moddist"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/skinset"
 )
@@ -27,12 +28,13 @@ const LauncherFile = "launcher.json"
 // launcherFormat is launcher.json's format number.
 const launcherFormat = 1
 
-// ContentChoice is a server's launcher.json: a switch per map (map.json's name) and per custom skin (its package
-// name), whether an item without a switch is on (NewItems: the player's default for what the server adds later), and
-// the login name last used there.
+// ContentChoice is a server's launcher.json: a switch per map (map.json's name), per custom skin (its package name)
+// and per mod (its id; MOD6), whether an item without a switch is on (NewItems: the player's default for what the
+// server adds later), and the login name last used there.
 type ContentChoice struct {
 	Maps     map[string]bool
 	Skins    map[string]bool
+	Mods     map[string]bool
 	NewItems bool
 	Login    string
 }
@@ -46,6 +48,9 @@ func (c ContentChoice) MapOn(name string) bool { return c.on(c.Maps, name) }
 
 // SkinOn says whether the custom skin name is switched on (no switch: NewItems).
 func (c ContentChoice) SkinOn(name string) bool { return c.on(c.Skins, name) }
+
+// ModOn says whether the mod id is switched on (no switch: NewItems).
+func (c ContentChoice) ModOn(id string) bool { return c.on(c.Mods, id) }
 
 func (c ContentChoice) on(m map[string]bool, name string) bool {
 	if v, ok := m[name]; ok {
@@ -64,6 +69,7 @@ type contentJSON struct {
 	Format   int             `json:"format"`
 	Maps     map[string]bool `json:"maps"`
 	Skins    map[string]bool `json:"skins"`
+	Mods     map[string]bool `json:"mods,omitempty"` // MOD6; a file of an earlier release has none
 	NewItems *bool           `json:"new_items,omitempty"`
 	Login    string          `json:"login,omitempty"`
 }
@@ -101,7 +107,8 @@ func LoadContentChoice(l setup.Layout, server string) (ContentChoice, error) {
 	return c, nil
 }
 
-// launcherNameRE is a switch's name: a map name (mapc: A-Z, a-z, 0-9, _) or a skin package name (a-z, 0-9, _).
+// launcherNameRE is a switch's name: a map name (mapc: A-Z, a-z, 0-9, _), a skin package name or a mod id (a-z, 0-9,
+// _).
 var launcherNameRE = regexp.MustCompile(`\A[A-Za-z0-9_]{1,64}\z`)
 
 func parseContentChoice(raw []byte) (ContentChoice, error) {
@@ -120,7 +127,7 @@ func parseContentChoice(raw []byte) (ContentChoice, error) {
 	if f.Format != launcherFormat {
 		return ContentChoice{}, fmt.Errorf("format %d (this Start-Client reads format %d)", f.Format, launcherFormat)
 	}
-	for what, m := range map[string]map[string]bool{"maps": f.Maps, "skins": f.Skins} {
+	for what, m := range map[string]map[string]bool{"maps": f.Maps, "skins": f.Skins, "mods": f.Mods} {
 		for k := range m {
 			if !launcherNameRE.MatchString(k) {
 				return ContentChoice{}, fmt.Errorf("%s: %q is no name", what, k)
@@ -130,7 +137,7 @@ func parseContentChoice(raw []byte) (ContentChoice, error) {
 	if strings.ContainsAny(f.Login, "\r\n\x00") || len(f.Login) > 256 {
 		return ContentChoice{}, errors.New("login: not a login name")
 	}
-	c := ContentChoice{Maps: f.Maps, Skins: f.Skins, NewItems: true, Login: f.Login}
+	c := ContentChoice{Maps: f.Maps, Skins: f.Skins, Mods: f.Mods, NewItems: true, Login: f.Login}
 	if f.NewItems != nil {
 		c.NewItems = *f.NewItems
 	}
@@ -143,10 +150,10 @@ func SaveContentChoice(l setup.Layout, server string, c ContentChoice) error {
 	if err != nil {
 		return err
 	}
-	for _, m := range []map[string]bool{c.Maps, c.Skins} {
+	for _, m := range []map[string]bool{c.Maps, c.Skins, c.Mods} {
 		for k := range m {
 			if !launcherNameRE.MatchString(k) {
-				return fmt.Errorf("%q is no map or skin name", k)
+				return fmt.Errorf("%q is no map, skin or mod name", k)
 			}
 		}
 	}
@@ -157,8 +164,12 @@ func SaveContentChoice(l setup.Layout, server string, c ContentChoice) error {
 		return m
 	}
 	ni := c.NewItems
+	var ms map[string]bool
+	if len(c.Mods) > 0 {
+		ms = c.Mods
+	}
 	raw, err := json.MarshalIndent(contentJSON{Format: launcherFormat, Maps: nonNil(c.Maps), Skins: nonNil(c.Skins),
-		NewItems: &ni, Login: c.Login}, "", "  ")
+		Mods: ms, NewItems: &ni, Login: c.Login}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -177,11 +188,15 @@ func SaveContentChoice(l setup.Layout, server string, c ContentChoice) error {
 	return nil
 }
 
-// ContentSetup is the player copy's setup of maps and skins for one server chosen in the launcher.
+// ContentSetup is the player copy's setup of maps, skins and mods for one server chosen in the launcher.
 type ContentSetup struct {
 	SkinsDir string
 	SkinSet  *skinset.Selection
 	MapSet   *setup.MapSelection
+	// ModsDir and ModSet are the mods folder and the mods switched on (MOD6: PlayerModChoice; nil: the copy's setup keeps
+	// its own choice of mods)
+	ModsDir string
+	ModSet  *setup.ModSelection
 }
 
 // PlayerContentSetup makes the setup's selection for the launcher's server (server: its name for the lines, as the
@@ -214,8 +229,32 @@ func PlayerContentSetup(exeDir string, srvSkins skinset.Set, offered []string, c
 	return ContentSetup{SkinsDir: dir, SkinSet: &sel, MapSet: maps}, nil
 }
 
-// Apply gives a player copy's setup the launcher's content (Skins, SkinSet, MapSet).
+// Apply gives a player copy's setup the launcher's content (Skins, SkinSet, MapSet, and with a ModSet Mods and ModSet).
 func (cs ContentSetup) Apply(s *setup.Setup) {
 	setupSkins(s, cs.SkinsDir, cs.SkinSet)
 	s.MapSet = cs.MapSet
+	if cs.ModSet != nil {
+		s.Mods, s.ModSet = cs.ModsDir, cs.ModSet
+	}
+}
+
+// PlayerModChoice is the launcher's mods for a server (R3, R4): its list's mods (srv: their ids and versions, the
+// server's name as the delivery names it) that are switched on and delivered from it in its version, then the
+// player's own mods (no marker) that are switched on (the setup keeps modc's limit of a copy's mods). A switched-off
+// mod is left out, and the setup takes it out of the copy at this build. Delivered mods of other servers are left out.
+func PlayerModChoice(exeDir string, srv moddist.LastServer, c ContentChoice) *setup.ModSelection {
+	dir := ModsDir(exeDir)
+	sel := &setup.ModSelection{IDs: []string{}}
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		id := e.Name()
+		if !e.IsDir() || strings.HasPrefix(id, ".") || !moddist.ValidID(id) || !c.ModOn(id) {
+			continue
+		}
+		m, delivered := moddist.Delivered(dir, id)
+		if !delivered || (m.Server == srv.Server && lastVersion(srv, id) == m.Version) {
+			sel.IDs = append(sel.IDs, id)
+		}
+	}
+	return sel
 }

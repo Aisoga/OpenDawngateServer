@@ -56,6 +56,8 @@ type PlayerData interface {
 type PlayerInfo struct {
 	Ratings any `json:"ratings"`
 	Games   any `json:"games"`
+	// ModRatings are the player's ratings in the mods' boards (MODRATE), left out when the server has none
+	ModRatings any `json:"modRatings,omitempty"`
 }
 
 const accountPrefix = sitePrefix + "account/"

@@ -3,6 +3,7 @@ package launcher
 import (
 	"strings"
 
+	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/moviepatch"
 	"dawngate/server/internal/tunnel"
 )
@@ -61,4 +62,25 @@ func (f *Front) installedSkins() []tunnel.InstalledSkin {
 	f.listMu.Lock()
 	defer f.listMu.Unlock()
 	return f.listSkins
+}
+
+// installedMods are the player copy's mods for a login's session hello (MOD6: InstalledMods, its game\DG_Mods.txt; nil
+// without a copy: none named, an older hello's rule).
+func (f *Front) installedMods() []tunnel.InstalledMod {
+	f.listMu.Lock()
+	copy := f.listCopy
+	f.listMu.Unlock()
+	if copy == "" {
+		return nil
+	}
+	return InstalledMods(copy)
+}
+
+// rankGate says in a login's session hello whether the player copy's exe has the rankgate patch
+// (setup.CopyHasRankGate: exepatch.HasRankGate on the copy's exe).
+func (f *Front) rankGate() bool {
+	f.listMu.Lock()
+	copy := f.listCopy
+	f.listMu.Unlock()
+	return copy != "" && setup.CopyHasRankGate(copy)
 }

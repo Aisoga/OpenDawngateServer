@@ -32,6 +32,19 @@ Check 'Judge: flat white, in front -> screen' ([WindowShot]::Judge($true, [int[]
 Check 'Judge: flat white, behind -> window,flat' ([WindowShot]::Judge($true, [int[]](@($white) * 9), $false) -eq 'window,flat')
 Check 'Judge: a picture -> window' ([WindowShot]::Judge($true, [int[]]$mixed, $true) -eq 'window')
 Check 'Judge: no samples -> screen' ([WindowShot]::Judge($true, [int[]]@(), $true) -eq 'screen')
+# MODMAPS: a picture that came back flat or black while the displays were off gets the note (the line in monitor.log
+# that run_session.ps1's summary turns into 'pictures: the displays were off: ...'); nothing else does
+$offNote = "the displays are off: the game's picture is blank"
+Check 'ShotNote: flat, displays off -> the note' ([DisplayState]::ShotNote('window,flat', 0) -eq $offNote)
+Check 'ShotNote: printed black, displays off -> the note' ([DisplayState]::ShotNote('printed black', 0) -eq $offNote)
+Check 'ShotNote: flat, displays on -> none' ([DisplayState]::ShotNote('window,flat', 1) -eq '')
+Check 'ShotNote: flat, dimmed -> none' ([DisplayState]::ShotNote('window,flat', 2) -eq '')
+Check 'ShotNote: flat, state unknown -> none' ([DisplayState]::ShotNote('window,flat', -1) -eq '')
+Check 'ShotNote: a picture, displays off -> none' ([DisplayState]::ShotNote('window', 0) -eq '')
+Check 'Words' (([DisplayState]::Words(0) + [DisplayState]::Words(1) + [DisplayState]::Words(2) + [DisplayState]::Words(-1)) -eq 'offondimmedunknown')
+# the read itself: an answer from Windows (0, 1 or 2) within a second, no window shown, nothing else touched
+$dsNow = [DisplayState]::Read(1000)
+Check "DisplayState.Read answers (state $dsNow, $([DisplayState]::Words($dsNow)))" ($dsNow -ge 0 -and $dsNow -le 2)
 # V1-live: a parked window comes back wholly on the monitor of its home point (d7b_run2's in-game window was cut off)
 $pb = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $fx = 0; $fy = 0

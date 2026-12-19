@@ -28,11 +28,22 @@ const (
 	SkinPackagePrefix = "dawngate/skinpkg/"
 )
 
+// ModPackagesPath is mod delivery's list (moddist, MOD6): a line `<id> <size> <sha256> <version> "<title>" "<line>"`
+// per mod the server hands out (offered for play and built in its host copy; the two texts Go-quoted, LAUNCHMODS:
+// moddist.FormatManifest), in its order; 404 when it hands out none. ModPackagePrefix
+// + a mod's id is its folder as a bundle (moddist's format). Through the tunnel only, as the maps and skins.
+const (
+	ModPackagesPath  = "dawngate/modpkgs.txt"
+	ModPackagePrefix = "dawngate/modpkg/"
+)
+
 // MapDownloads is how many map packages the HTTP port sends at once; a further request gets 503 (the client tries
-// again at its next login). SkinDownloads is the same for skin packages (counted apart).
+// again at its next login). SkinDownloads and ModDownloads are the same for skin packages and mods (each counted
+// apart).
 const (
 	MapDownloads  = 4
 	SkinDownloads = 4
+	ModDownloads  = 4
 )
 
 // Packages are what the HTTP port hands out of one kind: the list's text and a package by its key (a map's tag, a
@@ -68,6 +79,14 @@ func (h *HTTP) skinKind() distKind {
 	return distKind{noun: "skin", list: SkinPackagesPath, prefix: SkinPackagePrefix, pkgs: h.Skins, slots: &h.skinDist,
 		max: SkinDownloads}
 }
+
+func (h *HTTP) modKind() distKind {
+	return distKind{noun: "mod", list: ModPackagesPath, prefix: ModPackagePrefix, pkgs: h.Mods, slots: &h.modDist,
+		max: ModDownloads}
+}
+
+// isModDist says whether a request path is mod delivery's.
+func isModDist(p string) bool { return isDist(p, ModPackagesPath, ModPackagePrefix) }
 
 // isMapDist says whether a request path is map delivery's.
 func isMapDist(p string) bool { return isDist(p, MapPackagesPath, MapPackagePrefix) }

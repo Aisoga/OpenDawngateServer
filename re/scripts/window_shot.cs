@@ -236,3 +236,105 @@ public static class WindowShot {
         return how;
     }
 }
+
+// The console's display state (MODMAPS' live round, 2026-12-19): with the displays switched off (Windows' power plan
+// after a minute without input, the user away) the game's Direct3D frames don't reach its window, so every picture
+// comes back flat (all white in the front end, one colour in a match), whatever the capture does. Read only: a hidden
+// window registers for GUID_CONSOLE_DISPLAY_STATE (RegisterPowerSettingNotification), Windows answers at once with the
+// current value (0 off, 1 on, 2 dimmed), and the window is destroyed again. Never switches a display on, never sends
+// input, never shows a window or takes the focus.
+public static class DisplayState {
+    delegate IntPtr WndProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASS {
+        public uint style; public WndProc proc; public int clsExtra, wndExtra;
+        public IntPtr instance, icon, cursor, background; public string menuName, className;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClass(ref WNDCLASS c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint exStyle, string cls,
+        string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint min, uint max, uint remove);
+    [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid setting, uint flags);
+    [DllImport("user32.dll")] static extern bool UnregisterPowerSettingNotification(IntPtr n);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+
+    const uint WM_POWERBROADCAST = 0x0218;
+    const int PBT_POWERSETTINGCHANGE = 0x8013;
+    const uint WS_POPUP = 0x80000000;
+    const uint PM_REMOVE = 1;
+    const string ClassName = "DawngateDisplayStateProbe";
+    static Guid ConsoleDisplayState = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
+    static WndProc proc = Proc; // kept alive for the class's lifetime
+    static bool registered;
+    static int last = -1;
+
+    static IntPtr Proc(IntPtr h, uint msg, IntPtr w, IntPtr l) {
+        if (msg == WM_POWERBROADCAST && w.ToInt64() == PBT_POWERSETTINGCHANGE && l != IntPtr.Zero) {
+            // POWERBROADCAST_SETTING: the setting's GUID (16 bytes), DataLength (4), then the data (a DWORD here)
+            byte[] g = new byte[16];
+            Marshal.Copy(l, g, 0, 16);
+            if (new Guid(g) == ConsoleDisplayState && Marshal.ReadInt32(l, 16) >= 4) { last = Marshal.ReadInt32(l, 20); }
+            return new IntPtr(1);
+        }
+        return DefWindowProc(h, msg, w, l);
+    }
+
+    // Read is the console's display state: 0 off, 1 on, 2 dimmed, -1 unknown (no answer within waitMs, or an error).
+    public static int Read(int waitMs) {
+        IntPtr inst = GetModuleHandle(null);
+        if (!registered) {
+            WNDCLASS c = new WNDCLASS();
+            c.proc = proc;
+            c.instance = inst;
+            c.className = ClassName;
+            RegisterClass(ref c); // 0 when it exists already (another load in this process): CreateWindowEx tells
+            registered = true;
+        }
+        IntPtr h = CreateWindowEx(0, ClassName, "", WS_POPUP, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
+        if (h == IntPtr.Zero) { return -1; }
+        last = -1;
+        IntPtr n = IntPtr.Zero;
+        try {
+            n = RegisterPowerSettingNotification(h, ref ConsoleDisplayState, 0); // DEVICE_NOTIFY_WINDOW_HANDLE
+            if (n == IntPtr.Zero) { return -1; }
+            DateTime end = DateTime.UtcNow.AddMilliseconds(Math.Max(0, waitMs));
+            do {
+                MSG m;
+                while (PeekMessage(out m, h, 0, 0, PM_REMOVE)) { TranslateMessage(ref m); DispatchMessage(ref m); }
+                if (last >= 0) { break; }
+                System.Threading.Thread.Sleep(10);
+            } while (DateTime.UtcNow < end);
+            return last;
+        } finally {
+            if (n != IntPtr.Zero) { UnregisterPowerSettingNotification(n); }
+            DestroyWindow(h);
+        }
+    }
+
+    // Words is a state for a log line.
+    public static string Words(int state) {
+        switch (state) {
+            case 0: return "off";
+            case 1: return "on";
+            case 2: return "dimmed";
+        }
+        return "unknown";
+    }
+
+    // ShotNote is the decision for one screenshot: its capture answer (WindowShot.Save: "window,flat", "printed
+    // black", ...) and the display state read after it. Only a picture that came back flat or black, taken while the
+    // displays were off, gets the note; "" otherwise (on, dimmed, unknown, or a picture with content).
+    public static string ShotNote(string how, int state) {
+        if (state != 0 || how == null) { return ""; }
+        if (how.Contains("flat") || how == "printed black" || how == "print failed") {
+            return "the displays are off: the game's picture is blank";
+        }
+        return "";
+    }
+}

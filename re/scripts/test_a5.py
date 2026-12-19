@@ -89,10 +89,16 @@ SKINROW_OUTPUT_SHA256 = "ee752608a0c4330ee671e7aa006c8b50c2d5f4ae0b6b73824c26ede
 # MONITORSEL: SKINROW_OUTPUT with the monitor piece in .dgx and its five sites (.tls's VirtualSize was already raised
 # by MAPTABLE)
 MONITOR_OUTPUT_SHA256 = "8f4c99e4d832d24673194547dfaf074d12d772e53363f5672391b16b8224858a"
-# FRONTFIT: the default output, MONITOR_OUTPUT with the frontfit piece in .dgx and its site (the chooser's exit)
-LOCAL_OUTPUT_SHA256 = "36d27c3b0539e296c3f931f29e656b8985a7f4d3ee92b659bfa2cdd37e2926a3"
+# FRONTFIT: MONITOR_OUTPUT with the frontfit piece in .dgx and its site (the chooser's exit)
+FRONTFIT_OUTPUT_SHA256 = "36d27c3b0539e296c3f931f29e656b8985a7f4d3ee92b659bfa2cdd37e2926a3"
+# MOD5a: FRONTFIT_OUTPUT with the two rankgate pieces in .dgx and their two sites (the rank caps)
+RANKGATE_OUTPUT_SHA256 = "0b6c42e29364f1f86283a96f7828c8c6eed8d995588e29fd3d3535545ba19fe3"
+# MOD7 (MOD7PIPS: the cave that restores every register): the default output, RANKGATE_OUTPUT with the rankpips
+# piece's two parts in .dgx and its site (the bar's pips)
+LOCAL_OUTPUT_SHA256 = "0d3e2999bd975a625b2d92df81eefa5bf8ade0973a9d2b0dfa4cebb5f4213629"
 NO_PAUSE = ["--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off", "--pause-line", "off",
-            "--skin-row", "off", "--monitor", "off", "--front-fit", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL, FRONTFIT
+            "--skin-row", "off", "--monitor", "off", "--front-fit", "off",
+            "--rank-gate", "off", "--rank-pips", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL, FRONTFIT, MOD5a, MOD7
 RATING_SUMMARY = MAPTABLE_SUMMARY + "; the profile box shows the rating the server sends (rating cave at 0x011ab170)"
 EXE = None  # set in __main__
 
@@ -156,16 +162,19 @@ class PatchClientTest(unittest.TestCase):
         cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False, skinrow=False)
         cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False, skinrow=False,
-                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
+                                                  fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
         cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False, skinrow=False,
-                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
-        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
-        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False)
+                                                            fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
         cls.fpscap, cls.fpscap_summary = pc.patch_bytes(cls.orig, MODULUS, pausekey=False, pausemenu=False,
-                                                        afkhold=False, pauseline=False, skinrow=False, monitor=False, frontfit=False)
-        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, monitor=False, frontfit=False)
-        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, monitor=False, frontfit=False)
-        cls.monitor, cls.monitor_summary = pc.patch_bytes(cls.orig, MODULUS, frontfit=False)
+                                                        afkhold=False, pauseline=False, skinrow=False, monitor=False, frontfit=False,
+                                                        rankgate=False, rankpips=False)
+        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.monitor, cls.monitor_summary = pc.patch_bytes(cls.orig, MODULUS, frontfit=False, rankgate=False, rankpips=False)
+        cls.frontfit, cls.frontfit_summary = pc.patch_bytes(cls.orig, MODULUS, rankgate=False, rankpips=False)
+        cls.rankgate, cls.rankgate_summary = pc.patch_bytes(cls.orig, MODULUS, rankpips=False)
 
     def at(self, data, va, n):
         return data[self.off(va):self.off(va) + n]
@@ -374,9 +383,50 @@ class PatchClientTest(unittest.TestCase):
         self.assertEqual(self.profilereload_summary, self.draggrab_summary + "; the Profile loads its player again when asked "
                          "(its mode tabs)")
 
-    def test_local_default_is_monitor_output_plus_front_fit(self):
-        # FRONTFIT: the chooser's exit and the frontfit piece in .dgx; nothing else changes
+    def test_rank_gate_output_is_front_fit_output_plus_rank_gate(self):
+        # MOD5a: the two rank-cap sites and the two rankgate pieces in .dgx; nothing else changes
+        self.assertEqual(sha256(self.rankgate), RANKGATE_OUTPUT_SHA256)
+        spans = []
+        for name, code, sites, _what in pc.rank_gate_patches():
+            piece = 0x0110A800 + pc.dgx_piece(name)[0] - pc.DGX_VA
+            self.assertEqual(self.rankgate[piece:piece + len(code)], code)
+            spans.append((piece, len(code)))
+            for va, orig, new in sites:
+                self.assertEqual(self.at(self.orig, va, len(orig)), orig)
+                self.assertEqual(self.at(self.rankgate, va, len(new)), new)
+                spans.append((self.off(va), len(new)))
+        for start, end in diff_ranges(self.frontfit, self.rankgate):
+            self.assertTrue(any(s <= start and end <= s + n for s, n in spans), hex(start))
+        self.assertEqual([pc.describe(d)["rankgate"] for d in (self.orig, self.frontfit, self.rankgate)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.rankgate_summary.replace(
+            "; ability ranks open at the levels a map's LevelUpTuning asks for, classic's as shipped (caves at "
+            "0x01c84fc0 and 0x01c84f80)", ""), self.frontfit_summary)
+
+    def test_local_default_is_rank_gate_output_plus_rank_pips(self):
+        # MOD7: the pips' site and the rankpips piece's two parts in .dgx; nothing else changes
         self.assertEqual(sha256(self.local), LOCAL_OUTPUT_SHA256)
+        spans = []
+        for name, code, sites, _what in pc.rank_pips_patches():
+            piece = 0x0110A800 + pc.dgx_piece(name)[0] - pc.DGX_VA
+            self.assertEqual(self.local[piece:piece + len(code)], code)
+            spans.append((piece, len(code)))
+            for va, orig, new in sites:
+                self.assertEqual(self.at(self.orig, va, len(orig)), orig)
+                self.assertEqual(self.at(self.local, va, len(new)), new)
+                spans.append((self.off(va), len(new)))
+        for start, end in diff_ranges(self.rankgate, self.local):
+            self.assertTrue(any(s <= start and end <= s + n for s, n in spans), hex(start))
+        self.assertEqual([pc.describe(d)["rankpips"] for d in (self.orig, self.rankgate, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.local_summary.replace(
+            "; the ability bar's pips show a rank beyond the bar's pips as the rank minus the extra ranks, classic's "
+            "as shipped (caves at 0x01c84f50 and 0x01c84fe0)", ""), self.rankgate_summary)
+
+    def test_front_fit_output_is_monitor_output_plus_front_fit(self):
+        # FRONTFIT: the chooser's exit and the frontfit piece in .dgx; nothing else changes
+        self.local, self.local_summary = self.frontfit, self.frontfit_summary  # the checks below, as before MOD5a
+        self.assertEqual(sha256(self.local), FRONTFIT_OUTPUT_SHA256)
         code = pc.front_fit_code()
         piece = 0x0110A800 + pc.dgx_piece("frontfit")[0] - pc.DGX_VA
         self.assertEqual(self.local[piece:piece + len(code)], code)
@@ -692,9 +742,13 @@ class PatchClientTest(unittest.TestCase):
                 f.write(MODULUS)
             pc.main(["patch_client.py", exe, mod])
             self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--front-fit", "off"])
+            pc.main(["patch_client.py", exe, mod, "--rank-pips", "off"])
+            self.assertEqual(sha256(read(exe)), RANKGATE_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--rank-gate", "off", "--rank-pips", "off"])
+            self.assertEqual(sha256(read(exe)), FRONTFIT_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--front-fit", "off", "--rank-gate", "off", "--rank-pips", "off"])
             self.assertEqual(sha256(read(exe)), MONITOR_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--monitor", "off", "--front-fit", "off"])
+            pc.main(["patch_client.py", exe, mod, "--monitor", "off", "--front-fit", "off", "--rank-gate", "off", "--rank-pips", "off"])
             self.assertEqual(sha256(read(exe)), SKINROW_OUTPUT_SHA256)
             pc.main(["patch_client.py", exe, mod] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), FPSCAP_OUTPUT_SHA256)

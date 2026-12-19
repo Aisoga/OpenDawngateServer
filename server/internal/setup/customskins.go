@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"dawngate/server/internal/content"
+	"dawngate/server/internal/setup/botprofiles"
 	"dawngate/server/internal/setup/skinc"
 	"dawngate/server/internal/setup/skins"
 	"dawngate/server/internal/setup/skinset"
@@ -91,6 +92,13 @@ func (s *Setup) customSkins(copy string) *skinBuild {
 	return b
 }
 
+// skinOthers are the catalog sources a custom skin's asset ids must not take (MODFIX2-GO round 2): the release's own
+// entries (botprofiles.FixedSources) and the installed folder maps' (id-checked by mapsRead before).
+func (s *Setup) skinOthers() []botprofiles.CatalogSource {
+	fixed, _ := botprofiles.FixedSources()
+	return append(fixed, s.mapCatalogs()...)
+}
+
 // skinSelection is the set's packages: Setup.SkinSet, else every package of Setup.Skins by name (the developers'
 // mapsetup --skins).
 func (s *Setup) skinSelection() (skinset.Selection, error) {
@@ -126,6 +134,7 @@ func (s *Setup) buildSkins(copy string, sel skinset.Selection, b *skinBuild) (bu
 	if err := untouched("game/Data/AssetData.snap", g.AssetData); err != nil {
 		return nil, nil, err
 	}
+	g.Others = s.skinOthers() // MODFIX2-GO round 2: a skin's asset ids against the release's entries and the maps
 	g.Verify = func(name string, data []byte) error {
 		rel := "game/Data/" + name
 		if err := untouched(rel, data); err != nil {

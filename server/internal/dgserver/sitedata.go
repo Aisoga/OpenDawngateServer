@@ -59,13 +59,16 @@ type siteData struct {
 	hidden func() (map[int64]bool, error)
 	// loadouts is the loadout editor's server (LOADWEB1, siteloadout.go; nil: the editor answers 503)
 	loadouts *blaze.Server
+	// mods are the mods' boards there are now (MODRATE: blaze.Server.LeaderboardMods, the in-game Mods tab's; nil:
+	// none)
+	mods func() []blaze.LeaderboardMod
 }
 
 // newSiteData reads bz's settings now (they don't change while the server runs); hist is the history's reader (nil
 // without a store).
 func newSiteData(bz *blaze.Server, home func() homeData, hist *history) *siteData {
 	d := &siteData{now: bz.Now, home: home, hist: hist, byRating: bz.RatingLeaderboard, minGames: bz.LeaderboardMinGames,
-		shown: bz.ShownLeaderRating, c: bz.Content, loadouts: bz, active: bz.LeaderboardActive}
+		shown: bz.ShownLeaderRating, c: bz.Content, loadouts: bz, active: bz.LeaderboardActive, mods: bz.LeaderboardMods}
 	if bz.LeaderboardActiveGames > 0 {
 		d.activeGames, d.activeDays = bz.LeaderboardActiveGames, max(bz.LeaderboardActiveDays, 1)
 	}
@@ -307,9 +310,12 @@ type siteLeaderboard struct {
 	Ranking    string `json:"ranking"` // "rating" (--rating-leaderboard on) or "wins"
 	// Type is the ranking's game type (standard, draft, custom) by rating, "" by wins; Types are the types there are
 	// ([] by wins)
-	Type     string   `json:"type"`
-	Types    []string `json:"types"`
-	MinGames int      `json:"minGames"` // the fewest games a ranked player has (rated games by rating)
+	Type  string   `json:"type"`
+	Types []string `json:"types"`
+	// Mods are the mods' boards there are (MODRATE: the in-game Leaderboard's Mods tab), each a type= of its own
+	// ("mod:<id>") with the mod's title (left out by wins or without one, so the answer is as before)
+	Mods     []blaze.LeaderboardMod `json:"mods,omitempty"`
+	MinGames int                    `json:"minGames"` // the fewest games a ranked player has (rated games by rating)
 	// ActiveGames and ActiveDays are the activity rule (LBACTIVE): a listed player has at least activeGames rated
 	// games of any type in the last activeDays days; 0 and 0 when the server has no such rule
 	ActiveGames int             `json:"activeGames"`
@@ -356,8 +362,13 @@ func (d *siteData) Leaderboard(q site.LeaderboardQuery) (any, error) {
 		if out.Type == "" {
 			out.Type = store.ModeStandard
 		}
-		if !slices.Contains(out.Types, out.Type) {
-			return nil, site.BadRequest("type must be " + strings.Join(out.Types, ", "))
+		if ms := d.modBoards(); len(ms) > 0 { // MODRATE: the mods' boards
+			out.Mods = ms
+		}
+		if !slices.Contains(out.Types, out.Type) && !slices.ContainsFunc(out.Mods, func(m blaze.LeaderboardMod) bool {
+			return m.ID == out.Type
+		}) {
+			return nil, site.BadRequest("type must be " + strings.Join(out.Types, ", ") + " or a board of mods")
 		}
 		rows, err = d.rank.RatingLeaderboard(out.Type, "", d.minGames, limit, only)
 	} else {
@@ -419,6 +430,33 @@ type siteRating struct {
 	Rating *int64 `json:"rating,omitempty"`
 }
 
+// siteModRating is one mod's board in me (MODRATE): the board's id ("mod:<id>", also its Type), the mod's title, and
+// the board's rated games, wins and shown rating as siteRating's.
+type siteModRating struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	siteRating
+}
+
+// siteRatingOf is h's rating in board as me shows it.
+func (d *siteData) siteRatingOf(h store.History, board string) siteRating {
+	r := h.RatingIn(board)
+	sr := siteRating{Type: board, Games: r.Games, Wins: r.Wins}
+	v := math.Round(r.OrStart().Value)
+	if shown, ok := d.shown(store.LeaderRow{Rating: uint32(max(v, 0)), RatedGames: r.Games}); ok {
+		sr.Rating = &shown
+	}
+	return sr
+}
+
+// modBoards are the mods' boards there are (nil: none or no rating Leaderboard).
+func (d *siteData) modBoards() []blaze.LeaderboardMod {
+	if d.mods == nil || !d.byRating {
+		return nil
+	}
+	return d.mods()
+}
+
 // Player is me's part from the running server (site.PlayerData): the account's ratings per game type and its last
 // games, newest first, every type and the Unrated ones too. The player's own seats carry the own display name, also
 // with the names off or the name hidden (the game's exception for the asking player); every other seat follows
@@ -427,15 +465,16 @@ func (d *siteData) Player(a store.Account) (site.PlayerInfo, error) {
 	out := site.PlayerInfo{}
 	ratings := []siteRating{}
 	for _, mode := range rating.Modes() {
-		r := a.History.RatingIn(mode)
-		sr := siteRating{Type: mode, Games: r.Games, Wins: r.Wins}
-		v := math.Round(r.OrStart().Value)
-		if shown, ok := d.shown(store.LeaderRow{Rating: uint32(max(v, 0)), RatedGames: r.Games}); ok {
-			sr.Rating = &shown
-		}
-		ratings = append(ratings, sr)
+		ratings = append(ratings, d.siteRatingOf(a.History, mode))
 	}
 	out.Ratings = ratings
+	if ms := d.modBoards(); len(ms) > 0 { // MODRATE: the player's rating in each mod's board there is
+		mrs := []siteModRating{}
+		for _, m := range ms {
+			mrs = append(mrs, siteModRating{ID: m.ID, Title: m.Title, siteRating: d.siteRatingOf(a.History, m.ID)})
+		}
+		out.ModRatings = mrs
+	}
 	games := []siteMatch{}
 	if d.hist != nil && len(a.Personas) > 0 {
 		hid, err := d.hiddenSet()

@@ -72,6 +72,14 @@
 //     run off the screen (a wide monitor: the chooser looks at the monitor's width only) becomes the largest 16:9
 //     that fits, a size that fits stays (frontfit.go). On unless NoFrontFit or NoDgx; the match host's copy leaves
 //     it out.
+//   - rankgate: ability ranks open at the levels a map's LevelUpTuning asks for: the rank caps of
+//     LabsPlayer_GetMaxAbilityRank read the high halves of the tuning's two rank frequencies, which are 0 in every
+//     classic tuning, so classic's caps stay exactly as shipped (rankgate.go: two sites, two pieces in .dgx). On unless
+//     NoRankGate or NoDgx, in the match host's copy too.
+//   - rankpips: the ability bar's rank pips show the rank minus the tuning's ranks beyond the bar's pips (Q/W/E
+//     maxAbilityRank - 5, R maxUltimateRank - 3, never below 0; classic's tuning gives 0, so its pips are as shipped):
+//     a mod's rank 6 shows five pips, its R rank 4 three (rankpips.go: one site, two parts in .dgx). On unless
+//     NoRankPips or NoDgx, in the match host's copy too (inert there).
 //   - fpscap: the foreground's frame rate limit follows the Options menu's choice (60, 100, 120, 144, 165, 240; three
 //     booleans OptionFpsCapBit0..2, all off = 100) and holds each frame at a fixed length: the frame's call after the
 //     frame clock calls .dgx's fpscap piece, which every 32nd frame writes the choice into the app's foreground cap,
@@ -406,6 +414,12 @@ type Options struct {
 	// NoSkinRow leaves out the default skin in the Collection's row of skins (patch_client.py --skin-row off); the match
 	// host's copy sets it
 	NoSkinRow bool
+	// NoRankGate leaves the rank caps as shipped, so a mod's LevelUpTuning can't move them (patch_client.py
+	// --rank-gate off); the match host's copy carries it too
+	NoRankGate bool
+	// NoRankPips leaves the ability bar's rank pips as shipped, one per rank whatever the map's tuning (patch_client.py
+	// --rank-pips off); the match host's copy carries it too (inert: the host draws no HUD)
+	NoRankPips bool
 }
 
 // Error is a refusal: the exe isn't the expected build, or the options don't fit the profile (patch_client.py's
@@ -980,6 +994,54 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		write(fit.va, fit.new)
 		summary += fmt.Sprintf("; the front end's window fits the screen's work area, 16:9 (cave at 0x%08x)", pieceVA)
 	}
+	// --- the rank caps follow a map's LevelUpTuning, classic's as shipped
+	gates := rankGatePatches()
+	for _, p := range gates {
+		for _, s := range p.sites {
+			if err := expect(s.va, s.orig, p.what); err != nil {
+				return nil, "", err
+			}
+		}
+	}
+	if !o.NoDgx && !o.NoRankGate {
+		var vas []any
+		for _, p := range gates {
+			pieceVA, err := dgxPlace(data, p.name, p.code)
+			if err != nil {
+				return nil, "", err
+			}
+			for _, s := range p.sites {
+				write(s.va, s.new)
+			}
+			vas = append(vas, pieceVA)
+		}
+		summary += fmt.Sprintf("; ability ranks open at the levels a map's LevelUpTuning asks for, classic's as shipped "+
+			"(caves at 0x%08x and 0x%08x)", vas...)
+	}
+	// --- the ability bar's pips: the rank minus the tuning's ranks beyond the bar's pips (classic's: none)
+	pips := rankPipsPatches()
+	for _, p := range pips {
+		for _, s := range p.sites {
+			if err := expect(s.va, s.orig, p.what); err != nil {
+				return nil, "", err
+			}
+		}
+	}
+	if !o.NoDgx && !o.NoRankPips {
+		var vas []any
+		for _, p := range pips {
+			pieceVA, err := dgxPlace(data, p.name, p.code)
+			if err != nil {
+				return nil, "", err
+			}
+			for _, s := range p.sites {
+				write(s.va, s.new)
+			}
+			vas = append(vas, pieceVA)
+		}
+		summary += fmt.Sprintf("; the ability bar's pips show a rank beyond the bar's pips as the rank minus the extra "+
+			"ranks, classic's as shipped (caves at 0x%08x and 0x%08x)", vas...)
+	}
 	if !o.NoDgx {
 		summary += fmt.Sprintf("; an executable section .dgx at 0x%08x (%d bytes) for later patches", dgxVA, dgxSize)
 	}
@@ -1018,14 +1080,16 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 // Description is what an exe carries (patch_client.py's describe, --show), by key: redirector, bind, appdata,
 // documents, raknet_loopback, ca_sha256, ca_flag, laa, preload, maptable, rating, heaplocks, numfmt, averages, fade,
 // dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold, pauseline, skinrow,
-// monitor, frontfit (DescriptionKeys, in --show's order).
+// monitor, frontfit, rankgate, rankpips (DescriptionKeys, in --show's order).
 type Description map[string]string
 
 // DescriptionKeys are Description's keys in patch_client.py --show's order.
-var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor", "frontfit"}
+var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor", "frontfit", "rankgate", "rankpips"}
 
-// HostKeys are what a match host's copy must carry (setup_all.py's HOST_KEYS): its sockets are the harness's.
-var HostKeys = []string{"redirector", "appdata", "documents"}
+// HostKeys are what a match host's copy must carry (setup_all.py's HOST_KEYS): its sockets are the harness's. The host
+// runs the rank caps itself, so a host copy without rankgate is patched again too; rankpips (MOD7) is inert in a host
+// but in its list as in the players', so a host copy from before it is patched again as well.
+var HostKeys = []string{"redirector", "appdata", "documents", "rankgate", "rankpips"}
 
 // Describe reads what an exe (patched or not) carries.
 func Describe(data []byte) (Description, error) {
@@ -1201,6 +1265,8 @@ func Describe(data []byte) (Description, error) {
 	}
 	out["monitor"] = describePause(img, out["dgx"], pausePatch{name: "monitor", code: monitorCode(), sites: monitorSites()})
 	out["frontfit"] = describePause(img, out["dgx"], pausePatch{name: "frontfit", code: frontFitCode(), sites: []dragGrabSite{frontFitSite()}})
+	out["rankgate"] = describeRankGate(img, out["dgx"])
+	out["rankpips"] = describeRankPips(img, out["dgx"])
 	return out, nil
 }
 

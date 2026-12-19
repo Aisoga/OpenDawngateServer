@@ -24,6 +24,25 @@
 // and fills the open seats with bots at the start. A name too long for the markers is cut so that name and markers
 // fit the dialog's limit (the field's maxChars, which the game sets from its own maximum).
 //
+// The mod (MOD7, the UI contract notes' "The create dialog's mod (MOD7)"): the class opens the UI channel while the dialog
+// shows (as the play screen's RegionPicker does) and asks custom.mods which mods this player may pick. With none, or
+// no answer, nothing changes: the dialog looks as the game made it and its confirm goes straight to the game. With
+// some, a "Mod:" line under the map line gets a dropdown of the dialog's own kind (None first, then the mods' titles),
+// and the dialog's lower part (the button band, Create and Cancel) moves down by the line. A mod the picked map doesn't
+// allow (the answer's maps, when it names them) is drawn grey with "(not on <map>)" and can't be picked. At confirm
+// the class holds the game's confirm, names the pick with custom.setCreateOptions ("" for None, which clears a pick
+// kept from before), waits for the server's echo of it and only then lets the game's confirm run; without an echo in
+// MOD_ECHO_MS the dialog says the game is created without a mod and confirms after MOD_NOTE_MS. The server's texts are
+// drawn with .text only (ui-channel.md "Security"); no name tag.
+//
+// A mod's own maps (MODMAPS): custom.mods names the maps a mod brings (ownMaps: {tag, name}). Such a mod is never
+// greyed: picking it puts its maps into the map dropdown (after the maps it also allows; a mod played only on its own
+// maps leaves only them) and picks its first map when the picked one isn't among them. Picking None or another mod
+// takes them out again; when one of them was the picked map the dropdown goes back to The Dawngate with a note. A
+// mod's map adds no tag to the name: the confirm names it with the mod (custom.setCreateOptions {mod, map}), and a map
+// is only ever sent with its mod. When the copy lists no map besides The Dawngate the dropdown shows anyway once a
+// mod brings maps (The Dawngate alone until one is picked).
+//
 // Build: re/scripts/build_picker.py build matchoptions (the Apache Flex SDK's mxmlc).
 package {
     import flash.display.DisplayObject;
@@ -31,14 +50,19 @@ package {
     import flash.display.MovieClip;
     import flash.events.Event;
     import flash.events.IOErrorEvent;
+    import flash.external.ExternalInterface;
     import flash.geom.Matrix;
     import flash.net.URLLoader;
     import flash.net.URLRequest;
     import flash.text.TextField;
+    import flash.text.TextFieldAutoSize;
     import flash.text.TextFormat;
     import flash.utils.Dictionary;
     import flash.utils.getDefinitionByName;
     import flash.utils.getQualifiedClassName;
+    import flash.utils.getTimer;
+
+    import opendawngate.ServerChannel;
 
     public class BotCheckbox extends MovieClip {
         // The marker the server reads at the end of a custom game's name (the server's blaze.BotFillMarker).
@@ -82,6 +106,10 @@ package {
         private var mapTags:Array = null;   // their tags, the same order (the list's maps)
         private var dropTags:Array = null;  // the dropdown's tags: The Dawngate's, then mapTags
         private var mapData:Object = null;  // the data provider the class gave the dropdown
+        private var mapsRead:Boolean = false; // the list's load ended (read, or no list)
+        private var baseItems:Array = null; // the dropdown's own rows (The Dawngate, the list's maps), without a mod's
+        private var baseTags:Array = null;
+        private var ownTags:Array = [];      // the picked mod's own maps' tags now in the dropdown (MODMAPS)
         private var savedIndex:int = -1;    // the pick while the dropdown shows the first entry for the game
         private var dropHooked:Boolean = false; // the click listeners are on the dropdown
         private var openAtPress:Boolean = false; // the list was open when the dropdown was pressed
@@ -89,13 +117,52 @@ package {
         private var listHooked:Dictionary = new Dictionary(true);   // lists with our ADDED listener
         private var fixedTexts:Dictionary = new Dictionary(true);   // row text fields given the dialog's font
         private var arrowParts:Dictionary = new Dictionary(true);   // the arrow's parts: their own matrices
-        private var dropRight:Number = NaN; // the dropdown's right edge in its own coordinates (426)
+        private var dropRights:Dictionary = new Dictionary(true);   // each dropdown's right edge in its own coordinates (426)
+
+        // ---- the mod (MOD7) ----
+        private static const MOD_KEY:String = "Mod:";
+        private static const MOD_NONE:String = "None";
+        private static const MOD_ASK_MS:int = 8000;   // custom.mods' answer at most; later, the dialog stays as it is
+        private static const MOD_ECHO_MS:int = 2000;  // custom.createOptions' echo at most (a round trip is 12-50 ms)
+        private static const MOD_NOTE_MS:int = 1500;  // the no-answer note shows this long before the confirm
+        private static const MOD_LINE:Number = 44;    // the mod line's height: the dialog's lower part moves down by it
+        private static const NOTE_LINE:Number = 20;   // and by this while the note line under it holds a text
+        private static const MAX_MODS:int = 16;
+        private static const MAX_TITLE:int = 40;
+        private static const MAX_OWN_MAPS:int = 16;
+        private static const DIM:uint = 0x6E6E6E;     // a mod the picked map doesn't allow (the lobby's greyed look)
+        private static const NOTE_COLOUR:uint = 0xA9A9A9;
+        private var channel:ServerChannel = new ServerChannel();
+        private var askSince:int = -1;      // the channel opened to ask custom.mods; -1 closed or answered
+        private var mods:Array = null;      // the offered mods: {id, title, maps (Array of tags or null: every map)}
+        private var modDrop:Object = null;  // our dropdown (MOpt_DDMenu, the map dropdown's kind)
+        private var modData:Object = null;
+        private var modLabel:TextField = null;
+        private var modNote:TextField = null;
+        private var modIndex:int = 0;       // the pick (0: None)
+        private var modMapTag:String = null; // the map the rows were greyed for
+        private var moved:Array = null;     // the dialog's parts below the map line: {o, y}
+        private var grown:Array = null;     // its backgrounds: {o, h}
+        private var shifted:Number = 0;
+        private var pending:Boolean = false; // the confirm is held until the echo
+        private var pendingMod:String = null;
+        private var pendingMap:String = "";  // the mod's own map sent with it (MODMAPS; "" none)
+        private var pendingSince:int = 0;
+        private var confirmAt:int = -1;     // the held confirm goes on at this time (after the note)
+        private var passing:Boolean = false; // our own confirm goes through the fold
+        private var openList:Object = null;  // the dropdown whose list is open
+        private var asserts:int = 0;
+        private var quiet:Boolean = false;   // refreshRows sets the dropdown itself
 
         public function BotCheckbox() {
             super();
             mouseEnabled = false;
             mouseChildren = false;
             addEventListener(Event.ENTER_FRAME, onFrame);
+            addEventListener(Event.REMOVED_FROM_STAGE, onGone);
+            channel.on("hello", onHello);
+            channel.on("custom.mods", onMods);
+            channel.on("custom.createOptions", onEcho);
             loadMaps();
         }
 
@@ -107,6 +174,7 @@ package {
                 restore(null); // a fold whose restore didn't run (the game's handler stopped the event)
             }
             feedMaps();
+            modFrame();
             if (box == null) {
                 return;
             }
@@ -165,6 +233,14 @@ package {
             okBtn.addEventListener("buttonClick", restore, false, -1000);
             nameIn.addEventListener("IF_Submit", restore, false, -1000);
             pwIn.addEventListener("IF_Submit", restore, false, -1000);
+            // the mod: ask the server which mods this player may pick (the channel stays open while the dialog shows)
+            askSince = getTimer();
+            channel.open(localName());
+            try {
+                d["mcCancelBtn"].addEventListener("buttonClick", onDialogEnd, false, -1000);
+                d["mcCloseBtn"].addEventListener("buttonClick", onDialogEnd, false, -1000);
+            } catch (err:Error) {
+            }
             return true;
         }
 
@@ -191,8 +267,10 @@ package {
             var l:URLLoader = new URLLoader();
             l.addEventListener(Event.COMPLETE, function (e:Event):void {
                 parseMaps(String(l.data));
+                mapsRead = true;
             });
             l.addEventListener(IOErrorEvent.IO_ERROR, function (e:Event):void {
+                mapsRead = true;
             });
             try {
                 l.load(new URLRequest(MAPS_URL));
@@ -228,6 +306,10 @@ package {
         // feedMaps shows the dialog's dropdown with The Dawngate and the listed maps, once the game has filled it
         // (its OnShow gives it the game's own list and selects the first entry).
         private function feedMaps():void {
+            if (mapLabels == null && mapsRead && bringsMaps()) {
+                mapLabels = []; // MODMAPS: a mod brings maps, so the dropdown shows with The Dawngate alone
+                mapTags = [];
+            }
             if (mapLabels == null || dlg == null) {
                 return;
             }
@@ -275,6 +357,9 @@ package {
                 drop["selectedIndex"] = 0;
                 mapData = data;
                 dropTags = tags;
+                baseItems = items.slice();
+                baseTags = tags.slice();
+                ownTags = [];
                 if (mapText != null) {
                     mapText["text"] = translate(MAP_KEY);
                     // the map line's text field lies above the dropdown (the game placed it higher) and would take
@@ -317,20 +402,18 @@ package {
         // label, which left the arrow at half its width. Each part right of the middle gets its own matrix scaled back
         // by 1 / scaleX about the component's right edge, so it looks as in the full-width dropdown. Run every frame:
         // the component applies its scale when it redraws, and a state change of its timeline may place a part anew.
-        private function keepArrow():void {
-            if (!dropShown()) {
-                return;
-            }
+        private function keepArrow(d:Object):void {
             try {
-                var c:DisplayObjectContainer = DisplayObjectContainer(drop);
-                var sx:Number = Number(drop["scaleX"]);
+                var c:DisplayObjectContainer = DisplayObjectContainer(d);
+                var sx:Number = Number(d["scaleX"]);
                 if (!(sx > 0) || c.numChildren == 0) {
                     return;
                 }
-                if (isNaN(dropRight)) {
+                if (dropRights[d] == undefined) {
                     var bg:DisplayObject = c.getChildAt(0); // the background, as wide as the component (426)
-                    dropRight = bg.getBounds(c).right;
+                    dropRights[d] = bg.getBounds(c).right;
                 }
+                var dropRight:Number = Number(dropRights[d]);
                 for (var i:int = 1; i < c.numChildren; i++) {
                     var p:DisplayObject = c.getChildAt(i);
                     if (p is TextField) {
@@ -367,11 +450,21 @@ package {
             dropHooked = true;
             drop.addEventListener("mouseDown", onDropPress, false, 1000);
             drop.addEventListener("buttonClick", onDropClick, false, -1000);
+            drop.addEventListener(Event.CHANGE, onMapChange, false, 0, true);
             try {
                 drop["showDropdownSignal"].add(onListShown); // the game's DropdownMenu, at the end of its showDropdown
             } catch (err:Error) {
             }
-            addEventListener(Event.EXIT_FRAME, onExitFrame);
+            hookExitFrame();
+        }
+
+        private var exitHooked:Boolean = false;
+
+        private function hookExitFrame():void {
+            if (!exitHooked) {
+                exitHooked = true;
+                addEventListener(Event.EXIT_FRAME, onExitFrame);
+            }
         }
 
         // The game's list item renderer (MOpt_ListItemSkinned) draws its rows in an "Arial" that this movie embeds
@@ -379,6 +472,17 @@ package {
         // dialog's $Body2), before it draws. The renderer has a text field per state (up, over, down, ...), so every
         // text field added to the list is fixed as it comes (Event.ADDED), and once a frame while the list is open.
         private function onListShown(d:Object):void {
+            openList = drop;
+            listShown();
+        }
+
+        private function onModListShown(d:Object):void {
+            openList = modDrop;
+            listShown();
+            greyRows();
+        }
+
+        private function listShown():void {
             list = findList();
             if (list == null) {
                 return;
@@ -401,9 +505,17 @@ package {
         }
 
         private function onExitFrame(e:Event):void {
-            keepArrow();
-            if (list != null && dropOpen()) {
+            if (dropShown()) {
+                keepArrow(drop);
+            }
+            if (modShown()) {
+                keepArrow(modDrop);
+            }
+            if (list != null && (dropOpen() || isOpen(modDrop))) {
                 fixTexts(DisplayObject(list));
+                if (openList == modDrop) {
+                    greyRows();
+                }
             }
         }
 
@@ -460,7 +572,8 @@ package {
                 return;
             }
             try {
-                var fmt:TextFormat = TextField(drop["textField"]).getTextFormat();
+                var src:Object = openList != null ? openList : (drop != null ? drop : modDrop);
+                var fmt:TextFormat = TextField(src["textField"]).getTextFormat();
                 fmt.size = ROW_TEXT_SIZE;
                 tf.embedFonts = true;
                 tf.defaultTextFormat = fmt;
@@ -471,8 +584,12 @@ package {
         }
 
         private function dropOpen():Boolean {
+            return isOpen(drop);
+        }
+
+        private static function isOpen(d:Object):Boolean {
             try {
-                return Boolean(drop.isOpen());
+                return d != null && Boolean(d.isOpen());
             } catch (err:Error) {
             }
             return false;
@@ -526,10 +643,16 @@ package {
         }
 
         private function foldBefore(e:Event):void {
-            if (saved != null || savedIndex >= 0) {
+            if (e.target != okBtn && e.target != nameIn && e.target != pwIn) {
                 return;
             }
-            if (e.target != okBtn && e.target != nameIn && e.target != pwIn) {
+            if (modShown() && !passing) {
+                // the mod: the game's confirm waits until the server has the pick (holdConfirm lets it go on)
+                e.stopImmediatePropagation();
+                holdConfirm();
+                return;
+            }
+            if (saved != null || savedIndex >= 0) {
                 return;
             }
             var tag:String = "";
@@ -538,7 +661,8 @@ package {
                 if (i < 0 || i >= dropTags.length) {
                     i = 0;
                 }
-                tag = "~#" + String(dropTags[i]);
+                // a mod's own map travels with the mod's pick (custom.setCreateOptions), never as a name tag
+                tag = ownTags.indexOf(String(dropTags[i])) >= 0 ? "" : "~#" + String(dropTags[i]);
                 if (i != 0) {
                     savedIndex = i;
                     drop["selectedIndex"] = 0; // the game knows one map: its index must be 0
@@ -585,6 +709,586 @@ package {
                 }
                 savedIndex = -1;
             }
+        }
+
+        // ---- the mod (MOD7) ----
+
+        private function say(s:String):void {
+            if (asserts < 3) {
+                asserts++;
+                try {
+                    ExternalInterface.call("Assert", "BotCheckbox: " + s);
+                } catch (err:Error) {
+                }
+            }
+        }
+
+        // the local player's persona name, "" when unknown (RegionPicker's way: the chat's handler answers any movie)
+        private function localName():String {
+            try {
+                var u:Object = ExternalInterface.call("MaxisChat.GetLocalUser");
+                if (u != null && u.m_persona is String) {
+                    var s:String = String(u.m_persona);
+                    if (s.length == 0 || s.length > 64) {
+                        return "";
+                    }
+                    for (var i:int = 0; i < s.length; i++) {
+                        var c:int = s.charCodeAt(i);
+                        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 45)) {
+                            return "";
+                        }
+                    }
+                    return s;
+                }
+            } catch (err:Error) {
+            }
+            return "";
+        }
+
+        private function onHello(data:Object):void {
+            if (askSince >= 0 && mods == null) {
+                channel.call("custom.mods");
+            }
+        }
+
+        private function onGone(e:Event):void {
+            closeChannel();
+        }
+
+        private function onDialogEnd(e:Event):void {
+            if (!pending && confirmAt < 0) {
+                closeChannel();
+            }
+        }
+
+        private function closeChannel():void {
+            askSince = -1;
+            channel.close();
+        }
+
+        // onMods takes custom.mods' answer: {mods: [{id, title, lines, maps}]}. Only the first answer counts.
+        private function onMods(data:Object):void {
+            if (mods != null || askSince < 0) {
+                return;
+            }
+            askSince = -1;
+            var got:Array = [];
+            try {
+                var list:Array = data != null ? data["mods"] as Array : null;
+                for (var i:int = 0; list != null && i < list.length && got.length < MAX_MODS; i++) {
+                    var m:Object = list[i];
+                    if (m == null || !(m["id"] is String) || !(m["title"] is String) || String(m["id"]).length == 0) {
+                        continue;
+                    }
+                    var maps:Array = null;
+                    if (m["maps"] is Array) {
+                        maps = [];
+                        for (var j:int = 0; j < m["maps"].length; j++) {
+                            if (m["maps"][j] is String) {
+                                maps.push(String(m["maps"][j]));
+                            }
+                        }
+                    }
+                    var own:Array = [];
+                    if (m["ownMaps"] is Array) {
+                        for (var k:int = 0; k < m["ownMaps"].length && own.length < MAX_OWN_MAPS; k++) {
+                            var o:Object = m["ownMaps"][k];
+                            if (o != null && o["tag"] is String && o["name"] is String && String(o["tag"]).length > 0 &&
+                                    String(o["name"]).length > 0) {
+                                var n:String = String(o["name"]);
+                                own.push({tag: String(o["tag"]), name: n.length > MAX_TITLE ? n.substr(0, MAX_TITLE) : n});
+                            }
+                        }
+                    }
+                    var t:String = String(m["title"]);
+                    if (t.length == 0) {
+                        t = String(m["id"]);
+                    }
+                    got.push({id: String(m["id"]), title: t.length > MAX_TITLE ? t.substr(0, MAX_TITLE) : t, maps: maps,
+                        own: own});
+                }
+            } catch (err:Error) {
+                got = [];
+            }
+            mods = got;
+            if (got.length == 0) {
+                closeChannel(); // nothing to offer: the dialog stays as the game made it
+            }
+        }
+
+        // modFrame: the question's time limit, the mod line once the answer and the dialog are there, the held confirm
+        private function modFrame():void {
+            if (askSince >= 0 && mods == null && getTimer() - askSince > MOD_ASK_MS) {
+                closeChannel();
+                mods = [];
+            }
+            if (mods != null && mods.length > 0 && modDrop == null && !pending && confirmAt < 0) {
+                buildMod();
+            }
+            if (modShown()) {
+                placeMod();
+                var tag:String = mapTag();
+                if (tag != modMapTag) {
+                    refreshRows(true);
+                }
+            }
+            if (pending && getTimer() - pendingSince > MOD_ECHO_MS) {
+                pending = false;
+                setNote("No answer from the server: the game is created without a mod.");
+                confirmAt = getTimer() + MOD_NOTE_MS;
+            }
+            if (confirmAt >= 0 && getTimer() >= confirmAt) {
+                confirmAt = -1;
+                passConfirm();
+            }
+        }
+
+        private function modShown():Boolean {
+            return modDrop != null && modData != null;
+        }
+
+        // buildMod adds the mod line: "Mod:" in the map line's own text style and a dropdown of the map dropdown's kind
+        // (the movie's MOpt_DDMenu), and moves the dialog's lower part down by the line.
+        private function buildMod():void {
+            try {
+                if (mapText == null) {
+                    mods = [];
+                    return;
+                }
+                // the parts below the map line (the button band, Create, Cancel) and the backgrounds behind all of it,
+                // found before anything of ours is added
+                var mapBottom:Number = Number(mapText["y"]) + Number(mapText["height"]);
+                var okY:Number = Number(okBtn["y"]);
+                moved = [];
+                grown = [];
+                for (var i:int = 0; i < dlg.numChildren; i++) {
+                    var o:DisplayObject = dlg.getChildAt(i);
+                    if (o == box || o == drop || o == mapText) {
+                        continue;
+                    }
+                    if (o.y >= mapBottom) {
+                        moved.push({o: o, y: o.y});
+                    } else if (o.y <= 0 && o.y + o.height > okY) {
+                        grown.push({o: o, h: o.height});
+                    }
+                }
+                var c:Class = getDefinitionByName("MOpt_DDMenu") as Class;
+                var d:Object = new c();
+                d["dropdown"] = "MOpt_SList";
+                d["itemRenderer"] = "MOpt_ListItemSkinned";
+                d["scrollBar"] = "";
+                d["labelField"] = "label";
+                d["menuDirection"] = "down";
+                var tf:TextFormat = TextField(mapText).getTextFormat();
+                var lab:TextField = new TextField();
+                lab.embedFonts = TextField(mapText).embedFonts;
+                lab.antiAliasType = TextField(mapText).antiAliasType;
+                lab.defaultTextFormat = tf;
+                lab.selectable = false;
+                lab.mouseEnabled = false;
+                lab.autoSize = TextFieldAutoSize.LEFT;
+                lab.text = MOD_KEY;
+                var note:TextField = new TextField();
+                note.embedFonts = lab.embedFonts;
+                note.antiAliasType = lab.antiAliasType;
+                var nf:TextFormat = TextField(mapText).getTextFormat();
+                nf.color = NOTE_COLOUR;
+                note.defaultTextFormat = nf;
+                note.selectable = false;
+                note.mouseEnabled = false;
+                note.autoSize = TextFieldAutoSize.LEFT;
+                note.text = "";
+                dlg.addChild(lab);
+                dlg.addChild(note);
+                dlg.addChild(DisplayObject(d));
+                modLabel = lab;
+                modNote = note;
+                modDrop = d;
+                modIndex = 0;
+                refreshRows(false);
+                d["selectedIndex"] = 0;
+                d.addEventListener(Event.CHANGE, onModChange, false, 0, true);
+                try {
+                    d["showDropdownSignal"].add(onModListShown);
+                } catch (err:Error) {
+                }
+                hookExitFrame();
+                shiftTo(MOD_LINE);
+                placeMod();
+                // the map dropdown above ours, ours above the rest (their open lists are the game's popups)
+                dlg.setChildIndex(DisplayObject(d), dlg.numChildren - 1);
+                if (dropShown()) {
+                    dlg.setChildIndex(DisplayObject(drop), dlg.numChildren - 1);
+                }
+            } catch (err:Error) {
+                say("mod line: " + err.message);
+                dropMod();
+            }
+        }
+
+        // dropMod takes the mod line away again (something failed): the dialog as the game made it
+        private function dropMod():void {
+            try {
+                for each (var p:Object in [modLabel, modNote, modDrop]) {
+                    if (p != null && DisplayObject(p).parent == dlg) {
+                        dlg.removeChild(DisplayObject(p));
+                    }
+                }
+            } catch (err:Error) {
+            }
+            shiftTo(0);
+            modDrop = null;
+            modData = null;
+            modLabel = null;
+            modNote = null;
+            mods = [];
+            closeChannel();
+        }
+
+        // shiftTo moves the dialog's lower part down by dy from where the game placed it and grows its backgrounds
+        private function shiftTo(dy:Number):void {
+            if (dy == shifted || moved == null) {
+                return;
+            }
+            try {
+                for each (var m:Object in moved) {
+                    DisplayObject(m.o).y = Number(m.y) + dy;
+                }
+                for each (var g:Object in grown) {
+                    DisplayObject(g.o).height = Number(g.h) + dy;
+                }
+                shifted = dy;
+            } catch (err:Error) {
+            }
+        }
+
+        // placeMod puts "Mod:" under "Map:" and the dropdown after it, as wide as up to the fields' right end (where the
+        // map dropdown starts, when it shows, so the two line up); the note line under it.
+        private function placeMod():void {
+            var x:Number = Number(mapText["x"]);
+            var y:Number = Number(mapText["y"]) + MOD_LINE;
+            if (modLabel.x != x || modLabel.y != y) {
+                modLabel.x = x;
+                modLabel.y = y;
+            }
+            var dx:Number = x + modLabel.textWidth + DROP_GAP;
+            if (dropShown()) {
+                dx = Math.max(dx, Number(drop["x"]));
+            }
+            var right:Number = Number(pwIn["x"]) + Number(pwIn["width"]);
+            var w:Number = Math.max(right - dx, DROP_MIN_WIDTH);
+            var dy:Number = Math.round(y + modLabel.height / 2 - DROP_HEIGHT / 2);
+            if (Number(modDrop["x"]) != Math.round(dx) || Number(modDrop["y"]) != dy || Math.abs(Number(modDrop["width"]) - w) > 0.5) {
+                modDrop["width"] = w;
+                modDrop["height"] = DROP_HEIGHT;
+                modDrop["x"] = Math.round(dx);
+                modDrop["y"] = dy;
+            }
+            var ny:Number = dy + DROP_HEIGHT + 2;
+            if (modNote.x != x || modNote.y != ny) {
+                modNote.x = x;
+                modNote.y = ny;
+            }
+            var on:Boolean = Boolean(nameIn["enabled"]) && !pending && confirmAt < 0;
+            if (Boolean(modDrop["enabled"]) != on) {
+                modDrop["enabled"] = on;
+            }
+        }
+
+        private function setNote(s:String):void {
+            if (modNote == null) {
+                return;
+            }
+            modNote.text = s;
+            shiftTo(s.length > 0 ? MOD_LINE + NOTE_LINE : MOD_LINE);
+        }
+
+        // mapTag is the picked map's tag (The Dawngate's when the dialog shows no map dropdown)
+        private function mapTag():String {
+            if (dropShown()) {
+                var i:int = int(drop["selectedIndex"]);
+                if (i >= 0 && i < dropTags.length) {
+                    return String(dropTags[i]);
+                }
+            }
+            return FIRST_TAG;
+        }
+
+        private function mapName():String {
+            try {
+                if (dropShown()) {
+                    var i:int = int(drop["selectedIndex"]);
+                    return String(mapData[i]["label"]);
+                }
+            } catch (err:Error) {
+            }
+            return "this map";
+        }
+
+        // allowed: the mod may be played on the picked map (a server that names no maps allows every one); a mod that
+        // brings maps always, while the map dropdown shows (picking it picks one of its maps when needed)
+        private function allowed(m:Object, tag:String):Boolean {
+            if (hasOwn(m) && dropShown()) {
+                return true;
+            }
+            var maps:Array = m.maps as Array;
+            return maps == null || maps.indexOf(tag) >= 0;
+        }
+
+        private static function hasOwn(m:Object):Boolean {
+            return m != null && m.own is Array && (m.own as Array).length > 0;
+        }
+
+        // bringsMaps: one of the offered mods brings maps
+        private function bringsMaps():Boolean {
+            for each (var m:Object in mods) {
+                if (hasOwn(m)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // setMapRows gives the map dropdown its rows for the picked mod m (null: none; MODMAPS): a mod that brings maps
+        // gets the dropdown's own rows it allows and then its maps; any other the dropdown's own rows. The picked map
+        // stays when it is among the new rows, else the first row is picked: then a mod's map that was picked is named
+        // in the note ("<map> is played only with <mod>"), unless m is the one that brings the new rows.
+        private function setMapRows(m:Object):void {
+            if (!dropShown() || baseItems == null) {
+                return;
+            }
+            var items:Array = [];
+            var tags:Array = [];
+            var own:Array = [];
+            var i:int;
+            if (hasOwn(m)) {
+                var maps:Array = m.maps as Array;
+                for (i = 0; i < baseTags.length; i++) {
+                    if (maps == null || maps.indexOf(String(baseTags[i])) >= 0) {
+                        items.push({label: baseItems[i].label});
+                        tags.push(baseTags[i]);
+                    }
+                }
+                for each (var o:Object in m.own) {
+                    if (tags.indexOf(o.tag) < 0) {
+                        items.push({label: o.name});
+                        tags.push(o.tag);
+                        own.push(o.tag);
+                    }
+                }
+            } else {
+                for (i = 0; i < baseTags.length; i++) {
+                    items.push({label: baseItems[i].label});
+                    tags.push(baseTags[i]);
+                }
+            }
+            if (tags.join("\t") == dropTags.join("\t")) {
+                ownTags = own;
+                return;
+            }
+            var was:String = mapTag();
+            var wasName:String = mapName();
+            var wasOwn:Boolean = ownTags.indexOf(was) >= 0;
+            var whose:String = null;
+            for each (var w:Object in mods) {
+                if (hasOwn(w) && wasOwn) {
+                    for each (var wo:Object in w.own) {
+                        if (wo.tag == was) {
+                            whose = w.title;
+                        }
+                    }
+                }
+            }
+            var keep:int = tags.indexOf(was);
+            quiet = true;
+            try {
+                var dpc:Class = getDefinitionByName("scaleform.clik.data.DataProvider") as Class;
+                var data:Object = new dpc(items);
+                drop["menuRowCount"] = items.length;
+                drop["dataProvider"] = data;
+                mapData = data;
+                dropTags = tags;
+                ownTags = own;
+                drop["selectedIndex"] = keep >= 0 ? keep : 0;
+            } catch (err:Error) {
+                say("map rows: " + err.message);
+            }
+            quiet = false;
+            if (keep < 0 && wasOwn && whose != null && !hasOwn(m)) {
+                setNote(wasName + " is played only with " + whose + ": " + mapName() + " is picked.");
+            }
+        }
+
+        // refreshRows gives the dropdown its rows for the picked map: None, then each mod, those the map doesn't allow
+        // with "(not on <map>)" (and grey while the list shows). A pick the map no longer allows goes back to None.
+        private function refreshRows(mapChanged:Boolean):void {
+            var tag:String = mapTag();
+            modMapTag = tag;
+            var items:Array = [{label: MOD_NONE, off: false}];
+            for each (var m:Object in mods) {
+                var ok:Boolean = allowed(m, tag);
+                items.push({label: ok ? m.title : m.title + " (not on " + mapName() + ")", off: !ok});
+            }
+            quiet = true;
+            try {
+                var dpc:Class = getDefinitionByName("scaleform.clik.data.DataProvider") as Class;
+                var data:Object = new dpc(items);
+                modDrop["menuRowCount"] = items.length;
+                modDrop["dataProvider"] = data;
+                modData = data;
+                var keep:int = modIndex;
+                if (keep > 0 && Boolean(items[keep].off)) {
+                    setNote(String(mods[keep - 1].title) + " isn't played on " + mapName() + ": no mod picked.");
+                    keep = 0;
+                    modIndex = 0;
+                    modDrop["selectedIndex"] = 0;
+                    quiet = false;
+                    setMapRows(null);
+                    quiet = true;
+                } else if (mapChanged) {
+                    setNote("");
+                }
+                modIndex = keep;
+                modDrop["selectedIndex"] = keep;
+            } catch (err:Error) {
+                say("mod rows: " + err.message);
+            }
+            quiet = false;
+        }
+
+        private function onMapChange(e:Event):void {
+            if (quiet || savedIndex >= 0) {
+                return; // our own change (setMapRows), or the fold showing the game its entry
+            }
+            if (modShown() && mapTag() != modMapTag) {
+                refreshRows(true);
+            }
+        }
+
+        private function onModChange(e:Event):void {
+            if (!modShown() || quiet) {
+                return;
+            }
+            var i:int = int(modDrop["selectedIndex"]);
+            if (i < 0 || i >= modData.length) {
+                return;
+            }
+            if (Boolean(modData[i].off)) {
+                setNote(String(mods[i - 1].title) + " isn't played on " + mapName() + ".");
+                modDrop["selectedIndex"] = modIndex; // a grey row can't be picked
+                return;
+            }
+            modIndex = i;
+            setNote("");
+            setMapRows(i > 0 ? mods[i - 1] : null); // MODMAPS: its own maps in the map dropdown, or out again
+            if (mapTag() != modMapTag) {
+                refreshRows(false);
+            }
+        }
+
+        // greyRows draws the open list's rows of mods the map doesn't allow in the dimmed grey (each row's renderer
+        // holds its item as `data`; the renderer has a text field per state)
+        private function greyRows():void {
+            if (list == null) {
+                return;
+            }
+            greyIn(DisplayObject(list), null, 0);
+        }
+
+        private function greyIn(o:DisplayObject, item:Object, depth:int):void {
+            if (depth > 8) {
+                return;
+            }
+            if (item == null) {
+                try {
+                    if (o.hasOwnProperty("data") && o["data"] != null && o["data"].hasOwnProperty("off")) {
+                        item = o["data"];
+                    }
+                } catch (err:Error) {
+                }
+            }
+            if (o is TextField) {
+                if (item != null && Boolean(item.off) && TextField(o).textColor != DIM) {
+                    TextField(o).textColor = DIM;
+                }
+                return;
+            }
+            var c:DisplayObjectContainer = o as DisplayObjectContainer;
+            if (c == null) {
+                return;
+            }
+            for (var i:int = 0; i < c.numChildren; i++) {
+                try {
+                    greyIn(c.getChildAt(i), item, depth + 1);
+                } catch (err:Error) {
+                }
+            }
+        }
+
+        // holdConfirm names the pick to the server ("" for None: it also clears a pick kept from before) and waits for
+        // the echo; the game's confirm goes on in onEcho, or after the note when no echo comes
+        private function holdConfirm():void {
+            if (pending || confirmAt >= 0) {
+                return;
+            }
+            if (String(nameIn["text"]).length == 0 || !Boolean(okBtn["enabled"])) {
+                return; // the game's confirm would do nothing either
+            }
+            var i:int = int(modDrop["selectedIndex"]);
+            var id:String = i > 0 && i <= mods.length && !Boolean(modData[i].off) ? String(mods[i - 1].id) : "";
+            // MODMAPS: the picked map when it is one of this mod's own; never a map without its mod
+            var mp:String = id != "" && ownTags.indexOf(mapTag()) >= 0 ? mapTag() : "";
+            pending = true;
+            pendingMod = id;
+            pendingMap = mp;
+            pendingSince = getTimer();
+            if (isOpen(modDrop)) {
+                try {
+                    modDrop.close();
+                } catch (err:Error) {
+                }
+            }
+            if (!channel.call("custom.setCreateOptions", {mod: id, map: mp})) {
+                pendingSince = getTimer() - MOD_ECHO_MS - 1; // no channel: the note and the confirm at once
+            }
+        }
+
+        // onEcho: the server keeps our pick; anything else (a refused pick: the state as it was) asks for none
+        private function onEcho(data:Object):void {
+            if (!pending) {
+                return;
+            }
+            var got:String = data != null && data["mod"] is String ? String(data["mod"]) : null;
+            var gotMap:String = data != null && data["map"] is String ? String(data["map"]) : "";
+            if (got == pendingMod && gotMap == pendingMap) {
+                pending = false;
+                if (got == "" && modIndex > 0) {
+                    setNote("The server refused the mod: the game is created without it.");
+                    confirmAt = getTimer() + MOD_NOTE_MS;
+                } else {
+                    passConfirm();
+                }
+                return;
+            }
+            if (pendingMod != "") {
+                pendingMod = "";
+                pendingMap = "";
+                pendingSince = getTimer();
+                channel.call("custom.setCreateOptions", {mod: "", map: ""});
+            }
+        }
+
+        // passConfirm lets the game's confirm run (through BOTBOX's fold for the name's markers): a click of Create
+        private function passConfirm():void {
+            closeChannel();
+            passing = true;
+            try {
+                var be:Class = getDefinitionByName("scaleform.clik.events.ButtonEvent") as Class;
+                okBtn.dispatchEvent(new be("buttonClick", true, false));
+            } catch (err:Error) {
+                say("confirm: " + err.message);
+            }
+            passing = false;
         }
     }
 }

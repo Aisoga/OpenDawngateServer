@@ -117,6 +117,8 @@ add_library(dgsim SHARED
   core/matchflow/flow.cpp      # D1c-live: the match flow's engine-free rules (also in gms_tests)
   core/matchflow/maprules.cpp  # MAPRULES4: the kill race, the time limit, the alerts, the start level (also in gms_tests)
   engine/maprules.cpp          # MAPRULES4: a map's victory rules and start level on the host (core/matchflow/maprules)
+  engine/mods.cpp              # MOD5b: the host plays createGame's mod (Level, Nouns, ranks, bots, base names)
+  core/mods/mods.cpp           # MOD5b: the manifest, base <-> variant names and keys, rankgate's test (also in gms_tests)
   engine/startup.cpp           # H1-live: the headless host's start-up changes (stage 2, [host] keys)
   engine/guards.cpp            # H5: every step of the host's frame under SEH (skip, count, report; step_fail_s)
   core/watchdog/monitor.cpp    # H5: the watchdog thread, the thread sample, the stall minidump (also in gms_tests)
@@ -265,8 +267,10 @@ if(RAKNET_FOUND)
     tests/test_hardening.cpp    # RakNet's handshake cookies, no IP ban, short REQUEST_1, the ordered-ahead limit
     tests/test_bots2.cpp        # BOTS2: the second bot brain (core/bots2: states, team plan, never idle, census)
     tests/test_maprules.cpp     # MAPRULES4: the kill race, the time limit, sudden death, the alerts (core/matchflow)
+    tests/test_mods.cpp         # MOD5b: the manifest, names and keys, the schedule, the bots' order (core/mods)
     core/matchflow/flow.cpp
     core/matchflow/maprules.cpp
+    core/mods/mods.cpp
     core/watchdog/monitor.cpp
     core/timing/timing.cpp
     core/stats/stats.cpp

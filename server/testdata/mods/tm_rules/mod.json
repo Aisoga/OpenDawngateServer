@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "tm_rules",
+  "title": "Test Rules",
+  "rules": {
+    "victory": {
+      "kills": 20
+    },
+    "respawn": {
+      "base": 8
+    },
+    "xp": {
+      "speed": 1.5
+    }
+  }
+}

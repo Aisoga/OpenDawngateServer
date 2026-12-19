@@ -42,6 +42,12 @@ type PlayableLevel struct {
 	// LobbyPreset is the lobby setup the map suggests (RULES6, mapc's rules.lobbyPreset): a preset's id or rules, which a
 	// custom game on the map starts its lobby with (lobbypreset.go); "" = none.
 	LobbyPreset string
+
+	// Mod is the id of the mod that brings the map (MODMAPS: a map of a mod's maps/ folder; "" = the server's own). Such
+	// a map is played only with its mod: --map, --custom-maps, a name tag, the server's map offer (the tunnel's maps
+	// fact, the home page) and a game without the mod never take it. Its files are in the mod's build (no archive of
+	// its own: Archive is ""), so the mod's check stands for the map's (mapguard.go).
+	Mod string
 }
 
 // PlayableLevels are the levels dgserver accepts. SM_Map_v5 ships whole; MM_Map_v3 (the cut one-lane map) needs
@@ -72,8 +78,8 @@ func AddLevels(ls ...PlayableLevel) (err error) {
 		if err == nil {
 			return fmt.Errorf("map %s: a map of this name is already offered (%s)", l.Name, name)
 		}
-		if l.Tag == "" || l.Archive == "" || l.Display == "" {
-			return fmt.Errorf("map %s: a tag, an archive and a display name are needed", l.Name)
+		if l.Tag == "" || (l.Archive == "") == (l.Mod == "") || l.Display == "" {
+			return fmt.Errorf("map %s: a tag, an archive (a mod's map: the mod instead) and a display name are needed", l.Name)
 		}
 		for _, c := range l.Name {
 			if !(c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
@@ -84,7 +90,7 @@ func AddLevels(ls ...PlayableLevel) (err error) {
 			return fmt.Errorf("map %s: at most %d characters", l.Name, maxLevelName)
 		}
 		for _, o := range added {
-			if strings.EqualFold(o.Tag, l.Tag) || strings.EqualFold(o.Name, l.Tag) || strings.EqualFold(o.Tag, l.Name) {
+			if strings.EqualFold(o.Name, l.Name) || strings.EqualFold(o.Tag, l.Tag) || strings.EqualFold(o.Name, l.Tag) || strings.EqualFold(o.Tag, l.Name) {
 				return fmt.Errorf("map %s: its tag or name %q is %s's", l.Name, l.Tag, o.Name)
 			}
 		}
@@ -121,6 +127,30 @@ func ReplaceLevels(ls ...PlayableLevel) error {
 		}
 	}
 	PlayableLevels = kept
+	if err := AddLevels(ls...); err != nil {
+		PlayableLevels = orig
+		return err
+	}
+	return nil
+}
+
+// ReplaceModLevels makes ls the mods' maps (MODMAPS; each with its Mod): every mod's map added before is taken out
+// first (the mods folder read again in the same process), then they are added as AddLevels does.
+func ReplaceModLevels(ls ...PlayableLevel) error {
+	orig := PlayableLevels
+	kept := make([]PlayableLevel, 0, len(orig))
+	for _, o := range orig {
+		if o.Mod == "" {
+			kept = append(kept, o)
+		}
+	}
+	PlayableLevels = kept
+	for _, l := range ls {
+		if l.Mod == "" {
+			PlayableLevels = orig
+			return fmt.Errorf("map %s: not a mod's map", l.Name)
+		}
+	}
 	if err := AddLevels(ls...); err != nil {
 		PlayableLevels = orig
 		return err
@@ -172,6 +202,9 @@ func ParseLevel(s string) (string, error) {
 		}
 	}
 	for _, l := range PlayableLevels {
+		if l.Mod != "" { // a mod's map is played only with its mod (MODMAPS)
+			continue
+		}
 		if strings.EqualFold(l.Name, name) || strings.EqualFold(l.Tag, name) {
 			return l.Name, nil
 		}
@@ -204,6 +237,9 @@ func ParseLevels(s string) ([]string, error) {
 func levelNames() string {
 	var b []string
 	for _, l := range PlayableLevels {
+		if l.Mod != "" {
+			continue
+		}
 		b = append(b, l.Name+" ("+l.Tag+")")
 	}
 	return strings.Join(b, ", ")
@@ -238,6 +274,9 @@ func (s *Server) gameLevel(g Game) string {
 // customLevelOffered reports whether a custom game's creator may pick level by its name tag: SM_Map_v5 (every copy
 // has it), the server's own level, and --custom-maps.
 func (s *Server) customLevelOffered(level string) bool {
+	if l, ok := FindLevel(level); ok && l.Mod != "" {
+		return false // a mod's map: only with its mod (modcreate.go)
+	}
 	return strings.EqualFold(level, HostedLevel) || strings.EqualFold(level, s.hostedLevel()) ||
 		containsFold(s.CustomLevels, level)
 }
@@ -257,7 +296,7 @@ func OfferedMapTags(level string, custom []string) []string {
 func OfferedLevels(level string, custom []string) []PlayableLevel {
 	var out []PlayableLevel
 	for _, l := range PlayableLevels {
-		if !strings.EqualFold(l.Name, HostedLevel) && (strings.EqualFold(l.Name, level) || containsFold(custom, l.Name)) {
+		if l.Mod == "" && !strings.EqualFold(l.Name, HostedLevel) && (strings.EqualFold(l.Name, level) || containsFold(custom, l.Name)) {
 			out = append(out, l)
 		}
 	}
@@ -287,6 +326,9 @@ func cutNameTags(name string) (rest string, bots bool, tag PlayableLevel, hasTag
 		}
 		found := false
 		for _, l := range PlayableLevels {
+			if l.Mod != "" { // a mod's map travels in the create dialog's pick, never in the name (MODMAPS)
+				continue
+			}
 			if t := MapTagPrefix + l.Tag; strings.HasSuffix(lower, t) {
 				// cut from the end, so the one cut last is the first in the name
 				rest, found = rest[:len(rest)-len(t)], true

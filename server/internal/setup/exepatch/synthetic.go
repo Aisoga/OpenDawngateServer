@@ -124,7 +124,7 @@ func SyntheticExe() []byte {
 	put(fitSite, fitOrig)
 	put(framePaceSiteVA, framePaceSiteOrig)
 	put(fpsSite, fpsSiteOrig)
-	for _, p := range pausePatches() {
+	for _, p := range append(append(pausePatches(), rankGatePatches()...), rankPipsPatches()...) {
 		for _, s := range p.sites {
 			put(s.va, s.orig)
 		}

@@ -16,6 +16,7 @@
 #include "engine/gms_host.h"
 #include "engine/log.h"
 #include "engine/maprules.h"
+#include "engine/mods.h"
 #include "engine/shoprules.h"
 #include "host.h"
 
@@ -92,6 +93,8 @@ bool Start() {
   char off[128] = "";
   HostOptionString("features_off", "", off, sizeof off);
   std::vector<std::string> features = dggms::control::HostFeatures();
+  // MOD5b: "rankgate" only when this process's own exe holds the patch at both sites and both caves
+  if (mods::ExeHasRankGate()) features.push_back(dggms::control::kFeatureRankGate);
   if (off[0]) {
     features = dggms::control::FeaturesWithout(features, off);
     std::string named;

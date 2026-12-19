@@ -3,6 +3,7 @@ package blaze
 import (
 	"strings"
 
+	"dawngate/server/internal/mods"
 	"dawngate/server/internal/rules"
 )
 
@@ -28,10 +29,10 @@ type rulesStart struct{ from, spec string }
 // (the create's view: rulesCreateContext). Each skipped candidate is logged. LOBBYKEEP: kept (nil: none) are the
 // settings of the creator's last custom game, used after the map's suggestion and before default_rules; they are never
 // skipped, only each setting the checks refuse drops to its default (lobbykeep.go).
-func (s *Server) startingRules(gid int64, level string, ctx rules.Context, kept *keptLobby) (rules.Combination, string) {
+func (s *Server) startingRules(gid int64, level string, mod *mods.PlayableMod, ctx rules.Context, kept *keptLobby) (rules.Combination, string) {
 	var cands []rulesStart
-	if l, ok := FindLevel(level); ok && l.LobbyPreset != "" {
-		cands = append(cands, rulesStart{"the map's suggested lobby setup", l.LobbyPreset})
+	if _, preset := playedRules(level, mod); preset != "" { // MOD4: with a mod, its suggestion wins over the map's
+		cands = append(cands, rulesStart{"the map's suggested lobby setup", preset})
 	}
 	if kept != nil {
 		cands = append(cands, rulesStart{from: keptFrom})
@@ -68,11 +69,11 @@ func quoteSpec(spec string) string { return `"` + spec + `"` }
 
 // rulesCreateContext is the checks' view of a custom game at its create, before its host's hello: lobby's bots on its
 // team capacity, the server's pools and shaper select, the map's victory, a host assumed to play every option.
-func (s *Server) rulesCreateContext(lobby *customLobby, teamCap int64, level string) rules.Context {
-	l, _ := FindLevel(level)
+func (s *Server) rulesCreateContext(lobby *customLobby, teamCap int64, level string, mod *mods.PlayableMod) rules.Context {
+	mr, _ := playedRules(level, mod) // MOD4: with a mod, its rules over the map's
 	ctx := rules.Context{Bots: lobby.bots, TeamSize: int(teamCap), HostRules: true,
 		HostFeatures: append([]string(nil), rules.AllHostFeatures...), Catalog: s.rulesPools(),
-		NoShaperSelect: !s.shaperSelectRuns(), MapVictory: l.MapRules.Victory()}
+		NoShaperSelect: !s.shaperSelectRuns(), MapVictory: mr.Victory()}
 	if ctx.Bots {
 		ctx.BotSeats = int(teamCap) // the creator's team leaves one fewer; TeamSize counts anyway
 	}

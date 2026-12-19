@@ -11,6 +11,7 @@ import (
 
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/setup/assetdata"
+	"dawngate/server/internal/setup/botprofiles"
 	"dawngate/server/internal/setup/dbpf"
 	"dawngate/server/internal/setup/dds"
 	"dawngate/server/internal/setup/gamecontent"
@@ -29,6 +30,9 @@ type Game struct {
 	// Verify, when set, checks every archive the build reads (its file name in Data and its bytes) before it is used:
 	// the setup's check that a copy's files are the build's own (the manifest's SHA-256).
 	Verify func(name string, data []byte) error
+	// Others are the copy's other catalog sources a skin's entries must not share an asset id with (MODFIX2-GO round
+	// 2: the setup's release entries and installed maps; nil: none besides the shipped catalog and the set's skins).
+	Others []botprofiles.CatalogSource
 
 	shipped  map[string]bool // shipped asset names (Noun, CollectionItem, ServerEventDef) and base skinNames, lower case
 	loc      *assetdata.Locale

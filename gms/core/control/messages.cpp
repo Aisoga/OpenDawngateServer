@@ -107,6 +107,29 @@ Json RosterJson(const std::vector<RosterEntry>& entries) {
   return roster;
 }
 
+// MOD5b: createGame's mod in gmshost.GameMod's member order (modc.HostMod's, then level); levelling omitted when nil.
+Json ModJson(const CreateGame::Mod& m) {
+  Json o = Json::Object();
+  o.Set("id", Json::Str(m.id)).Set("title", Json::Str(m.title)).Set("version", Json::Str(m.version));
+  o.Set("needsRankGate", Json::Bool(m.needsRankGate));
+  if (m.levelling) {
+    const CreateGame::ModLevelling& l = *m.levelling;
+    Json j = Json::Object();
+    j.Set("maxAbilityRank", Json::Int(l.maxAbilityRank)).Set("maxUltimateRank", Json::Int(l.maxUltimateRank));
+    j.Set("abilityRankFrequency", Json::Int(l.abilityRankFrequency));
+    j.Set("ultimateRankFrequency", Json::Int(l.ultimateRankFrequency));
+    j.Set("abilityCaps", IntList(l.abilityCaps)).Set("ultimateCaps", IntList(l.ultimateCaps));
+    j.Set("points", IntList(l.points));
+    Json s = Json::Object();
+    s.Set("q", Json::Int(l.startQ)).Set("w", Json::Int(l.startW)).Set("e", Json::Int(l.startE));
+    s.Set("r", Json::Int(l.startR));
+    j.Set("startRanks", std::move(s)).Set("ultimateLevels", IntList(l.ultimateLevels));
+    o.Set("levelling", std::move(j));
+  }
+  o.Set("level", Json::Str(m.level));
+  return o;
+}
+
 struct Encoder {
   Json& o;
   void operator()(const Hello& m) {
@@ -146,6 +169,7 @@ struct Encoder {
       }
       o.Set("skinFallback", std::move(list));
     }
+    if (m.mod) o.Set("mod", ModJson(*m.mod));  // MOD5b (MOD4's wire; Go: a pointer, omitempty)
     if (m.pause) {  // PAUSE1 (Go: a pointer, omitempty; on omitempty, the numbers always)
       Json p = Json::Object();
       if (m.pause->on) p.Set("on", Json::Bool(true));
@@ -473,6 +497,66 @@ bool DecodeRewards(Fields& f, std::string_view key, Rewards& out, bool* present)
   return true;
 }
 
+// MOD5b: createGame's mod (MOD4's wire); absent or null = a classic game. An object with string id (not empty),
+// title, version, level, a boolean needsRankGate and an optional levelling object (integers, integer arrays and the
+// object startRanks of integers); a member of the wrong type refuses the line with its name ("mod.levelling: field
+// \"points\": want an array of integers"); unknown members are ignored. The values are the engine's to check
+// (gms/engine/mods.cpp: the manifest's version, core/mods CheckLevelling).
+bool DecodeMod(Fields& f, std::optional<CreateGame::Mod>& out) {
+  const Json* v = f.o.Find("mod");
+  if (!v || v->IsNull()) return true;
+  if (!v->IsObject()) return f.Bad("mod", "an object");
+  CreateGame::Mod m;
+  Fields mf{*v, {}};
+  mf.Str("id", m.id);
+  mf.Str("title", m.title);
+  mf.Str("version", m.version);
+  mf.Bool("needsRankGate", m.needsRankGate);
+  mf.Str("level", m.level);
+  if (mf.err.empty() && m.id.empty()) mf.Bad("id", "a mod's id");
+  if (!mf.err.empty()) {
+    if (f.err.empty()) f.err = "mod: " + mf.err;
+    return false;
+  }
+  const Json* lv = v->Find("levelling");
+  if (lv && !lv->IsNull()) {
+    if (!lv->IsObject()) {
+      if (f.err.empty()) f.err = "mod: field \"levelling\": want an object";
+      return false;
+    }
+    CreateGame::ModLevelling l;
+    Fields lf{*lv, {}};
+    lf.Int("maxAbilityRank", l.maxAbilityRank);
+    lf.Int("maxUltimateRank", l.maxUltimateRank);
+    lf.Int("abilityRankFrequency", l.abilityRankFrequency);
+    lf.Int("ultimateRankFrequency", l.ultimateRankFrequency);
+    lf.IntList("abilityCaps", l.abilityCaps);
+    lf.IntList("ultimateCaps", l.ultimateCaps);
+    lf.IntList("points", l.points);
+    lf.IntList("ultimateLevels", l.ultimateLevels);
+    const Json* sr = lv->Find("startRanks");
+    if (lf.err.empty() && sr && !sr->IsNull()) {
+      if (!sr->IsObject()) {
+        lf.Bad("startRanks", "an object");
+      } else {
+        Fields sf{*sr, {}};
+        sf.Int("q", l.startQ);
+        sf.Int("w", l.startW);
+        sf.Int("e", l.startE);
+        sf.Int("r", l.startR);
+        if (!sf.err.empty()) lf.err = "startRanks: " + sf.err;
+      }
+    }
+    if (!lf.err.empty()) {
+      if (f.err.empty()) f.err = "mod.levelling: " + lf.err;
+      return false;
+    }
+    m.levelling = std::move(l);
+  }
+  out = std::move(m);
+  return true;
+}
+
 // SKINFALL2: createGame's skinFallback; absent or null = none. Every entry an object with a string "name" and "pairs",
 // an array of [asset, twin] with both ids 1-0xFFFFFFFF; anything else refuses the line (the host would rather start no
 // game than one whose filter it can't trust).
@@ -726,6 +810,7 @@ bool Decode(std::string_view line, Message& out, std::string* err) {
       }
     }
     if (f.err.empty()) DecodeSkinFallback(f, m.skinFallback);  // SKINFALL2
+    if (f.err.empty()) DecodeMod(f, m.mod);                    // MOD5b
     const Json* pz = o.Find("pause");  // PAUSE1: absent or null = no settings
     if (f.err.empty() && pz && !pz->IsNull()) {
       if (!pz->IsObject()) {

@@ -1853,6 +1853,11 @@ if ($shots.Count) {
     $focusNote = if (@($shotLines | Where-Object { $_ -match ' focus=' }).Count) { "; brought in front$(if ($noFocus) { ", $noFocus of them failed" })" } else { '' }
     $sum += "shots    : $($shots -join ', ')$(if ($byHow) { " ($($byHow -join ', ')$focusNote)" })"
 }
+# MODMAPS: a screenshot taken while the console's displays were off is blank (launch_monitor.ps1's DisplayCheck)
+$offLines = @(@((In-Session 'monitor.log'), (In-Session 'client2\monitor.log'), (In-Session 'client2b\monitor.log')) |
+    Where-Object { Test-Path $_ } | ForEach-Object { Get-Content $_ -ErrorAction SilentlyContinue } |
+    Where-Object { $_ -match ' pictures: the displays are off at screenshot ' })
+if ($offLines.Count) { $sum += "pictures: the displays were off: the game's pictures are blank" }
 if ($Second -and (Test-Path (In-Session 'client2'))) {
     $shots2 = @(Get-ChildItem (In-Session 'client2') -Filter '*.png' | Sort-Object LastWriteTime | ForEach-Object { $_.BaseName })
     if ($shots2.Count) { $sum += "shots2   : client2\: $($shots2 -join ', ')" }

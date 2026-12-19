@@ -67,11 +67,18 @@ inline constexpr const char* kFeatureSkinFall = "skinfall";
 // gmshost.FeaturePause; dgserver sends the settings only to a host that names it, and the host reports pauseEvent only
 // when createGame carried them.
 inline constexpr const char* kFeaturePause = "pause";
+// MOD5b: the host plays createGame's mod (the control channel notes' *Mods on the match host (MOD4)*). Go:
+// gmshost.FeatureMods; dgserver sends the field only to a host that names it.
+inline constexpr const char* kFeatureMods = "mods";
+// MOD5b: the host's own exe has the rankgate patch (both sites and both caves; core/mods CheckRankGate). Not in
+// HostFeatures(): host/control.cpp adds it only after the byte test. Go: gmshost.FeatureRankGate.
+inline constexpr const char* kFeatureRankGate = "rankgate";
 
-// The features this build's dgsim.dll names in its hello (host/control.cpp).
+// The features this build's dgsim.dll names in its hello (host/control.cpp; "rankgate" is added there when the exe
+// has the patch).
 inline std::vector<std::string> HostFeatures() {
-  return {kFeatureRules,     kFeatureRules2,   kFeatureMapRules, kFeatureMapRules2,
-          kFeatureLongLines, kFeatureStartAck, kFeatureSkinFall, kFeaturePause};
+  return {kFeatureRules,     kFeatureRules2,   kFeatureMapRules, kFeatureMapRules2, kFeatureLongLines,
+          kFeatureStartAck,  kFeatureSkinFall, kFeaturePause,    kFeatureMods};
 }
 
 // MAPRULES8's test aid ([host] features_off=<name>[,<name>...]): the features without the listed ones, so this build
@@ -182,6 +189,26 @@ struct CreateGame {
     std::vector<std::pair<uint32_t, uint32_t>> pairs;
   };
   std::vector<SkinFallback> skinFallback;
+  // MOD5b (MOD4's wire, only to a host that names kFeatureMods): the mod the game is played with, modc's host block
+  // (gmshost.GameMod: id, title, version = the host copy's build, needsRankGate, levelling, omitted for a mod without
+  // a levelling block; levels 1-20 at index 0-19) and level, the variant Level the host loads instead of `level` ("" =
+  // the mod has none for the map). Absent = a classic game. Written after skinFallback, before pause.
+  struct ModLevelling {
+    int64_t maxAbilityRank = 0;
+    int64_t maxUltimateRank = 0;
+    int64_t abilityRankFrequency = 0;
+    int64_t ultimateRankFrequency = 0;
+    std::vector<int64_t> abilityCaps, ultimateCaps, points;
+    int64_t startQ = 0, startW = 0, startE = 0, startR = 0;  // startRanks {q, w, e, r}
+    std::vector<int64_t> ultimateLevels;
+  };
+  struct Mod {
+    std::string id, title, version;
+    bool needsRankGate = false;
+    std::optional<ModLevelling> levelling;
+    std::string level;
+  };
+  std::optional<Mod> mod;
   // PAUSE1 (only to a host that names kFeaturePause): the pause's settings (gms/core/pause Settings): on (written only
   // when true; dgserver sends false for a matchmade game), the pauses per team, the other team's wait, the automatic
   // resume (0 = never) and the countdown, in seconds. Written last; absent = the host's [host] pause keys (off by
@@ -297,7 +324,7 @@ struct GMSError {
   bool fatal = false;
 };
 
-// reportGMSError's codes (H5; Go: gmshost.Err*, the same numbers and names; docs/HOST_CONTROL.md *A frozen host (H5)*).
+// reportGMSError's codes (H5; Go: gmshost.Err*, the same numbers and names; the control channel notes' *A frozen host (H5)*).
 inline constexpr int64_t kErrGmsEndpoint = 1;    // the GMS port could not be bound (gms_script's host mode, and since
                                                  // PORTSTUCK the host DLL; fatal, exit code 2): dgserver quarantines
                                                  // the port and starts the game once more on another

@@ -394,6 +394,9 @@ func (p *thisPC) start(done chan struct{}) {
 	s := &setup.Setup{Layout: p.l, Out: p.out, Live: p.live, FindZip: p.findZip, Manifest: manifest, Progress: p.progress,
 		HostFiles: hostcopy.Files{FS: os.DirFS(p.hostDir), DLL: "dgsim.dll", Lua: "lua"}, Maps: p.mapsDir(),
 		SkipFailedMaps: p.skipFailedMaps}
+	if dir := p.mapsDir(); dir != "" {
+		s.Mods = ServerModsDir(filepath.Dir(dir)) // MOD6: the mods folder beside the programs, as its maps folder
+	}
 	skinsDir := ""
 	if p.hostDir != "" { // the player's set (the player copy's): with local trust its player owns every skin of it
 		dir, sel, err := PlayerSkinSetup(filepath.Dir(p.hostDir), !p.skinDownloadsOff)
@@ -503,9 +506,11 @@ func (p *thisPC) flags() []string {
 	own = append(own, MatchRecordFlags(ini)...)  // and its match recorder
 	own = append(own, RatingFlags(ini)...)       // and its skill rating settings
 	own = append(own, MapFlags(ini)...)          // and its maps
+	own = append(own, ModFlags(ini)...)          // and its mods (MOD4: custom_mods)
 	own = append(own, RulesFlags(ini)...)        // and its lobby presets (RULES6)
 	if dir := p.mapsDir(); dir != "" {
 		own = append(own, MapsFlags(filepath.Dir(dir))...) // the maps folder beside the programs
+		own = append(own, ModsFlags(filepath.Dir(dir))...) // and the mods folder (MOD4)
 	}
 	p.mu.Lock()
 	skinFlags, _ := SkinsFlags(ini, p.skinsDir, p.skins) // the skins its host copy holds (SKINDIST2)

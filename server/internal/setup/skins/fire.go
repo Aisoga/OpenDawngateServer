@@ -403,6 +403,30 @@ func firePixels(px []byte, rc content.FireRecolor, palette bool, style int) bool
 // fireDDS is a texture recoloured (FirePixels) and encoded again in its own format and mip count; changed is false
 // when no texel is in the window (the texture is then not copied).
 func fireDDS(raw []byte, rc content.FireRecolor, style int) (out []byte, changed bool, err error) {
+	return fireDDSCore(raw, rc, style, false)
+}
+
+// The leading edges on a swipe are much brighter than the trailing wisps.
+// Keep the original alpha, black background, neutral masks and dim falloff.
+func hotCore(px []byte) {
+	for i := 0; i+3 < len(px); i += 4 {
+		hi := max(px[i], px[i+1], px[i+2])
+		lo := min(px[i], px[i+1], px[i+2])
+		if hi <= 120 || hi-lo < 16 || px[i+3] == 0 {
+			continue
+		}
+		v := float64(hi) / 255
+		lift := .25 * ramp(v, .47, .86)
+		white := .83 * ramp(v, .79, 1)
+		for k := 0; k < 3; k++ {
+			c := float64(px[i+k]) / 255
+			c *= 1 + lift*(1-v)/v
+			px[i+k] = byte(math.Round(255 * (c + (1-c)*white)))
+		}
+	}
+}
+
+func fireDDSCore(raw []byte, rc content.FireRecolor, style int, core bool) (out []byte, changed bool, err error) {
 	in, err := dds.ReadInfo(raw)
 	if err != nil {
 		return nil, false, err
@@ -413,6 +437,9 @@ func fireDDS(raw []byte, rc content.FireRecolor, style int) (out []byte, changed
 	}
 	if !firePixels(px, rc, w == 1 || h == 1, style) { // a 256 x 1 palette: every texel (fix round 3)
 		return nil, false, nil
+	}
+	if core && w > 1 && h > 1 {
+		hotCore(px)
 	}
 	out, err = dds.Encode(w, h, px, in.Format, in.Mips)
 	return out, true, err
@@ -526,7 +553,7 @@ func fireArt(s content.CustomSkin, hero *heroArchive, archive func(string) ([]by
 					if err != nil {
 						return nil, err
 					}
-					b, changed, err := fireDDS(src, rc, mstyle) // SKIN2l: in the models' dark style
+					b, changed, err := fireDDSCore(src, rc, mstyle, s.Fire.ModelHotCore) // SKIN2l: in the models' dark style
 					if err != nil {
 						return nil, fmt.Errorf("skins: %s: %w", p, err)
 					}
@@ -569,6 +596,7 @@ const (
 type compRec struct {
 	start, end int
 	rate       int   // a particle's rate curve (a u32 count, then big-endian floats; -1 none)
+	sizeCurve  int   // size keys of a particle, count followed by big-endian floats
 	speed      int   // a particle's rate by the emitter's speed (+0x80, a big-endian float; 0 or -1 none)
 	colors     []int // the Vec3Vectors recoloured (each a u32 count, then RGB float keys)
 	texture    int   // a u64 texture key (a path's FNV-1 or a material's id)
@@ -773,7 +801,7 @@ func readFull(d []byte) (*fullLayout, error) {
 					switch t {
 					case typeParts:
 						col := r.particle()
-						c = compRec{colors: []int{col}, effect: -1, model: -1, rate: r.rate, speed: r.speed}
+						c = compRec{colors: []int{col}, effect: -1, model: -1, rate: r.rate, speed: r.speed, sizeCurve: r.sizeCurve}
 						if r.err == nil { // the texture key follows the curve and 12 bytes
 							c.texture = col + 4 + 12*int(binary.BigEndian.Uint32(d[col:])) + 12
 						}
@@ -914,23 +942,24 @@ func (c *fireCopier) darkMaterial(r compRec, below float64) bool {
 
 // fireCopier makes the fire copies of one directory.
 type fireCopier struct {
-	d      []byte
-	l      *fullLayout
-	rc     content.FireRecolor
-	tex    []map[uint64]uint64 // per look: the dark styles (SKIN2k), then the maps (SKINFX)
-	models []map[string]string // per look (the dark styles share one)
-	nLooks int                 // nStyles + len(maps)
-	maps   []content.FxMap     // SKINFX: the look nStyles+k recolours by maps[k]
-	ns     string              // the materials' new id namespace (the skin's folder)
-	memo   map[[3]int]int      // (variant, type, index) -> the copy's index; type -1 an effect
-	rates  []float64           // the variants' rates (variant: a dark style and a rate, SKIN6); rates[0] is 1
-	recs   map[int][][]byte    // per section type, the appended records
-	effs   [][]byte
-	mats   [][]byte
-	matNew map[[2]uint64]uint64 // (style, material id) -> the copy's id
-	used   map[uint64]bool      // ids and keys taken (materials, textures)
-	only   map[uint64]bool      // the red-flame-only textures (SKIN2l): a charcoal copy may not draw one
-	mstyle int                  // the models' dark style (SKIN2l): a model component copied in another is refused
+	wardFire uint64
+	d        []byte
+	l        *fullLayout
+	rc       content.FireRecolor
+	tex      []map[uint64]uint64 // per look: the dark styles (SKIN2k), then the maps (SKINFX)
+	models   []map[string]string // per look (the dark styles share one)
+	nLooks   int                 // nStyles + len(maps)
+	maps     []content.FxMap     // SKINFX: the look nStyles+k recolours by maps[k]
+	ns       string              // the materials' new id namespace (the skin's folder)
+	memo     map[[3]int]int      // (variant, type, index) -> the copy's index; type -1 an effect
+	rates    []float64           // the variants' rates (variant: a dark style and a rate, SKIN6); rates[0] is 1
+	recs     map[int][][]byte    // per section type, the appended records
+	effs     [][]byte
+	mats     [][]byte
+	matNew   map[[2]uint64]uint64 // (style, material id) -> the copy's id
+	used     map[uint64]bool      // ids and keys taken (materials, textures)
+	only     map[uint64]bool      // the red-flame-only textures (SKIN2l): a charcoal copy may not draw one
+	mstyle   int                  // the models' dark style (SKIN2l): a model component copied in another is refused
 	// key, when set, recolours a curve key instead of the fire colours (ownTrees: a LookOwn effect's spawners and
 	// ribbons take its EffectRecolor); smoke says the key's component draws dark
 	key func(c [3]float64, smoke bool) [3]float64
@@ -1019,6 +1048,116 @@ func (c *fireCopier) effect(variant, i int) (int, error) {
 	return n, nil
 }
 
+// A material can wrap the smoke image. Look through its diffuse slot without
+// changing the original material or other effects sharing it.
+func (c *fireCopier) particleImage(r compRec) uint64 {
+	key := binary.BigEndian.Uint64(c.d[r.texture:])
+	if i, ok := c.l.matByID[key]; ok {
+		if at := c.l.mats[i].texAt; at >= 0 {
+			key = binary.BigEndian.Uint64(c.d[at:])
+		}
+	}
+	return key
+}
+
+const (
+	wardMist   = "textures/effects/vfx_mist_pm.dds"
+	sparkSpray = "textures/effects/vfx_bg_fireSparkCloud.dds"
+)
+
+// Resolve the Blazing Waystone fire material in this quality group. The ward
+// also has a glow, light, halogen and distortion that don't belong on a hero.
+func (c *fireCopier) wardMaterial(idx int) (uint64, error) {
+	sec := c.l.sections[typeParts]
+	if idx >= 0 && idx < len(c.l.effects) && sec != nil {
+		for _, blk := range c.l.effects[idx].blocks {
+			if blk[0] != typeParts {
+				continue
+			}
+			i := int(binary.BigEndian.Uint32(c.d[blk[2]:]))
+			if i >= len(sec.recs) {
+				continue
+			}
+			r := sec.recs[i]
+			if r.texture < 0 || c.particleImage(r) != uint64(bmdl.FNV1(wardMist)) {
+				continue
+			}
+			key := binary.BigEndian.Uint64(c.d[r.texture:])
+			if mi, ok := c.l.matByID[key]; ok {
+				for _, at := range c.l.mats[mi].texAts {
+					if binary.BigEndian.Uint64(c.d[at:]) == uint64(bmdl.FNV1("textures/effects/Palettes/vfx_regular_fire_pal.dds")) {
+						return key, nil
+					}
+				}
+			}
+		}
+	}
+	return 0, fmt.Errorf("skins: missing Blazing Waystone fire material")
+}
+
+func flameSprite(key uint64) string {
+	switch key {
+	case uint64(bmdl.FNV1("textures/effects/vfx_wispy_smoke.dds")):
+		return wardMist
+	case uint64(bmdl.FNV1("textures/effects/vfx_cloud_shadow01.dds")),
+		uint64(bmdl.FNV1("textures/effects/vfx_ef_dustpuff2_pm.dds")),
+		uint64(bmdl.FNV1("textures/effects/vfx_smoke1.dds")):
+		return sparkSpray
+	}
+	return ""
+}
+
+// Reuse the emitter position, trajectory, orientation and opacity. Change only
+// the private copy of the particle, keeping the variable-length records intact.
+func (c *fireCopier) lightFlame(b []byte, r compRec, sprite string) {
+	be, le := binary.BigEndian, binary.LittleEndian
+	at := r.texture - r.start
+	if sprite == wardMist {
+		be.PutUint64(b[at:], c.wardFire)
+		b[at+9] = 0x0f // material controls blending
+	} else {
+		be.PutUint64(b[at:], uint64(bmdl.FNV1(sprite)))
+		b[at+9] = 4 // additive sparks
+	}
+	// Lifetimes are little-endian seconds. A smoke puff can linger for two
+	// seconds, far longer than a blade stroke.
+	for _, off := range []int{8, 12} {
+		life := math.Float32frombits(le.Uint32(b[off:]))
+		le.PutUint32(b[off:], math.Float32bits(min(life*.58, .46)))
+	}
+	// A broad spark spray needs room. Flames contract into a thin tip.
+	scale, fade, peak := .53, .74, .94
+	if sprite == sparkSpray {
+		scale, fade, peak = .85, .28, .94
+	}
+	at = r.sizeCurve - r.start
+	count := int(be.Uint32(b[at:]))
+	var radius float64
+	for i := 0; i < count; i++ {
+		radius = max(radius, float64(math.Float32frombits(be.Uint32(b[at+4+4*i:]))))
+	}
+	for i := 0; i < count; i++ {
+		t := float64(i) / float64(max(1, count-1))
+		size := min(radius, 4) * scale * (1 - fade*t)
+		be.PutUint32(b[at+4+4*i:], math.Float32bits(float32(size)))
+	}
+	for _, offset := range r.colors {
+		at = offset - r.start
+		n := int(be.Uint32(b[at:]))
+		for i := 0; i < n; i++ {
+			t := float64(i) / float64(max(1, n-1))
+			col := rgb(39-18*t, .84+.15*t, peak*(1-.88*t))
+			if sprite == wardMist {
+				// Let the fire palette supply the highlights, then cool to orange.
+				col = rgb(36-15*t, .12+.68*t, .95-.38*t)
+			}
+			for j, v := range col {
+				le.PutUint32(b[at+4+12*i+4*j:], math.Float32bits(float32(v)))
+			}
+		}
+	}
+}
+
 // component is the index of a component's fire copy in a variant (made once per variant); a model component whose
 // model isn't swapped stays shared.
 func (c *fireCopier) component(variant, typ, i int) (int, error) {
@@ -1089,7 +1228,13 @@ func (c *fireCopier) component(variant, typ, i int) (int, error) {
 			}
 		}
 	}
-	if r.texture >= 0 {
+	var sprite string
+	if c.wardFire != 0 && typ == typeParts && style < nStyles && r.texture >= 0 {
+		sprite = flameSprite(c.particleImage(r))
+	}
+	if sprite != "" {
+		c.lightFlame(b, r, sprite)
+	} else if r.texture >= 0 {
 		k, err := c.texKey(style, be.Uint64(c.d[r.texture:]))
 		if err != nil {
 			return 0, err
@@ -1234,6 +1379,16 @@ func fireEffdir(d []byte, s content.CustomSkin, fires []FireEffect) ([]byte, err
 	byKey := map[uint64]uint64{}
 	for _, e := range l.exports {
 		byKey[e[1]] = e[0]
+	}
+	if s.Fire.FlameParticles {
+		idx, ok := byKey[uint64(bmdl.FNV1("wardskin_wsmagma_effects"))]
+		if !ok {
+			return nil, fmt.Errorf("skins: missing Blazing Waystone effect")
+		}
+		c.wardFire, err = c.wardMaterial(int(idx))
+		if err != nil {
+			return nil, err
+		}
 	}
 	be := binary.BigEndian
 	var exps []byte

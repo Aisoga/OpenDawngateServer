@@ -136,6 +136,19 @@ unsigned SendTeamPing(void* sim, unsigned team, std::uint32_t pinger, std::uint3
 // ability points before and after. False if the player is missing or the call failed.
 bool GrantXpNow(void* sim, unsigned index, float amount, const char* source);
 
+// MOD5b (engine/mods.cpp; from MOD0): a player's level, ability points, ranks of slots 3-6 and whether it has a creature;
+// false without a server player.
+bool ReadRanks(void* sim, unsigned index, unsigned* level, unsigned* points, unsigned ranks[4], bool* hasCreature);
+// MOD5b (from MOD0): the host writes slot's rank (3-6) without a point and above any cap: the player's rank map, then
+// LabsAbilities_FireOnRankUpAbility (0x00907B20) on its creature as LabsPlayer_RankUpAbility does, then the FoW player
+// update (its client learns ranks only from it). Logs a "mods:" line. The server simulator must be bound.
+bool WriteRankNow(void* sim, unsigned index, int slot, unsigned rank, const char* why);
+// MOD5b (from MOD0b): one rank of slot (3-6) by the game's own LabsPlayer_RankUpAbility (0x009149C0: below the cap, with a
+// point; it spends the point and fires the rank-up event), with one ability point granted first when grantPoint (the
+// ultimate's automatic ranks: no point of the player's is spent; taken back if the game refused). Then the FoW player
+// update. Logs a "mods:" line; true when the rank rose by one.
+bool RankUpByGameNow(void* sim, unsigned index, int slot, bool grantPoint, const char* why);
+
 // D15 test aid (the commands file's "gold <amount>" lines): gold to the player now, through LabsPlayer_GrantGold
 // (nGoldSourceType.Cheat; OnGrantGold runs), as the item batches need for 106 purchases. The client gets it with the
 // player's next AA, so a purchase should come a second later (the client repeats the purchase on its own copy).

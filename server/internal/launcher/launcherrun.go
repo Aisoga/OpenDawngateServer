@@ -180,6 +180,7 @@ type launcherPlaySetup struct {
 	bookmarks  *Bookmarks
 	md         *MapDownload
 	sd         *SkinDownload
+	mo         *ModDownload // MOD6: mod delivery (nil: none)
 	log        *logging.Log
 	front      *Front
 	park       bool
@@ -206,8 +207,8 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 		return base, room, nil
 	}
 	ce := &contentEngine{l: c.l, exeDir: c.o.ExeDir, bm: c.bookmarks, tunnelIP: net.ParseIP(c.patchFor), md: c.md, sd: c.sd,
-		log: c.log, room: room, logf: func(format string, a ...any) { fmt.Fprintf(c.o.Out, "  launcher "+format+"\n", a...) }}
-	c.front.MapDownload, c.front.SkinDownload, c.front.ContentChosen = nil, nil, true
+		mo: c.mo, log: c.log, room: room, logf: func(format string, a ...any) { fmt.Fprintf(c.o.Out, "  launcher "+format+"\n", a...) }}
+	c.front.MapDownload, c.front.SkinDownload, c.front.ModDownload, c.front.ContentChosen = nil, nil, nil, true
 	g := launcherGame{park: c.park, foreground: ForegroundWindow, presence: c.presence, content: ce,
 		prepare: func(tag string, w io.Writer) error {
 			out := io.MultiWriter(c.o.Out, w)
@@ -217,7 +218,7 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 			}
 			t0 := time.Now()
 			if b.Tag != ThisPCTag {
-				playStep(w, "Checking "+displayName(b)+"'s maps and skins")
+				playStep(w, "Checking "+displayName(b)+"'s "+ce.listWords(b.Tag))
 			}
 			cs, err := ce.play(b, out)
 			if err != nil {
@@ -238,6 +239,8 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 			}
 			err = again.Client(c.patchFor, c.ca)
 			release()
+			ce.built(tag, again.LeftMods(c.l.ClientCopy()), installedModVersions(c.l.ClientCopy())) // MOD6: the mods' rows
+			ce.modsFailed(again.ModsFailed(c.l.ClientCopy()))                                       // MODFIX2 R4
 			ce.played(tag)
 			fmt.Fprintf(c.o.Out, "  launcher Play's steps: the server's content %s, the copy's setup %s\n",
 				t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond))

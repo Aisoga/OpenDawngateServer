@@ -21,6 +21,7 @@
 #include "log.h"
 #include "match.h"
 #include "matchrec.h"
+#include "mods.h"
 #include "wardspots.h"
 #include "wells.h"
 #include "host/host.h"
@@ -666,7 +667,7 @@ void Execute(const b2::World& w, const b2::Shaper& me, const b2::Intent& in, uns
       if (in.abilities) {
         if (!e.kitRead) {
           e.kitRead = true;
-          e.kit = gms::bots::KitForNoun(io::Noun(me.id));
+          e.kit = gms::bots::KitForNoun(mods::BaseName(io::Noun(me.id)).c_str());  // MOD5b: the base's kit
         }
         float gold = 0.f, total = 0.f, xp = 0.f;
         int level = 1, ranks[7] = {};

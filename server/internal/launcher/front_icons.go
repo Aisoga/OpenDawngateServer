@@ -317,13 +317,16 @@ func (f *Front) tunnelGet(s *frontSession, path string, max int64, limit time.Du
 
 // cleanPNG decodes a server's PNG (its size read first, so a huge picture is refused before it is decoded) and encodes
 // the picture anew: what reaches the game is Go's encoder's output, whatever the file held besides the pixels.
-func cleanPNG(b []byte) ([]byte, error) {
+func cleanPNG(b []byte) ([]byte, error) { return cleanPNGSide(b, iconMaxSide) }
+
+// cleanPNGSide is cleanPNG for a picture of at most side pixels a side (MOD6: a mod's card, modc.MaxCardSide).
+func cleanPNGSide(b []byte, side int) ([]byte, error) {
 	cfg, err := png.DecodeConfig(bytes.NewReader(b))
 	if err != nil {
 		return nil, fmt.Errorf("not a PNG: %w", err)
 	}
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > iconMaxSide || cfg.Height > iconMaxSide {
-		return nil, fmt.Errorf("%d x %d pixels, more than an icon's %d", cfg.Width, cfg.Height, iconMaxSide)
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > side || cfg.Height > side {
+		return nil, fmt.Errorf("%d x %d pixels, more than %d a side", cfg.Width, cfg.Height, side)
 	}
 	img, err := png.Decode(bytes.NewReader(b))
 	if err != nil {

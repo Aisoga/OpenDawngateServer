@@ -179,7 +179,8 @@ func BuildCatalog(d []byte, additions [][2]string) ([]byte, error) {
 // MergeCatalog is the catalog d (the copy's own) with every source's entries appended, source by source in the order
 // given (SortSources gives the copy's order), each source's entries in its order. The copy's own entries stay byte for
 // byte; each added entry's text follows all of theirs. A name listed twice (in the copy's catalog or by two sources,
-// in any case) is refused, as are two sources of the same name, a base that isn't listed or is of another class, and a
+// in any case) is refused, as is an added name whose asset id a listed or an earlier added name has (IDClashes,
+// MODFIX2), two sources of the same name, a base that isn't listed or is of another class, and a
 // class whose typeCrc the client's tables don't give.
 func MergeCatalog(d []byte, sources []CatalogSource) ([]byte, error) {
 	entries, err := parseCatalog(d)
@@ -194,11 +195,19 @@ func MergeCatalog(d []byte, sources []CatalogSource) ([]byte, error) {
 	count := len(entries)
 	byName := map[string]entry{}
 	var newest int64
+	var listed []string
 	for _, e := range entries {
 		if e.name != "" {
 			byName[strings.ToLower(e.name)] = e
+			listed = append(listed, e.name)
 		}
 		newest = max(newest, int64(le.Uint64(e.fixed[0x08:])))
+	}
+	// MODFIX2: an added entry whose asset id a listed or an earlier added entry has (the client finds assets by id)
+	for _, c := range IDClashes(listed, sources) {
+		if !strings.EqualFold(c.Name, c.Other) { // a name listed twice keeps its own error below
+			return nil, fmt.Errorf("botprofiles: catalog: %s", c)
+		}
 	}
 	typeCRC := func(name string) (uint32, error) {
 		t := ts.Type(classOf(name))

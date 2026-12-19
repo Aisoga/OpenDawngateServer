@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "maps": [
+    "sm",
+    "not a map!"
+  ]
+}

@@ -3,8 +3,9 @@
 -- chunk on the server's lua_State at the level start (and again once a second until everything is in), after its
 -- switches: dgsim_mapfix.wanted (false: [host] map_script_fixups=0) for points 1 and 2,
 -- dgsim_mapfix.wardKeepsRecall (true only with [host] ward_keeps_recall=1; off by default since WARDOFF) for point 3,
--- a change on every level, and dgsim_mapfix.killStackOnce (false only with [host] kill_stack_once=0) for point 4, a
--- correction on every level. Returns a one-line state.
+-- a change on every level, dgsim_mapfix.killStackOnce (false only with [host] kill_stack_once=0) for point 4 and
+-- dgsim_mapfix.butterflyOnce (false only with [host] butterfly_once=0) for point 5, corrections on every level.
+-- Returns a one-line state.
 --   1. modifier_MM_BlueBuff.bonusHasteMod and modifier_MM_OrangeBuff.damageReductionMod name modifiers no script
 --      defines (modifier_MM_BlueBuff_BonusHaste, modifier_MM_OrangeBuff_DamageReduction): each request asserted
 --      LabsAbilities.cpp 2346 and gave nothing. They are pointed at the SM siblings' GUIDs
@@ -31,11 +32,20 @@
 --      table keeps the set, as the scripts keep healthModRemoval there); every other call goes to the script's own
 --      handler. So the first event that sees the death stacks; two targets killed by one attack give two stacks.
 --      dgsim_mapfix.killSkips counts the calls skipped.
+--   5. On every level, under its own switch dgsim_mapfix.butterflyOnce (on unless false: [host] butterfly_once=0;
+--      ZERIBFLY 2026-12-18): Zeri's W (ability_Artist_W_Shred) never sends a second butterfly while one is in the air.
+--      Its CanUse refuses that (`inFlight`), but the flag is set by the cast's own Tick, which first runs later than the
+--      request: a W whose walk-up ends in one tick and a W clicked on another ally before that Tick ran both pass
+--      CanUse, and both Ticks send a butterfly. The second one is stray: once it returns to a Zeri who already holds the
+--      first, its projectile has her as owner and target and target types without Self, hits nobody, and `inFlight`
+--      stays set, so the W is refused until her next respawn. The wrapper asks the script's own question again when a
+--      cast begins: a cast that finds `inFlight` set ends at once and pays no cooldown; every other one is the script's.
+--      dgsim_mapfix.butterflySkips counts the casts ended.
 -- Test: gms/engine/lua/tests/test_dgsim_mapfix.lua (re/scripts/bots_lua_check.py --callers).
 
 dgsim_mapfix = dgsim_mapfix or {}
 local M = dgsim_mapfix
-M.version = '3'
+M.version = '4'
 M.done = M.done or {}
 
 local function global(name)
@@ -170,6 +180,51 @@ local function applyKillStack(parts)
   return pending
 end
 
+-- Zeri's W sends no second butterfly while one is in the air (point 5): a cast that begins with the script's own
+-- `inFlight` flag set ends at once.
+local function fixButterfly(t)
+  local F = nAbilityFns
+  -- the script's own Tick, also when a new dgsim_mapfix table (a second run) finds the wrapper already in place
+  local tick = rawget(t, 'dgsimButterflyOrig') or t[F.Tick]
+  if type(tick) ~= 'function' then return 'skipped (no Tick)' end
+  local flag = t.inFlightBool
+  if flag == nil then return 'skipped (no inFlightBool)' end
+  if not (type(nAgent) == 'table' and nAgent.GetBlackboardData_Bool) then
+    return 'skipped (no nAgent.GetBlackboardData_Bool)'
+  end
+  t.dgsimButterflyOrig = tick
+  t[F.Tick] = function(p)
+    if nAgent.GetBlackboardData_Bool(p.myObjectID, flag) then
+      M.butterflySkips = (M.butterflySkips or 0) + 1
+      return
+    end
+    return tick(p)
+  end
+  return 'applied'
+end
+
+-- One butterfly (point 5): adds its part, returns 1 while ability_Artist_W_Shred isn't loaded.
+local function applyButterfly(parts)
+  if not M.done.butterfly then
+    local t = global('ability_Artist_W_Shred')
+    if type(t) == 'table' and type(nAbilityFns) == 'table' then M.done.butterfly = fixButterfly(t) end
+  end
+  -- MOD5b: in a game with a mod (dgsim_mods.lua ran first and set dgsim_mods.id) Zeri plays the variant script
+  -- ability_Artist_W_Shred_mod_<id> when the mod has one: its Tick gets the same fix
+  local mods = global('dgsim_mods')
+  if type(mods) == 'table' and type(mods.id) == 'string' and not M.done.butterflyMod then
+    local v = global('ability_Artist_W_Shred_mod_' .. mods.id)
+    if type(v) == 'table' and type(nAbilityFns) == 'table' then
+      M.done.butterflyMod = fixButterfly(v)
+    else
+      M.done.butterflyMod = 'no variant (the base\'s script plays)'
+    end
+  end
+  parts[#parts + 1] = 'one butterfly: ' .. (M.done.butterfly or 'waiting') ..
+                      (M.done.butterflyMod and ('; its variant: ' .. M.done.butterflyMod) or '')
+  return M.done.butterfly and 0 or 1
+end
+
 -- MM_Map_v3's fix-ups (points 1 and 2): adds their parts to `parts`, returns how many still wait.
 local function applyMm(parts)
   local pending = 0
@@ -205,15 +260,17 @@ local function applyRecallWard(parts)
   return M.done.recallWard and 0 or 1
 end
 
--- Applies what isn't applied yet; returns the state line. MM's fix-ups and one stack per kill are on unless set to
--- false; the ward that keeps a recall is off unless set to true (WARDOFF).
+-- Applies what isn't applied yet; returns the state line. MM's fix-ups, one stack per kill and one butterfly are on
+-- unless set to false; the ward that keeps a recall is off unless set to true (WARDOFF).
 function M.Apply()
   local mm, ward, kill = M.wanted ~= false, M.wardKeepsRecall == true, M.killStackOnce ~= false
-  if not mm and not ward and not kill then return 'dgsim_mapfix ' .. M.version .. ': fix-ups off' end
+  local butterfly = M.butterflyOnce ~= false
+  if not mm and not ward and not kill and not butterfly then return 'dgsim_mapfix ' .. M.version .. ': fix-ups off' end
   local parts, pending = {}, 0
   if mm then pending = pending + applyMm(parts) else parts[#parts + 1] = 'MM_Map_v3 fix-ups off' end
   if ward then pending = pending + applyRecallWard(parts) else parts[#parts + 1] = 'ward keeps recall off' end
   if kill then pending = pending + applyKillStack(parts) else parts[#parts + 1] = 'one stack per kill off' end
+  if butterfly then pending = pending + applyButterfly(parts) else parts[#parts + 1] = 'one butterfly off' end
   M.pending = pending
   return 'dgsim_mapfix ' .. M.version .. ': ' .. table.concat(parts, '; ') .. (pending > 0 and ' (pending ' .. pending .. ')' or '')
 end

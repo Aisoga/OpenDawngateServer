@@ -1247,3 +1247,12 @@ func emberAbility(event string) string {
 	}
 	return "?" + e
 }
+
+func TestHotCore(t *testing.T) {
+	px := []byte{32, 13, 1, 80, 225, 225, 225, 255, 255, 137, 5, 0, 255, 170, 50, 220, 180, 85, 12, 100}
+	original := bytes.Clone(px)
+	hotCore(px)
+	if !bytes.Equal(original[:12], px[:12]) || px[12] != 255 || px[13] < 235 || px[14] < 200 || px[15] != 220 || px[16] <= 180 || px[19] != 100 {
+		t.Errorf("unexpected fire gradient %v", px)
+	}
+}

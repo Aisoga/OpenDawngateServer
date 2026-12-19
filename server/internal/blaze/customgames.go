@@ -55,7 +55,9 @@ import (
 	"time"
 
 	"dawngate/server/internal/gmshost"
+	"dawngate/server/internal/mods"
 	"dawngate/server/internal/rules"
+	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
 )
 
@@ -157,8 +159,12 @@ type customLobby struct {
 	unrated  bool
 	baseName string
 	label    string
-	// MAPRULES5: the map's victory in the browser's name after its label (MapRules.Prefix: "[Race 20] ")
+	// MAPRULES5: the map's victory in the browser's name after its label (MapRules.Prefix: "[Race 20] "); MOD4: and
+	// the mod's ("[<title>] ", modPrefix)
 	mapPrefix string
+	// MOD4 (modguard.go): why the game was created without the mod its creator asked for (lobby.state's modNote; ""
+	// when it wasn't)
+	modNote string
 
 	// RULES5b (draft.go): the running draft (nil: none), and the last one, running or ended (its board for a late
 	// lobby.enter and a refused call)
@@ -551,7 +557,12 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 		// has none to fill, so there only the marker goes
 		bots = true
 	}
-	// the map: the server's, or the one the name's tag picks if this server offers it (level.go)
+	// MOD4, MODMAPS: the creator's pick in the create dialog (modcreate.go): a mod, and maybe one of its own maps
+	pickID, pickMap := "", ""
+	if s.Hosts != nil && lobby.browsable {
+		pickID, pickMap = s.takeCreatePick(p.ID)
+	}
+	// the map: the server's, or the one the name's tag picks if this server offers it (level.go), or the picked mod's own
 	level, why := s.hostedLevel(), "the server's map"
 	if tagged {
 		if s.customLevelOffered(tag.Name) {
@@ -561,20 +572,66 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 				"offer (--custom-maps), so the server's map"
 		}
 	}
+	if pickMap != "" && s.TestMod == nil {
+		if pm := s.offeredMod(pickID); pm != nil {
+			if o, ok := pm.OwnMap(pickMap); ok {
+				level, why = o.Level, "the create dialog's pick: a map of the mod "+pm.ID
+			}
+		}
+	}
+	// MOD4 (modguard.go): the mod its creator picked in the create dialog (a custom game's; modcreate.go) or --test-mod's,
+	// when it may be played here; else the game goes without it and the creator is told why
+	var mod *mods.PlayableMod
+	modID, modFrom := pickID, ""
+	if lobby.browsable {
+		modFrom = modFromPick
+	}
+	if s.TestMod != nil {
+		modID, modFrom = s.TestMod.ID, modFromTest
+	}
+	// MODMAPS: a mod's own map is decided with its mod first, since it is never played without it: a refused mod sends
+	// the game to the server's map, which the creator's map check below then sees like any other level, and the mod's
+	// line (sent after that check) names the map the game really gets
+	modDecided, lostNote := false, ""
+	if l, ok := FindLevel(level); ok && l.Mod != "" {
+		if s.Hosts != nil {
+			mod, lostNote = s.checkCreateMod(r, g.ID, modID, modFrom, level)
+		}
+		if mod == nil || !strings.EqualFold(mod.ID, l.Mod) {
+			mod = nil
+			why = why + ", but the game goes without the mod, so the server's map"
+			level = s.hostedLevel()
+		}
+		modDecided = true
+	}
 	// MAPGUARD: a creator whose copy may lack the map's files gets SM_Map_v5 (mapguard.go)
 	fellBack := false
 	if lv, changed := s.createLevel(r, g.ID, level); changed {
 		why = why + " " + level + ", but its creator's copy may lack its files (map check), so " + lv
 		level, fellBack = lv, true
 	}
+	switch {
+	case modDecided && lostNote != "": // the mod's line names the map the game gets after the map check
+		text := lostNote + fmt.Sprintf(" It is played on %s instead.", LevelDisplay(level))
+		lobby.modNote = text
+		conn := r.Conn
+		r.After(func() { s.tellMap(conn, text) })
+	case !modDecided && s.Hosts != nil:
+		mod, lobby.modNote = s.createMod(r, g.ID, modID, modFrom, level)
+	}
+	// The game's level is final here: every level it can get (the server's, a tag's, a mod's own map, the server's map
+	// after a mod's map lost its mod) went through the creator's map check (createLevel) above, and nothing below
+	// changes it.
 	if !strings.EqualFold(level, s.hostedLevel()) {
 		g.Level = level
 	}
 	g.Attrs = mergeAttrs(g.Attrs, levelAttrs(level)) // the game's level, not the dialog's
+
+	mapRules, _ := playedRules(level, mod) // MOD4: a mod's rules win over the map's (modc.MergeRules)
 	if l, ok := FindLevel(level); ok {
 		lobby.label = l.Label // the browser's Map column shows only SM_Map_v5's name
-		// MAPRULES5: the map's victory after its label
-		lobby.mapPrefix = l.MapRules.Prefix()
+		// MAPRULES5: the map's victory after its label; MOD4: then the mod's title
+		lobby.mapPrefix = mapRules.Prefix() + modPrefix(mod)
 	}
 	// RULES1: the lobby's starting bots and rules (lobbyrules.go); the name shows both
 	withHost := lobby.browsable && s.Hosts != nil
@@ -593,10 +650,10 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 		if haveKept {
 			keep = &kept
 		}
-		lobby.rules, lobby.rulesFrom = s.startingRules(g.ID, level, s.rulesCreateContext(lobby, g.TeamCap, level), keep)
+		lobby.rules, lobby.rulesFrom = s.startingRules(g.ID, level, mod, s.rulesCreateContext(lobby, g.TeamCap, level, mod), keep)
 	}
 	if haveKept && kept.Rated != nil && !*kept.Rated {
-		if l, ok := FindLevel(level); !ok || !l.MapRules.Victory() { // a map's victory decides the rating itself
+		if !mapRules.Victory() { // a map's (or its mod's) victory decides the rating itself
 			lobby.unrated = true
 			s.Log.Logf("blaze", "   game %d: unrated, as %s", g.ID, keptFrom)
 		}
@@ -615,19 +672,26 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 	if tagged || fellBack || !strings.EqualFold(level, HostedLevel) {
 		s.Log.Logf("blaze", "   game %d: map %s (LevelId %d; %s)", g.ID, level, LevelAssetID(level), why)
 	}
-	if l, ok := FindLevel(level); ok && !l.MapRules.IsZero() { // MAPRULES5: what lobby.state's map part says
+	if !mapRules.IsZero() { // MAPRULES5: what lobby.state's map part says
 		rated := "rated as its lobby's type"
-		if why := l.MapRules.mapUnratedReason(); why != "" {
+		if mod != nil { // MODRATE: a modded game rates only in its mod's board, whatever the lobby's type
+			rated = "rated in the mod's board " + store.ModBoard(mod.ID)
+		}
+		if why := mapRules.mapUnratedReason(); why != "" {
 			rated = "unrated: " + why
 		}
-		s.Log.Logf("blaze", "   game %d: the map's own rules %q (%s)", g.ID, l.MapRules.Short, rated)
+		whose := "the map's own rules"
+		if mod != nil {
+			whose = "the rules of the map and the mod " + mod.ID
+		}
+		s.Log.Logf("blaze", "   game %d: %s %q (%s)", g.ID, whose, mapRules.Short, rated)
 	}
 	if s.Hosts != nil {
 		fill := 0
 		if lobby.bots {
 			fill = int(g.TeamCap)
 		}
-		hg, err := s.launchHostedGame(g, gmshost.ModeCustom, fill, []*hostedPlayer{hp}, make(chan struct{}), nil, lobby)
+		hg, err := s.launchHostedGame(g, gmshost.ModeCustom, fill, []*hostedPlayer{hp}, make(chan struct{}), nil, lobby, mod)
 		if err != nil {
 			r.Fail(ErrNoHostCapacity)
 			return nil
@@ -675,6 +739,10 @@ func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	level, gname := s.gameLevel(hg.game), hg.game.Name
 	hg.mu.Unlock()
 	if s.mapJoinRefused(r, gid, gname, level) {
+		return nil
+	}
+	// MOD4: a game with a mod the joiner's client can't play (modguard.go)
+	if s.modJoinRefused(r, hg, gid, gname) {
 		return nil
 	}
 	// the skin guard: a started game's custom skins in use its match host can't show as the default (skinguard.go)

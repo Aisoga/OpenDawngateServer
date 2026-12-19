@@ -14,6 +14,7 @@
 #include "game.h"
 #include "log.h"
 #include "match.h"
+#include "mods.h"
 
 using namespace game;
 namespace gb = gms::banter;
@@ -249,7 +250,7 @@ std::vector<gb::Shaper> Shapers(void* sim) {
     s.index = r.index;
     s.team = r.team;
     s.creature = r.creature;
-    s.noun = r.noun;
+    s.noun = mods::BaseKey(r.noun);  // MOD5b: the banter tables name the base Nouns (no mod: as is)
     s.token = r.token;
     s.alive = r.alive;
     s.x = r.x;

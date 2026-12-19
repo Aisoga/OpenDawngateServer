@@ -10,6 +10,7 @@
 #include "core/bots/route.h"
 #include "director.h"
 #include "log.h"
+#include "mods.h"
 
 namespace hunterroute {
 namespace {
@@ -309,7 +310,7 @@ std::uint32_t PullTarget(std::uint32_t bot, const char* noun, int team, const fl
   Hunter* h = HunterOfTeam(team);
   if (!h) return 0;
   const double now = director::MatchNow();
-  if (!gb::RouteKitWantsPull(h->noun.c_str(), g_opt.pull)) {
+  if (!gb::RouteKitWantsPull(mods::BaseName(h->noun.c_str()).c_str(), g_opt.pull)) {  // MOD5b: the base's kit
     p.over = true;
     p.end = "the Hunter's kit clears alone";
     return 0;

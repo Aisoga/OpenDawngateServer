@@ -643,6 +643,7 @@ package {
             notice = (r != null && typeof r == "object") ? {name: regionName(r.name), why: r.why != null ? String(r.why) : null,
                 wantName: r.want != null && r.want != r.id ? regionName(r.wantName) : null} : null;
             rules.setState(data.rules); // none for a game without rules (a practice group's, no match host)
+            rules.setMod(data.mod, data.modNote); // MOD7: the game's mod, or why it plays without it
             if (box != null) {
                 redraw();
             }

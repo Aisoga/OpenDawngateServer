@@ -418,11 +418,11 @@ func openFrontLog(l setup.Layout) frontLog {
 // startFront runs the front for the game (its log fl, openFrontLog's; closed with the front) and writes the login
 // screen's server list into the player copy.
 func startFront(o IO, l setup.Layout, fl frontLog, bm *Bookmarks, tunnelIP string, tlsCfg *tls.Config, preselect string,
-	pc *thisPC, tracker *presenceTracker, dc discordConfig, md *MapDownload, sd *SkinDownload, launcher bool) (func(), *logging.Log, *Front, error) {
+	pc *thisPC, tracker *presenceTracker, dc discordConfig, md *MapDownload, sd *SkinDownload, mo *ModDownload, launcher bool) (func(), *logging.Log, *Front, error) {
 	log, f, path := fl.log, fl.f, fl.path
 	front := &Front{Log: log, Layout: l, Bookmarks: bm, TunnelIP: net.ParseIP(tunnelIP), RedirectorTLS: tlsCfg, Default: preselect,
 		ThisPC: pc, Presence: tracker, DiscordJoin: dc.join && tracker != nil, JoinLoopback: dc.hook != "",
-		Maps: folderDialogMaps(o.ExeDir), MapDownload: md, SkinDownload: sd,
+		Maps: folderDialogMaps(o.ExeDir), MapDownload: md, SkinDownload: sd, ModDownload: mo,
 		SkinDownloadsOff: sd == nil} // RunClient's sd is nil only with skin_download = off
 	front.Guard = newGameGuard(l.ClientCopy(), front.logf)
 	if launcher { // the launcher page's login goes into every login the game sends (launcherlogin.go)

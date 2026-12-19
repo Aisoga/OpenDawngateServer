@@ -7,7 +7,10 @@
 //     lobby.state's rules {options, preset, text, bots, rated, findings: [{category, message}], canEdit, host,
 //                          map, mapText, mapUnrated, mapReason,   (the map's own rules: each only when the map has them;
 //                                                                  mapUnrated/mapReason also for the lobby's win condition)
-//                          fixed: [{category, message}]}          (categories the map decides: greyed with the reason)
+//                          fixed: [{category, message}],          (categories the map decides: greyed with the reason)
+//                          ratedBoard}                            (MODRATE: the mod's board a rated game counts in)
+//     lobby.state's mod {id, title, lines} and modNote                (MOD7: the game's mod, or why it plays without
+//                                                                     the one its creator picked; LobbyReady hands both)
 //     lobby.setRules {preset[, bots]} | {rules: {<category>: <option>, ...}} | {bots} | {rated}  -> the server
 //
 // Every player sees a summary above the Spirit team: MATCH RULES, the game's type (Standard, Draft, or "Custom: " and
@@ -15,7 +18,9 @@
 // hover shows every rule in words), and in red, in a short form, that the game can't start like this. When the map's
 // kill race or time limit (or the lobby's own win condition) makes the game unrated, the editor's Rated is greyed with
 // the server's reason; a category the server names in "fixed" (the win condition on a map with its own) is greyed
-// whole, no option clickable, its reason in the hint line.
+// whole, no option clickable, its reason in the hint line. A game with a mod has the line "Mod: " and its title after
+// the map's (a hover shows what the mod changes, the editor has it in full); a game created without the mod it asked
+// for has "Mod: none" and the server's reason in the hover and the editor.
 // The admin also gets CHANGE, which opens the editor over the teams: one row of radio buttons Standard / Draft / Custom;
 // Standard shows the Bots and Rated check boxes, Draft only Rated (the draft has no bots), Custom a column per category
 // with its options as radio buttons, then Bots and Rated; then the findings and a hint line. Custom is the admin's own
@@ -71,6 +76,12 @@ package {
 
         private static const LINE_H:int = 19;          // the summary's lines
         private static const LINE_H_TIGHT:int = 17;    // with five lines: the top stays clear of the region notice
+        private static const LINE_H_TIGHTER:int = 15;  // with six (map, mod and findings): the top moves up 14 only
+        private static const MOD_LABEL:String = "Mod: ";
+        private static const MOD_NONE:String = "Mod: none";
+        private static const MOD_TEXT_LABEL:String = "This mod: ";
+        private static const MOD_NOTE_LABEL:String = "This game plays without its mod: ";
+        private static const MAX_MOD_LINES:int = 8;
         private static const SUMMARY_LINES:int = 4;    // title, rules, bots, findings (and the map's, when it has rules)
         private static const MAP_LABEL:String = "Map: ";
         private static const MAP_TEXT_LABEL:String = "This map: ";
@@ -121,6 +132,10 @@ package {
         private var mapReason:String = "";  // the sentence beside the greyed Rated
         private var fixed:Object = {};      // category id -> why the admin can't change it (the server's "fixed")
         private var fixedNote:String = "";  // those reasons, for the hint line
+        private var modTitle:String = "";   // the game's mod (MOD7), "" = none
+        private var modText:String = "";    // what it changes, its lines in one text
+        private var modWhy:String = "";     // modNote: why the game plays without the mod its creator picked
+        private var ratedBoard:String = ""; // MODRATE: the mod's board a rated game counts in ("" = the usual)
         private var lineH:int = LINE_H;     // the summary's line height and its number of line slots (fillSummary)
         private var lineSlots:int = SUMMARY_LINES;
 
@@ -132,6 +147,8 @@ package {
         private var findTf:TextField = null;
         private var mapTf:TextField = null;
         private var mapHit:Sprite = null;   // under the map line: its hover shows mapTip
+        private var modTf:TextField = null;
+        private var modHit:Sprite = null;   // under the mod line: its hover shows mapTip with the mod's text
         private var mapTip:Sprite = null;
         private var mapTipTf:TextField = null;
         private var changeBtn:Sprite = null;
@@ -242,6 +259,7 @@ package {
             mapText = str(r.mapText, 400);
             mapUnrated = r.mapUnrated === true;
             mapReason = str(r.mapReason, 120);
+            ratedBoard = str(r.ratedBoard, 48);
             var fx:Object = {};
             var note:String = "";
             var nfx:int = 0;
@@ -264,6 +282,37 @@ package {
                 editing = false;
             }
             dirty = true;
+        }
+
+        // lobby.state's mod and modNote (MOD7): either, or neither for a game without a mod
+        public function setMod(m:Object, note:Object):void {
+            var t:String = "";
+            var x:String = "";
+            try {
+                if (m != null) {
+                    t = str(m.title, 48);
+                    if (t == "") {
+                        t = str(m.id, 48);
+                    }
+                    var n:int = 0;
+                    for each (var l:Object in m.lines) {
+                        var ls:String = str(l, 200);
+                        if (ls != "" && n < MAX_MOD_LINES) {
+                            x += (x == "" ? "" : "\n") + ls;
+                            n++;
+                        }
+                    }
+                }
+            } catch (err:Error) {
+                say("the mod: " + err.message);
+            }
+            var why:String = t == "" ? str(note, 300) : "";
+            if (t != modTitle || x != modText || why != modWhy) {
+                modTitle = t;
+                modText = x;
+                modWhy = why;
+                dirty = true;
+            }
         }
 
         // the admin's START was refused for the rules: the findings it names (the state brings them too)
@@ -301,13 +350,18 @@ package {
                 mapHit.removeEventListener(MouseEvent.ROLL_OVER, onMapOver);
                 mapHit.removeEventListener(MouseEvent.ROLL_OUT, onMapOut);
             }
+            if (modHit != null) {
+                modHit.removeEventListener(MouseEvent.ROLL_OVER, onModOver);
+                modHit.removeEventListener(MouseEvent.ROLL_OUT, onMapOut);
+            }
             layer = null;
             summary = null;
             rawOptions = null;
             sumW = 0;
-            titleTf = textTf = botsTf = findTf = mapTf = mapTipTf = hintTf = null;
-            mapHit = mapTip = null;
+            titleTf = textTf = botsTf = findTf = mapTf = mapTipTf = hintTf = modTf = null;
+            mapHit = mapTip = modHit = null;
             mapShort = mapText = mapReason = fixedNote = "";
+            modTitle = modText = modWhy = ratedBoard = "";
             mapUnrated = false;
             fixed = {};
             changeBtn = null;
@@ -411,9 +465,15 @@ package {
             mapHit.addEventListener(MouseEvent.ROLL_OVER, onMapOver, false, 0, false);
             mapHit.addEventListener(MouseEvent.ROLL_OUT, onMapOut, false, 0, false);
             summary.addChild(mapHit);
+            modTf = field("$Body", 14, DIM, "right");
+            modHit = new Sprite();
+            modHit.visible = false;
+            modHit.addEventListener(MouseEvent.ROLL_OVER, onModOver, false, 0, false);
+            modHit.addEventListener(MouseEvent.ROLL_OUT, onMapOut, false, 0, false);
+            summary.addChild(modHit);
             changeBtn = button(CHANGE);
             changeBtn.addEventListener(MouseEvent.CLICK, onChange, false, 0, false);
-            for each (var t:TextField in [titleTf, textTf, botsTf, mapTf, findTf]) {
+            for each (var t:TextField in [titleTf, textTf, botsTf, mapTf, modTf, findTf]) {
                 summary.addChild(t);
             }
             summary.addChild(changeBtn);
@@ -436,8 +496,21 @@ package {
             if (mapTip == null || mapText == "") {
                 return;
             }
-            if (mapTipTf.text != mapText) {
-                mapTipTf.text = mapText;
+            showTip(mapText, mapTf);
+        }
+
+        // the mod line's hover (MOD7): what the mod changes, or why the game plays without it, in the map's box
+        private function onModOver(e:MouseEvent):void {
+            var s:String = modTitle != "" ? modText : modWhy;
+            if (mapTip == null || s == "") {
+                return;
+            }
+            showTip(s, modTf);
+        }
+
+        private function showTip(text:String, under:TextField):void {
+            if (mapTipTf.text != text) {
+                mapTipTf.text = text;
             }
             mapTipTf.height = mapTipTf.textHeight + 6;
             var h:Number = mapTipTf.height + 10;
@@ -448,7 +521,7 @@ package {
             g.drawRect(0, 0, MAP_TIP_W, h);
             g.endFill();
             mapTip.x = -MAP_TIP_W;
-            mapTip.y = mapTf.y + lineH + 2;
+            mapTip.y = under.y + lineH + 2;
             mapTip.visible = true;
         }
 
@@ -486,8 +559,9 @@ package {
             }
             // the lines: title, type, rated and bots, the map's (when it has rules), the findings' (when there are any),
             // packed from the top of four slots; a fifth line makes them tighter (the top moves up 9 units, not 19)
-            var n:int = 3 + (mapShort != "" ? 1 : 0) + (f != "" ? 1 : 0);
-            lineH = n > SUMMARY_LINES ? LINE_H_TIGHT : LINE_H;
+            var hasMod:Boolean = modTitle != "" || modWhy != "";
+            var n:int = 3 + (mapShort != "" ? 1 : 0) + (hasMod ? 1 : 0) + (f != "" ? 1 : 0);
+            lineH = n > SUMMARY_LINES + 1 ? LINE_H_TIGHTER : (n > SUMMARY_LINES ? LINE_H_TIGHT : LINE_H);
             lineSlots = Math.max(n, SUMMARY_LINES);
             changeBtn.visible = canEdit && cats != null;
             placeChange();
@@ -520,7 +594,23 @@ package {
                 hg.beginFill(0xFFFFFF, 0.01); // invisible, but it takes the pointer
                 hg.drawRect(-tw, mapTf.y + 2, tw, lineH);
                 hg.endFill();
-            } else {
+            }
+            // the mod's line (MOD7): its title, or "none" when the game plays without the mod it asked for
+            setLine(modTf, modTitle != "" ? MOD_LABEL + modTitle : (modWhy != "" ? MOD_NONE : ""), 0, next * lineH, w);
+            fit(modTf, 14, w);
+            if (hasMod) {
+                next++;
+            }
+            modHit.visible = hasMod && (modTitle != "" ? modText : modWhy) != "";
+            var mg:Graphics = modHit.graphics;
+            mg.clear();
+            if (modHit.visible) {
+                var mw:Number = Math.min(w, modTf.textWidth + 8);
+                mg.beginFill(0xFFFFFF, 0.01);
+                mg.drawRect(-mw, modTf.y + 2, mw, lineH);
+                mg.endFill();
+            }
+            if (!mapHit.visible && !modHit.visible) {
                 mapTip.visible = false;
             }
             setLine(findTf, f, 0, next * lineH, w);
@@ -691,7 +781,9 @@ package {
                 row(PAD + TOGGLE_W + 10, y, TOGGLE_W, mapReason != "" ? mapReason : MAP_UNRATED, false, false, true,
                     null, false);
             } else if (hasRated) {
-                row(PAD + TOGGLE_W + 10, y, TOGGLE_W, RATED_LABEL, rated, false, false, {rated: !rated}, false);
+                // MODRATE: a game that rates in a mod's board says which
+                row(PAD + TOGGLE_W + 10, y, TOGGLE_W, ratedBoard != "" ? RATED + ": " + ratedBoard : RATED_LABEL, rated,
+                    false, false, {rated: !rated}, false);
             }
             y += ROW_H + 6;
             // the map's rules in words (the summary's line is the short form)
@@ -706,6 +798,20 @@ package {
                 mt.height = mt.textHeight + 6;
                 editor.addChild(mt);
                 y += mt.height + 2;
+            }
+            // the mod (MOD7): what it changes, or why the game plays without it
+            if (modTitle != "" || modWhy != "") {
+                var dt:TextField = field("$Body", 13, LIGHT, "left");
+                dt.multiline = true;
+                dt.wordWrap = true;
+                dt.width = w - 2 * PAD;
+                dt.x = PAD;
+                dt.y = y;
+                dt.text = modTitle != "" ? MOD_TEXT_LABEL + modTitle + (modText != "" ? "\n" + modText : "") :
+                    MOD_NOTE_LABEL + modWhy;
+                dt.height = dt.textHeight + 6;
+                editor.addChild(dt);
+                y += dt.height + 2;
             }
             // the findings, each on its own lines
             if (findings.length > 0) {

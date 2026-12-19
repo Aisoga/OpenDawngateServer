@@ -376,13 +376,13 @@ func TestRunClientPrefetch(t *testing.T) {
 	os.MkdirAll(filepath.Dir(store), 0o755)
 	os.WriteFile(store, []byte(pin.String()+"\n"), 0o644)
 	code, out = run(t, RunClient, dir, args...)
-	if code != 0 || !strings.Contains(out, "  fetch    asking srv ("+gw+") for its skins and maps before the game starts") ||
+	if code != 0 || !strings.Contains(out, "  fetch    asking srv ("+gw+") for its skins, maps and mods before the game starts") ||
 		!strings.Contains(out, "kindra_kit from srv: not installed: ") || !strings.Contains(out, "Test Ring from srv: not installed: ") ||
 		strings.Contains(out, "Installing them into the game copy") {
 		t.Fatalf("a last server: exit %d\n%s", code, out)
 	}
 	code, out = run(t, RunClient, dir, append(args, "--skin-download", "off", "--map-download", "off")...)
-	if code != 0 || strings.Contains(out, "  fetch ") {
-		t.Fatalf("both off: exit %d\n%s", code, out)
+	if code != 0 || !strings.Contains(out, "  fetch    asking srv ("+gw+") for its mods before the game starts") {
+		t.Fatalf("both off (MOD6: the mods are still asked for): exit %d\n%s", code, out)
 	}
 }

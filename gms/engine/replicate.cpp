@@ -18,6 +18,7 @@
 #include "core/replication/team_private.h"
 #include "game.h"
 #include "log.h"
+#include "mods.h"
 #include "passives.h"
 
 using namespace game;
@@ -735,6 +736,7 @@ bool Init() {
 }
 
 std::uint32_t DeployShaper(void* sim, unsigned index) {
+  mods::MapPlayerNoun(sim, index, "deploy");  // MOD5b: the variant Noun, the last chance (no mod: nothing)
   const std::uint32_t id = SehDeploy(sim, index);
   Log("replication: LabsPlayer_DeployCharacter(player %u, start point) -> creature %08X", index, id);
   if (id) passives::Activate(sim, index, "deploy");  // D6c: the shaper's passive (passives.h)

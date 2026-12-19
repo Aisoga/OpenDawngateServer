@@ -29,23 +29,28 @@ type dgxPiece struct {
 	offset, room uint32
 }
 
-// dgxLayout is patch_client.py's DGX_LAYOUT. Append-only: a new piece goes after the last one (16-byte aligned), and a
-// piece that has shipped never moves or shrinks, so the addresses the game's code is patched to reach stay where they
-// are.
+// dgxLayout is patch_client.py's DGX_LAYOUT. A piece that has shipped never moves and its bytes never change, so the
+// addresses the game's code is patched to reach stay where they are; a new piece goes after the last one (16-byte
+// aligned) or into a free tail of a shipped piece's room, which then shrinks to a size that still holds its bytes (MOD7:
+// rankgate_qwe's room 0x40 became 0x20 for rankpips_tail; its 21 bytes and its address unchanged).
 var dgxLayout = []dgxPiece{
-	{"header", 0x000, 0x010},    // dgxMagic
-	{"draggrab", 0x010, 0x3F0},  // dragGrabCode (452 bytes: the cave, the spectator helper, eps2)
-	{"options", 0x400, 0x100},   // the gameplay table of exes patched by an older setup (13 or 16 entries): reserved, zero bytes
-	{"unused500", 0x500, 0x080}, // a removed patch's room (the frame clock's whole milliseconds): reserved, zero bytes
-	{"fpscap", 0x580, 0x100},    // fpsCapCode (144 bytes: the frame rate limit's code and its 8-entry table)
-	{"framepace", 0x680, 0x110}, // framePaceCode (264 bytes: the fixed frame length's code, its margin at +0x104)
-	{"pausekey", 0x790, 0x060},  // pauseKeyCode (87 bytes: the Pause key)
-	{"pausemenu", 0x7F0, 0x060}, // pauseMenuCode (87 bytes: the ESC menu's action 6)
-	{"afkhold", 0x850, 0x040},   // afkHoldCode (43 bytes: no AFK kick while paused)
-	{"pauseline", 0x890, 0x140}, // pauseLineCode (293 bytes: the paused line)
-	{"options2", 0x9D0, 0x280},  // dragOptionsPiece (275 bytes: the gameplay options' table with 19 entries, then the names)
-	{"monitor", 0xC50, 0x200},   // monitorCode (448 bytes: the match's window on the game window's monitor)
-	{"frontfit", 0xE50, 0x100},  // frontFitCode (203 bytes: the front end's window fits the work area)
+	{"header", 0x000, 0x010},        // dgxMagic
+	{"draggrab", 0x010, 0x3F0},      // dragGrabCode (452 bytes: the cave, the spectator helper, eps2)
+	{"options", 0x400, 0x100},       // the gameplay table of exes patched by an older setup (13 or 16 entries): reserved, zero bytes
+	{"unused500", 0x500, 0x080},     // a removed patch's room (the frame clock's whole milliseconds): reserved, zero bytes
+	{"fpscap", 0x580, 0x100},        // fpsCapCode (144 bytes: the frame rate limit's code and its 8-entry table)
+	{"framepace", 0x680, 0x110},     // framePaceCode (264 bytes: the fixed frame length's code, its margin at +0x104)
+	{"pausekey", 0x790, 0x060},      // pauseKeyCode (87 bytes: the Pause key)
+	{"pausemenu", 0x7F0, 0x060},     // pauseMenuCode (87 bytes: the ESC menu's action 6)
+	{"afkhold", 0x850, 0x040},       // afkHoldCode (43 bytes: no AFK kick while paused)
+	{"pauseline", 0x890, 0x140},     // pauseLineCode (293 bytes: the paused line)
+	{"options2", 0x9D0, 0x280},      // dragOptionsPiece (275 bytes: the gameplay options' table with 19 entries, then the names)
+	{"monitor", 0xC50, 0x200},       // monitorCode (448 bytes: the match's window on the game window's monitor)
+	{"frontfit", 0xE50, 0x100},      // frontFitCode (203 bytes: the front end's window fits the work area)
+	{"rankpips", 0xF50, 0x030},      // rankPipsCode (45 bytes: the ability bar's pips, the head; MOD7)
+	{"rankgate_r", 0xF80, 0x040},    // rankGateRCode (46 bytes: R's rank cap)
+	{"rankgate_qwe", 0xFC0, 0x020},  // rankGateQCode (21 bytes: Q/W/E's rank cap; its room 0x40 until MOD7 took the tail)
+	{"rankpips_tail", 0xFE0, 0x020}, // rankPipsTailCode (29 bytes: the ability bar's pips, the tail; MOD7)
 }
 
 // dgxPieceAt returns a piece's VA and room.

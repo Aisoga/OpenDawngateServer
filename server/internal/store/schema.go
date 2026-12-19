@@ -393,6 +393,12 @@ CREATE TABLE login_tokens (
 );
 CREATE INDEX login_tokens_user ON login_tokens (user_id, last_used);
 `},
+	// the mod a match was played with (M39, MOD4; store.ModRecord as JSON {id, title, version}, '' for none): rating's
+	// Judge rates no such match in the Standard, Draft or Custom rating (rating.ReasonMod), and the id is what each
+	// mod's own rating (MODRATE) reads later. Additive: every earlier match has none.
+	{17, "the mod a match was played with (MOD4)", `
+ALTER TABLE matches ADD COLUMN mod TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // SchemaVersion is the schema version this build writes (the last migration's).

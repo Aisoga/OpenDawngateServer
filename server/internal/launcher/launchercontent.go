@@ -12,15 +12,18 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"dawngate/server/internal/logging"
 	"dawngate/server/internal/mapdist"
+	"dawngate/server/internal/moddist"
 	"dawngate/server/internal/pkgdist"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/mapc"
+	"dawngate/server/internal/setup/modc"
 	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/skindist"
 	"dawngate/server/internal/tunnel"
@@ -77,15 +80,22 @@ type pageItem struct {
 	On     bool   `json:"on"`
 	Locked bool   `json:"locked"` // the switch can't change (skin_download = off; an own skin the server doesn't name)
 	Named  bool   `json:"named"`
+	// Lines are a mod's row lines (MOD6): since MODTEXT at most one, its own description
+	Lines []string `json:"lines,omitempty"`
+	// Card says the mod has a card (/art/mods/<name>.png)
+	Card bool `json:"card,omitempty"`
 }
 
 // pageDownload is one of Play's downloads.
 type pageDownload struct {
-	Kind  string `json:"kind"`
-	Title string `json:"title"`
+	Kind string `json:"kind"`
+	// Name is the item's identity with Kind, as its row's pageItem.Name (a map's name, a skin's package name, a mod's
+	// id): the page finds the row's bar by it, never by Title (two skins may both be "A custom skin")
+	Name  string `json:"name"`
+	Title string `json:"title"` // the dock's words
 	Done  int64  `json:"done"`
 	Size  int64  `json:"size"`
-	State string `json:"state"` // downloading, done, failed
+	State string `json:"state"` // downloading, building (a mod: all bytes here, its build runs), done, failed
 }
 
 // pageRoom is the slot meter: maps switched on for the server, maps the copy can hold.
@@ -103,12 +113,18 @@ type pageContent struct {
 	Error     string         `json:"error"`
 	Maps      []pageItem     `json:"maps"`
 	Skins     []pageItem     `json:"skins"`
+	Mods      []pageItem     `json:"mods"`      // MOD6: the server's mods and the player's own
 	Counted   int            `json:"counted"`   // skins not named (LOGINNOTE2's rule until the account is known)
 	SkinsOff  bool           `json:"skins_off"` // skin_download = off
 	MapsOff   bool           `json:"maps_off"`  // map_download = off
 	Room      *pageRoom      `json:"room"`
 	Downloads []pageDownload `json:"downloads"` // Play's downloads (the last Play's until the next)
 	Cancel    bool           `json:"cancel"`    // Play's downloads run: the page offers Cancel
+	// ModsKnown says the column names mods (LAUNCHMODS R3, LAUNCHMODS2): its heading when Mods has rows (the server's or
+	// the player's own: the heading describes what is listed), and while a fetch runs with no rows (the page's only
+	// moment for its fetching line "Asking <server> for its …") when the mods folder's last server record names this
+	// server with mods: the fetching line follows the server, never the player's own mods
+	ModsKnown bool `json:"mods_known"`
 }
 
 // serverContent is a server's last fetch and the column made from it.
@@ -119,7 +135,9 @@ type serverContent struct {
 	maps      map[string]mapdist.Entry // mappkgs.txt by tag
 	mapsNote  string                   // why the server hands out no maps ("": it does)
 	skins     []skindist.Entry
-	skinsNote string // why it hands out no skins
+	skinsNote string          // why it hands out no skins
+	mods      []moddist.Entry // modpkgs.txt (MOD6)
+	modsNote  string          // why it hands out no mods
 	page      pageContent
 }
 
@@ -131,6 +149,7 @@ type contentEngine struct {
 	tunnelIP net.IP
 	md       *MapDownload  // nil: map_download = off
 	sd       *SkinDownload // nil: skin_download = off
+	mo       *ModDownload  // MOD6: mod delivery (nil: none)
 	log      *logging.Log
 	version  string        // "": this Start-Client's
 	probe    time.Duration // 0: PrefetchProbeTimeout
@@ -205,12 +224,43 @@ func (e *contentEngine) page(s pageServer) *pageContent {
 	pc.SkinsOff, pc.MapsOff = e.sd == nil, e.md == nil
 	pc.Maps = append([]pageItem{}, pc.Maps...)
 	pc.Skins = append([]pageItem{}, pc.Skins...)
+	pc.Mods = append([]pageItem{}, pc.Mods...)
+	pc.ModsKnown = len(pc.Mods) > 0 || (pc.State == contentFetching && e.lastServerHasMods(s.Tag))
 	pc.Downloads = make([]pageDownload, 0, len(e.dls))
 	for _, d := range e.dls {
 		pc.Downloads = append(pc.Downloads, *d)
 	}
 	pc.Cancel = e.stop != nil && !e.stopped
 	return &pc
+}
+
+// lastServerHasMods says whether the mods folder's last server record (mods\.delivered\last_server.txt) is the server
+// tag's, with mods: before its first fetch in this run, the only sign that it has mods.
+func (e *contentEngine) lastServerHasMods(tag string) bool {
+	if e.mo == nil || e.bm == nil || tag == ThisPCTag {
+		return false
+	}
+	b, ok := e.bm.Find(tag)
+	if !ok || b.Tag != tag {
+		return false
+	}
+	last, ok := moddist.ReadServer(ModsDir(e.exeDir))
+	return ok && len(last.Mods) > 0 && last.Server == b.Tag+" ("+b.Gateway()+")"
+}
+
+// listWords names what a server hands out in a line (Play's "Asking <server> for its …" and its step): "maps and
+// skins", or "maps, skins and mods" when the server's own list names mods (its last fetch's modpkgs.txt, or
+// lastServerHasMods): the player's own mods in the column don't count (LAUNCHMODS2), so a server without mods reads as
+// before mods.
+func (e *contentEngine) listWords(tag string) string {
+	e.mu.Lock()
+	sc := e.servers[tag]
+	listed := sc != nil && len(sc.mods) > 0
+	e.mu.Unlock()
+	if listed || e.lastServerHasMods(tag) {
+		return "maps, skins and mods"
+	}
+	return "maps and skins"
 }
 
 // startFetch starts a server's fetch unless one runs (under e.mu).
@@ -306,6 +356,17 @@ func (e *contentEngine) fetchLists(b Bookmark, sc *serverContent, fc *fetchConn)
 			sc.skinsNote = cleanLine(err.Error())
 		}
 	}
+	text, err = pkgdist.GetList(get, moddist.ManifestPath, "the server's mod list")
+	switch {
+	case errors.Is(err, pkgdist.ErrNotServed):
+		sc.modsNote = "This server hands out no mods."
+	case err != nil:
+		sc.modsNote = cleanLine(err.Error())
+	default:
+		if sc.mods, err = moddist.ParseManifest(text); err != nil {
+			sc.modsNote = cleanLine(err.Error())
+		}
+	}
 }
 
 // rebuild makes a server's column again from its last fetch, the folders and launcher.json.
@@ -360,11 +421,12 @@ func (e *contentEngine) build(tag string, sc *serverContent, refused map[string]
 		v.named = func(name string) bool { return e.named(tag, name) }
 	}
 	pc.Maps, pc.Skins, pc.Counted = buildContent(v)
+	pc.Mods = buildMods(v.thisPC, sc.mods, ModsDir(e.exeDir), v.copy, choice, refused)
 	var notes []string
 	if !v.thisPC && sc.mapsNote != "" && len(pc.Maps) > 0 {
 		notes = append(notes, sc.mapsNote)
 	}
-	if !v.thisPC && sc.maps == nil && sc.skins == nil {
+	if !v.thisPC && sc.maps == nil && sc.skins == nil && sc.mods == nil {
 		notes = append(notes, "This server lists no content.")
 	}
 	pc.Note = strings.Join(notes, " ")
@@ -393,11 +455,11 @@ func (e *contentEngine) Switch(tag, kind, name string, on bool) error {
 	if !ok || b.Tag != tag {
 		return callErr(http.StatusNotFound, "No server %q in the list.", capText(tag, 20))
 	}
-	if kind != "map" && kind != "skin" {
-		return callErr(http.StatusBadRequest, "A switch is for a map or a skin.")
+	if kind != "map" && kind != "skin" && kind != "mod" {
+		return callErr(http.StatusBadRequest, "A switch is for a map, a skin or a mod.")
 	}
-	if !launcherNameRE.MatchString(name) {
-		return callErr(http.StatusBadRequest, "No map or skin is called that.")
+	if !launcherNameRE.MatchString(name) || (kind == "mod" && !moddist.ValidID(name)) {
+		return callErr(http.StatusBadRequest, "No map, skin or mod is called that.")
 	}
 	if kind == "skin" && e.sd == nil && tag != ThisPCTag {
 		if _, delivered, err := skinset.Delivered(filepath.Join(SkinsDir(e.exeDir), name)); delivered || err != nil ||
@@ -412,8 +474,11 @@ func (e *contentEngine) Switch(tag, kind, name string, on bool) error {
 	}
 	m := map[string]bool{}
 	from := choice.Maps
-	if kind == "skin" {
+	switch kind {
+	case "skin":
 		from = choice.Skins
+	case "mod":
+		from = choice.Mods
 	}
 	for k, v := range from {
 		if !strings.EqualFold(k, name) {
@@ -421,9 +486,12 @@ func (e *contentEngine) Switch(tag, kind, name string, on bool) error {
 		}
 	}
 	m[name] = on
-	if kind == "map" {
+	switch kind {
+	case "map":
 		choice.Maps = m
-	} else {
+	case "mod":
+		choice.Mods = m
+	default:
 		choice.Skins = m
 	}
 	if err := SaveContentChoice(e.l, b.Address, choice); err != nil {
@@ -446,13 +514,15 @@ func (e *contentEngine) Cancel() error {
 	return nil
 }
 
-// progress records a download's bytes.
-func (e *contentEngine) progress(kind, key, title string, done, size int64) {
+// progress records a download's bytes: key is the delivery's (a map's tag, a skin's name, a mod's id), name the row's
+// (pageItem.Name). A mod's download turns "building" when its build starts (building), not by its byte count: a
+// download without a Content-Length has no size.
+func (e *contentEngine) progress(kind, key, name, title string, done, size int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	d := e.dlIndex[kind+":"+key]
 	if d == nil {
-		d = &pageDownload{Kind: kind, Title: title, State: "downloading"}
+		d = &pageDownload{Kind: kind, Name: name, Title: title, State: "downloading"}
 		if e.dlIndex == nil {
 			e.dlIndex = map[string]*pageDownload{}
 		}
@@ -460,6 +530,16 @@ func (e *contentEngine) progress(kind, key, title string, done, size int64) {
 		e.dls = append(e.dls, d)
 	}
 	d.Done, d.Size = done, size
+}
+
+// building records that a download has finished and its build on the player's copy runs (a mod: the delivery's
+// verifier started, ModDownload.Building): its row says "Building…" until the result.
+func (e *contentEngine) building(kind, key string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if d := e.dlIndex[kind+":"+key]; d != nil && d.State == "downloading" {
+		d.State = "building"
+	}
 }
 
 // result records an item's delivery: a refusal shows on its row until a later Play brings it.
@@ -497,6 +577,28 @@ func mapNames(facts map[string]string, list map[string]mapdist.Entry, folder []m
 	return out
 }
 
+// mapRowName is the name of the row of the map with tag (mapItem's: the server's list's, else the maps folder's
+// package's; the tag when neither knows it).
+func mapRowName(names map[string]string, folder []mapc.Package, tag string) string {
+	if n := names[tag]; n != "" {
+		return n
+	}
+	if p := folderByTag(folder, tag); p != nil {
+		return p.Map.Name
+	}
+	return tag
+}
+
+// modTitle is a mod's title for the dock: the server's list's (cleaned), else its id.
+func modTitle(list []moddist.Entry, id string) string {
+	for _, e := range list {
+		if e.ID == id && e.Title != "" {
+			return capText(cleanLine(e.Title), itemTitleMax)
+		}
+	}
+	return id
+}
+
 // play gets Play's content for the server b: its lists afresh, the slot check (before any download), the downloads of
 // what is switched on and missing (per-item progress, no time limit, Cancel), then the setup's selection.
 func (e *contentEngine) play(b Bookmark, out io.Writer) (ContentSetup, error) {
@@ -519,7 +621,9 @@ func (e *contentEngine) play(b Bookmark, out io.Writer) (ContentSetup, error) {
 			return ContentSetup{}, err
 		}
 		e.fetch(b.Tag)
-		return PlayerContentSetup(e.exeDir, skinset.Set{Server: ThisPCName}, offered, choice, downloads)
+		cs, err := PlayerContentSetup(e.exeDir, skinset.Set{Server: ThisPCName}, offered, choice, downloads)
+		cs.ModsDir, cs.ModSet = ModsDir(e.exeDir), PlayerModChoice(e.exeDir, moddist.LastServer{Server: ThisPCName}, choice)
+		return cs, err
 	}
 	c := e.config()
 	c.Out = out
@@ -548,7 +652,9 @@ func (e *contentEngine) play(b Bookmark, out io.Writer) (ContentSetup, error) {
 	if e.md != nil {
 		m := *e.md
 		m.Want = func(tag string) bool { n, ok := names[tag]; return ok && choice.MapOn(n) }
-		m.Progress = func(tag string, done, size int64) { e.progress("map", tag, titles("map", tag), done, size) }
+		m.Progress = func(tag string, done, size int64) {
+			e.progress("map", tag, mapRowName(names, folder, tag), titles("map", tag), done, size)
+		}
 		m.Done = func(r mapdist.Result) {
 			ok := r.Status == mapdist.Installed || r.Status == mapdist.Present
 			e.result("map", r.Tag, firstNonEmpty(r.Name, names[r.Tag], r.Tag), ok, errText(r.Err))
@@ -559,7 +665,7 @@ func (e *contentEngine) play(b Bookmark, out io.Writer) (ContentSetup, error) {
 	if e.sd != nil {
 		s := *e.sd
 		s.Want = choice.SkinOn
-		s.Progress = func(skin string, done, size int64) { e.progress("skin", skin, titles("skin", skin), done, size) }
+		s.Progress = func(skin string, done, size int64) { e.progress("skin", skin, skin, titles("skin", skin), done, size) }
 		s.Done = func(r skindist.Result) {
 			ok := r.Status == skindist.Installed || r.Status == skindist.Present
 			e.result("skin", r.Name, r.Name, ok, errText(r.Err))
@@ -567,7 +673,19 @@ func (e *contentEngine) play(b Bookmark, out io.Writer) (ContentSetup, error) {
 		s.Notify = func(line string) { fmt.Fprintf(out, "  skins    %s\n", cleanLine(line)) }
 		c.Skin = &s
 	}
-	fmt.Fprintf(out, "Asking %s for its maps and skins:\n", name)
+	if e.mo != nil { // MOD6: only the mods switched on are downloaded and built
+		mo := *e.mo
+		mo.Want = choice.ModOn
+		mo.Progress = func(id string, done, size int64) { e.progress("mod", id, id, modTitle(sc.mods, id), done, size) }
+		mo.Building = func(id string) { e.building("mod", id) }
+		mo.Done = func(r moddist.Result) {
+			ok := r.Status == moddist.Installed || r.Status == moddist.Present
+			e.result("mod", r.ID, r.ID, ok, r.PlayerText()) // the detail with the versions: the delivery's log line
+		}
+		mo.Notify = func(line string) { fmt.Fprintf(out, "  mods     %s\n", cleanLine(line)) }
+		c.Mod = &mo
+	}
+	fmt.Fprintf(out, "Asking %s for its %s:\n", name, e.listWords(b.Tag))
 	fc, err := openFetch(c, f, b, known)
 	if err != nil {
 		return ContentSetup{}, err
@@ -611,7 +729,137 @@ func (e *contentEngine) play(b Bookmark, out io.Writer) (ContentSetup, error) {
 	for _, s := range sc.skins {
 		srv.Skins = append(srv.Skins, skinset.Skin{Name: s.Name, Version: s.Version})
 	}
-	return PlayerContentSetup(e.exeDir, srv, offered, choice, downloads)
+	cs, err := PlayerContentSetup(e.exeDir, srv, offered, choice, downloads)
+	cs.ModsDir, cs.ModSet = ModsDir(e.exeDir), PlayerModChoice(e.exeDir, moddist.LastServer{Server: srv.Server, Mods: sc.mods}, choice)
+	return cs, err
+}
+
+// built records what Play's setup made of the mods (MOD6): a mod switched on that the setup left out shows on its row
+// as not built, with the player's sentence for the setup's reason (setupLeftText, LAUNCHMODS2; the player's own mod
+// that fails its check: ownCheckText, MODFIX), until a later build takes it; the setup's own reason goes to
+// Start-Client's output, cleaned. A built one's earlier reason goes.
+func (e *contentEngine) built(tag string, left []modc.Left, installed map[string]string) {
+	e.mu.Lock()
+	if e.refused == nil {
+		e.refused = map[string]string{}
+	}
+	for id := range installed {
+		delete(e.refused, "mod:"+id)
+	}
+	var lines []string
+	for _, l := range left {
+		if l.ID != "" {
+			_, delivered := moddist.Delivered(ModsDir(e.exeDir), l.ID)
+			e.refused["mod:"+l.ID] = setupLeftText(l.Why)
+			if text, ok := ownCheckText(l.Why); ok && !delivered {
+				e.refused["mod:"+l.ID] = text
+			}
+			lines = append(lines, cleanLine(l.ID+" not built into your game: "+l.Why))
+		}
+	}
+	e.mu.Unlock()
+	for _, line := range lines {
+		e.say("mods %s", line)
+	}
+	e.rebuild(tag)
+}
+
+// setupWhy is the kind of reason the copy's setup gives for a mod it leaves out (modc.Left.Why: BuildSet's texts).
+type setupWhy int
+
+const (
+	setupWhyOther    setupWhy = iota // a text none of the others matches (another release's record, a new reason)
+	setupWhyRules                    // "its build fails <n> rule(s), first: …": an error finding of its build; or its check's (modc.CheckFailed)
+	setupWhyTooMany                  // "a copy holds at most <n> mods": over modc.MaxInstalledMods
+	setupWhyCollide                  // "its variants' catalog ids collide: <a> and <b> share catalog id …": with a mod built before
+	setupWhySkin                     // "its variants' catalog ids collide: <n>'s catalog id … is the custom skin <s>'s": a name clash with a skin
+	setupWhyTogether                 // "can't be used together with "<title>" (mod <id>): …" (MODFIX2): a clash with the mod of that title
+)
+
+// setupWhyText are the players' sentences for the setup's reasons (the launcher's row, LAUNCHMODS2 R1), in the style
+// of moddist's refusals (Result.PlayerText): plain, no id, hex or text of the mod's files; the setup's own reason is
+// in Start-Client's output.
+var setupWhyText = map[setupWhy]string{
+	setupWhyOther: "This mod wasn't built into your game this time. Play tries to build it again.",
+	setupWhyRules: "This mod breaks a rule of the mod format, so it isn't built into your game. Ask the mod's maker.",
+	setupWhyTooMany: fmt.Sprintf("Your game holds at most %d mods at once. Switch one off to build this one.",
+		modc.MaxInstalledMods),
+	setupWhyCollide: "This mod clashes with another mod you switched on, so it isn't built into your game. Switch one " +
+		"of the two off.",
+	setupWhySkin: "This mod clashes with one of your custom skins, so it isn't built into your game. Switch that skin " +
+		"or this mod off.",
+	setupWhyTogether: "This mod can't be used together with %s, so it isn't built into your game. Switch one of the " +
+		"two off.", // the other mod's title (setupLeftText)
+}
+
+// setupWhyOf sorts a setup's reason by modc's texts (a text it doesn't know is setupWhyOther: its sentence is still a
+// plain one).
+func setupWhyOf(why string) setupWhy {
+	if _, ok := modc.TogetherWith(why); ok { // MODFIX2: names the other mod (a hostile id may sort first)
+		return setupWhyTogether
+	}
+	switch {
+	case strings.HasPrefix(why, "its build fails "):
+		return setupWhyRules
+	case isCheckFailed(why): // a server's delivered mod that fails its check keeps the fixed sentence
+		return setupWhyRules
+	case strings.HasPrefix(why, "a copy holds at most "):
+		return setupWhyTooMany
+	case strings.HasPrefix(why, "its variants' catalog ids collide: ") && strings.Contains(why, " is the custom skin "):
+		return setupWhySkin
+	case strings.HasPrefix(why, "its variants' catalog ids collide: "):
+		return setupWhyCollide
+	}
+	return setupWhyOther
+}
+
+// setupLeftText is a left-out mod's row sentence for the setup's reason why; a clash with another mod names that mod
+// by its title (MODFIX2: the player switches one of the two off).
+func setupLeftText(why string) string {
+	k := setupWhyOf(why)
+	if k == setupWhyTogether {
+		title, _ := modc.TogetherWith(why)
+		return fmt.Sprintf(setupWhyText[k], strconv.Quote(capText(cleanLine(title), modc.MaxTitle)))
+	}
+	return setupWhyText[k]
+}
+
+// modsFailedText is the launcher's line when a copy's mods could not be built as a whole (MODFIX2 R4: the setup's
+// ModsFailed): the game is set up without them.
+func modsFailedText(why string) string {
+	return cleanLine("your mods could not be built (" + why + "); the game is set up without them")
+}
+
+// modsFailed says in Start-Client's output and the launcher's log that the copy's mods could not be built ("": nothing).
+func (e *contentEngine) modsFailed(why string) {
+	if why != "" {
+		e.say("mods %s", modsFailedText(why))
+	}
+}
+
+// isCheckFailed says whether the setup's reason is a package that fails its check (modc.CheckFailed's text).
+func isCheckFailed(why string) bool {
+	_, _, ok := modc.ParseCheckFailed(why)
+	return ok
+}
+
+// The player's own mod's sentence when it fails its check (MODFIX): its maker reads it, so it names the first
+// finding's rule and message (the maker's own content: cleaned and cut, the sentence's end kept).
+const (
+	ownCheckHead = "Your mod has a mistake: "
+	ownCheckTail = ". modc check lists all of them."
+)
+
+// ownCheckText is the player's own mod's row sentence for a setup reason that is a failed check; ok false for any
+// other reason.
+func ownCheckText(why string) (string, bool) {
+	rule, msg, ok := modc.ParseCheckFailed(why)
+	if !ok {
+		return "", false
+	}
+	room := itemWhyMax - len([]rune(ownCheckHead)) - len([]rune(ownCheckTail))
+	detail := capText(cleanLine(strings.TrimRight(rule+": "+msg, ". ")), room)
+	return ownCheckHead + detail + ownCheckTail, true
 }
 
 // played builds a server's column again after Play's setup (the folders and the copy changed).
@@ -944,4 +1192,95 @@ func parseSwitch(body []byte) (contentSwitchCall, error) {
 		return c, callErr(http.StatusBadRequest, "A switch needs tag, kind, name and on.")
 	}
 	return c, nil
+}
+
+// modLineMax is a mod row's description line's characters (MOD6, R4: modc.LineMax).
+const modLineMax = 200
+
+// modLines are a mod row's lines (MODTEXT, the user's word: "use its name and [its description]"): the mod's own
+// description as one line, cleaned and cut; none without one. The generated explanation (modc.DescribeMod's rank, rule
+// and map lines) is the lobby's, not the row's.
+func modLines(description string) []string {
+	if l := capText(strings.TrimSpace(cleanLine(description)), modLineMax); l != "" {
+		return []string{l}
+	}
+	return nil
+}
+
+// modLabel is a mod folder's title, its row's lines (modLines of its description) and whether it has a card; ok false
+// when its mod.json doesn't read.
+func modLabel(dir string) (title string, lines []string, card, ok bool) {
+	m, err := modc.Load(dir)
+	if err != nil {
+		return "", nil, false, false
+	}
+	st, err := os.Lstat(filepath.Join(dir, modc.CardName))
+	card = err == nil && st.Mode().IsRegular()
+	return capText(cleanLine(m.Title), itemTitleMax), modLines(m.Description), card, true
+}
+
+// buildMods makes the mods' rows: the server's list in its order (This PC: none), then the player's own mods of the
+// mods folder the list doesn't name (This PC: every mod of the folder), each with its switch, its title and
+// description line, its card and its state; since MODTEXT a row's only sentence besides those is a refusal's reason
+// (refused: the delivery's or the last Play's setup), no note on its build.
+func buildMods(thisPC bool, list []moddist.Entry, dir, copy string, choice ContentChoice, refused map[string]string) []pageItem {
+	out := []pageItem{}
+	listed := map[string]bool{}
+	if !thisPC {
+		for _, e := range list {
+			listed[e.ID] = true
+			md := filepath.Join(dir, e.ID)
+			exists := isDir(md)
+			m, delivered := moddist.Delivered(dir, e.ID)
+			own := exists && !delivered
+			// before the download: the server's list's title and line, the mod's description (server text: cleaned,
+			// capped, set as text)
+			it := pageItem{Kind: "mod", Name: e.ID, Title: firstNonEmpty(capText(cleanLine(e.Title), itemTitleMax), e.ID),
+				Size: e.Size, Named: true, On: choice.ModOn(e.ID), Lines: modLines(e.Line)}
+			if exists {
+				if title, lines, card, ok := modLabel(md); ok {
+					it.Title, it.Lines, it.Card = title, lines, card
+				}
+			}
+			why := refused["mod:"+e.ID]
+			switch {
+			case !it.On:
+				it.State = itemOff
+			case why != "":
+				it.State, it.Why = itemRefused, why
+			case own:
+				it.State = itemOwn
+			case !exists:
+				it.State = itemDownload
+			case m.Version == e.Version:
+				it.State = itemInstalled
+			default:
+				it.State = itemUpdate
+			}
+			out = append(out, it)
+		}
+	}
+	ents, _ := os.ReadDir(dir)
+	for _, d := range ents {
+		id := d.Name()
+		if !d.IsDir() || strings.HasPrefix(id, ".") || listed[id] || !moddist.ValidID(id) {
+			continue
+		}
+		if _, delivered := moddist.Delivered(dir, id); delivered && !thisPC {
+			continue // another server's: not this server's content
+		}
+		it := pageItem{Kind: "mod", Name: id, Title: id, Named: true, On: choice.ModOn(id), State: itemOwn}
+		if title, lines, card, ok := modLabel(filepath.Join(dir, id)); ok {
+			it.Title, it.Lines, it.Card = title, lines, card
+		}
+		why := refused["mod:"+id]
+		switch {
+		case !it.On:
+			it.State = itemOff
+		case why != "":
+			it.State, it.Why = itemRefused, why
+		}
+		out = append(out, it)
+	}
+	return out
 }

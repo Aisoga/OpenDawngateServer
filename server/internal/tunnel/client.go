@@ -99,6 +99,13 @@ type Client struct {
 	// launcher before the game started (version 6, flagContentChosen): the server's login notice then stays quiet and
 	// its map check's message names the launcher. Only a client that names its skins (OnAway) says it.
 	ContentChosen bool
+	// Mods are the player copy's mods with their versions (its game\DG_Mods.txt, read when the game starts: what the
+	// copy really holds), named in a version 7 session hello (MOD6): the server lets the player into a game with a mod
+	// only at its own version. Only a client that reads away and home (OnAway) says version 7; nil names no list (an
+	// earlier hello: the server counts the client as holding no mod), an empty list a copy without mods.
+	Mods []InstalledMod
+	// RankGate says in a version 7 hello that the copy's exe has the rankgate patch (flagRankGate).
+	RankGate bool
 	// helloVer is the session hello's version this client writes: firstHello's, or a lower one after a gateway of an
 	// earlier release refused it (connect)
 	helloVer atomic.Uint32
@@ -247,8 +254,9 @@ func (c *Client) Start() error {
 	if c.External {
 		where = "for the game's sockets on " + c.TunnelIP.String()
 	}
-	c.logf("session %d to %s (key %s): %s, TCP %s, UDP %s; the copy's maps named: %s; its skins named: %s", s.id, c.Gateway,
-		c.Pin.Fingerprint(), where, intList(c.tcp), intList(c.udpP), c.mapsNamed(), c.skinsNamed())
+	c.logf("session %d to %s (key %s): %s, TCP %s, UDP %s; the copy's maps named: %s; its skins named: %s; its mods "+
+		"named: %s", s.id, c.Gateway, c.Pin.Fingerprint(), where, intList(c.tcp), intList(c.udpP), c.mapsNamed(),
+		c.skinsNamed(), c.modsNamed())
 	c.wg.Add(2)
 	go c.controlLoop(s)
 	go c.gatewayLoop()
@@ -301,6 +309,18 @@ func (c *Client) checkPorts(rep sessionReply) error {
 		}
 	}
 	return nil
+}
+
+// modsNamed words the mods the session hello named, for the log.
+func (c *Client) modsNamed() string {
+	v := byte(c.helloVer.Load())
+	if v == 0 {
+		v = c.firstHello()
+	}
+	if v < modsVersion {
+		return fmt.Sprintf("none (session hello version %d)", v)
+	}
+	return modsName(v, c.Mods, c.helloFlags())
 }
 
 // mapsNamed words the maps the session hello named, for the log.
@@ -399,6 +419,8 @@ func (c *Client) firstHello() byte {
 	switch {
 	case len(c.Ticket) > 0:
 		return awayHelloVersion
+	case c.OnAway != nil && c.Mods != nil:
+		return modsVersion
 	case c.OnAway != nil && c.helloFlags() != 0:
 		return flagsVersion
 	case c.OnAway != nil:
@@ -415,6 +437,9 @@ func (c *Client) helloFlags() byte {
 	}
 	if c.ContentChosen {
 		f |= flagContentChosen
+	}
+	if c.RankGate && c.Mods != nil {
+		f |= flagRankGate
 	}
 	return f
 }
@@ -436,7 +461,7 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 		ver = releaseVersion
 	}
 	h := sessionHello{ver: ver, tunnelIP: ip4(c.TunnelIP), resumeID: resumeID, resumeToken: resumeToken, release: c.Release,
-		maps: c.Maps, ticket: c.Ticket, skins: c.Skins, flags: c.helloFlags()}
+		maps: c.Maps, ticket: c.Ticket, skins: c.Skins, flags: c.helloFlags(), mods: c.Mods}
 	if _, err := conn.Write(h.encode()); err != nil {
 		conn.Close()
 		return nil, rep, err
@@ -447,6 +472,17 @@ func (c *Client) connect(resumeID uint64, resumeToken [16]byte) (*clientSession,
 	}
 	if rep.status == StatusVersion && ver > releaseVersion && len(c.Ticket) == 0 {
 		conn.Close()
+		if ver == modsVersion {
+			// a gateway of a release before mod delivery: say hello again with the flags' version, or the skins' without
+			// a flag to say (the mods unsaid: that server offers none)
+			down := byte(skinsVersion)
+			if c.helloFlags()&knownFlags != 0 {
+				down = flagsVersion
+			}
+			c.helloVer.Store(uint32(down))
+			c.logf("the gateway at %s takes no mod list (a release before it): session hello version %d", c.Gateway, down)
+			return c.connect(resumeID, resumeToken)
+		}
 		if ver == flagsVersion {
 			// a gateway of a release before the flags: say hello again with the skins' version (the flags unsaid: that
 			// server may tell the player about skins it lacks)

@@ -66,6 +66,7 @@ func (s *Setup) mapsRead() *folderMaps {
 		}
 		s.maps.pkgs = append(s.maps.pkgs, p)
 	}
+	s.maps.pkgs = s.mapIDCheck(s.maps.pkgs)
 	for _, err := range s.maps.errs { // each names its package first: "map <name>: ..." or "map <name> (<dir>)..."
 		if name, ok := strings.CutPrefix(err.Error(), "map "); ok {
 			if i := strings.IndexAny(name, " :"); i > 0 {
@@ -78,6 +79,30 @@ func (s *Setup) mapsRead() *folderMaps {
 	}
 	s.maps.applySet(s.MapSet) // the launcher's set: only its maps are installed (nil: every package)
 	return &s.maps
+}
+
+// mapIDCheck keeps the packages whose catalog entries have asset ids of their own (MODFIX2-GO round 2, F1): the
+// client finds a record by FNV-1 of its name (content.AssetID), so an entry with the id of a record of the game
+// (botprofiles.ShippedIDs), of the release's own entries (botprofiles.FixedSources) or of an earlier map's entry
+// would make the shared archive's catalog refuse the copy's set (MergeCatalog) or, merged, stand for another record.
+// A map that clashes is left out like one that fails its check, with the reason (in the packages' order: the later
+// map loses).
+func (s *Setup) mapIDCheck(pkgs []mapc.Package) []mapc.Package {
+	before, err := botprofiles.FixedSources()
+	if err != nil {
+		return pkgs // this code's fault: MergeCatalog's own check stays
+	}
+	var out []mapc.Package
+	for _, p := range pkgs {
+		src := mapc.Catalog(p.Map)
+		if cs := botprofiles.ClashesOf(botprofiles.ShippedIDs(), before, src); len(cs) > 0 {
+			s.maps.errs = append(s.maps.errs, fmt.Errorf("map %s (%s): %s (rename the map)", p.Map.Name, p.Dir, cs[0]))
+			continue
+		}
+		before = append(before, src)
+		out = append(out, p)
+	}
+	return out
 }
 
 // mapFolderSums are the maps folder's package folders with their content (hashDir), read before the packages are:
@@ -183,14 +208,15 @@ func (s *Setup) lobbyMap() string {
 // FE_CustomGameLobby, by which the patched client names it in the custom lobby and the game browser (exepatch's
 // maptable). The developers' Python setup takes every package whose map.json reads (patch_locale.py's folder_maps), so
 // only a package that fails a rule differs (a line nobody asks for). A map the launcher's set leaves out (MapSet) keeps
-// its line: the game browser still names the map of a game the player can't join (text only, no files).
+// its line: the game browser still names the map of a game the player can't join (text only, no files). The maps of
+// the mods the setup builds follow (MODMAPS, modLobbyMaps).
 func (s *Setup) lobbyMaps() []localepatch.Map {
 	var out []localepatch.Map
 	fm := s.mapsRead()
 	for _, p := range fm.passing() {
 		out = append(out, localepatch.Map{Name: p.Map.Name, Display: p.Map.Display})
 	}
-	return out
+	return append(out, s.modLobbyMaps(out)...) // MODMAPS: the mods' own maps after them (mods.go)
 }
 
 // stepFolderMaps installs the archive game\Data\zz_<name>.snap of every map in the maps folder (Setup.Maps): the map's
@@ -338,15 +364,35 @@ func (s *Setup) buildFolderMap(copy string, i int) ([]byte, error) {
 	if b, ok := s.maps.built[p.Map.Name]; ok {
 		return b, nil
 	}
+	in, err := s.mapInputs(copy, func(rel string) {
+		if !slices.Contains(s.maps.reads[p.Map.Name], rel) { // the record's check reads it again
+			s.maps.reads[p.Map.Name] = append(s.maps.reads[p.Map.Name], rel)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	b, _, err := mapBuild(p.Map, in, mapc.SharedMesh{}, mapc.Others(s.maps.pkgs, i))
+	if err != nil {
+		return nil, err
+	}
+	s.maps.built[p.Map.Name] = b
+	return b, nil
+}
+
+// mapInputs are a map build's inputs from the copy (mapc.Sources, each the build's own file), with an Archive reader
+// for the shipped textures a baked ground names, checked like the inputs; read (optional) is told each archive it
+// reads that way.
+func (s *Setup) mapInputs(copy string, read func(rel string)) (mapc.Inputs, error) {
 	var bs [][]byte
 	for _, rel := range mapc.Sources {
 		path := filepath.Join(copy, filepath.FromSlash(rel))
 		b, err := os.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("%s (the copy is incomplete)", s.show(path))
+			return mapc.Inputs{}, fmt.Errorf("%s (the copy is incomplete)", s.show(path))
 		}
 		if digest(b) != s.untouched(rel) {
-			return nil, fmt.Errorf("%s is not the untouched file of the build (docs/file_manifest.csv); delete %s "+
+			return mapc.Inputs{}, fmt.Errorf("%s is not the untouched file of the build (docs/file_manifest.csv); delete %s "+
 				"and start again (it is extracted anew)", s.show(path), copy)
 		}
 		bs = append(bs, b)
@@ -366,22 +412,18 @@ func (s *Setup) buildFolderMap(copy string, i int) ([]byte, error) {
 		if digest(b) != s.untouched(rel) {
 			return nil, fmt.Errorf("%s is not the untouched file of the build (docs/file_manifest.csv)", s.show(path))
 		}
-		if !slices.Contains(s.maps.reads[p.Map.Name], rel) { // the record's check reads it again
-			s.maps.reads[p.Map.Name] = append(s.maps.reads[p.Map.Name], rel)
+		if read != nil {
+			read(rel)
 		}
 		return b, nil
 	}
-	b, _, err := mapBuild(p.Map, in, mapc.SharedMesh{}, mapc.Others(s.maps.pkgs, i))
-	if err != nil {
-		return nil, err
-	}
-	s.maps.built[p.Map.Name] = b
-	return b, nil
+	return in, nil
 }
 
 // MapSteps runs the steps of the maps on one copy (the developers' setups call it through server/tools/mapsetup): the
 // MM_Map_v3 archive, the maps folder's archives, the bot profiles with the maps' catalog entries and, for a player
-// copy (client), the create dialog's map list. nil when everything is current or was written, ErrIncomplete
+// copy (client), the create dialog's map list; with Skins and Mods also the skins' and the mods' steps (without them
+// those steps take the skins and mods out again). nil when everything is current or was written, ErrIncomplete
 // otherwise (Bad says why).
 func (s *Setup) MapSteps(copy string, client bool) error {
 	where := "host"
@@ -391,6 +433,7 @@ func (s *Setup) MapSteps(copy string, client bool) error {
 	s.stepMapMM(where+" MM_Map_v3", copy)
 	s.stepFolderMaps(where, copy)
 	s.stepSkinsSet(where, copy) // SKINDIST2: the set, the record removed first when it changes
+	s.stepModsSet(where, copy)  // MOD2: the mods after the maps and skins, the manifest removed first when it changes
 	s.stepBotProfiles(where+" bots", copy)
 	if client {
 		s.stepMatchOptions("bot check box", copy)
@@ -399,5 +442,7 @@ func (s *Setup) MapSteps(copy string, client bool) error {
 		s.stepSkinsFallback(where, copy) // SKINFALL1: a host copy's fallback table, before the record
 		s.stepSkinsRecord(where, copy)
 	}
+	s.stepModsFiles(where, copy)
+	s.stepModsRecord(where, copy) // the manifest, last
 	return s.result()
 }

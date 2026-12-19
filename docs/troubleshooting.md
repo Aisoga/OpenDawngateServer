@@ -7,6 +7,7 @@
 - [Playing over a network](#playing-over-a-network)
 - [Making maps](#making-maps)
 - [Custom skins](#custom-skins)
+- [Mods](#mods)
 - [Reporting a problem](#reporting-a-problem)
 
 ## Starting up
@@ -270,14 +271,14 @@ The line after it says why:
 *not downloaded: … (tried again at your next login to it)* means the transfer failed (a dropped connection, or the server was busy handing out skins); the next login tries again.
 
 **The start says *the game starts now, tried again at the login***
-Before the game starts, `Start-Client.exe` asks the server you played on last for its skins and maps (*asking <server> for its skins and maps before the game starts*). When that doesn't work, it says why on one line and starts the game as before; your login to that server then downloads what is missing (a *System* line in the game says so: *Your game lacks …*), and the next start installs it:
+Before the game starts, `Start-Client.exe` asks the server you played on last for its skins, maps and mods (*asking <server> for its skins, maps and mods before the game starts*; the line names only what it asks for). When that doesn't work, it says why on one line and starts the game as before; your login to that server then downloads what is missing (a *System* line in the game says so: *Your game lacks …*), and the next start installs it:
 
 - *no answer from … within 2s*: the server doesn't run, or your connection to it is down. If it runs again later, just log in.
 - *… presents another tunnel key …*: the server's key isn't the one you trusted. Nothing is downloaded from it; the login screen's list shows KEY CHANGED (*"The server's key has changed since you last played"* above).
 - *… runs version …, this Start-Client is …*: the server runs another release. Update to its release (the login refuses another version too).
-- *its skins and maps took longer than 1m30s*: the downloads were too big or too slow for the start; what arrived in time is installed, the rest comes at the login.
+- *its skins, maps and mods took longer than 1m30s*: the downloads were too big or too slow for the start; what arrived in time is installed, the rest comes at the login.
 
-Nothing is asked of a server whose key you haven't confirmed yet (your first visit), of This PC, or with both `skin_download = off` and `map_download = off` in `Start-Client.ini`.
+Nothing is asked of a server whose key you haven't confirmed yet (your first visit) or of This PC. With both `skin_download = off` and `map_download = off` in `Start-Client.ini` it asks only for the mods.
 
 **My skins are locked, or shaper select offers only a few**
 
@@ -303,6 +304,64 @@ Its start-up log has `WARNING: skin delivery: <name> isn't handed out: <why>`: f
 
 **The Collection's new skin cards have no picture**
 The first start after the skins changed rebuilds the game's picture cache (`Documents\Dawngate\portraits.snap`), about half a minute after the game starts. Close the Collection and open it again after that.
+
+## Mods
+
+**A *System* line: "Your game is created without the mod …"**
+You created a custom game with a mod, but the server made it without the mod; the lobby shows *Mod: none* with the same text. The end of the line says why and what to do:
+
+- *… your game doesn't have it at this server's version. Close the game, switch the mod on in the launcher and press Play.* (or *… Switch the mod on in the launcher and restart the game.*): your game lacks the mod or holds another version of it. In the launcher, switch it on under *Mods* and click **Play**, which downloads and builds it. If its row says *Not available*, see below.
+- *… your game lacks an update it needs. Start the game again with this server's Start-Client.exe, which adds it.*: the mod changes how ability ranks open, which needs a small patch of your game copy. `Start-Client.exe` of the server's release makes it.
+- *… your game didn't report its mods for this session. Start the game again with this server's Start-Client.exe.*: your `Start-Client.exe` is from a release without mods, or it had no game copy at hand when it connected (for example during the map editor's *Test*).
+- *… you are connected without the tunnel, so the server can't check your game. Start the game with this server's Start-Client.exe.*
+- *… it isn't playable on <map>.*: the mod isn't played on that map. Pick one of its maps (the dialog greys the mod on the others).
+- *… this server doesn't offer it.* or *… this server hasn't built it.*: the server's operator has to fix it.
+
+Operators: the log has `game N: created without the mod <id> (…): … (mod check)`.
+
+**"Error Code: 01310004" when you join a game, with a *System* line about a mod**
+The line says why and what to do:
+
+- *You can't join "<game>": your game lacks its mod <title>. Close the game, switch the mod on in the launcher and press Play.*: you started the game from the launcher, and your game lacks the mod or holds another version of it. When the line is too long for the box, it says *this game* instead of the name, or leaves out the mod's title. Switch the mod on under *Mods* and click **Play**, which downloads and builds it.
+- *You can't join "<game>": it plays with the mod <title>, and your game doesn't have it at this server's version. Switch the mod on in the launcher and restart the game.*: the same without a choice made in the launcher.
+- *… and your game lacks an update it needs. Start the game again with this server's Start-Client.exe, which adds it.*
+- *… and your game didn't report its mods for this session. Start the game again with this server's Start-Client.exe.*
+- *… and you are connected without the tunnel, so the server can't check your game. Start the game with this server's Start-Client.exe.*
+- *You can't join "<game>": it plays with the mod <title>, which this server hasn't built.*: the server's operator has to fix it.
+
+Do what it says, then join again. Operators: the log has `joinGame: game N: player P refused: the game plays with the mod <id> and … (mod check)`.
+
+**The CREATE GAME dialog has no *Mod:* line, or a mod is missing from it**
+The dialog lists the mods the server lets a custom game's creator pick that your game holds in the server's version; without any, it has no *Mod:* line. Switch the mod on in the launcher and click **Play**. A grey row, *<title> (not on <map>)*, is a mod the picked map doesn't allow: pick another map first. *No answer from the server: the game is created without a mod.* or *The server refused the mod: the game is created without it.* under the list means the server didn't take the pick; the game is created without a mod.
+
+**A mod's row in the launcher says *Not available***
+The row says why:
+
+- *This mod doesn't build from your game's files on this PC.* or *This mod can't be built to match the server's on this PC.*: your game files or your release differ from the server's. Play with the server's release; tell the operator if it stays.
+- *This mod is bigger than a mod may be, so it isn't downloaded.* or *The server sent this mod in a form Start-Client refuses, so it isn't kept.*: ask the server's operator.
+- *Your mods folder has your own mod by this name. Move that folder out of the mods folder to get the server's.* or *A file in your mods folder has this mod's name. Move it out of the mods folder to get this mod.*: a folder or file you put into `mods` beside `Start-Client.exe` has the mod's id.
+- *Your mods folder keeps as many downloaded mods as it may. Remove one you no longer play to get this one.*: delete a downloaded mod's folder from `mods`.
+- *The download didn't finish. Play tries it again.*, *This mod was refused earlier since Start-Client started. Start Start-Client again to try it once more.* or *This mod couldn't be put into your mods folder. Close what uses that folder, then Play again.*: do what it says.
+- *This mod breaks a rule of the mod format, so it isn't built into your game. Ask the mod's maker.*
+- *Your game holds at most 16 mods at once. Switch one off to build this one.*
+- *This mod clashes with another mod you switched on, so it isn't built into your game. Switch one of the two off.* or *This mod clashes with one of your custom skins, so it isn't built into your game. Switch that skin or this mod off.*
+- *This mod wasn't built into your game this time. Play tries to build it again.*
+
+`Start-Client.exe`'s output has the technical reason (for a refused download, with both versions). A row of your own mod that says *Your own mod, not in the server's version: its games refuse you.* has the server's id but other contents: move your folder out of `mods` to get the server's.
+
+**A mod is left out at the start: a `[skipped] … mods` line**
+The setup of `Start-Server.exe` (`host mods`) or `Start-Client.exe` (`client mods`) builds every mod it should and leaves out one it can't; the others are built all the same. The line says why:
+
+- *the mods folder: left out: mod <id> (…): N rule(s) fail, first: <rule>: …*: the mod breaks a rule of [the mod package format](development/mod-packages.md#the-rules). `modc check` (from the source code) lists every finding.
+- *<id>: its build fails N rule(s), first: …*: the mod doesn't build on the game's files, for example an edit names a shaper the game doesn't have (`shapers.unknown`).
+- *<id>: a copy holds at most 16 mods*.
+- *<id>: its variants' catalog ids collide: …* or *<id>: its bundled map … has the name of a map the mod … brings (rename the map)*: two mods clash; rename one.
+
+**The server doesn't offer a mod, or doesn't hand it out**
+Its start-up log says why, with a `WARNING` line: *mods folder …: mod <id> (…): N rule(s) fail, first: …* (fix the mod), *mod <id> ("…"): none of this server's maps (--map, --custom-maps) is one it allows …* (offer one of its maps), *… its map … has the name or tag of this server's map …* (rename the mod's map), *--custom-mods names <id>, which the mods folder … doesn't offer*, or *mod delivery: <id> isn't handed out: …*. A line *mod <id>: no host copy version …* means the match hosts' copy has no build of it: the `[skipped] host mods` line of the same start says why ([Mods](hosting.md#mods)).
+
+**The lobby says "This game's match host lacks the update the mod … needs" or "… is an older build that can't play the mod …"**
+The match host that would run the game comes from an older release than the server. Operators: update the server and its host machines to the same release.
 
 ## Reporting a problem
 

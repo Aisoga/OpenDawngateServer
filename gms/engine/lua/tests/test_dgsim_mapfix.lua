@@ -14,7 +14,10 @@
 --   - KILLSTACK: Might, Strife and Decay give one stack per kill: a nested hit's event then the outer one on the same
 --     dead target (one stack), a plain kill (one), two targets of one attack (two), the same id dead at a later time
 --     (one more), a second run doesn't wrap twice, and dgsim_mapfix.killStackOnce = false leaves the scripts as
---     shipped (two stacks).
+--     shipped (two stacks);
+--   - ZERIBFLY: Zeri's W sends one butterfly: two casts that both passed CanUse before either Tick ran send one
+--     projectile and pay one cooldown, the next cast after the landing goes through, a second run doesn't wrap twice,
+--     it waits while the table is missing, and dgsim_mapfix.butterflyOnce = false leaves the script as shipped (two).
 -- Prints "N checks, M failed".
 
 local scriptsDir, fixFile = arg[1], arg[2]
@@ -40,7 +43,7 @@ nDescriptors = { IsBuff = 1, IsBasic = 2, IsItem = 4, DoesNotGenerateAbilityUsed
 nAttributeType = { Haste = 1, PhysicalDamageReduction = 2, MovementSpeedPercentIncrease = 3, MovementSpeed = 4,
                    DamageReduction = 5, MaxHealth = 6, Power = 7 }
 nAttributeOp = { kAdd = 1, kPercentChangeBest = 2 }
-nBit = { Or = function(a, b) return a + (b or 0) end }
+nBit = { Or = function(a, b) return (a or 0) + (b or 0) end }
 nUtil = { SPID = function(s) return 'spid:' .. s end, GetAsset = function(s) return s end,
           ToGUID = function(s) return s end }
 nAbility = {
@@ -92,6 +95,25 @@ local function load(name)
   local f = assert(loadfile(scriptsDir .. '/Modifiers/' .. name .. '.lua'))
   f()
 end
+-- ZERIBFLY's world: Zeri's W reads and writes her blackboard, pays its cooldown and sends projectiles
+world.board, world.sent, world.paid = {}, {}, 0
+nAbilityFns.OnProjectileEnd, nAbilityFns.CanUse = 13, 14
+nAbilityCastType, nAbilityInterfaceType, nCooldownType = { Target = 1 }, { CreatureTarget = 1 }, { Manual = 1 }
+nTargetType.AllyPlayers, nTargetType.AllyNPCs = 2, 4
+nPlayerMessageSendType = { ThisPlayer = 1 }
+kNullAsset = ''
+nAbility.PayCooldownAndMana = function() world.paid = world.paid + 1 end
+nAbility.ReleaseAgent = function() end
+nModifier.MarkForDelete = function() end
+nGameObject.IsMoving = function() return false end
+nGameObject.SetAnimationState = function() end
+nGameObject.ValidateFriendlyTarget = function() return true end
+nThread.WaitForAllProjectilesToEnd = function() end
+local function boardGet(_, key) return world.board[key] end
+local function boardSet(_, key, value) world.board[key] = value end
+nAgent = { GetBlackboardData_Bool = function(o, key) return boardGet(o, key) == true end,
+           GetBlackboardData_GUID = boardGet, SetBlackboardData_Bool = boardSet, SetBlackboardData_GUID = boardSet }
+local function loadW() assert(loadfile(scriptsDir .. '/Abilities/ability_Artist_W_Shred.lua'))() end
 local function reset() world.requests = {} world.removed = {} end
 
 local function blueUse(descriptors)
@@ -121,6 +143,7 @@ local KILL = { { 'modifier_Item_Legendary_OnLastHit_PermanentPowerHealthCapped',
                { 'modifier_Item_Legendary_OnLastHit_PermanentPowerHealth', 'Strife' },
                { 'modifier_Item_Legendary_OnLastHit_PermanentPowerHealthCapped_Decay', 'Decay' } }
 for _, k in ipairs(KILL) do load(k[1]) end
+loadW()
 check(blueUse(0) == 'spid:modifier_MM_BlueBuff_BonusHaste', 'the script as shipped requests the missing name')
 check(orangeHit(0) == 'spid:modifier_MM_OrangeBuff_DamageReduction', 'the Orange script as shipped')
 check(recallUse('ability_Item_Ward') == false, 'recall as shipped ends on a ward')
@@ -141,7 +164,8 @@ check(s:find('modifier_MM_regenSpeed handle: applied', 1, true) ~= nil, 'regenSp
 check(s:find('modifier_returntobase ward: applied', 1, true) ~= nil, 'recallWard applied: ' .. s)
 check(s:find('one stack per kill: Might applied, Strife applied, Decay applied', 1, true) ~= nil,
       'one stack per kill applied: ' .. s)
-check(s:find('dgsim_mapfix 3: ', 1, true) == 1, 'the state line names version 3: ' .. s)
+check(s:find('one butterfly: applied', 1, true) ~= nil, 'one butterfly applied: ' .. s)
+check(s:find('dgsim_mapfix 4: ', 1, true) == 1, 'the state line names version 4: ' .. s)
 check(blueUse(0) == 'spid:modifier_Jungle_BlueBuff_BonusHaste', 'an ability use requests the SM sibling')
 check(blueUse(nDescriptors.IsBasic) == nil, 'a basic attack requests nothing')
 check(blueUse(nDescriptors.IsItem) == nil, 'an item requests nothing')
@@ -236,12 +260,12 @@ check(s:find('ward keeps recall off', 1, true) ~= nil, 'the default: the ward of
 check(s:find('bonusHasteMod -> modifier_Jungle_BlueBuff_BonusHaste: applied', 1, true) ~= nil,
       'the default: MM on: ' .. s)
 check(recallUse('ability_Item_Ward') == false, 'the default: the recall ends on a ward')
--- all three off
-dgsim_mapfix = { wanted = false, wardKeepsRecall = false, killStackOnce = false }
+-- all four off
+dgsim_mapfix = { wanted = false, wardKeepsRecall = false, killStackOnce = false, butterflyOnce = false }
 load('modifier_MM_BlueBuff')
 load('modifier_returntobase')
 s = dofile(fixFile)
-check(s == 'dgsim_mapfix 3: fix-ups off', 'all off: ' .. s)
+check(s == 'dgsim_mapfix 4: fix-ups off', 'all off: ' .. s)
 check(modifier_MM_BlueBuff.bonusHasteMod == 'spid:modifier_MM_BlueBuff_BonusHaste', 'both off leave the field')
 check(recallUse('ability_Item_Ward') == false, 'both off leave modifier_returntobase alone')
 
@@ -318,12 +342,78 @@ for _, k in ipairs(KILL) do load(k[1]) end
 s = dofile(fixFile)
 check(s:find('one stack per kill off', 1, true) ~= nil, 'off: ' .. s)
 killCases('off', 2)
--- only the kill fix on: MM's and the ward's off
-dgsim_mapfix = { wanted = false, wardKeepsRecall = false }
+-- only the kill fix on: MM's, the ward's and the butterfly's off
+dgsim_mapfix = { wanted = false, wardKeepsRecall = false, butterflyOnce = false }
 for _, k in ipairs(KILL) do load(k[1]) end
 s = dofile(fixFile)
-check(s == 'dgsim_mapfix 3: MM_Map_v3 fix-ups off; ward keeps recall off; one stack per kill: Might applied, Strife '
-      .. 'applied, Decay applied', 'only the kill fix: ' .. s)
+check(s == 'dgsim_mapfix 4: MM_Map_v3 fix-ups off; ward keeps recall off; one stack per kill: Might applied, Strife '
+      .. 'applied, Decay applied; one butterfly off', 'only the kill fix: ' .. s)
 killCases('alone', 1)
+
+-- ---- 8. one butterfly (ZERIBFLY) ---------------------------------------------------------------------------------------
+-- The engine asks CanUse when the W is requested and runs the cast's Tick later, so two requests before the first Tick
+-- both pass. Zeri is 77, her allies 81 and 82; the butterfly starts on her.
+local HOLDER, OBJECT, FLIGHT = 'spid:wHolder', 'spid:wObject', 'spid:inFlight'
+nProjectile.SpawnHomingProjectile = function(_, p) world.sent[#world.sent + 1] = p return 1 end
+local function castOn(target) return { myObjectID = 77, myTeam = 1, myTargetID = target, snapshot = 1, rank = 1 } end
+local function canUse(p) return ability_Artist_W_Shred[nAbilityFns.CanUse](p) == true end
+local function tick(p) return ability_Artist_W_Shred[nAbilityFns.Tick](p) end
+-- the projectile lands; modifier_Artist_W_StatShare's Activate on the new holder clears the flag
+local function land(p)
+  ability_Artist_W_Shred[nAbilityFns.OnProjectileEnd](p)
+  world.board[FLIGHT] = false
+end
+local function butterflyCases(label, want)
+  world.board = { [HOLDER] = 77, [OBJECT] = kObjIDNone, [FLIGHT] = false }
+  world.sent, world.paid = {}, 0
+  local far, near = castOn(81), castOn(82)  -- the end of a walk-up to 81, and a W clicked on 82
+  check(canUse(far) and canUse(near), label .. ': both casts pass CanUse before either Tick ran')
+  tick(far)
+  tick(near)
+  check(#world.sent == want and world.paid == want, label .. ': ' .. want .. ' butterflies sent and cooldowns paid, got ' ..
+        #world.sent .. ' and ' .. world.paid)
+  check(world.sent[1] == far, label .. ': the cast that ran first keeps its butterfly')
+  check(not canUse(castOn(82)), label .. ': no W while the butterfly is in the air')
+  for _, p in ipairs(world.sent) do land(p) end
+  -- an ordinary cast afterwards goes through as shipped
+  local to = world.board[HOLDER] == 81 and 82 or 81
+  world.sent, world.paid = {}, 0
+  local later = castOn(to)
+  check(canUse(later), label .. ': the W is usable again after the landing')
+  tick(later)
+  check(#world.sent == 1 and world.sent[1] == later and world.paid == 1, label .. ': an ordinary cast sends its butterfly')
+  land(later)
+  check(world.board[HOLDER] == to, label .. ': the butterfly is on the new ally')
+end
+-- the default: on
+dgsim_mapfix = nil
+loadW()
+s = dofile(fixFile)
+check(s:find('one butterfly: applied', 1, true) ~= nil, 'butterfly, default on: ' .. s)
+butterflyCases('butterfly on', 1)
+check(dgsim_mapfix.butterflySkips == 1, 'butterflySkips counts the cast ended: ' .. tostring(dgsim_mapfix.butterflySkips))
+-- a second run over the same table (a new dgsim_mapfix table) wraps the script's own Tick again, not the wrapper
+dgsim_mapfix = nil
+s = dofile(fixFile)
+check(s:find('one butterfly: applied', 1, true) ~= nil, 'butterfly, second run: ' .. s)
+butterflyCases('butterfly, second run', 1)
+check(dgsim_mapfix.butterflySkips == 1, 'second run: one skip, not two: ' .. tostring(dgsim_mapfix.butterflySkips))
+-- the table not loaded yet: waiting, then applied
+dgsim_mapfix = nil
+ability_Artist_W_Shred = nil
+s = dofile(fixFile)
+check(s:find('one butterfly: waiting', 1, true) ~= nil and s:find('pending 1', 1, true) ~= nil,
+      'waits for ability_Artist_W_Shred: ' .. s)
+loadW()
+s = dgsim_mapfix.Apply()
+check(s:find('one butterfly: applied', 1, true) ~= nil and s:find('pending', 1, true) == nil,
+      'applies once ability_Artist_W_Shred is loaded: ' .. s)
+butterflyCases('butterfly, loaded later', 1)
+-- off ([host] butterfly_once=0): the script as shipped, two butterflies
+dgsim_mapfix = { butterflyOnce = false }
+loadW()
+s = dofile(fixFile)
+check(s:find('one butterfly off', 1, true) ~= nil, 'butterfly off: ' .. s)
+butterflyCases('butterfly off', 2)
 
 print(checks .. ' checks, ' .. failed .. ' failed')

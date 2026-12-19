@@ -59,6 +59,7 @@
 #include "mapfix.h"
 #include "maprules.h"
 #include "match.h"
+#include "mods.h"
 #include "matchstats_sources.h"
 #include "passives.h"
 #include "matchrec.h"
@@ -640,6 +641,7 @@ void TickMatch() {
   if (GmsHostActive()) banter::Tick(g_sim, match::MatchSeconds());  // D11b: the meeting banter (banter.h)
 }
 void MatchLevelStarted() {
+  mods::OnLevelStarted(g_sim);  // MOD5b: the outside references and the script keys, before the bots' Lua and mapfix
   match::OnLevelStarted(g_sim);
   bots::OnLevelStarted(g_sim);  // D6a: Tuning.BotPlan, the lanes (the director's splines), dgsim_bots_api.lua
   mapfix::OnLevelStarted(g_sim);  // MAPLUA: MM_Map_v3's script fix-ups (dgsim_mapfix.lua), MM's base regen (opt-in)
@@ -825,6 +827,8 @@ void Stats(unsigned now, bool histo) {
       maprules::FormatStats(mr, sizeof mr);
       Log("stats maprules: %s", mr);
     }
+    char m0[600];
+    if (mods::FormatStats(m0, sizeof m0)) Log("stats mods: %s", m0);  // MOD5b
     char bs[3000];
     bots::FormatStats(bs, sizeof bs);
     Log("stats bots: %s", bs);
@@ -1231,6 +1235,15 @@ void Drive() {
         if (game.levelFlags) g_cfg.flags = static_cast<unsigned>(game.levelFlags);
         Log("createGame: level %s, seed %u, level flags %08X, game id %lld", g_cfg.level, g_cfg.seed, g_cfg.flags,
             static_cast<long long>(game.gameId));
+      }
+      // MOD5b: createGame's mod (none: nothing happens): the host's build must match the server's, else the create
+      // fails as a level load does (fatal, no retry) and nothing is played; the variant Level replaces createGame's
+      {
+        std::string why;
+        if (!mods::Start(g_cfg.level, sizeof g_cfg.level, &why) && hostctl::Active()) {
+          hostctl::ReportError(dggms::control::kErrLevelLoad, why, true);
+          hostctl::Exit(2, why.c_str());
+        }
       }
       Log("phase 2: level %s", g_cfg.level);
       bool ok = WithServerSim("level", StepLevel) && g_level;

@@ -158,6 +158,16 @@ type Setup struct {
 	// SkinSet is the set of Skins' packages to build, in the five-skin cap's order (skinset.ForServer for Start-Server
 	// and its host machines, skinset.ForPlayer for Start-Client and This PC); nil: every package of Skins by name.
 	SkinSet *skinset.Selection
+	// Mods is a folder of mod packages (a sub-folder mods\<id> each, setup/modc; mapsetup --mods <dir>): every
+	// package is checked and compiled against the copy's own files after its maps and skins (mods.go): the variant
+	// records into the bot profiles' archive, the extra files into game\Data and the copy's manifest
+	// game\DG_Mods.txt. "" (no mods): the steps take them out again. A package that fails a rule or its build is
+	// left out with a SKIPPED line.
+	Mods string
+	// ModSet is the set of Mods' packages to build (MOD6: a player copy's mods switched on in the launcher, the
+	// delivered ones of its server and the player's own; mods_select.go); nil: every package of Mods. A mod the copy
+	// holds that the set leaves out is taken out again.
+	ModSet *ModSelection
 
 	// MapSet is the launcher's choice of the maps folder's packages for one server (mapset.go): only these are built,
 	// the archive of every other map the setup put into the copy is removed, the copy's maps record names them, and a
@@ -187,6 +197,7 @@ type Setup struct {
 	prog    progress
 
 	skinBuilds map[string]*skinBuild // the custom skins' build per copy (customskins.go)
+	modBuilds  map[string]*modsBuild // the mods' build per copy (mods.go)
 	stoppable  bool                  // Client runs: Stop is asked
 }
 
@@ -367,6 +378,7 @@ func (s *Setup) Server(o ServerOptions) error {
 		s.stepConfig("client config", s.ClientCopy(), o.Address)
 		s.stepLocale("client texts", s.ClientCopy(), o.Address)
 		s.stepSkinsSet("client", s.ClientCopy())
+		s.stepModsSet("client", s.ClientCopy())
 		s.stepBotProfiles("client bots", s.ClientCopy())
 		s.stepHalloween("halloween", s.ClientCopy())
 		s.stepBuffIcons("buff icons", s.ClientCopy())
@@ -374,17 +386,22 @@ func (s *Setup) Server(o ServerOptions) error {
 		s.stepMapMM("client MM_Map_v3", s.ClientCopy())
 		s.stepFolderMaps("client", s.ClientCopy())
 		s.stepPlayerSkins("client", s.ClientCopy())
+		s.stepModsFiles("client", s.ClientCopy())
+		s.stepModsRecord("client", s.ClientCopy())
 	}
 	host := s.ensureCopy("host copy", s.HostCopy(), hostExempt) || (s.Check && isDir(s.HostCopy()))
 	patched := false
 	if host {
 		s.stepSkinsSet("host", s.HostCopy())
+		s.stepModsSet("host", s.HostCopy())
 		s.stepBotProfiles("host bots", s.HostCopy())
 		s.stepSkinsFallback("host", s.HostCopy()) // SKINFALL1: the fallback table, before the record
 		s.stepSkinsRecord("host", s.HostCopy())
 		s.stepRoleVim("host role vim tooltip", s.HostCopy(), false)
 		s.stepMapMM("host MM_Map_v3", s.HostCopy())
 		s.stepFolderMaps("host", s.HostCopy())
+		s.stepModsFiles("host", s.HostCopy())
+		s.stepModsRecord("host", s.HostCopy())
 		exe := false
 		if modulus != nil {
 			exe = s.stepExe("host exe", s.HostCopy(), modulus, hostOptions, exepatch.HostKeys)
@@ -447,6 +464,7 @@ func (s *Setup) Client(server string, ca []byte) (err error) {
 		s.stepConfig("client config", s.ClientCopy(), server)
 		s.stepLocale("client texts", s.ClientCopy(), server)
 		s.stepSkinsSet("client", s.ClientCopy())
+		s.stepModsSet("client", s.ClientCopy())
 		s.stepBotProfiles("client bots", s.ClientCopy())
 		s.stepHalloween("halloween", s.ClientCopy())
 		s.stepBuffIcons("buff icons", s.ClientCopy())
@@ -454,6 +472,8 @@ func (s *Setup) Client(server string, ca []byte) (err error) {
 		s.stepMapMM("client MM_Map_v3", s.ClientCopy())
 		s.stepFolderMaps("client", s.ClientCopy())
 		s.stepPlayerSkins("client", s.ClientCopy())
+		s.stepModsFiles("client", s.ClientCopy())
+		s.stepModsRecord("client", s.ClientCopy())
 		s.stepMatchOptions("bot check box", s.ClientCopy())
 		s.stepChatRooms("chat rooms", s.ClientCopy())
 		s.stepAfterAction("after action review", s.ClientCopy(), server)

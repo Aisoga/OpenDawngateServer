@@ -9,6 +9,7 @@
 #include "game.h"
 #include "host/host.h"
 #include "log.h"
+#include "mods.h"
 
 using namespace game;
 
@@ -228,14 +229,15 @@ int SehRenew(void* sim, unsigned index, std::uint32_t passive, std::uint32_t* cr
   __try {
     int rc = 0;
     for (const Renewal& e : kRenewals) {
-      if (e.passive != passive) continue;
+      if (e.passive != mods::BaseKey(passive)) continue;  // MOD5b: a variant passive is its base's (no mod: as is)
+      const std::uint32_t modKey = mods::VariantKey(e.modifier);  // and its modifier the variant it requests
       void* player = GetPlayerByIndex(sim, index);
       if (!player) return 0;
       *creatureId = Field<std::uint32_t>(player, player::kCurrentCreature);
       void* creature = *creatureId ? GetObjectById(*creatureId) : nullptr;
-      void* st = FindStaticAbility(e.modifier);
+      void* st = FindStaticAbility(modKey);
       if (!creature || !st || CreatureHasLiveInstance(creature, st)) return 0;
-      *modifier = ActivateFromDefinition(e.modifier, *creatureId, *creatureId, 0, 1, 0.f, 0.f, 0.f, 0);
+      *modifier = ActivateFromDefinition(modKey, *creatureId, *creatureId, 0, 1, 0.f, 0.f, 0.f, 0);
       rc = *modifier ? 1 : -1;
     }
     return rc;
@@ -274,6 +276,7 @@ void* FindLiveInstance(void* creature, void* staticAbility) {
 
 // 1 woken, 2 it was awake (nothing done), 0 not on the list (or no creature, instance or thread), -2 exception.
 bool WakesAtRespawn(std::uint32_t passive) {
+  passive = mods::BaseKey(passive);  // MOD5b: a variant passive is its base's (no mod: as is)
   for (std::uint32_t g : kWakeAtRespawn)
     if (g == passive) return true;
   return false;

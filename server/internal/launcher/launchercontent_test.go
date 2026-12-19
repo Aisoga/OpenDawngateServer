@@ -562,10 +562,10 @@ func TestContentProgressInBetween(t *testing.T) {
 	e := &contentEngine{servers: map[string]*serverContent{"a": {}}}
 	titles := map[string]string{"map:CM_Ring": "Test Ring", "skin:kindra_kit": "Kindra Kit"}
 	mapGet := progressGetter(get, mapdist.PackagePrefix, func(tag string, done, size int64) {
-		e.progress("map", tag, titles["map:"+tag], done, size)
+		e.progress("map", tag, tag, titles["map:"+tag], done, size)
 	})
 	skinGet := progressGetter(get, skindist.PackagePrefix, func(skin string, done, size int64) {
-		e.progress("skin", skin, titles["skin:"+skin], done, size)
+		e.progress("skin", skin, skin, titles["skin:"+skin], done, size)
 	})
 	shown := func(kind string) pageDownload {
 		t.Helper()

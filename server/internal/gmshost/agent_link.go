@@ -33,6 +33,10 @@ type AgentLink struct {
 	// Skins, when set, gives this machine's host copy's custom skins with their versions (SKINHOSTM, skins.go:
 	// OfferSkins of the copy's setup record), asked at each registration; nil or an empty list: it holds none.
 	Skins func() []OfferedSkin
+	// Mods, when set, gives this machine's host copy's mods with their builds' versions (MOD4, mods.go), asked at each
+	// registration; nil or an empty list: it holds none (a game with a mod never runs here). Its source is MOD2's
+	// (dgserver/modsources.go names the wiring point).
+	Mods func() []OfferedMod
 	// SharedIPs replaces net_limit_shared_ips in the main server's host options: the address this machine's hosts
 	// see every player at ("" = the main server's value stays).
 	SharedIPs string
@@ -243,6 +247,13 @@ func (a *Agent) serveLink(ctx context.Context) error {
 		if err := checkOfferedSkins(offer.Skins); err != nil {
 			a.Log.Logf(agentWho, "this host copy's custom skins not named (%v): the main server counts none here", err)
 			offer.Skins = nil
+		}
+	}
+	if a.Link.Mods != nil { // MOD4: not in the proof (mods.go)
+		offer.Mods = a.Link.Mods()
+		if err := checkOfferedMods(offer.Mods); err != nil {
+			a.Log.Logf(agentWho, "this host copy's mods not named (%v): the main server counts none here", err)
+			offer.Mods = nil
 		}
 	}
 	if err := l.send(offer); err != nil {

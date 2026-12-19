@@ -13,6 +13,7 @@
 #include "game.h"
 #include "log.h"
 #include "matchstats.h"
+#include "mods.h"
 
 using namespace game;
 namespace st = gms::stats;
@@ -100,7 +101,7 @@ bool SehWard(void* instance, std::uint32_t* guid, int* seat, const char** name) 
   __try {
     char* stat = Field<char*>(instance, inst::kStatic);
     if (!stat) return false;
-    *guid = Field<std::uint32_t>(stat, kStaticGuid);
+    *guid = mods::BaseKey(Field<std::uint32_t>(stat, kStaticGuid));  // MOD5b: a variant ward is its base's
     if (!st::IsWardAbility(*guid)) return true;
     const char* n = *reinterpret_cast<const char**>(stat);
     *name = n ? n : "?";

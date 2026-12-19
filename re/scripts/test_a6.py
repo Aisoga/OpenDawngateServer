@@ -104,7 +104,8 @@ class LanePatchTest(unittest.TestCase):
             "raknet_loopback": "127.0.0.2", "ca_sha256": pc.hashlib.sha256(MODULUS).hexdigest()[:16], "ca_flag": "0",
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on", "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
-            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on"})
+            "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
+            "rankgate": "on", "rankpips": "on"})
         a = pc.describe(self.lane_a)
         self.assertEqual((a["redirector"], a["bind"], a["appdata"], a["documents"], a["raknet_loopback"]),
                          ("127.0.0.1", "127.0.0.1", "DawngateData", "Dawngate", "127.0.0.1"))

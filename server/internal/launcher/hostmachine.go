@@ -497,7 +497,7 @@ func runHostMachine(o IO, cfg Config, r hostMachineRun) int {
 		fmt.Fprintf(o.Out, "Checking the setup (the first start sets everything up: about a minute and %s):\n", size)
 	}
 	s := &setup.Setup{Layout: l, Out: o.Out, Live: o.Live, Check: r.check, FindZip: zipFinder(o, r.in, zipConf, sources), HostFiles: files,
-		Manifest: manifest, Maps: MapsDir(o.ExeDir)}
+		Manifest: manifest, Maps: MapsDir(o.ExeDir), Mods: ServerModsDir(o.ExeDir)} // MOD6: the operator's copy of the mods
 	// custom_skins: the same packages as the main server's skins folder (the operator copies them, as maps)
 	skinsDir, skinSel, err := HostMachineSkinSetup(cfg, o.ExeDir)
 	if err != nil {

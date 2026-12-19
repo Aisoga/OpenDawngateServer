@@ -27,6 +27,7 @@ import (
 	"dawngate/server/internal/limits"
 	"dawngate/server/internal/logging"
 	"dawngate/server/internal/matchmaker"
+	"dawngate/server/internal/mods"
 	"dawngate/server/internal/progress"
 	"dawngate/server/internal/rules"
 	"dawngate/server/internal/setup/skinset"
@@ -206,6 +207,15 @@ type Server struct {
 	// TestRules are every new custom game's starting rules (dgserver --test-rules, a test aid: rules without the lobby's
 	// panel); nil = the standard game. lobbyrules.go.
 	TestRules *rules.Combination
+	// MOD4 (modguard.go): Mods are the offered mods (dgserver --mods: the mods folder's packages that passed modc's
+	// checks and allow one of the server's maps; those --custom-mods names have Custom set), TestMod the mod every
+	// custom and practice game gets (--test-mod, a test aid; nil: none), ModVersions what each client said it holds
+	// (nil: nothing; dgserver/modsources.go)
+	Mods        []*mods.PlayableMod
+	TestMod     *mods.PlayableMod
+	ModVersions mods.ModVersions
+	picks       createPicks // the create dialog's mod picks (modcreate.go)
+	modTrust    modTrustLog // the --trust-maps lines logged per game (modguard.go)
 	// RulePresets are the operator's presets beside the built-in ones (dgserver --rule-presets, Start-Server.ini's
 	// rule_presets; nil: the built-in ones only), DefaultRules a preset's id every custom game's lobby starts with on a
 	// map that suggests none (--default-rules; "" = the standard game). RULES6, lobbypreset.go.

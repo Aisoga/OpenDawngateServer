@@ -29,7 +29,8 @@ type MapRules struct {
 // Empty reports whether r sets nothing (a nil r too).
 func (r *MapRules) Empty() bool { return r == nil || *r == MapRules{} }
 
-// gameFor is the createGame the match's host gets: its MapRules only for a host that names FeatureMapRules (else
+// gameFor is the createGame the match's host gets: its Mod only for a host that names FeatureMods (MOD4, mods.go;
+// else left out, with a log line), its MapRules only for a host that names FeatureMapRules (else
 // left out, with a log line), their Bindings only for one that names FeatureMapRules2 (WINBIND-B; else left out, with
 // a log line), and none when they set nothing.
 func (m *Manager) gameFor(mt *Match, who string) CreateGame {
@@ -46,6 +47,7 @@ func (m *Manager) gameFor(mt *Match, who string) CreateGame {
 			"can't pause", mt.ID, FeaturePause)
 		g.Pause = nil
 	}
+	g.Mod = m.modFor(mt, g.Mod, who) // MOD4: only to a host that names the feature (mods.go)
 	if g.MapRules.Empty() {
 		g.MapRules = nil
 		return g

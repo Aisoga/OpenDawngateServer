@@ -1,0 +1,5134 @@
+{
+ "format": 1,
+ "id": "tm_bad",
+ "title": "Bad",
+ "abilities": {
+  "exceptions": [
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t0",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t2",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t3",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t4",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t5",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t6",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t7",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t8",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t9",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t10",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t11",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t12",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t13",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t14",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t15",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t16",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t17",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t18",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t19",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t20",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t21",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t22",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t23",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t24",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t25",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t26",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t27",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t28",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t29",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t30",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t31",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t32",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t33",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t34",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t35",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t36",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t37",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t38",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t39",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t40",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t41",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t42",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t43",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t44",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t45",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t46",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t47",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t48",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t49",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t50",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t51",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t52",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t53",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t54",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t55",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t56",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t57",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t58",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t59",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t60",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t61",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t62",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t63",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t64",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t65",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t66",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t67",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t68",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t69",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t70",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t71",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t72",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t73",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t74",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t75",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t76",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t77",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t78",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t79",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t80",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t81",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t82",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t83",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t84",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t85",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t86",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t87",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t88",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t89",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t90",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t91",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t92",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t93",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t94",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t95",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t96",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t97",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t98",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t99",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t100",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t101",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t102",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t103",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t104",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t105",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t106",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t107",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t108",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t109",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t110",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t111",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t112",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t113",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t114",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t115",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t116",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t117",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t118",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t119",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t120",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t121",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t122",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t123",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t124",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t125",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t126",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t127",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t128",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t129",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t130",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t131",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t132",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t133",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t134",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t135",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t136",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t137",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t138",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t139",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t140",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t141",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t142",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t143",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t144",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t145",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t146",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t147",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t148",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t149",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t150",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t151",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t152",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t153",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t154",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t155",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t156",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t157",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t158",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t159",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t160",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t161",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t162",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t163",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t164",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t165",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t166",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t167",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t168",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t169",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t170",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t171",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t172",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t173",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t174",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t175",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t176",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t177",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t178",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t179",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t180",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t181",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t182",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t183",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t184",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t185",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t186",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t187",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t188",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t189",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t190",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t191",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t192",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t193",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t194",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t195",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t196",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t197",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t198",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t199",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t200",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t201",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t202",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t203",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t204",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t205",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t206",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t207",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t208",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t209",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t210",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t211",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t212",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t213",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t214",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t215",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t216",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t217",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t218",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t219",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t220",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t221",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t222",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t223",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t224",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t225",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t226",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t227",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t228",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t229",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t230",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t231",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t232",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t233",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t234",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t235",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t236",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t237",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t238",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t239",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t240",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t241",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t242",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t243",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t244",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t245",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t246",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t247",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t248",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t249",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t250",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t251",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t252",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t253",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t254",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t255",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t256",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t257",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t258",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t259",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t260",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t261",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t262",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t263",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t264",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t265",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t266",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t267",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t268",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t269",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t270",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t271",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t272",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t273",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t274",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t275",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t276",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t277",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t278",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t279",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t280",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t281",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t282",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t283",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t284",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t285",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t286",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t287",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t288",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t289",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t290",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t291",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t292",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t293",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t294",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t295",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t296",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t297",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t298",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t299",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t300",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t301",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t302",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t303",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t304",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t305",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t306",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t307",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t308",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t309",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t310",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t311",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t312",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t313",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t314",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t315",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t316",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t317",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t318",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t319",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t320",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t321",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t322",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t323",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t324",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t325",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t326",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t327",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t328",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t329",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t330",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t331",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t332",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t333",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t334",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t335",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t336",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t337",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t338",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t339",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t340",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t341",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t342",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t343",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t344",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t345",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t346",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t347",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t348",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t349",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t350",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t351",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t352",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t353",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t354",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t355",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t356",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t357",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t358",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t359",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t360",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t361",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t362",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t363",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t364",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t365",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t366",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t367",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t368",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t369",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t370",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t371",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t372",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t373",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t374",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t375",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t376",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t377",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t378",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t379",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t380",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t381",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t382",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t383",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t384",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t385",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t386",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t387",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t388",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t389",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t390",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t391",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t392",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t393",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t394",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t395",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t396",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t397",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t398",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t399",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t400",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t401",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t402",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t403",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t404",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t405",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t406",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t407",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t408",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t409",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t410",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t411",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t412",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t413",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t414",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t415",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t416",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t417",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t418",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t419",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t420",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t421",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t422",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t423",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t424",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t425",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t426",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t427",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t428",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t429",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t430",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t431",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t432",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t433",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t434",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t435",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t436",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t437",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t438",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t439",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t440",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t441",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t442",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t443",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t444",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t445",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t446",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t447",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t448",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t449",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t450",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t451",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t452",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t453",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t454",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t455",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t456",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t457",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t458",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t459",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t460",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t461",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t462",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t463",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t464",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t465",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t466",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t467",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t468",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t469",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t470",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t471",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t472",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t473",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t474",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t475",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t476",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t477",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t478",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t479",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t480",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t481",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t482",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t483",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t484",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t485",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t486",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t487",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t488",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t489",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t490",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t491",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t492",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t493",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t494",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t495",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t496",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t497",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t498",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t499",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t500",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t501",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t502",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t503",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t504",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t505",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t506",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t507",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t508",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t509",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t510",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t511",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t512",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t513",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t514",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t515",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t516",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t517",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t518",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t519",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t520",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t521",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t522",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t523",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t524",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t525",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t526",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t527",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t528",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t529",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t530",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t531",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t532",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t533",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t534",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t535",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t536",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t537",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t538",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t539",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t540",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t541",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t542",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t543",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t544",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t545",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t546",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t547",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t548",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t549",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t550",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t551",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t552",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t553",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t554",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t555",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t556",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t557",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t558",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t559",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t560",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t561",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t562",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t563",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t564",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t565",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t566",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t567",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t568",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t569",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t570",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t571",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t572",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t573",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t574",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t575",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t576",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t577",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t578",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t579",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t580",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t581",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t582",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t583",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t584",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t585",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t586",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t587",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t588",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t589",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t590",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t591",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t592",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t593",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t594",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t595",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t596",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t597",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t598",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t599",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t600",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t601",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t602",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t603",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t604",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t605",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t606",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t607",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t608",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t609",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t610",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t611",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t612",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t613",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t614",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t615",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t616",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t617",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t618",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t619",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t620",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t621",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t622",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t623",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t624",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t625",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t626",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t627",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t628",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t629",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t630",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t631",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t632",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t633",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t634",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t635",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t636",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t637",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t638",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t639",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t640",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t641",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t642",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t643",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t644",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t645",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t646",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t647",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t648",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t649",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t650",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t651",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t652",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t653",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t654",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t655",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t656",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t657",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t658",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t659",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t660",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t661",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t662",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t663",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t664",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t665",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t666",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t667",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t668",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t669",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t670",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t671",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t672",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t673",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t674",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t675",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t676",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t677",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t678",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t679",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t680",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t681",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t682",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t683",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t684",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t685",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t686",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t687",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t688",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t689",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t690",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t691",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t692",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t693",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t694",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t695",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t696",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t697",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t698",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t699",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t700",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t701",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t702",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t703",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t704",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t705",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t706",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t707",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t708",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t709",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t710",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t711",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t712",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t713",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t714",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t715",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t716",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t717",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t718",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t719",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t720",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t721",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t722",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t723",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t724",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t725",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t726",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t727",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t728",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t729",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t730",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t731",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t732",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t733",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t734",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t735",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t736",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t737",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t738",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t739",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t740",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t741",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t742",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t743",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t744",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t745",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t746",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t747",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t748",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t749",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t750",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t751",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t752",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t753",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t754",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t755",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t756",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t757",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t758",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t759",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t760",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t761",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t762",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t763",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t764",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t765",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t766",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t767",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t768",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t769",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t770",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t771",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t772",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t773",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t774",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t775",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t776",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t777",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t778",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t779",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t780",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t781",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t782",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t783",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t784",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t785",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t786",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t787",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t788",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t789",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t790",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t791",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t792",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t793",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t794",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t795",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t796",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t797",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t798",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t799",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t800",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t801",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t802",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t803",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t804",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t805",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t806",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t807",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t808",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t809",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t810",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t811",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t812",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t813",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t814",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t815",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t816",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t817",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t818",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t819",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t820",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t821",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t822",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t823",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t824",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t825",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t826",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t827",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t828",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t829",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t830",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t831",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t832",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t833",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t834",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t835",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t836",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t837",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t838",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t839",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t840",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t841",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t842",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t843",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t844",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t845",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t846",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t847",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t848",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t849",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t850",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t851",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t852",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t853",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t854",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t855",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t856",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t857",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t858",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t859",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t860",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t861",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t862",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t863",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t864",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t865",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t866",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t867",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t868",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t869",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t870",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t871",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t872",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t873",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t874",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t875",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t876",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t877",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t878",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t879",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t880",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t881",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t882",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t883",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t884",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t885",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t886",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t887",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t888",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t889",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t890",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t891",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t892",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t893",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t894",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t895",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t896",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t897",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t898",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t899",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t900",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t901",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t902",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t903",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t904",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t905",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t906",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t907",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t908",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t909",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t910",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t911",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t912",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t913",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t914",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t915",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t916",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t917",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t918",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t919",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t920",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t921",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t922",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t923",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t924",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t925",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t926",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t927",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t928",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t929",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t930",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t931",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t932",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t933",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t934",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t935",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t936",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t937",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t938",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t939",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t940",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t941",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t942",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t943",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t944",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t945",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t946",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t947",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t948",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t949",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t950",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t951",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t952",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t953",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t954",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t955",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t956",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t957",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t958",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t959",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t960",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t961",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t962",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t963",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t964",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t965",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t966",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t967",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t968",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t969",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t970",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t971",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t972",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t973",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t974",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t975",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t976",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t977",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t978",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t979",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t980",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t981",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t982",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t983",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t984",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t985",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t986",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t987",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t988",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t989",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t990",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t991",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t992",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t993",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t994",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t995",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t996",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t997",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t998",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t999",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1000",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1001",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1002",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1003",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1004",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1005",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1006",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1007",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1008",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1009",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1010",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1011",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1012",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1013",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1014",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1015",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1016",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1017",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1018",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1019",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1020",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1021",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1022",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1023",
+    "keep": true
+   },
+   {
+    "script": "ability_Alpha_Q_SoulTear",
+    "table": "t1024",
+    "keep": true
+   }
+  ]
+ }
+}

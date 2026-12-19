@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"dawngate/server/internal/gmshost"
+	"dawngate/server/internal/mods"
 	"dawngate/server/internal/progress"
 	"dawngate/server/internal/store"
 	"dawngate/server/internal/tdf"
@@ -192,6 +193,11 @@ type hostedGame struct {
 	mapRules MapRules
 	mapHost  bool
 	mapHost2 bool
+	// MOD4 (modguard.go): the game's mod (nil: classic), fixed at its creation, and whether its match host plays it (its
+	// hello names gmshost.FeatureMods) and has rankgate (gmshost.FeatureRankGate); set at gameReady
+	mod         *mods.PlayableMod
+	modHost     bool
+	modRankGate bool
 	// the match's System line with its rules (RULES1, lobbyrules.go announceRules): its timer runs, it went out
 	noteDue, noteSent bool
 
@@ -242,8 +248,12 @@ type hostedPlayer struct {
 // host is ready. The roster is the creator alone (practice, B8): gameplay index 0, team TIDX + 1.
 func (s *Server) startHostedGame(r *Request, g Game, p Player) []byte {
 	hp := &hostedPlayer{p: p, userID: r.Conn.Session.Account.UserID, conn: r.Conn}
+	var mod *mods.PlayableMod
+	if s.TestMod != nil { // MOD4: --test-mod's mod on every practice game too (modguard.go)
+		mod, _ = s.createMod(r, g.ID, s.TestMod.ID, modFromTest, s.gameLevel(g))
+	}
 	hg, err := s.launchHostedGame(g, gmshost.ModePractice, 0, []*hostedPlayer{hp}, make(chan struct{}),
-		func(g Game, hp *hostedPlayer) []byte { return GameSetupNotification(g, hp.p) }, nil)
+		func(g Game, hp *hostedPlayer) []byte { return GameSetupNotification(g, hp.p) }, nil, mod)
 	if err != nil {
 		r.Fail(ErrNoHostCapacity)
 		return nil
@@ -260,7 +270,7 @@ func (s *Server) startHostedGame(r *Request, g Game, p Player) []byte {
 // lobby; the roster is then lobbyRoster's, and the setup is the lobby's (lobbySetup). On an error
 // nothing is left behind (the caller answers with ErrNoHostCapacity).
 func (s *Server) launchHostedGame(g Game, mode string, fillTeams int, players []*hostedPlayer, replied chan struct{},
-	setup func(Game, *hostedPlayer) []byte, custom *customLobby) (*hostedGame, error) {
+	setup func(Game, *hostedPlayer) []byte, custom *customLobby, mod *mods.PlayableMod) (*hostedGame, error) {
 	g.PersistedID = PersistedGameID(g.ID) // G3: the client saves it for a reconnect (reconnect.go)
 	hg := &hostedGame{s: s, game: g, mode: mode, fillTeams: fillTeams, started: s.Now(), replied: replied, setup: setup,
 		state: GameStatePreGame, players: players, custom: custom}
@@ -275,11 +285,12 @@ func (s *Server) launchHostedGame(g Game, mode string, fillTeams int, players []
 	if s.Halloween {
 		spec.LevelFlags = gmshost.LevelFlagHalloween // the Halloween decoration (zz_Halloween.snap)
 	}
-	spec.Pause = s.pauseRules(mode)         // PAUSE1: the pause's settings (pause.go); nil with --pause=off
-	if l, ok := FindLevel(spec.Level); ok { // MAPRULES5: the map's own victory and start level, every mode (maprules.go)
-		hg.mapRules = l.MapRules
-		spec.MapRules = l.MapRules.Wire()
-	}
+	spec.Pause = s.pauseRules(mode) // PAUSE1: the pause's settings (pause.go); nil with --pause=off
+	// MAPRULES5: the map's own victory and start level, every mode (maprules.go); MOD4: a mod's rules over them, and
+	// the mod for the host (modguard.go; the manager gives it only to a host with the feature)
+	hg.mapRules, _ = playedRules(spec.Level, mod)
+	spec.MapRules = hg.mapRules.Wire()
+	hg.mod, spec.Mod = mod, gameModFor(mod, spec.Level)
 	ids := make([]int64, len(players))
 	for i, hp := range players {
 		spec.Roster = append(spec.Roster, gmshost.RosterEntry{User: hp.p.ID, Name: hp.p.Name, Index: i, Team: int(hp.p.Team) + 1,
@@ -520,8 +531,21 @@ func (hg *hostedGame) events() gmshost.Events {
 			// MAPRULES5: whether the host plays the map's victory and start level (its hello is in)
 			hg.mapHost = mt.Supports(gmshost.FeatureMapRules)
 			hg.mapHost2 = mt.Supports(gmshost.FeatureMapRules2) // WINBIND-B: the Binding race
+			// MOD4: whether the host plays the game's mod, and has rankgate
+			hg.modHost, hg.modRankGate = mt.Supports(gmshost.FeatureMods), mt.Supports(gmshost.FeatureRankGate)
 			g, mr, mapHost, mapHost2 := hg.game, hg.mapRules, hg.mapHost, hg.mapHost2
+			mod, modHost, modGate := hg.mod, hg.modHost, hg.modRankGate
 			hg.mu.Unlock()
+			if mod != nil {
+				played := "plays it"
+				switch {
+				case !modHost:
+					played = "lacks " + gmshost.FeatureMods + ": it isn't played"
+				case mod.NeedsRankGate && !modGate:
+					played = "lacks " + gmshost.FeatureRankGate + ", which the mod needs"
+				}
+				s.Log.Logf("blaze", "   game %d: the mod %s (%q): the match host %s", gid, mod.ID, mod.Title, played)
+			}
 			if mr.HostPart() {
 				played := "takes them"
 				switch {
@@ -850,7 +874,7 @@ func (hg *hostedGame) pushExtendedData(ps []afterGamePush) {
 // victory was played (MAPRULES5, mapVictoryLocked; nor its rating). Called with hg.mu held.
 func (hg *hostedGame) ranked() bool {
 	return Ranked(hg.mode, hg.game.descriptors()) && !hg.unratedRulesLocked() && !hg.adminUnratedLocked() &&
-		!hg.mapVictoryLocked()
+		!hg.mapVictoryLocked() && hg.mod == nil // MOD4 (R7): a mod's game counts in no Leaderboard of these
 }
 
 // Ranked is hostedGame.ranked's rule by the game's mode (createGame's mode) and GameFlags (createGame's descriptors):

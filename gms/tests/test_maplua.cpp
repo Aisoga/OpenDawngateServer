@@ -49,21 +49,16 @@ GMS_TEST(MapLuaLevelAndRegen) {
   CHECK(ChooseBaseRegen(1, false) == BaseRegen::kAsPlaced);
   CHECK(ChooseBaseRegen(-1, true) == BaseRegen::kAsPlaced);
   CHECK(ChooseBaseRegen(2, true) == BaseRegen::kAsPlaced);
-  // the three switches, each on its own
-  const std::string head = "dgsim_mapfix = dgsim_mapfix or {} ";
-  CHECK(PreChunk(true, true, true) == head +
-                                          "dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = true "
-                                          "dgsim_mapfix.killStackOnce = true return 'ok'");
-  CHECK(PreChunk(false, true, true) == head +
-                                           "dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = true "
-                                           "dgsim_mapfix.killStackOnce = true return 'ok'");
-  CHECK(PreChunk(true, false, true) == head +
-                                           "dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = false "
-                                           "dgsim_mapfix.killStackOnce = true return 'ok'");
-  CHECK(PreChunk(true, true, false) == head +
-                                           "dgsim_mapfix.wanted = true dgsim_mapfix.wardKeepsRecall = true "
-                                           "dgsim_mapfix.killStackOnce = false return 'ok'");
-  CHECK(PreChunk(false, false, false) == head +
-                                             "dgsim_mapfix.wanted = false dgsim_mapfix.wardKeepsRecall = false "
-                                             "dgsim_mapfix.killStackOnce = false return 'ok'");
+  // the four switches, each on its own
+  const auto pre = [](const char* mm, const char* ward, const char* kill, const char* butterfly) {
+    return std::string("dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = ") + mm +
+           " dgsim_mapfix.wardKeepsRecall = " + ward + " dgsim_mapfix.killStackOnce = " + kill +
+           " dgsim_mapfix.butterflyOnce = " + butterfly + " return 'ok'";
+  };
+  CHECK(PreChunk(true, true, true, true) == pre("true", "true", "true", "true"));
+  CHECK(PreChunk(false, true, true, true) == pre("false", "true", "true", "true"));
+  CHECK(PreChunk(true, false, true, true) == pre("true", "false", "true", "true"));
+  CHECK(PreChunk(true, true, false, true) == pre("true", "true", "false", "true"));
+  CHECK(PreChunk(true, true, true, false) == pre("true", "true", "true", "false"));
+  CHECK(PreChunk(false, false, false, false) == pre("false", "false", "false", "false"));
 }

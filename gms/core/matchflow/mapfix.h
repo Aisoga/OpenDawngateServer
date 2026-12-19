@@ -33,6 +33,11 @@
 //    target is dead, so a killing hit dealt inside another hit's OnDealtDamage (Kensu's Q bonus, Energy's zap) gives
 //    a stack in its own event and a second one in the outer event. The wrapper skips a call for a target the same item
 //    instance has already seen dead at the same game time. 0 = the scripts as shipped (two stacks).
+// 6. A correction on every level, under its own switch ([host] butterfly_once, 1; ZERIBFLY 2026-12-18): Zeri's W sends
+//    no second butterfly while one is in the air. ability_Artist_W_Shred's CanUse refuses that by a flag that only the
+//    cast's own Tick sets, and the Tick first runs later than the request, so two casts requested before it (one at the
+//    end of a walk-up, one clicked on another ally) both went through; the stray butterfly later blocked the W until
+//    her next respawn. The wrapper asks the flag again when a cast begins. 0 = the script as shipped.
 #pragma once
 
 #include <cctype>
@@ -85,11 +90,12 @@ inline BaseRegen ChooseBaseRegen(int option, bool mmLevel) {
 }
 
 // The Lua the host runs before dgsim_mapfix.lua: its switches, [host] map_script_fixups (MM_Map_v3's fix-ups, points
-// 1 and 2), ward_keeps_recall (point 4) and kill_stack_once (point 5), each on its own.
-inline std::string PreChunk(bool fixups, bool wardKeepsRecall, bool killStackOnce) {
+// 1 and 2), ward_keeps_recall (point 4), kill_stack_once (point 5) and butterfly_once (point 6), each on its own.
+inline std::string PreChunk(bool fixups, bool wardKeepsRecall, bool killStackOnce, bool butterflyOnce) {
   return std::string("dgsim_mapfix = dgsim_mapfix or {} dgsim_mapfix.wanted = ") + (fixups ? "true" : "false") +
          " dgsim_mapfix.wardKeepsRecall = " + (wardKeepsRecall ? "true" : "false") +
-         " dgsim_mapfix.killStackOnce = " + (killStackOnce ? "true" : "false") + " return 'ok'";
+         " dgsim_mapfix.killStackOnce = " + (killStackOnce ? "true" : "false") +
+         " dgsim_mapfix.butterflyOnce = " + (butterflyOnce ? "true" : "false") + " return 'ok'";
 }
 
 }  // namespace mapfix

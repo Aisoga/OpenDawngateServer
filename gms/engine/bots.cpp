@@ -26,6 +26,7 @@
 #include "core/protocol/messages.h"
 #include "agents.h"
 #include "commands.h"
+#include "mods.h"
 #include "death.h"
 #include "director.h"
 #include "fow.h"
@@ -2232,7 +2233,7 @@ std::string SehPlayerClassOf(std::uint32_t nounId) {
   std::string name = SehAssetName(pcAsset);
   const size_t dot = name.find('.');
   if (dot != std::string::npos) name.resize(dot);
-  return name;
+  return mods::BaseName(name.c_str());  // MOD5b: a variant PlayerClass is its base's (no mod: as is)
 }
 
 }  // namespace
@@ -2324,6 +2325,7 @@ std::vector<DraftOut> Draft(void* sim, const std::vector<DraftHumanIn>& humans) 
       bot.botClass = s.botClass;
       bot.lane = s.lane;
       bot.noun = SehAssetId(cp.noun);
+      mods::MapPlayerNoun(sim, static_cast<unsigned>(bot.index), "bot drawn");  // MOD5b (no mod: nothing)
       bot.role = cp.role;
       std::uint32_t st = cp.status;
       if (SehClearStatus(sim, static_cast<unsigned>(bot.index), kStatusPicked, &st)) bot.status = st;  // until the reveal
@@ -2540,6 +2542,7 @@ const std::vector<Bot>& EnsurePlayers(void* sim, const std::vector<Human>& human
     bot.status = cp.status;
     bot.noun = SehAssetId(cp.noun);
     bot.role = cp.role;
+    if (bot.created) mods::MapPlayerNoun(sim, static_cast<unsigned>(p.index), "bot created");  // MOD5b
     if (bot.created) ++g_st.created;
     else ++g_st.createFailed;
     Log("bots: player %d: %s (asset %08X), team %d, slot %d, first lane %d, online id %llu -> %s: mbIsBot %d, noun %s, "

@@ -16,8 +16,12 @@ func TestParseTestRating(t *testing.T) {
 	if err != nil || !slices.Equal(rs, want) {
 		t.Errorf("parsed %+v, %v", rs, err)
 	}
+	// MODRATE: a mod's board
+	if rs, err := parseTestRating("m@x.io=1700:mod:tm_ranks"); err != nil || len(rs) != 1 || rs[0].mode != "mod:tm_ranks" {
+		t.Errorf("a mod's board: %+v %v", rs, err)
+	}
 	for _, bad := range []string{"", "r2a@x.io", "=1500", "r2a@x.io=high", "r2a@x.io=-1", "r2a@x.io=5001", "a=1,b",
-		"a=1500:aram", "a=1500:", "a=1500:Draft"} {
+		"a=1500:aram", "a=1500:", "a=1500:Draft", "a=1500:mod:", "a=1500:mod:TM", "a=1500:mod:t"} {
 		if _, err := parseTestRating(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}

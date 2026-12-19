@@ -30,6 +30,8 @@ type Skin struct {
 	Findings []Finding          `json:"findings"`
 	// Skipped: valid but left out of the set (the five-skin limit)
 	Skipped bool `json:"skipped,omitempty"`
+
+	source botprofiles.CatalogSource // its build alone's catalog entries (checkSet's asset ids)
 }
 
 // OK says whether the skin is in the set's build: no error and not skipped.
@@ -84,14 +86,21 @@ func Check(dirs []string, g *Game) []*Skin {
 			}
 		}
 		s.Version = b.digest()
+		s.source = botprofiles.CatalogSource{Name: "skin " + p.Name, Entries: b.Source.Entries}
 	}
 	checkSet(out, g)
 	return out
 }
 
-// checkSet is the set's rules over the skins without errors: set.unique, then limit.shaper.
+// checkSet is the set's rules over the skins without errors: set.unique (names, catalog ids, folders and, MODFIX2-GO
+// round 2, the asset ids of the catalog entries: none of the game's, of Game.Others' or of an earlier skin's), then
+// limit.shaper.
 func checkSet(set []*Skin, g *Game) {
 	names, ids, folders := map[string]string{}, map[uint32]string{}, map[string]string{}
+	var before []botprofiles.CatalogSource
+	if g != nil {
+		before = append(before, g.Others...)
+	}
 	for _, s := range set {
 		if Errors(s.Findings) > 0 {
 			continue
@@ -121,6 +130,14 @@ func checkSet(set []*Skin, g *Game) {
 			}
 			folders[f] = s.Name
 		}
+		if s.Version == "" {
+			continue
+		}
+		if cs := botprofiles.ClashesOf(botprofiles.ShippedIDs(), before, s.source); len(cs) > 0 {
+			bad("%s (rename the skin)", cs[0])
+			continue
+		}
+		before = append(before, s.source)
 	}
 	if g == nil {
 		return

@@ -47,6 +47,12 @@
 // ends that before the screen leaves the stage); the connection closes with the screen. The tooltip is the game's
 // (maxis.constants.Common.GetContainer().ShowToolTip with ToolTipHelpers.BuildSimpleTooltip, as the game's buttons
 // show theirs; ActionScript only), or a small panel of ours where that can't be made.
+//
+// The mods' boards (MODRATE): a custom game played with a mod rates in its mod's own board, so the state also names
+// mods: [{id: "mod:<id>", title}], the boards of the mods the server offers that have rated players. With any, a fourth
+// tab Mods follows Custom; it shows one mod's board at a time, the mod's title in a stepper to the right of the row
+// (on the table's top line), with the game's own page arrows (PrevPageButton001 / NextPageButton001 of Controls_Source,
+// arrows of ours where they can't be made) when there are several. Without mods' boards nothing new is drawn.
 package {
     import flash.display.DisplayObject;
     import flash.display.DisplayObjectContainer;
@@ -110,6 +116,17 @@ package {
         private static const TIP_ALIGN:uint = 5;             // Common.kToolTipAlign_BottomCenter
         private static const OWN_TIP_W:Number = 300;         // our own panel's text width (the game's tooltip's most)
         private static const REFRESH_EVERY:int = 5;           // frames between looks at a wanted refresh
+        // MODRATE: the Mods tab and its stepper
+        private static const MODS_TAB:String = "mods";      // the tab's id (not a board: it shows a mod's board)
+        private static const MODS_LABEL:String = "Mods";
+        private static const MOD_PREFIX:String = "mod:";    // a mod's board id
+        private static const MOD_TITLE_MAX:int = 40;
+        private static const STEP_GAP:Number = 12;          // between the row and the stepper, in layout units
+        private static const STEP_ARROW:Number = 22;        // an arrow's height
+        private static const STEP_SPACE:Number = 8;         // between an arrow and the title
+        private static const STEP_LABEL_MAX:Number = 240;   // the title's most width (a mod's title has at most 24
+                                                            // characters; a wider one is cut with "...")
+        private static const STEP_COLOR:uint = 0xD8D8D8;
         private static var noted:Object = {};                 // the one-time Assert lines written
 
         private var tick:int = 0;
@@ -134,6 +151,13 @@ package {
         private var fetched:String = "standard";        // the board of the ranking the screen last asked for
         private var wantRefresh:Boolean = false;
         private var tabs:GameTabs = null;               // the row, in the screen's container while attached
+        private var mods:Array = [];                    // MODRATE: the server's mods' boards, {id, title} each
+        private var modAt:int = 0;                      // the mod the Mods tab shows (the last one shown)
+        private var stepper:Sprite = null;              // the mod's title and the arrows, while the Mods tab shows
+        private var stepLabel:TextField = null;
+        private var stepPrev:Sprite = null;             // the arrows' slots (arrow())
+        private var stepNext:Sprite = null;
+        private var stepTick:int = -1;                  // the frame of the last arrow click (one step per frame)
         private var rules:Array = [];                   // the rule per board (BOARDS' order), read at the attach
         // the header: the title moved down, the description emptied (both put back without tabs)
         private var unit:Number = 1;                    // the layout's unit in the screen's container
@@ -349,10 +373,12 @@ package {
             }
         }
 
-        // leaderboard.state {board, boards}: the server's board for this player and the boards there are
+        // leaderboard.state {board, boards, mods}: the server's board for this player, the boards there are and the
+        // mods' boards (MODRATE)
         private function onBoardState(data:Object):void {
             var b:String = null;
             var bs:Array = [];
+            var ms:Array = [];
             try {
                 b = data.board is String ? String(data.board) : null;
                 var list:Object = data.boards;
@@ -363,14 +389,30 @@ package {
                         }
                     }
                 }
+                var ml:Object = data.mods;
+                if (ml is Array && bs.length > 0) {
+                    for each (var m:Object in ml) {
+                        if (m != null && m.id is String && m.title is String && String(m.id).indexOf(MOD_PREFIX) == 0 &&
+                            String(m.id).length <= 40 && modIndex(ms, String(m.id)) < 0) {
+                            var t:String = String(m.title);
+                            ms.push({id: String(m.id), title: t.length > MOD_TITLE_MAX ? t.substr(0, MOD_TITLE_MAX) : t});
+                        }
+                    }
+                }
             } catch (err:Error) {
                 return;
             }
-            if (b == null || BOARDS.indexOf(b) < 0) {
+            if (b == null || (BOARDS.indexOf(b) < 0 && modIndex(ms, b) < 0)) {
                 return;
             }
             board = b;
             boards = bs;
+            mods = ms;
+            if (modIndex(mods, b) >= 0) {
+                modAt = modIndex(mods, b);
+            } else if (modAt >= mods.length) {
+                modAt = 0;
+            }
             pending = null;
             if (boards.length == 0) {
                 dropTabs(); // the wins ranking: the screen as the game made it
@@ -410,14 +452,15 @@ package {
             if (hv == null) {
                 return;
             }
-            if (tabs.bar.parent != box || tabs.made.join() != boards.join()) {
+            var ids:Array = tabIds();
+            if (tabs.bar.parent != box || tabs.made.join() != ids.join()) {
                 dropTabs();
                 box.addChild(tabs.bar); // first: the game's buttons draw once on a stage
                 var labels:Array = [];
-                for each (var b:String in boards) {
-                    labels.push(TAB_LABELS[BOARDS.indexOf(b)]);
+                for each (var b:String in ids) {
+                    labels.push(b == MODS_TAB ? MODS_LABEL : TAB_LABELS[BOARDS.indexOf(b)]);
                 }
-                tabs.make(boards, labels, TAB_LEAST, false, TAB_MOST);
+                tabs.make(ids, labels, TAB_LEAST, false, TAB_MOST);
             }
             emptyDescription(hv);
             place();
@@ -491,6 +534,7 @@ package {
                 bar.x = left;
                 bar.y = top - tabs.rowHeight * u;
                 toTop(bar);
+                placeStepper();
                 placeInfo(hv);
                 check();
             } catch (err:Error) {
@@ -602,15 +646,46 @@ package {
             }
         }
 
-        // our own objects only: the row and the (i) leave the screen's container, the tooltip closes
+        // our own objects only: the row, the stepper and the (i) leave the screen's container, the tooltip closes
         private function dropTabs():void {
             tabs.drop();
+            dropStepper();
             dropInfo();
         }
 
+        // the tabs' ids: the boards, then Mods when the server has mods' boards
+        private function tabIds():Array {
+            var ids:Array = boards.concat();
+            if (mods.length > 0) {
+                ids.push(MODS_TAB);
+            }
+            return ids;
+        }
+
+        // the index of the mods' board id in ms, -1 when it isn't one
+        private static function modIndex(ms:Array, id:String):int {
+            for (var i:int = 0; i < ms.length; i++) {
+                if (ms[i].id == id) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        // the board shown (the clicked one until the server answers) and its tab
+        private function shownBoard():String {
+            return pending != null ? pending : board;
+        }
+
+        private function shownTab():String {
+            var b:String = shownBoard();
+            return b != null && b.indexOf(MOD_PREFIX) == 0 ? MODS_TAB : b;
+        }
+
         private function paint():void {
-            var on:String = pending != null ? pending : board;
+            var on:String = shownTab();
             tabs.paint(on);
+            placeStepper();
             // folder tabs: the bottoms on one line, the selected one 6 taller upward (the game's tabs; ours are as high)
             if (tabs.isGame) {
                 var ids:Array = tabs.made;
@@ -718,9 +793,16 @@ package {
             }
         }
 
-        // the shown tab's rule
+        // the shown tab's rule (a mod's board: its own, in English: no locale line)
         private function rule():String {
-            var i:int = BOARDS.indexOf(pending != null ? pending : board);
+            var b:String = shownBoard();
+            var m:int = modIndex(mods, b);
+            if (m >= 0) {
+                var t:String = mods[m].title;
+                return t + ": skill rating from balanced custom games played with the mod " + t +
+                    ". Must have at least 10 rated games with it.";
+            }
+            var i:int = BOARDS.indexOf(b);
             return i >= 0 && i < rules.length ? String(rules[i]) : "";
         }
 
@@ -885,14 +967,216 @@ package {
         // tab on and refreshes the list
         private function onTab(id:String):void {
             try {
-                if (id == (pending != null ? pending : board)) {
+                if (id == MODS_TAB) { // the mod shown last (the first at first)
+                    if (mods.length == 0) {
+                        return;
+                    }
+                    id = mods[Math.min(modAt, mods.length - 1)].id;
+                }
+                select(id);
+            } catch (err:Error) {
+            }
+        }
+
+        // asks the server for a board; the clicked one shows at once
+        private function select(id:String):void {
+            if (id == shownBoard()) {
+                return;
+            }
+            if (channel.call("leaderboard.select", {board: id})) {
+                pending = id;
+                paint();
+                if (tip != null || ownTip != null) {
+                    showTip();
+                }
+            }
+        }
+
+        // MODRATE: the stepper right of the row while the Mods tab shows: the shown mod's title, and with several mods
+        // the game's page arrows (or ours) before and after it; none otherwise
+        private function placeStepper():void {
+            if (box == null || mods.length == 0 || shownTab() != MODS_TAB || tabs.bar.parent != box) {
+                dropStepper();
+                return;
+            }
+            var m:int = modIndex(mods, shownBoard());
+            if (m < 0) {
+                m = Math.min(modAt, mods.length - 1);
+            }
+            if (stepper == null) {
+                stepper = new Sprite();
+                stepLabel = new TextField();
+                stepLabel.embedFonts = true;
+                stepLabel.selectable = false;
+                stepLabel.mouseEnabled = false;
+                stepLabel.multiline = false;
+                stepLabel.wordWrap = false;
+                stepLabel.defaultTextFormat = new TextFormat("$Header3", 15, STEP_COLOR);
+                stepLabel.autoSize = TextFieldAutoSize.LEFT;
+                stepper.addChild(stepLabel);
+                stepPrev = arrow(-1);
+                stepNext = arrow(1);
+                stepper.addChild(stepPrev);
+                stepper.addChild(stepNext);
+            }
+            if (stepper.parent != box) {
+                box.addChild(stepper);
+            }
+            toTop(stepper);
+            setTitle(mods[m].title);
+            var several:Boolean = mods.length > 1;
+            stepPrev.visible = stepNext.visible = several;
+            // fixed slots: [prev arrow STEP_ARROW][space][title][space][next arrow STEP_ARROW]; each arrow centred in
+            // its slot by its own bounds (never by its position, so placing again gives the same place)
+            var h:Number = GameTabs.EA_H; // the row's unselected height: the stepper on its middle
+            var x:Number = 0;
+            if (several) {
+                placeArrow(stepPrev, x, h);
+                x += STEP_ARROW + STEP_SPACE;
+            }
+            stepLabel.x = x;
+            stepLabel.y = (h - stepLabel.height) / 2;
+            x += Math.min(stepLabel.width, STEP_LABEL_MAX + 4) + STEP_SPACE;
+            if (several) {
+                placeArrow(stepNext, x, h);
+            }
+            var u:Number = unit;
+            stepper.scaleX = stepper.scaleY = u;
+            stepper.x = tabs.bar.x + (tabs.rowWidth + STEP_GAP) * u;
+            stepper.y = tabs.bar.y + (tabs.rowHeight - h) * u;
+        }
+
+        // an arrow's slot at x, its art fitted and centred in it
+        private static function placeArrow(slot:Sprite, x:Number, h:Number):void {
+            slot.x = x;
+            slot.y = 0;
+            if (slot.numChildren > 0) {
+                var art:DisplayObject = slot.getChildAt(0);
+                fit(art);
+                centre(art, 0, h);
+            }
+        }
+
+        // the title, cut with "..." where it is wider than STEP_LABEL_MAX
+        private function setTitle(t:String):void {
+            stepLabel.text = t;
+            if (stepLabel.textWidth <= STEP_LABEL_MAX) {
+                return;
+            }
+            var n:int = t.length;
+            while (n > 1) {
+                n--;
+                stepLabel.text = t.substr(0, n) + "...";
+                if (stepLabel.textWidth <= STEP_LABEL_MAX) {
                     return;
                 }
-                if (channel.call("leaderboard.select", {board: id})) {
-                    pending = id;
-                    paint();
+            }
+        }
+
+        // d centred in the slot from x, STEP_ARROW wide and h high, by its own bounds scaled (independent of where d
+        // is now)
+        private static function centre(d:DisplayObject, x:Number, h:Number):void {
+            var r:Rectangle = d.getBounds(d);
+            var w:Number = r.width * d.scaleX;
+            var hh:Number = r.height * d.scaleY;
+            d.x = x + (STEP_ARROW - w) / 2 - r.x * d.scaleX;
+            d.y = (h - hh) / 2 - r.y * d.scaleY;
+        }
+
+        // an arrow STEP_ARROW high
+        private static function fit(d:DisplayObject):void {
+            if (d.height > 0 && Math.abs(d.height - STEP_ARROW) > 0.5) {
+                var k:Number = STEP_ARROW / (d.height / d.scaleY);
+                d.scaleX = d.scaleY = k;
+            }
+        }
+
+        // An arrow: a slot of ours (a transparent box that takes the mouse, MouseEvent.CLICK, as the (i)) with the
+        // art inside it, mouse-disabled: the game's page arrow (Controls_Source's PrevPageButton001 /
+        // NextPageButton001, of the always loaded bundle, as Tab000) or, where it can't be made, a triangle of ours in
+        // the stepper's grey with one Assert line. The game's button itself took no click of ours: in modrate_lb3c a
+        // posted click on it acted only when the next mouse event came (25 s later), while the tabs' Tab000 act at
+        // once; a plain CLICK on our own sprite has no such state.
+        private function arrow(dir:int):Sprite {
+            var slot:Sprite = new Sprite();
+            slot.buttonMode = true;
+            slot.useHandCursor = true;
+            slot.mouseChildren = false;
+            var art:DisplayObject = null;
+            var name:String = dir < 0 ? "PrevPageButton001" : "NextPageButton001";
+            try {
+                var C:Class = getDefinitionByName(name) as Class;
+                var b:Object = new C();
+                if (b is Sprite) {
+                    try {
+                        b.focusable = false;
+                    } catch (err1:Error) {
+                    }
+                    Sprite(b).mouseEnabled = false;
+                    Sprite(b).mouseChildren = false;
+                    art = b as DisplayObject;
+                } else {
+                    note("arrow", "page arrow " + name + ": not a Sprite");
                 }
             } catch (err:Error) {
+                note("arrow", "page arrow " + name + ": " + err.message);
+            }
+            if (art == null) {
+                var t:Sprite = new Sprite();
+                t.mouseEnabled = false;
+                var g:Graphics = t.graphics;
+                g.beginFill(STEP_COLOR, 1);
+                if (dir < 0) {
+                    g.moveTo(STEP_ARROW * 0.6, 0);
+                    g.lineTo(0, STEP_ARROW / 2);
+                    g.lineTo(STEP_ARROW * 0.6, STEP_ARROW);
+                } else {
+                    g.moveTo(0, 0);
+                    g.lineTo(STEP_ARROW * 0.6, STEP_ARROW / 2);
+                    g.lineTo(0, STEP_ARROW);
+                }
+                g.endFill();
+                art = t;
+            }
+            slot.addChild(art);
+            // the box that takes the mouse: the slot and a little around it
+            var hit:Graphics = slot.graphics;
+            hit.beginFill(0, 0);
+            hit.drawRect(-4, -3, STEP_ARROW + 8, GameTabs.EA_H + 6);
+            hit.endFill();
+            slot.addEventListener(MouseEvent.CLICK, dir < 0 ? onPrev : onNext, false, 0, false);
+            return slot;
+        }
+
+        private function onPrev(e:Event):void {
+            step2(-1);
+        }
+
+        private function onNext(e:Event):void {
+            step2(1);
+        }
+
+        // an arrow: the next or the previous mod's board (round), once per frame
+        private function step2(d:int):void {
+            try {
+                if (mods.length < 2 || stepTick == tick) {
+                    return;
+                }
+                stepTick = tick;
+                var m:int = modIndex(mods, shownBoard());
+                if (m < 0) {
+                    m = modAt;
+                }
+                modAt = (m + d + mods.length) % mods.length;
+                select(mods[modAt].id);
+            } catch (err:Error) {
+            }
+        }
+
+        // the stepper out of the screen's container (it is made again at the next showing)
+        private function dropStepper():void {
+            if (stepper != null && stepper.parent != null) {
+                stepper.parent.removeChild(stepper);
             }
         }
 

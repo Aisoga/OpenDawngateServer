@@ -238,6 +238,15 @@ func intOr(p *int) int {
 	return *p
 }
 
+// CheckRules runs only the rules section's checks (rules.*, names.tuning) on m: its Rules judged by its Tuning, Name
+// and Bindings, the same code as Check's. The mod compiler (setup/modc) runs it on a mod's own rules and on a mod's
+// rules merged over a map's.
+func CheckRules(m *Map) []Finding {
+	c := &checker{m: m}
+	c.rulesRules()
+	return c.fs
+}
+
 // rulesRules checks the section's values (structure): each member's range, then the cross-warnings against the
 // tuning level's values for the members left out (ShippedTuning).
 func (c *checker) rulesRules() {

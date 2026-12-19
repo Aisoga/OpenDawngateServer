@@ -439,7 +439,7 @@ func (s *Server) startMatch(m matchmaker.Match) (MatchStarted, bool) {
 	if s.Hosts != nil {
 		replied := make(chan struct{})
 		close(replied) // the sessions' replies went out before the match formed
-		if _, err := s.launchHostedGame(g, gmshost.ModePvP, fill, hps, replied, setup, nil); err != nil {
+		if _, err := s.launchHostedGame(g, gmshost.ModePvP, fill, hps, replied, setup, nil, nil); err != nil {
 			for _, t := range tickets {
 				s.matchmakingFailed(t, MatchmakingGameSetupFailed, err.Error())
 			}

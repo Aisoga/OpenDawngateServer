@@ -132,7 +132,8 @@ func (hg *hostedGame) matchLocked(f gmshost.FinishGame, now time.Time) (m store.
 		Level: hg.s.gameLevel(hg.game), Winner: f.WinnerTeam, Reason: f.Reason, Started: hg.started, Ended: now,
 		DurationMs: f.DurationMs, Rules: hg.rulesRecordLocked(), // RULES1: the custom game's rules, "" for the standard game
 		Unrated:  hg.adminUnratedLocked(),        // M30: the admin's Unrated (never rated, rating.Judge)
-		MapRules: hg.mapRecordLocked(f.Bindings)} // MAPRULES5: what of the map's own rules the match played (Judge: its victory)
+		MapRules: hg.mapRecordLocked(f.Bindings), // MAPRULES5: what of the map's own rules the match played (Judge: its victory)
+		Mod:      hg.modRecordLocked()}           // MOD4: the mod it was played with (Judge: rating.ReasonMod; MODRATE)
 	if !hg.inGameAt.IsZero() {
 		m.Started = hg.inGameAt
 	}

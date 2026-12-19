@@ -15,12 +15,15 @@
 #include <functional>
 #include <string>
 #include <thread>
+#include <iterator>
+#include <utility>
 #include <vector>
 
 #include "control/client.h"
 #include "control/host_control.h"
 #include "control/json.h"
 #include "control/messages.h"
+#include "mods/schedule.h"  // MOD5b: the host's schedule, checked against modc's vectors
 
 using namespace dggms::control;
 
@@ -1330,7 +1333,7 @@ static void TestHostControlMapRules2(const std::string& examplesPath) {
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !startLine.empty() && finishLines.size() == 2);
   const std::vector<std::string> feats =
-      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall,pause");  // WINBIND-B's host
+      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall,pause,mods");  // WINBIND-B's host
   CHECK(feats.size() == 4 && feats[0] == kFeatureRules && feats[1] == kFeatureRules2 && feats[2] == kFeatureMapRules &&
         feats[3] == kFeatureMapRules2);
   CHECK_STR(std::string(kFeatureMapRules2), "maprules2");
@@ -1421,7 +1424,7 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
       createLine = l;
   }
   CHECK(!helloLine.empty() && !updateLine.empty() && !createLine.empty());
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall,pause");  // CTLLINE's host
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall,pause,mods");  // CTLLINE's host
   CHECK(feats.size() == 6 && feats[4] == kFeatureLongLines && feats[5] == kFeatureStartAck);
   CHECK_STR(std::string(kFeatureLongLines), "longlines");
   CHECK_STR(std::string(kFeatureStartAck), "startack");
@@ -1525,7 +1528,7 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
 // before MAPRULES4 (the shared example with rules and rules2 only), byte for byte; blanks, unknown and repeated names.
 static void TestFeaturesWithout(const std::string& examplesPath) {
   const std::vector<std::string> all = HostFeatures();
-  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall,pause");
+  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall,pause,mods");
   CHECK(older.size() == 2 && older[0] == kFeatureRules && older[1] == kFeatureRules2);
   std::string helloLine;
   for (const std::string& l : ReadExamples(examplesPath))
@@ -1538,24 +1541,24 @@ static void TestFeaturesWithout(const std::string& examplesPath) {
   CHECK(FeaturesWithout(all, "") == all);
   CHECK(FeaturesWithout(all, "nothing,") == all);
   const std::vector<std::string> one =
-      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall , pause");
+      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall , pause,mods");
   CHECK(one.size() == 1 && one[0] == kFeatureRules);
-  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause").empty());
+  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause,mods").empty());
   // WINBIND-B: features_off=maprules2,longlines,startack,skinfall is a host from before WINBIND-B (MAPRULES4's hello)
-  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall,pause");
+  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall,pause,mods");
   CHECK(mr4.size() == 3 && mr4[2] == kFeatureMapRules);
   // CTLLINE: features_off=longlines,startack,skinfall is a host from before CTLLINE (WINBIND-B's hello)
-  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall,pause");
+  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall,pause,mods");
   CHECK(wb.size() == 4 && wb[3] == kFeatureMapRules2);
   // SKINFALL2: features_off=skinfall is a host from before SKINFALL2 (CTLLINE's hello)
-  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall,pause");
+  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall,pause,mods");
   CHECK(ctl.size() == 6 && ctl[5] == kFeatureStartAck);
   // PAUSE1: features_off=pause is a host from before PAUSE1 (SKINFALL2's hello)
-  const std::vector<std::string> sf = FeaturesWithout(all, "pause");
+  const std::vector<std::string> sf = FeaturesWithout(all, "pause,mods");
   CHECK(sf.size() == 7 && sf[6] == kFeatureSkinFall);
   // no features at all: the hello leaves the field out, as a host from before RULES1
   Hello none{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1",
-             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause")};
+             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause,mods")};
   CHECK(Encode(none).find("features") == std::string::npos);
 }
 
@@ -1574,7 +1577,7 @@ static void TestHostControlSkinFall(const std::string& examplesPath) {
       verdictLine = l;
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !verdictLine.empty());
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "pause");  // SKINFALL2's host
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "pause,mods");  // SKINFALL2's host
   CHECK(feats.size() == 7 && feats[6] == kFeatureSkinFall);
   CHECK_STR(std::string(kFeatureSkinFall), "skinfall");
   Message m;
@@ -1635,13 +1638,15 @@ static void TestHostControlPause(const std::string& examplesPath) {
   std::string helloLine, createLine;
   std::vector<std::string> eventLines;
   for (const std::string& l : ReadExamples(examplesPath)) {
-    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"pause\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"pause\"") != std::string::npos &&
+        l.find("\"mods\"") == std::string::npos)  // MOD5b: PAUSE1's hello, not MOD4's
+      helloLine = l;
     if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"pause\"") != std::string::npos)
       createLine = l;
     if (l.find("\"t\":\"pauseEvent\"") != std::string::npos) eventLines.push_back(l);
   }
   CHECK(!helloLine.empty() && !createLine.empty() && eventLines.size() >= 3);
-  const std::vector<std::string> feats = HostFeatures();
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "mods");  // PAUSE1's host
   CHECK(feats.size() == 8 && feats[7] == kFeaturePause);
   CHECK_STR(std::string(kFeaturePause), "pause");
   Message m;
@@ -1683,6 +1688,186 @@ static void TestHostControlPause(const std::string& examplesPath) {
   }
 }
 
+// MOD5b: this build's host names "mods" ("rankgate" only after host/control.cpp's byte test of its exe); createGame's
+// mod round-trips with the shared example (MOD4's wire, gmshost.GameMod's order); absent or null is a classic game;
+// unknown members are ignored; a member of the wrong type is refused with its name.
+static void TestHostControlMod(const std::string& examplesPath) {
+  std::string helloLine, createLine;
+  for (const std::string& l : ReadExamples(examplesPath)) {
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"mods\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"mod\":") != std::string::npos) createLine = l;
+  }
+  CHECK(!helloLine.empty() && !createLine.empty());
+  CHECK_STR(std::string(kFeatureMods), "mods");
+  CHECK_STR(std::string(kFeatureRankGate), "rankgate");
+  std::vector<std::string> feats = HostFeatures();
+  CHECK(feats.size() == 9 && feats[8] == kFeatureMods);
+  feats.push_back(kFeatureRankGate);  // host/control.cpp adds it for an exe with the patch
+  CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
+  Message m;
+  std::string err;
+  CHECK(Decode(createLine, m, &err));
+  const CreateGame& c = std::get<CreateGame>(m);
+  CHECK(c.mod.has_value());
+  if (c.mod) {
+    CHECK_STR(c.mod->id, "tm_ranks");
+    CHECK_STR(c.mod->title, "Test Ranks");
+    CHECK(c.mod->version.size() == 64 && c.mod->needsRankGate);
+    CHECK_STR(c.mod->level, "SM_Map_v5_mod_tm_ranks");
+    CHECK(c.mod->levelling.has_value());
+    if (c.mod->levelling) {
+      const CreateGame::ModLevelling& l = *c.mod->levelling;
+      CHECK(l.maxAbilityRank == 6 && l.maxUltimateRank == 4 && l.abilityRankFrequency == 0x20002 &&
+            l.ultimateRankFrequency == 0x10005);
+      CHECK(l.abilityCaps.size() == 20 && l.ultimateCaps.size() == 20 && l.points.size() == 20);
+      CHECK(l.startQ == 1 && l.startW == 1 && l.startE == 1 && l.startR == 0);
+      CHECK((l.ultimateLevels == std::vector<int64_t>{5, 10, 15, 20}));
+    }
+  }
+  CHECK_STR(Encode(c), createLine + "\n");
+  // a mod without levelling: the member left out
+  CreateGame g;
+  g.gameId = 3;
+  g.mod = CreateGame::Mod{"tm_rules", "Test Rules", std::string(64, 'a'), false, std::nullopt, ""};
+  const std::string line = Encode(g);
+  CHECK(line.find("\"mod\":{\"id\":\"tm_rules\",\"title\":\"Test Rules\",\"version\":\"" + std::string(64, 'a') +
+                  "\",\"needsRankGate\":false,\"level\":\"\"}") != std::string::npos);
+  CHECK(line.find("levelling") == std::string::npos);
+  CHECK(Decode(line.substr(0, line.size() - 1), m, &err) && std::get<CreateGame>(m).mod &&
+        !std::get<CreateGame>(m).mod->levelling);
+  // none: not written; absent or null = a classic game
+  CreateGame none;
+  none.gameId = 2;
+  CHECK(Encode(none).find("\"mod\"") == std::string::npos);
+  CHECK(Decode("{\"t\":\"createGame\",\"gameId\":2}", m, &err) && !std::get<CreateGame>(m).mod);
+  CHECK(Decode("{\"t\":\"createGame\",\"mod\":null}", m, &err) && !std::get<CreateGame>(m).mod);
+  // unknown members are ignored (a later server may add some)
+  CHECK(Decode("{\"t\":\"createGame\",\"mod\":{\"id\":\"x1\",\"rating\":{\"board\":1},\"levelling\":{\"maxAbilityRank\":"
+               "6,\"later\":[1]}}}",
+               m, &err) &&
+        std::get<CreateGame>(m).mod && std::get<CreateGame>(m).mod->levelling->maxAbilityRank == 6);
+  // hostile inputs: the wrong type is refused with the field's name
+  const std::pair<const char*, const char*> bad[] = {
+      {"{\"t\":\"createGame\",\"mod\":5}", "\"mod\""},
+      {"{\"t\":\"createGame\",\"mod\":[]}", "\"mod\""},
+      {"{\"t\":\"createGame\",\"mod\":{}}", "\"id\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":7}}", "\"id\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"title\":[]}}", "\"title\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"version\":1}}", "\"version\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"needsRankGate\":1}}", "\"needsRankGate\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"level\":false}}", "\"level\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":3}}", "\"levelling\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":{\"maxAbilityRank\":\"6\"}}}", "\"maxAbilityRank\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":{\"points\":[1,\"x\"]}}}", "\"points\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":{\"abilityCaps\":{}}}}", "\"abilityCaps\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":{\"ultimateLevels\":[1.5]}}}", "\"ultimateLevels\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":{\"startRanks\":[1]}}}", "\"startRanks\""},
+      {"{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"levelling\":{\"startRanks\":{\"q\":true}}}}", "\"q\""},
+  };
+  for (const auto& b : bad) {
+    err.clear();
+    CHECK(!Decode(b.first, m, &err));
+    if (err.find(b.second) == std::string::npos || err.find("mod") == std::string::npos)
+      std::printf("   %s: %s\n", b.first, err.c_str());
+    CHECK(err.find(b.second) != std::string::npos && err.find("mod") != std::string::npos);
+  }
+}
+
+// MOD5b: server/testdata/modrules/hostmod.json, modc's vectors for createGame's mod block (Go: modc's host tests): every
+// case decodes as createGame's mod, and for a block with levelling the schedule the host computes from the maxima,
+// the frequency words and the ultimate's levels (core/mods/schedule.h) equals the block's tables at levels 1-20.
+static void TestHostModVectors(const std::string& path) {
+  std::ifstream f(path, std::ios::binary);
+  const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  Json doc;
+  CHECK(!text.empty() && ParseJson(text, doc));
+  const Json* cases = doc.IsObject() ? doc.Find("cases") : nullptr;
+  CHECK(cases && cases->IsArray() && cases->Items().size() >= 3);
+  if (!cases || !cases->IsArray()) return;
+  int levelled = 0;
+  for (const Json& c : cases->Items()) {
+    const Json* host = c.Find("host");
+    CHECK(host && host->IsObject());
+    if (!host) continue;
+    const std::string line = "{\"t\":\"createGame\",\"gameId\":1,\"mod\":" + WriteJson(*host) + "}";
+    Message m;
+    std::string err;
+    CHECK(Decode(line, m, &err));
+    if (!err.empty()) std::printf("   %s: %s\n", line.c_str(), err.c_str());
+    const CreateGame& g = std::get<CreateGame>(m);
+    CHECK(g.mod.has_value());
+    if (!g.mod || !g.mod->levelling) continue;
+    ++levelled;
+    const CreateGame::ModLevelling& w = *g.mod->levelling;
+    gms::mods::Levelling l;
+    const std::string bad = gms::mods::LevellingFromWire(w, &l);  // MODFIX2 R1: what mods::Start converts with
+    CHECK_STR(bad, "");
+    if (!bad.empty()) continue;
+    CHECK_STR(gms::mods::CheckLevelling(l), "");
+    for (unsigned lv = 1; lv <= 20; ++lv) {
+      const gms::mods::LevelPlan p = gms::mods::PlanLevel(l, lv);
+      CHECK_EQ(static_cast<int>(p.capQwe), l.abilityCaps[lv - 1]);
+      CHECK_EQ(static_cast<int>(p.capR), l.ultimateCaps[lv - 1]);
+      CHECK_EQ(static_cast<int>(p.ultimateRank), l.ultimateCaps[lv - 1]);
+    }
+    // the points the levels grant plus the start ranks fill Q, W and E to the maximum by level 20
+    int pts = 0;
+    for (int p : l.points) pts += p;
+    CHECK_EQ(pts + l.startQ + l.startW + l.startE, 3 * l.maxAbilityRank);
+  }
+  CHECK(levelled >= 1);
+}
+
+// MODFIX2 R1: createGame.mod.levelling's numbers as the decoder passes them (int64) are range-checked before they are
+// narrowed: 2^32 + 1 is no 1, a frequency word above 32 bits no word, a list entry above 8 no rank.
+static void TestHostModLevellingWire(const std::string& examplesPath) {
+  std::string createLine;
+  for (const std::string& l : ReadExamples(examplesPath))
+    if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"mod\":") != std::string::npos) createLine = l;
+  CHECK(createLine.find("\"maxAbilityRank\":6") != std::string::npos);
+  Message m;
+  std::string err;
+  CHECK(Decode(createLine, m, &err));
+  const CreateGame::ModLevelling good = *std::get<CreateGame>(m).mod->levelling;
+  gms::mods::Levelling l;
+  CHECK_STR(gms::mods::LevellingFromWire(good, &l), "");
+  CHECK(l.maxAbilityRank == 6 && l.abilityRankFrequency == 0x20002u && l.ultimateLevels.size() == 4);
+  // the wire's own line with maxAbilityRank 2^32 + 1: it decodes (an integer), and the host refuses it
+  std::string big = createLine;
+  big.replace(big.find("\"maxAbilityRank\":6"), 18, "\"maxAbilityRank\":4294967297");
+  CHECK(Decode(big, m, &err));
+  const CreateGame::ModLevelling wide = *std::get<CreateGame>(m).mod->levelling;
+  CHECK(wide.maxAbilityRank == 4294967297ll);
+  CHECK(static_cast<int>(wide.maxAbilityRank) == 1);  // what the cast before MODFIX2 made of it
+  gms::mods::Levelling none;
+  CHECK_STR(gms::mods::LevellingFromWire(wide, &none), "maxAbilityRank outside 1-8");
+  CHECK(none.abilityCaps.empty());  // *out untouched on a refusal
+  CreateGame::ModLevelling w = good;
+  w.abilityRankFrequency = 0x100020002ll;  // the high bits beyond 32: no frequency word
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "abilityRankFrequency outside 32 bits");
+  w = good;
+  w.ultimateRankFrequency = -1;
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "ultimateRankFrequency outside 32 bits");
+  w = good;
+  w.abilityCaps[3] = 4294967299ll;  // 2^32 + 3 would be cap 3
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "a cap outside 0-8");
+  w = good;
+  w.points[1] = 4294967297ll;
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "a level grants more than 3 points or fewer than 0");
+  w = good;
+  w.startQ = -4294967295ll;  // the cast made it 1
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "a start rank outside 0-8");
+  w = good;
+  w.ultimateLevels[0] = 4294967301ll;  // 2^32 + 5 would be level 5
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "ultimateLevels not rising within 1-20");
+  w = good;
+  w.points.push_back(1);  // 21 entries
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "abilityCaps, ultimateCaps and points need 20 entries each");
+  w = good;
+  w.startQ = 5;  // in range, but above the level-1 cap: CheckLevelling's
+  CHECK_STR(gms::mods::LevellingFromWire(w, &none), "a Q/W/E start rank above the level-1 cap");
+}
+
 int main(int argc, char** argv) {
   std::string examples = argc > 1 ? argv[1] : DG_CONTROL_EXAMPLES;
   TestJsonParse();
@@ -1706,6 +1891,9 @@ int main(int argc, char** argv) {
   TestHostControlLongLines(examples);    // CTLLINE
   TestHostControlSkinFall(examples);     // SKINFALL2
   TestHostControlPause(examples);        // PAUSE1
+  TestHostControlMod(examples);          // MOD5b
+  TestHostModVectors(DG_HOSTMOD_VECTORS);  // MOD5b
+  TestHostModLevellingWire(examples);      // MODFIX2 R1
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

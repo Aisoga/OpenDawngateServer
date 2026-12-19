@@ -222,6 +222,17 @@ Add-Type -Path (Join-Path $PSScriptRoot 'window_shot.cs') -ReferencedAssemblies 
 $FocusShots = $ShotFocus -eq 'on' -or ($ShotFocus -eq 'auto' -and -not $Background)
 # where a -Background window goes for a focused screenshot: where it was before the first parking (else near the corner)
 $HomeX = 40; $HomeY = 40; $HomeKnown = $false
+# MODMAPS: with the displays off the game's frames don't reach its window and every picture is blank (window_shot.cs
+# DisplayState; read only: nothing switches a display on, sends input or takes the focus)
+$ds = [DisplayState]::Read(1000)
+Log "display: the console's displays are $([DisplayState]::Words($ds)) (state $ds)$(if ($ds -eq 0) { ": the game's pictures will be blank while they are off" })"
+function DisplayCheck($name, $how) {
+    # after a screenshot that came back flat or black: the displays' state, and a line when they are off
+    if ("$how" -notmatch 'flat|printed black|print failed') { return }
+    $st = [DisplayState]::Read(500)
+    $note = [DisplayState]::ShotNote("$how", $st)
+    if ($note) { Log "pictures: the displays are off at screenshot ${name} (state $st): $note" }
+}
 Log "screenshots: $(if ($FocusShots) { "the game window is brought in front for each one (-ShotFocus $ShotFocus, wait $ShotFocusMs ms)" } else { "taken where the window is (-ShotFocus $ShotFocus)" })"
 # login screen controls as fractions of the client area (x, y), measured on the 854 login screen
 $LoginFields = @{ email = @(0.2266, 0.5486); password = @(0.2266, 0.6292); button = @(0.3438, 0.7083) }
@@ -634,6 +645,7 @@ function PlacedShot($p, $name) {
     $back = [WindowShot]::Restore($h, $moved, [IntPtr]::Zero)
     if ($how -eq 'screen' -and -not $fg) { Remove-Item $file -Force -ErrorAction SilentlyContinue; $how = 'screen copy deleted (it would show other windows)' }
     Log "screenshot ${name}: ${w}x${hgt} ($how) $placed$(if ($moved) { ",on-screen$([WindowShot]::LastPlaced)" }) foreground=$(if ($fg) { 'GAME' } else { 'not the game' }) back=$back -> $file"
+    DisplayCheck $name $how
 }
 function PlacedBurst($p, $name, $n, $gapMs, $replace = $false) {
     # ABILVFX-WALLS: the action pburst=<n>[x<ms>]: like pshot, but <n> pictures <ms> apart (default 500) in one
@@ -660,6 +672,7 @@ function PlacedBurst($p, $name, $n, $gapMs, $replace = $false) {
         try { $how = [WindowShot]::Save($h, $file, $ShotWidth, [ref]$w, [ref]$hgt, $true) } catch { $how = "failed: $($_.Exception.Message)" }
         if ($how -eq 'screen' -and -not $fg) { Remove-Item $file -Force -ErrorAction SilentlyContinue; $how = 'screen copy deleted (it would show other windows)' }
         Log "screenshot ${name}_${k}: ${w}x${hgt} ($how) burst +$([int]((Get-Date) - $t0).TotalMilliseconds) ms foreground=$(if ($fg) { 'GAME' } else { 'not the game' }) -> $file"
+        DisplayCheck "${name}_$k" $how
         if ($how -notmatch '^window') {
             # LAUNCH4b: not the window's own picture (75 of 75 at the game's start); place it anew,
             # in case the placement made before the game's window took its final size is what fails
@@ -696,6 +709,7 @@ function FrontBurst($p, $name, $n, $gapMs) {
                 if ($fg) { $how = 'screen, in front' } else { Remove-Item $file -Force -ErrorAction SilentlyContinue; $how = 'screen copy deleted (it would show other windows)' }
             }
             Log "screenshot ${name}_${k}: ${w}x${hgt} ($how) burst +$([int]((Get-Date) - $t0).TotalMilliseconds) ms foreground=$(if ($fg) { 'GAME' } else { 'not the game' }) -> $file"
+            DisplayCheck "${name}_$k" $how
         }
     } finally {
         $back = [WindowShot]::Restore($h, $m, $pv)
@@ -724,6 +738,7 @@ function Shot($p, $name) {
     if ($FocusShots) { $focus += " back=$([WindowShot]::Restore($h, $moved, $prev))$(if ($prev -ne [IntPtr]::Zero -and $prev -ne $h) { " ($([WindowShot]::ClassOf($prev)))" })" }
     if ($how -eq 'empty') { Log "screenshot ${name}: empty rect$focus"; return }
     Log "screenshot ${name}: ${w}x${hgt} ($how)$focus title='$($p.MainWindowTitle)' -> $file"
+    DisplayCheck $name $how
 }
 
 # 1. packet capture (stops on its own). The watch loop below takes about 1.1 * Seconds (polling

@@ -71,6 +71,7 @@
 #include "replicate.h"
 #include "rolevim.h"
 #include "maprules.h"
+#include "mods.h"
 #include "shoprules.h"
 #include "surrender.h"
 #include "script/roster_shaper.h"
@@ -579,6 +580,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
                 static_cast<unsigned long long>(req.userId), kMaxPlayers);
       return false;
     }
+    nounId = mods::MapNounId(nounId, static_cast<unsigned>(index), "HelloReq");  // MOD5b: the variant Noun (no mod: as is)
     void* noun = nounId ? SehFindAssetById(nounId) : nullptr;
     const unsigned status = skipShaper_ ? gms::kStatusSkipShaperSelect : 0;
     void* p = SehAddPlayer(sim_, static_cast<unsigned>(index), team, noun, req.userId, status);
@@ -1155,6 +1157,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
       if (bot && !roleChanged && bot->noun == k.skin && bot->role == k.role) continue;  // the bot's own (ReflectBotData's)
       void* noun = k.skin ? SehFindAssetById(k.skin) : nullptr;
       const bool ok = noun && SehWritePick(sim_, k.gameplayIndex, noun, k.role, k.page, k.pageVersion);
+      if (ok) mods::MapPlayerNoun(sim_, k.gameplayIndex, "shaper select");  // MOD5b: the variant (no mod: nothing)
       gms::Logf("%s match: shaper select pick of player %u (%s, team %u): shaper 0x%08x, skin 0x%08x (asset %p), role %u, "
                 "perk page %u/%u (%zu attribute(s), %zu modifier(s)), status 0x%x -> server player %s",
                 gms::Clock().c_str(), k.gameplayIndex, human ? "human" : "bot", k.team, k.shaper, k.skin, noun, k.role,
@@ -5288,7 +5291,10 @@ void GmsHostBeforeDelete() {
 void GmsHostFlush() {
   GmsHost* g = g_gms;
   if (!g) return;
-  if (cmds::Installed()) cmds::AfterTick(GetCurrentSim());
+  if (cmds::Installed()) {
+    cmds::AfterTick(GetCurrentSim());
+    mods::AfterTick(GetCurrentSim());  // MOD5b: the ranks the host gives in a game with a mod
+  }
   g->match->Flush(*g->session);
 }
 

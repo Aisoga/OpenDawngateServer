@@ -514,6 +514,31 @@ func TestLauncherPageGuard(t *testing.T) {
 	}
 }
 
+// TestItemRowLongLine (LAUNCHSHOT): a row's middle column may shrink below its text, so a long line (a mod's
+// description line, up to 200 characters) ends in an ellipsis instead of pushing the state and the switch out of the
+// row. With "1fr" the column's minimum was its unwrapped text's width: the picture of a mod row showed the line over
+// the state column and no switch (seen in a picture of the page).
+func TestItemRowLongLine(t *testing.T) {
+	css, err := launcherWeb.ReadFile("launcherweb/launcher.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := regexp.MustCompile(`(?m)^\.it \{[^}]*\}`).Find(css)
+	if rule == nil {
+		t.Fatal("no .it rule in launcher.css")
+	}
+	cols := regexp.MustCompile(`grid-template-columns:\s*([^;]+);`).FindSubmatch(rule)
+	if cols == nil || !strings.Contains(string(cols[1]), "minmax(0, 1fr)") {
+		t.Errorf(".it's columns %q: the middle one must be minmax(0, 1fr)", cols)
+	}
+	d := regexp.MustCompile(`(?m)^\.it \.d \{[^}]*\}`).Find(css)
+	for _, want := range []string{"overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"} {
+		if !strings.Contains(string(d), want) {
+			t.Errorf(".it .d lacks %s: %s", want, d)
+		}
+	}
+}
+
 // The page's files keep the CSP: no inline script, style or handler; texts from the state only through textContent.
 func TestLauncherPageFiles(t *testing.T) {
 	html, _ := launcherWeb.ReadFile("launcherweb/index.html")

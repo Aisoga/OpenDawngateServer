@@ -46,14 +46,17 @@ const lobbyRulesGap = 250 * time.Millisecond
 
 // LobbyRules is lobby.state's rules part (omitted for a game without rules).
 type LobbyRules struct {
-	Options  rules.Combination `json:"options"`  // one option per category
-	Preset   string            `json:"preset"`   // the preset these options are, "" for none
-	Text     string            `json:"text"`     // rules.Describe: "All Random, Shop on Death", "Standard"
-	Bots     bool              `json:"bots"`     // bots fill the open seats at the start
-	Rated    bool              `json:"rated"`    // M30: the game rates in its type (the admin's Rated/Unrated; default true)
-	Findings []rules.Finding   `json:"findings"` // why the game can't start like this ([] when it can)
-	CanEdit  bool              `json:"canEdit"`  // the receiver may call lobby.setRules now
-	Host     bool              `json:"host"`     // the game's match host takes rules (false: an older build)
+	Options rules.Combination `json:"options"` // one option per category
+	Preset  string            `json:"preset"`  // the preset these options are, "" for none
+	Text    string            `json:"text"`    // rules.Describe: "All Random, Shop on Death", "Standard"
+	Bots    bool              `json:"bots"`    // bots fill the open seats at the start
+	Rated   bool              `json:"rated"`   // M30: the game rates in its type (the admin's Rated/Unrated; default true)
+	// RatedBoard is the mod's title when the game rates in its mod's board (MODRATE: the toggle reads "Rated: <title>";
+	// rated and a game with a mod), left out otherwise.
+	RatedBoard string          `json:"ratedBoard,omitempty"`
+	Findings   []rules.Finding `json:"findings"` // why the game can't start like this ([] when it can)
+	CanEdit    bool            `json:"canEdit"`  // the receiver may call lobby.setRules now
+	Host       bool            `json:"host"`     // the game's match host takes rules (false: an older build)
 
 	// MAPRULES5: the map's own rules (each left out for a map without them). Map is their few words (mapc's short text:
 	// "Race 20 · 15 min · Lv 6", "Tuned"), MapText every rule in plain words; MapUnrated: the map's victory (a kill race
@@ -125,7 +128,7 @@ func (hg *hostedGame) rulesFindingsLocked() []rules.Finding {
 	if why := hg.mapRules.hostFinding(hg.unplayedLocked()); why != "" { // MAPRULES5: the map's kill race, time limit, start level
 		fs = append(fs, rules.Finding{Category: rules.FindingHost, Message: why})
 	}
-	return fs
+	return append(fs, hg.modFindingsLocked()...) // MOD4: a host that can't play the game's mod (modguard.go)
 }
 
 // lobbyRulesLocked is lobby.state's rules part for receiver (nil: the game has no rules; hg.mu held).
@@ -152,6 +155,9 @@ func (hg *hostedGame) lobbyRulesLocked(receiver int64, fs []rules.Finding) *Lobb
 		lr.Fixed = []rules.Finding{{Category: rules.Victory, Message: rules.MapVictoryReason}}
 	} else if !c.Goal().IsZero() { // the lobby's win condition makes it unrated as a map's victory does
 		lr.MapUnrated, lr.MapReason, lr.Rated = true, LobbyVictoryReason, false
+	}
+	if lr.Rated && hg.modBoardRatesLocked(false) { // MODRATE: a mod's game rates in its mod's board, whatever the rules' type
+		lr.RatedBoard = hg.mod.Title
 	}
 	lr.CanEdit = hg.isAdminLocked(receiver) && hg.rulesLockedLocked() == "" && lr.Host
 	return lr
@@ -309,10 +315,11 @@ func (s *Server) lobbySetRules(user int64, args json.RawMessage) error {
 }
 
 // startRulesLocked checks the rules again at the start (hg.mu held): the findings that refuse it, and otherwise what
-// startGame carries for them (nil, nil for a host without rules or a game without them).
+// startGame carries for them (nil, nil for a host without rules or a game without them). A game without the rules'
+// findings (a practice group) still has its mod's (MOD4FIX: --test-mod's mod on a host that can't play it).
 func (hg *hostedGame) startRulesLocked() (fs []rules.Finding, r *gmshost.Rules, fill *int) {
 	if !hg.rulesOnLocked() {
-		return nil, nil, nil
+		return hg.modFindingsLocked(), nil, nil
 	}
 	if fs = hg.rulesFindingsLocked(); len(fs) > 0 {
 		return fs, nil, nil
@@ -391,7 +398,7 @@ const rulesNoteDelay = 10 * time.Second
 // game, or one its admin made unrated (M30), and since MAPRULES5 every hosted game on a map with its own rules (hg.mu
 // held).
 func (hg *hostedGame) rulesNoteDueLocked() bool {
-	return hg.lobbyNoteDueLocked() || !hg.mapRules.IsZero()
+	return hg.lobbyNoteDueLocked() || !hg.mapRules.IsZero() || hg.mod != nil // MOD4: the mod's lines (modguard.go)
 }
 
 // lobbyNoteDueLocked reports whether the line names the lobby's rules (hg.mu held).
@@ -457,7 +464,12 @@ func (hg *hostedGame) announceRules() {
 	}
 	hg.noteSent = true
 	hg.noteDue = false
-	lines := hg.noteLinesLocked()
+	var lines []string
+	if hg.lobbyNoteDueLocked() || !hg.mapRules.IsZero() {
+		lines = hg.noteLinesLocked()
+	}
+	// MOD4: the mod's lines after the rules' (each its own record from ModNoteID)
+	modLines := modNoteLinesOf(hg.mod, hg.modHost, Ranked(hg.mode, hg.game.descriptors()), hg.modBoardRatesLocked(true))
 	var to []*Conn
 	for _, hp := range hg.players {
 		if !hp.removed && hp.conn != nil {
@@ -473,32 +485,46 @@ func (hg *hostedGame) announceRules() {
 		}
 		s.Log.Logf("blaze", "   game %d: the match's rules: %q to %d player(s) as a System chat line%s", gid, text, len(to), which)
 	}
+	for i, text := range modLines {
+		s.Log.Logf("blaze", "   game %d: the match's mod: %q to %d player(s) as a System chat line (line %d of %d)", gid,
+			text, len(to), i+1, len(modLines))
+	}
 	sm := &s.sys
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	if sm.rulesNotes == nil {
 		sm.rulesNotes = map[*Conn][]rulesNote{}
 	}
+	if sm.modNotes == nil {
+		sm.modNotes = map[*Conn][]rulesNote{}
+	}
 	for _, c := range to {
-		notes := sm.rulesNotes[c]
-		if len(notes) < len(lines) {
-			notes = append(notes, make([]rulesNote, len(lines)-len(notes))...)
-		}
-		msgs := make([]ClientMessage, 0, len(lines))
-		for i, text := range lines {
-			n, line := notes[i], text
-			if n.text == text {
-				n.repeats++
-				line = fmt.Sprintf("%s (%d)", text, n.repeats+1)
-			} else {
-				n = rulesNote{text: text}
-			}
-			notes[i] = n
-			msgs = append(msgs, RulesNoteMessage(i, line))
-		}
-		sm.rulesNotes[c] = notes
+		var msgs []ClientMessage
+		sm.rulesNotes[c], msgs = numberNotes(sm.rulesNotes[c], lines, RulesNoteMessage, msgs)
+		sm.modNotes[c], msgs = numberNotes(sm.modNotes[c], modLines, ModNoteMessage, msgs)
 		s.pushSystemLocked(c, msgs)
 	}
+}
+
+// numberNotes appends lines as messages (record i: msg(i, text)) to msgs, a line this connection already got under
+// the same record numbered ("<text> (2)": the client shows a record's text once); notes are the connection's last
+// lines per record.
+func numberNotes(notes []rulesNote, lines []string, msg func(int, string) ClientMessage, msgs []ClientMessage) ([]rulesNote, []ClientMessage) {
+	if len(notes) < len(lines) {
+		notes = append(notes, make([]rulesNote, len(lines)-len(notes))...)
+	}
+	for i, text := range lines {
+		n, line := notes[i], text
+		if n.text == text {
+			n.repeats++
+			line = fmt.Sprintf("%s (%d)", text, n.repeats+1)
+		} else {
+			n = rulesNote{text: text}
+		}
+		notes[i] = n
+		msgs = append(msgs, msg(i, line))
+	}
+	return notes, msgs
 }
 
 // rulesNote is the last rules line a connection got under one record: its text, and how often in a row (forgotten

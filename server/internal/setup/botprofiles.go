@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"dawngate/server/internal/setup/botprofiles"
+	"dawngate/server/internal/setup/modc"
 )
 
 // botProfilesBuild makes the archive; the build record's tests count its calls.
@@ -36,23 +38,18 @@ func (s *Setup) stepBotProfiles(step, copy string) bool {
 		return s.report(Failed, step, fmt.Sprintf("%s is not the untouched build-854 file (docs/file_manifest.csv); "+
 			"delete %s and start again (it is extracted anew)", s.show(src), copy))
 	}
-	maps := s.mapCatalogs()
-	rules, err := botprofiles.RulesFeedback()
+	shared, err := s.sharedSources(copy, data)
 	if err != nil {
 		return s.report(Failed, step, err.Error())
 	}
-	zap, err := botprofiles.LocusZapSound(data)
-	if err != nil {
-		return s.report(Failed, step, err.Error())
-	}
-	srcs := append(maps, rules, zap)
-	var sb *skinBuild
-	if s.Skins != "" { // the custom skins' assets, art and skinned events (setup/skinc, setup/skins)
-		if sb = s.customSkins(copy); sb.err != nil {
-			return s.report(Failed, step, sb.err.Error())
-		}
-		if len(sb.built.Names) > 0 {
-			srcs = append(srcs, sb.built.Source)
+	maps, rules, sb := shared.maps, shared.rules, shared.skins
+	srcs := append([]botprofiles.CatalogSource(nil), shared.srcs...)
+	var mb *modsBuild
+	if s.Mods != "" { // MOD2: the mods' variant records (setup/modc, mods.go)
+		// MODFIX2 R4: when the mods' build failed as a whole, the archive is built without them (classic, the maps,
+		// the skins and the bot profiles keep working); stepModsSet reports the failure
+		if mb = s.customMods(copy); mb.err == nil {
+			srcs = append(srcs, mb.sources()...)
 		}
 	}
 	lineOf := func(sum string) string {
@@ -64,6 +61,12 @@ func (s *Setup) stepBotProfiles(step, copy string) bool {
 		}
 		if sb != nil {
 			line += fmt.Sprintf(", with %d custom skin(s)%s", len(sb.built.Names), sb.note())
+		}
+		switch {
+		case mb != nil && mb.failed() != "":
+			line += ", without mods (they could not be built)"
+		case mb != nil:
+			line += fmt.Sprintf(", with %d mod(s)", len(mb.built))
 		}
 		return line
 	}
@@ -79,6 +82,19 @@ func (s *Setup) stepBotProfiles(step, copy string) bool {
 		}
 	}
 	want, err := botProfilesBuild(data, srcs...)
+	if err != nil && mb != nil && mb.err == nil && len(mb.built) > 0 {
+		// MODFIX2 R4, the last line of defence: the archive refuses the mods' records (a clash the mods' build didn't
+		// find): every mod is left out and the archive is built without them; the mods' files and manifest follow
+		why := "the mods could not be built into the game: " + err.Error()
+		for _, m := range mb.built {
+			s.report(Skipped, strings.TrimSuffix(step, " bots")+" mods", m.ID+": "+why)
+		}
+		mb.leaveAllOut(why)
+		if !s.Check { // MODFIX2-GO round 2 (F2): the copy claims no mod from here on (stepModsFiles takes their files)
+			modc.RemoveManifest(copy)
+		}
+		return s.stepBotProfiles(step, copy)
+	}
 	if err != nil {
 		return s.report(Failed, step, err.Error())
 	}
@@ -115,4 +131,38 @@ func (s *Setup) stepBotProfiles(step, copy string) bool {
 		s.cachePut(name, cacheEntry{Key: key, Out: hex.EncodeToString(h[:])})
 	}
 	return s.report(Done, step, fmt.Sprintf("%s (was: %s)", line, why))
+}
+
+// sharedParts are a copy's shared archive's catalog sources besides the mods (the bot profiles come with
+// botprofiles.Build): the folder maps' entries, the match rules' texts, the Locus zap and the custom skins.
+type sharedParts struct {
+	maps  []botprofiles.CatalogSource
+	rules botprofiles.CatalogSource
+	skins *skinBuild // nil without Setup.Skins
+	srcs  []botprofiles.CatalogSource
+}
+
+// sharedSources are the sources stepBotProfiles merges besides the mods; the mods' build compares its asset ids with
+// the same list (modc.Game.Others, MODFIX2 R1: modGame), so the two can't differ. err is the copy's or the skins'.
+func (s *Setup) sharedSources(copy string, assetData []byte) (sharedParts, error) {
+	var p sharedParts
+	p.maps = s.mapCatalogs()
+	var err error
+	if p.rules, err = botprofiles.RulesFeedback(); err != nil {
+		return p, err
+	}
+	zap, err := botprofiles.LocusZapSound(assetData)
+	if err != nil {
+		return p, err
+	}
+	p.srcs = append(append([]botprofiles.CatalogSource(nil), p.maps...), p.rules, zap)
+	if s.Skins != "" { // the custom skins' assets, art and skinned events (setup/skinc, setup/skins)
+		if p.skins = s.customSkins(copy); p.skins.err != nil {
+			return p, p.skins.err
+		}
+		if len(p.skins.built.Names) > 0 {
+			p.srcs = append(p.srcs, p.skins.built.Source)
+		}
+	}
+	return p, nil
 }

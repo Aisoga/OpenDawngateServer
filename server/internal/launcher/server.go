@@ -104,6 +104,12 @@ map = SM_Map_v5
 ; "[Pass] <name>". Comma-separated, for example MM_Map_v3; empty: none.
 custom_maps =
 
+; The mods a custom game's creator may pick in the CREATE GAME dialog beside the map: a mod is a folder in the mods
+; folder beside Start-Server.exe (for example mods\my_mod, with its mod.json). Their ids (the folders' names),
+; comma-separated, or all; empty: none. A package that fails a check is left out with a line saying why. A player
+; whose game lacks a mod at this server's version can't join a game with it.
+custom_mods =
+
 ; Map delivery: on (the default) hands the maps folder's packages of the maps above (map, custom_maps) to the players'
 ; Start-Client.exe through the tunnel when they log in without them; each player's Start-Client checks a package and
 ; installs it at its next start. off hands out none: players copy the packages into their maps folder by hand.
@@ -405,7 +411,7 @@ var serverKeys = []string{"address", "bind", RiskAckKey, "profile", "tunnel", "g
 	"wine", ClientPackageKey, "discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server", "discord_queue_ping",
 	"discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit", "discord_result_modes",
 	"discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild", "discord_events_poll", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
-	"pause_countdown", "map", "custom_maps",
+	"pause_countdown", "map", "custom_maps", CustomModsKey,
 	"match_record", "rating_leaderboard", "show_rating", "leaderboard_active_games", "leaderboard_active_days", "issues", "rule_presets", "default_rules"}
 
 // IO is where a launcher talks: the console normally, buffers in tests.
@@ -817,7 +823,7 @@ func RunServer(args []string, o IO) int {
 	}
 	// with a web domain the client copy's login links go to https://<domain>/<page> (sitelinks.Base)
 	s := &setup.Setup{Layout: l, Out: o.Out, Live: o.Live, Check: *check, FindZip: zipFinder(o, in, zipConf, sources), HostFiles: files,
-		Manifest: manifest, WebDomain: web.Domain, Maps: MapsDir(o.ExeDir)}
+		Manifest: manifest, WebDomain: web.Domain, Maps: MapsDir(o.ExeDir), Mods: ServerModsDir(o.ExeDir)} // MOD6: its mods
 	setupSkins(s, skinsDir, skinSel)
 	var release func()
 	if !*check {
@@ -875,7 +881,7 @@ func RunServer(args []string, o IO) int {
 		return 0
 	}
 
-	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(OnlineCountFlags(cfg), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...), ServeSkinsFlags(cfg)...)...)...)
+	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(OnlineCountFlags(cfg), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(append(append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ModFlags(cfg)...), ModsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...), ServeSkinsFlags(cfg)...)...)...)
 	own = append(own, PauseFlags(cfg)...) // PAUSE1: the pause keys
 	own = append(own, skinFlags...)
 	own = append(own, economyFlags...)

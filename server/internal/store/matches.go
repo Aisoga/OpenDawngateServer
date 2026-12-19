@@ -39,6 +39,37 @@ type Match struct {
 	// Not Unrated: a game on such a map stays in the history's lists; rating's Judge rates no game whose map victory
 	// was played (MapRules.Victory).
 	MapRules string
+	// Mod is the mod the match was played with (MOD4, schema 17) as JSON (ModRecord: its id, title and version), ""
+	// for none. rating's Judge rates no such match in the Standard, Draft or Custom rating (rating.ReasonMod); since
+	// MODRATE the mod's id is its board ("mod:<id>", ModBoard) a rated one changes.
+	Mod string
+}
+
+// ModRecord is Match.Mod read (ParseModRecord): the mod's id, its title and the version (the host copy's build, ""
+// when unknown) the match was played with.
+type ModRecord struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Version string `json:"version,omitempty"`
+}
+
+// Record is the column's text: "" without an id, else the JSON.
+func (r ModRecord) Record() string {
+	if r.ID == "" {
+		return ""
+	}
+	b, _ := json.Marshal(r) // three strings always marshal
+	return string(b)
+}
+
+// ParseModRecord reads Match.Mod ("" = none).
+func ParseModRecord(s string) (ModRecord, error) {
+	var r ModRecord
+	if s == "" {
+		return r, nil
+	}
+	err := json.Unmarshal([]byte(s), &r)
+	return r, err
 }
 
 // MapRules is Match.MapRules read (ParseMapRules): what of a map's own rules the match played. Kills, Minutes and
@@ -203,9 +234,9 @@ func (s *Store) InsertMatch(m Match) (int64, error) {
 	}
 	defer tx.Rollback()
 	res, err := tx.Exec(`INSERT INTO matches (game_id, kind, mode, level, winner, reason, started, ended, duration_ms, timeline, rules,
-		unrated, map_rules) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.GameID, m.Kind, m.Mode, m.Level, m.Winner, m.Reason,
-		m.Started.UTC().Format(timeFormat), m.Ended.UTC().Format(timeFormat), m.DurationMs, string(m.Timeline), m.Rules,
-		m.Unrated, m.MapRules)
+		unrated, map_rules, mod) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.GameID, m.Kind, m.Mode, m.Level, m.Winner,
+		m.Reason, m.Started.UTC().Format(timeFormat), m.Ended.UTC().Format(timeFormat), m.DurationMs, string(m.Timeline),
+		m.Rules, m.Unrated, m.MapRules, m.Mod)
 	if err != nil {
 		return 0, err
 	}
@@ -337,7 +368,7 @@ func (s *Store) PlayedMatches(personaID int64, keep func(Match) bool) ([]Match, 
 		out = append(out, m)
 		return nil
 	}, `SELECT m.id, m.game_id, m.kind, m.mode, m.level, m.winner, m.reason, m.started, m.ended, m.duration_ms, m.rules,
-		m.unrated, m.map_rules, ms.seat, ms.persona_id, ms.user_id, ms.team, ms.bot, ms.noun, ms.role, ms.won, ms.left_match, ms.kills,
+		m.unrated, m.map_rules, m.mod, ms.seat, ms.persona_id, ms.user_id, ms.team, ms.bot, ms.noun, ms.role, ms.won, ms.left_match, ms.kills,
 		ms.deaths, ms.assists, ms.cs, ms.gold, ms.level, ms.stats
 		FROM match_seats ms JOIN matches m ON m.id = ms.match_id WHERE ms.persona_id = ? ORDER BY m.id`, personaID)
 	return out, err
@@ -377,13 +408,13 @@ func page(before int64, limit int) (int64, int) {
 	return before, min(limit, MaxMatchPage)
 }
 
-const matchColumns = `id, game_id, kind, mode, level, winner, reason, started, ended, duration_ms, rules, unrated, map_rules`
+const matchColumns = `id, game_id, kind, mode, level, winner, reason, started, ended, duration_ms, rules, unrated, map_rules, mod`
 
 // scanMatch reads matchColumns (and the extra columns after them) into m.
 func scanMatch(r interface{ Scan(...any) error }, m *Match, extra ...any) error {
 	var started, ended string
 	if err := r.Scan(append([]any{&m.ID, &m.GameID, &m.Kind, &m.Mode, &m.Level, &m.Winner, &m.Reason, &started, &ended,
-		&m.DurationMs, &m.Rules, &m.Unrated, &m.MapRules}, extra...)...); err != nil {
+		&m.DurationMs, &m.Rules, &m.Unrated, &m.MapRules, &m.Mod}, extra...)...); err != nil {
 		return err
 	}
 	m.Started, _ = parseTime(started)

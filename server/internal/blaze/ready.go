@@ -103,6 +103,11 @@ type LobbyState struct {
 	Region *LobbyRegion `json:"region,omitempty"`
 
 	Rules *LobbyRules `json:"rules,omitempty"`
+
+	// MOD4 (modguard.go): the game's mod for the rules panel (left out for a classic game), and why the game was
+	// created without the mod its creator asked for (left out when it wasn't)
+	Mod     *LobbyMod `json:"mod,omitempty"`
+	ModNote string    `json:"modNote,omitempty"`
 }
 
 // AttachUI serves the lobby's calls on ui and identifies its users by their Blaze logins.
@@ -122,6 +127,7 @@ func (s *Server) AttachUI(ui *uichannel.Server) {
 	ui.Handle(CallLobbyEnter, func(user int64, _ json.RawMessage) error { return s.lobbyEnter(user) })
 	ui.Handle(CallLobbySetRules, func(user int64, args json.RawMessage) error { return s.lobbySetRules(user, args) })
 	s.attachDraftCalls(ui) // RULES5b, DRAFT1 (draft.go)
+	s.attachModCalls()     // MOD4: the create dialog's mod (modcreate.go)
 	ui.Handle(CallLobbySetReady, func(user int64, args json.RawMessage) error {
 		var a struct {
 			Ready *bool `json:"ready"`
@@ -400,6 +406,7 @@ func (hg *hostedGame) sendLobbyState(only int64) {
 		}
 	}
 	state.Region = hg.custom.notice // M27 (regions.go)
+	state.Mod, state.ModNote = lobbyMod(hg.mod), hg.custom.modNote
 
 	// RULES1: the rules part, its CanEdit per receiver
 	var own map[int64]*LobbyRules

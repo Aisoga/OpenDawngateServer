@@ -49,6 +49,8 @@ type matchResult struct {
 	// Rows are every seat with its stats and items (resultRows, from the match record's merged seats) when the host
 	// sent seatStats; nil for a host that sent none: the post then lists Players and counts Bots (M32, DISCORD4a).
 	Rows []ResultRow
+	// Mod is the title of the mod the match was played with (MOD4; "" for a classic game): the post's title says it
+	Mod string
 }
 
 // resultPlayer is one human of a finished match.
@@ -186,6 +188,9 @@ func (hg *hostedGame) resultLocked(f gmshost.FinishGame, at time.Time) matchResu
 	}
 	r.Bots = botSeats(hg.fillTeams, hg.game.descriptors(), humans)
 	r.Kills, r.KillsKnown = hg.teamKillsLocked()
+	if hg.mod != nil { // MOD4
+		r.Mod = hg.mod.Title
+	}
 	return r
 }
 
@@ -196,7 +201,7 @@ const (
 	colorNoWinner = 0x95A5A6
 )
 
-// resultMessage is the result post: one embed, title "<kind>: Team N wins" (or "no winner"), the description how it
+// resultMessage is the result post: one embed, title "<kind>: Team N wins" (MOD4: "<kind> with <mod>: ...") (or "no winner"), the description how it
 // ended and how long it took, the footer the game id, the timestamp the end. With rows (the host sent seatStats) the
 // text style's fields (rowFields: every seat, bots included, with CS, vim and items; non-inline); else, for an older
 // host, an inline field per team with each human ("name" or "a player" with names off, then the shaper and K/D/A) and
@@ -205,15 +210,19 @@ func resultMessage(r matchResult, names bool, c *content.Content) discordhook.Me
 	e := discordhook.Embed{Color: colorNoWinner, Footer: &discordhook.Footer{Text: fmt.Sprintf("Game %d", r.GameID)}}
 	won := r.WinnerTeam == 1 || r.WinnerTeam == 2
 	how := "no winner"
+	kind := r.Kind
+	if r.Mod != "" { // MOD4: "Custom game with Test Ranks: Team 1 wins"
+		kind += " with " + discordhook.Escape(r.Mod)
+	}
 	if won {
-		e.Title = fmt.Sprintf("%s: Team %d wins", r.Kind, r.WinnerTeam)
+		e.Title = fmt.Sprintf("%s: Team %d wins", kind, r.WinnerTeam)
 		e.Color = colorTeam1
 		if r.WinnerTeam == 2 {
 			e.Color = colorTeam2
 		}
 		how = resultHow(r.Reason, r.WinnerTeam, r.Kills, r.KillsKnown, r.Bindings)
 	} else {
-		e.Title = r.Kind + ": no winner"
+		e.Title = kind + ": no winner"
 	}
 	e.Description = fmt.Sprintf("%s after %s", capitalize(how), clock(r.Duration))
 	if r.Rows != nil { // DISCORD4a: a row per seat, bots included, with the items (resultrows.go)

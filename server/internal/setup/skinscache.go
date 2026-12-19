@@ -144,6 +144,8 @@ func (s *Setup) skinsKey(copy string, sel skinset.Selection) (key string, sums m
 	for _, l := range sel.Left {
 		k.str(l.Name, l.Why)
 	}
+	// MODFIX2-GO round 2: the entries a skin's asset ids are checked against (the installed maps')
+	k.str(hashSources(s.skinOthers()))
 	data := filepath.Join(copy, "game", "Data")
 	for _, f := range []string{gamecontent.AssetDataSnap, gamecontent.LocalePackage} {
 		sum, err := fileSum(filepath.Join(data, f))

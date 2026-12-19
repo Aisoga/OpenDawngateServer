@@ -116,7 +116,9 @@ LOADER = "game/PhysXLoader.dll"
 PATCHED = (EXE,) + CONFIGS
 KEY_FILES = PATCHED + (LOADER,)  # hashed in every check of client/ia_Dawngate
 CERT_FILES = ("ca_key.pem", "ca_cert.pem", "ca_modulus.bin", "server_key.pem", "server_cert.pem")
-HOST_KEYS = ("redirector", "appdata", "documents")  # what a host copy's exe must carry (setup_lane.py's rule)
+# what a host copy's exe must carry (setup_lane.py's rule; MOD5aFIX: rankgate too, so a copy from before MOD5a is
+# patched again; MOD7: rankpips, inert in a host, so its copy's exe stays the list's as the players' do)
+HOST_KEYS = ("redirector", "appdata", "documents", "rankgate", "rankpips")
 EXTRA_LANES = ("b", "c", "d", "g")  # A6, A6b, LANE5: the lanes setup_lane.py makes (its LANES but a; test_a6.py checks they agree)
 # A5b: further copies setup_lane.py makes: lane d's second client (its EXTRA_CLIENTS; since G3b lane b's, f) and the LAN
 # profile's test copy

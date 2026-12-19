@@ -38,7 +38,13 @@ import (
 //	             the player turned skin downloads off (Start-Client's skin_download = off: no login notice about
 //	             skins); the other bits are written 0 and ignored. A client writes version 6 only when it has a flag
 //	             to say, else version 5, byte for byte as before; a gateway of an earlier release answers 6
-//	             StatusVersion, and the client steps down to 5 (the flags unsaid)
+//	             StatusVersion, and the client steps down to 5 (the flags unsaid). Version 7 (modsVersion, mods.go,
+//	             MOD6) writes the flags byte always (bit 2, flagRankGate: the copy's exe has the rankgate patch; kept
+//	             only in a version 7 hello) and after it the player copy's mods (its game\DG_Mods.txt): a count uint8
+//	             (at most MaxHelloMods; 0: it holds none) and per mod its id's length uint8 + its id ("tm_rules",
+//	             a-z 0-9 _) + its version [32] (the SHA-256 of its build). A Start-Client's front writes version 7
+//	             (it always names its mods, so an empty list says "none"); a gateway of an earlier release answers it
+//	             StatusVersion, and the client steps down to 6 or 5 (the mods unsaid: that server offers none)
 //	  2 stream:  session id uint64, token [16], port uint16 (the server port it opens), the game socket's
 //	             address [4] and port uint16
 //	  3 info:    nothing more (no session: Start-Client's list and login ask the server's version this way; a gateway
@@ -65,13 +71,16 @@ const (
 	// mapsVersion is the session hello that adds the installed maps after the release name.
 	mapsVersion = 3
 	// sessionVersion is the newest session hello: 4 (awayHelloVersion) adds the ticket after the maps, 5
-	// (skinsVersion) the copy's custom skins after the ticket, 6 (flagsVersion) a flags byte after the skins.
-	sessionVersion = flagsVersion
+	// (skinsVersion) the copy's custom skins after the ticket, 6 (flagsVersion) a flags byte after the skins, 7
+	// (modsVersion) the copy's mods after the flags.
+	sessionVersion = modsVersion
 	// skinsVersion is the session hello that names the player copy's custom skins (the skin guard).
 	skinsVersion = 5
 	// flagsVersion is the session hello that adds the flags byte (flagSkinDownloadsOff) after the skins; a client
 	// writes it only with a flag set.
 	flagsVersion = 6
+	// modsVersion is the session hello that names the player copy's mods after the flags (MOD6, mods.go).
+	modsVersion = 7
 
 	kindSession byte = 1
 	kindStream  byte = 2
@@ -127,6 +136,8 @@ type sessionHello struct {
 	skins []InstalledSkin
 	// flags are the hello's flags (version 6, skins.go: flagSkinDownloadsOff; 0 in an earlier hello)
 	flags byte
+	// mods are the player copy's mods (version 7, mods.go; nil in an earlier hello: not named)
+	mods []InstalledMod
 }
 
 // version is the hello's version as written.
@@ -195,13 +206,21 @@ func (h sessionHello) encode() []byte {
 	return h.appendAfterTicket(b, ver)
 }
 
-// appendAfterTicket writes what follows the ticket: from skinsVersion the skins, from flagsVersion the flags.
+// appendAfterTicket writes what follows the ticket: from skinsVersion the skins, from flagsVersion the flags (rankgate's
+// bit only from modsVersion), from modsVersion the mods.
 func (h sessionHello) appendAfterTicket(b []byte, ver byte) []byte {
 	if ver >= skinsVersion {
 		b = appendSkins(b, h.skins)
 	}
 	if ver >= flagsVersion {
-		b = append(b, h.flags)
+		f := h.flags
+		if ver < modsVersion {
+			f &^= flagRankGate
+		}
+		b = append(b, f)
+	}
+	if ver >= modsVersion {
+		b = appendMods(b, h.mods)
 	}
 	return b
 }
@@ -395,7 +414,7 @@ func readSessionHello(r io.Reader, ver byte) (h sessionHello, err error) {
 }
 
 // readAfterTicket reads what follows the ticket: from skinsVersion the skins (strict), from flagsVersion the flags
-// byte (its unknown bits ignored).
+// byte (its unknown bits ignored; rankgate's kept only from modsVersion), from modsVersion the mods (strict).
 func (h *sessionHello) readAfterTicket(r io.Reader, ver byte) (err error) {
 	if ver < skinsVersion {
 		return nil
@@ -408,7 +427,12 @@ func (h *sessionHello) readAfterTicket(r io.Reader, ver byte) (err error) {
 		return err
 	}
 	h.flags = f[0] & knownFlags
-	return nil
+	if ver < modsVersion {
+		return nil
+	}
+	h.flags |= f[0] & flagRankGate
+	h.mods, err = readMods(r)
+	return err
 }
 
 func readStreamHello(r io.Reader) (streamHello, error) {

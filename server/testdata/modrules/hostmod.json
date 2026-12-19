@@ -1,0 +1,116 @@
+{
+  "about": "HostMod's vectors (server/internal/setup/modc/host.go): the block the match host gets in createGame.mod for each good fixture of server/testdata/mods; levels 1-20 at index 0-19. The Go tests check against them, a later C++ test of the host reads them.",
+  "cases": [
+    {
+      "mod": "tm_maps",
+      "host": {
+        "id": "tm_maps",
+        "title": "Test Own Maps",
+        "version": "",
+        "needsRankGate": false
+      }
+    },
+    {
+      "mod": "tm_ranks",
+      "host": {
+        "id": "tm_ranks",
+        "title": "Test Ranks",
+        "version": "",
+        "needsRankGate": true,
+        "levelling": {
+          "maxAbilityRank": 6,
+          "maxUltimateRank": 4,
+          "abilityRankFrequency": 131074,
+          "ultimateRankFrequency": 65541,
+          "abilityCaps": [
+            2,
+            2,
+            3,
+            3,
+            4,
+            4,
+            5,
+            5,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "ultimateCaps": [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            2,
+            2,
+            2,
+            2,
+            2,
+            3,
+            3,
+            3,
+            3,
+            3,
+            4
+          ],
+          "points": [
+            0,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            0
+          ],
+          "startRanks": {
+            "q": 1,
+            "w": 1,
+            "e": 1,
+            "r": 0
+          },
+          "ultimateLevels": [
+            5,
+            10,
+            15,
+            20
+          ]
+        }
+      }
+    },
+    {
+      "mod": "tm_rules",
+      "host": {
+        "id": "tm_rules",
+        "title": "Test Rules",
+        "version": "",
+        "needsRankGate": false
+      }
+    }
+  ]
+}

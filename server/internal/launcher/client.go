@@ -556,6 +556,9 @@ func RunClient(args []string, o IO) int {
 			return nil, err
 		}
 		setupSkins(s, dir, sel)
+		if picker { // MOD6: the mods folder's mods the player has (the launcher's Play chooses its own: ContentSetup)
+			setupMods(s, o.ExeDir, PlayerModSet(o.ExeDir, l.ClientCopy(), keepContent))
+		}
 		return s, nil
 	}
 	setupOut := o.Out
@@ -625,23 +628,27 @@ func RunClient(args []string, o IO) int {
 	}
 	var md *MapDownload
 	var sd *SkinDownload
+	var mo *ModDownload // MOD6: mod delivery (moddist.go), on with the picker: each mod has its switch in the launcher
 	var mdWhy, sdWhy string
 	var flog frontLog
 	if picker {
+		mo = modDownloadFor(o.ExeDir, func() *setup.Setup {
+			return &setup.Setup{Layout: l, Out: io.Discard, Manifest: manifest}
+		}, o.Out)
 		if md, mdWhy, err = mapDownloadSetting(*mapDownloadFlag, ccfg, o.ExeDir, o.Out); err != nil {
 			return o.fail("%v", err)
 		}
 		if sd, sdWhy, err = skinDownloadSetting(*skinDownloadFlag, ccfg, o.ExeDir, o.Out); err != nil {
 			return o.fail("%v", err)
 		}
-		if !ed.on && !launcherOn && (md != nil || sd != nil) { // the launcher fetches at Play, for the selected server
+		if !ed.on && !launcherOn && (md != nil || sd != nil || mo != nil) { // the launcher fetches at Play, for the selected server
 			// the start's fetch: the last server's skins and maps before the game starts, so a returning player needs
 			// no extra restart (prefetch.go); its lines go into the front's log too
 			if _, ok := prefetchServer(bookmarks, preselect); ok {
 				flog = openFrontLog(l)
 			}
 			if prefetch(prefetchConfig{Layout: l, Bookmarks: bookmarks, Preselect: preselect, TunnelIP: net.ParseIP(patchFor),
-				Maps: folderDialogMaps(o.ExeDir), Map: md, Skin: sd, Out: o.Out, Log: flog.log}) {
+				Maps: folderDialogMaps(o.ExeDir), Map: md, Skin: sd, Mod: mo, Out: o.Out, Log: flog.log}) {
 				fmt.Fprintln(o.Out, "\nInstalling them into the game copy:")
 				again, err := newSetup(o.Out, s.FindZip, false)
 				if err != nil {
@@ -683,7 +690,7 @@ func RunClient(args []string, o IO) int {
 		if flog.f == nil {
 			flog = openFrontLog(l)
 		}
-		stop, frontLogger, front, err := startFront(o, l, flog, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd, launcherOn)
+		stop, frontLogger, front, err := startFront(o, l, flog, bookmarks, patchFor, tunnelTLS, preselect, pc, tracker, dc, md, sd, mo, launcherOn)
 		if err != nil {
 			return o.fail("The server picker didn't start: %v", err)
 		}
@@ -771,9 +778,9 @@ func RunClient(args []string, o IO) int {
 		defer stopInterrupt(interrupt)
 		return runLauncher(o, launcherRun{addr: *launcherAddr, urlFile: *launcherURLFile, window: !*nonInteractive, early: early,
 			profile: filepath.Join(l.Root, "launcher", "edge"), front: joinFront, selected: launcherSelected(bookmarks, preselect),
-			art: newLauncherArt(filepath.Join(l.Root, "launcher", "art"), l.ClientCopy(), SkinsDir(o.ExeDir)),
+			art: newLauncherArt(filepath.Join(l.Root, "launcher", "art"), l.ClientCopy(), SkinsDir(o.ExeDir)).withMods(ModsDir(o.ExeDir)),
 			game: launcherPlayGame(launcherPlaySetup{o: o, l: l, newSetup: newSetup, findZip: pc.findZip, patchFor: patchFor, ca: ca,
-				bookmarks: bookmarks, md: md, sd: sd, log: flog.log, front: joinFront, park: *park, gameArgs: gameArgs,
+				bookmarks: bookmarks, md: md, sd: sd, mo: mo, log: flog.log, front: joinFront, park: *park, gameArgs: gameArgs,
 				presence: presence, checkOther: *lane == "", browser: !*nonInteractive, coverOff: *coverOff, coverNotes: *coverNotes}),
 			quit: interrupt})
 	}

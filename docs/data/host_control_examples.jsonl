@@ -147,3 +147,11 @@
 {"t":"pauseEvent","kind":"resuming","user":2000000003,"index":1,"team":1,"left":2,"seconds":3,"limit":0,"reason":"","atEnd":false}
 {"t":"pauseEvent","kind":"countdown","user":0,"index":-1,"team":1,"left":2,"seconds":1,"limit":0,"reason":"","atEnd":false}
 {"t":"pauseEvent","kind":"resumed","user":0,"index":-1,"team":1,"left":2,"seconds":41,"limit":0,"reason":"","atEnd":false}
+
+# MOD4: a host that plays mods names "mods" (createGame's mod) and, with the exe patch rankgate in its copy,
+# "rankgate". createGame's mod is modc's host block (id, title, the host copy's build version, needsRankGate, the
+# levelling tables: levels 1-20 at index 0-19) and level, the variant Level the host loads instead of createGame's
+# level ("" when the mod has none for the map); only a host that names "mods" gets it (gmshost gameFor). Since MOD5b the
+# C++ codec reads it (gms/core/control CreateGame::Mod), so both suites round-trip the createGame line.
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","rankgate"]}
+{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_ranks","title":"Test Ranks","version":"abababababababababababababababababababababababababababababababab","needsRankGate":true,"levelling":{"maxAbilityRank":6,"maxUltimateRank":4,"abilityRankFrequency":131074,"ultimateRankFrequency":65541,"abilityCaps":[2,2,3,3,4,4,5,5,6,6,6,6,6,6,6,6,6,6,6,6],"ultimateCaps":[0,0,0,0,1,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4],"points":[0,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,1,0],"startRanks":{"q":1,"w":1,"e":1,"r":0},"ultimateLevels":[5,10,15,20]},"level":"SM_Map_v5_mod_tm_ranks"}}

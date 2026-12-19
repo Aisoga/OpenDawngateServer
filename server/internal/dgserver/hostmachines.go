@@ -212,7 +212,8 @@ func (c config) agentLink(ag *gmshost.Agent) error {
 		relayHost = ip.String()
 	}
 	ag.Link = gmshost.AgentLink{Pin: pin, Relay: net.JoinHostPort(relayHost, strconv.Itoa(c.gmsControlPort)),
-		Maps: gmshost.OfferMaps(c.mapVersions), SharedIPs: c.hostsBind(), Skins: c.agentSkins(ag)}
+		Maps: gmshost.OfferMaps(c.mapVersions), SharedIPs: c.hostsBind(), Skins: c.agentSkins(ag),
+		Mods: c.agentMods(ag)} // MOD6: modsources.go
 	return nil
 }
 

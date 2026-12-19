@@ -212,7 +212,8 @@
   // ---- the content of the selected server ----
   var glyphs = {
     map: [["path", { d: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14" }]],
-    skin: [["circle", { cx: "12", cy: "8", r: "3.5" }], ["path", { d: "M5 20c1-4.5 3.8-6.5 7-6.5s6 2 7 6.5" }]]
+    skin: [["circle", { cx: "12", cy: "8", r: "3.5" }], ["path", { d: "M5 20c1-4.5 3.8-6.5 7-6.5s6 2 7 6.5" }]],
+    mod: [["path", { d: "M4 7l8-4 8 4v10l-8 4-8-4z M4 7l8 4 8-4 M12 11v10" }]]
   };
   function glyph(kind) {
     var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
@@ -231,8 +232,9 @@
   // a named skin's picture from the skins folder once it loaded, else the glyph stays
   var pics = {};
   function skinPicture(it, th) {
-    if (it.kind !== "skin" || !it.named || !state.art) return;
-    var url = "art/skins/" + encodeURIComponent(it.name) + ".png", key = it.name + "|" + it.state;
+    var mod = it.kind === "mod" && it.card;
+    if (!mod && (it.kind !== "skin" || !it.named || !state.art)) return;
+    var url = "art/" + (mod ? "mods/" : "skins/") + encodeURIComponent(it.name) + ".png", key = it.kind + "|" + it.name + "|" + it.state;
     function put() { th.style.backgroundImage = 'url("' + url + '")'; th.classList.add("pic"); }
     if (pics[key] === true) { put(); return; }
     if (pics[key] === false) return;
@@ -242,7 +244,7 @@
     im.src = url;
   }
   function itemTitle(it) { return it.named ? it.title : "A custom skin"; }
-  var bars = {}; // a row's download bar by kind and title
+  var bars = {}; // a row's download bar by its identity: kind and name (never the title: two skins share "A custom skin")
   function itemRow(it) {
     var row = el("div", "it" + (it.on ? "" : " off"));
     var th = el("div", "th");
@@ -251,8 +253,9 @@
     row.appendChild(th);
     var mid = el("div");
     mid.appendChild(el("b", "", itemTitle(it)));
+    (it.lines || []).forEach(function (l) { mid.appendChild(el("div", "d", l)); }); // a mod's description line
     var d = it.why || it.about;
-    if (d) mid.appendChild(el("div", "d", d));
+    if (d) mid.appendChild(el("div", it.state === "refused" ? "d why" : "d", d)); // a refusal's sentence wraps, never cut
     row.appendChild(mid);
     var sz = el("div", "sz"), w = itemWords[it.state] || ["", it.state];
     sz.appendChild(el("i", w[0], w[1]));
@@ -280,18 +283,21 @@
     bar.hidden = true;
     bar.appendChild(fillBar);
     row.appendChild(bar);
-    bars[it.kind + "|" + itemTitle(it)] = [bar, fillBar, sz.firstChild, w];
+    bars[it.kind + "|" + it.name] = [bar, fillBar, sz.firstChild, w];
     return row;
   }
   var drawnContent = "";
   function renderContent(s, locked) {
     var c = state.content, box = $("items");
     $("content").classList.toggle("locked", locked);
-    var key = JSON.stringify([c && [c.server, c.state, c.note, c.error, c.maps, c.skins, c.counted, c.skins_off, c.maps_off, c.room], !!state.art]);
+    var key = JSON.stringify([c && [c.server, c.state, c.note, c.error, c.maps, c.skins, c.mods, c.mods_known, c.counted, c.skins_off, c.maps_off, c.room], !!state.art]);
     if (key !== drawnContent) {
       drawnContent = key;
       bars = {};
-      var nodes = [], has = c && (c.maps.length || c.skins.length);
+      var what = c && c.mods_known ? "maps, skins and mods" : "maps and skins"; // the heading: mods when rows show; the fetching line (no rows): the server's
+      $("ctitle").textContent = what.charAt(0).toUpperCase() + what.slice(1);
+      var mods = (c && c.mods) || [];
+      var nodes = [], has = c && (c.maps.length || c.skins.length || mods.length);
       if (has) {
         if (c.maps.length) {
           var g = el("div", "grp", "Maps ");
@@ -307,11 +313,17 @@
           nodes.push(gs);
           c.skins.forEach(function (it) { nodes.push(itemRow(it)); });
         }
+        if (mods.length) {
+          var gm = el("div", "grp", "Mods ");
+          gm.appendChild(el("small", "", mods.length + (mods.length === 1 ? " mod" : " mods") + " · built on your PC from your game"));
+          nodes.push(gm);
+          mods.forEach(function (it) { nodes.push(itemRow(it)); });
+        }
       } else {
         var text = "", bad = false, busy = false;
         if (!c) text = s ? "" : "Add a server to play on.";
         else if (c.state === "failed") { text = c.error; bad = true; }
-        else if (c.state === "fetching") { text = "Asking " + (s ? s.name : "the server") + " for its maps and skins"; busy = true; }
+        else if (c.state === "fetching") { text = "Asking " + (s ? s.name : "the server") + " for its " + what; busy = true; }
         else if (s && otherVersion(s) && reachable(s)) text = versionText(s);
         else if (c.state === "none") text = c.note;
         else if (s && s.fixed) text = c.note || "Your own maps show here: put a map's folder into the maps folder beside Start-Client.";
@@ -334,14 +346,14 @@
     // Play's downloads on their rows
     var dls = (c && state.state === "preparing") ? c.downloads : [], seen = {};
     dls.forEach(function (d) {
-      var b = bars[d.kind + "|" + d.title];
+      var b = bars[d.kind + "|" + d.name];
       if (!b) return;
-      seen[d.kind + "|" + d.title] = true;
-      var running = d.state === "downloading";
+      seen[d.kind + "|" + d.name] = true;
+      var running = d.state === "downloading" || d.state === "building";
       b[0].hidden = !running;
-      b[1].style.width = (d.size ? Math.min(100, Math.round(d.done * 100 / d.size)) : 0) + "%";
+      b[1].style.width = (d.state === "building" ? 100 : d.size ? Math.min(100, Math.round(d.done * 100 / d.size)) : 0) + "%";
       b[2].className = d.state === "failed" ? "bad" : "new";
-      b[2].textContent = d.state === "failed" ? "Failed" : d.state === "done" ? "Installed" : (d.size ? Math.round(d.done * 100 / d.size) + " %" : "Downloading");
+      b[2].textContent = d.state === "failed" ? "Failed" : d.state === "done" ? "Installed" : d.state === "building" ? "Building\u2026" : (d.size ? Math.round(d.done * 100 / d.size) + " %" : "Downloading");
       if (d.state === "done") b[2].className = "ok";
     });
     Object.keys(bars).forEach(function (k) {
@@ -358,7 +370,7 @@
   // playText says what Play does now: what it downloads first, when something is switched on and missing
   function playText() {
     var c = state.content, n = 0, size = 0;
-    if (c) (c.maps || []).concat(c.skins || []).forEach(function (it) {
+    if (c) (c.maps || []).concat(c.skins || [], c.mods || []).forEach(function (it) {
       if (it.on && (it.state === "download" || it.state === "update")) { n++; size += it.size || 0; }
     });
     var start = "starts the game" + (state.login ? ", already logged in." : ".");

@@ -14,7 +14,8 @@ import (
 // "account <id>: game <n> rating: 1500 -> 1516 (rated: 2 v 2 humans)" or "... rating: not rated (2 v 3 humans)".
 // Since M30 (MMR1) a game rates in its type (rating.ModeOf: standard, draft or custom by its rules), each type a rating
 // of its own; the line names a type other than the standard: "... game <n> draft rating: 1500 -> 1516 (...)". A custom
-// game the admin made unrated (store.Match.Unrated) isn't rated: "rating: not rated (unrated by the admin)".
+// game the admin made unrated (store.Match.Unrated) isn't rated: "rating: not rated (unrated by the admin)". Since
+// MODRATE a game with a mod rates only in its mod's board: "... game <n> mod:tm_ranks rating (Test Ranks): 1500 -> ...".
 
 // rate applies the finished match's rating update (rating.Rate on the history's seats, so a live game and the seed
 // from the stored matches follow the same rule).
@@ -61,15 +62,18 @@ func (hg *hostedGame) rate(rec historyRecord) {
 		return
 	}
 	for _, c := range changes {
-		s.Log.Logf("blaze", "   account %d: game %d %s: %s", c.UserID, hg.game.ID, ratingName(v.Mode), c.Describe(v))
+		s.Log.Logf("blaze", "   account %d: game %d %s: %s", c.UserID, hg.game.ID, ratingName(v), c.Describe(v))
 	}
 }
 
-// ratingName is the log's name of a game type's rating: "rating" for the standard (the line RATING1 wrote), "draft
-// rating", "custom rating".
-func ratingName(mode string) string {
-	if mode == rating.Standard {
+// ratingName is the log's name of a verdict's rating: "rating" for the standard (the line RATING1 wrote), "draft
+// rating", "custom rating", and for a mod's board (MODRATE) "mod:<id> rating (<title>)".
+func ratingName(v rating.Verdict) string {
+	switch {
+	case v.Mode == rating.Standard:
 		return "rating"
+	case v.Reason == rating.ReasonMod:
+		return v.Mode + " rating (" + v.Title + ")"
 	}
-	return mode + " rating"
+	return v.Mode + " rating"
 }

@@ -50,6 +50,10 @@ type SkinFire struct {
 	// copy, so every effect drawing it must be of that style (refused otherwise); in red flame its textures' copies are
 	// <Hero>/<Art.Folder>/textures/redflame_<name>.
 	ModelDark string `json:"model_dark,omitempty"`
+	// ModelHotCore lifts the brightest bands of recoloured model textures toward white.
+	ModelHotCore bool `json:"model_hot_core,omitempty"`
+	// FlameParticles replaces smoke billboards with short Waystone flames and additive sparks.
+	FlameParticles bool `json:"flame_particles,omitempty"`
 	// Maps are the colour mappings of the LookMap events (SKINFX: effects.json's rule form, compiled by setup/skinc;
 	// no member of format 1). EffectAlias.Map indexes them.
 	Maps []FxMap `json:"-"`

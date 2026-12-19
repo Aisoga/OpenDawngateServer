@@ -114,6 +114,9 @@ type HTTP struct {
 	// Skins are the skin packages the server hands out (skin delivery, mapdist.go's serveSkinDist; nil: none, 404).
 	Skins    Packages
 	skinDist mapDist
+	// Mods are the mods the server hands out (mod delivery, MOD6, mapdist.go's serveModDist; nil: none, 404).
+	Mods    Packages
+	modDist mapDist
 
 	homeLog, historyLog homeLog
 }
@@ -304,6 +307,12 @@ func (h *HTTP) ServeConn(c net.Conn) {
 	if h.Skins != nil {
 		if f := strings.Fields(req.line); len(f) >= 2 && isSkinDist(urlPath(f[1])) {
 			h.serveSkinDist(c, peer, f[0], f[1])
+			return
+		}
+	}
+	if h.Mods != nil {
+		if f := strings.Fields(req.line); len(f) >= 2 && isModDist(urlPath(f[1])) {
+			h.serveDist(c, peer, f[0], f[1], h.modKind())
 			return
 		}
 	}

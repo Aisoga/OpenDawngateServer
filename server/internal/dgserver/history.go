@@ -113,6 +113,16 @@ type historyHead struct {
 	// Bindings are each team's destructions of enemy Bindings when the match played a Binding race (WINBIND-B: the
 	// record's destroyed), the score of "won the Binding race 3-1"; left out otherwise
 	Bindings *[2]int `json:"bindings,omitempty"`
+	// Mod is the mod the match was played with (MOD4, the record's mod column): its id and title, left out for a
+	// classic game; such a game changed no Standard, Draft or Custom rating (rating.ReasonMod), only its mod's own
+	// (MODRATE)
+	Mod *historyMod `json:"mod,omitempty"`
+}
+
+// historyMod is historyHead's mod.
+type historyMod struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 type historyMatch struct {
@@ -529,6 +539,9 @@ func (h *history) head(m store.Match) historyHead {
 			hd.MapRules = "Map rules"
 		}
 		hd.MapUnrated = m.MapVictory() && !m.Unrated && (m.Kind == "pvp" || m.Kind == "custom")
+	}
+	if r, err := store.ParseModRecord(m.Mod); err == nil && r.ID != "" { // MOD4
+		hd.Mod = &historyMod{ID: r.ID, Title: r.Title}
 	}
 	if m.Rules != "" { // RULES1
 		if c, err := rules.ParseJSON([]byte(m.Rules)); err == nil {

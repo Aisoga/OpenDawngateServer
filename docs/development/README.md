@@ -8,6 +8,7 @@ These pages are for people who want to build the project from source, run it fro
 | [running-from-source.md](running-from-source.md) | Playing and serving from a checkout, test options for the match host, logs, LAN play, extra host machines |
 | [signing.md](signing.md) | Code signing of the releases (the maintainer's Certum certificate): the version resource, the two build runs and the signing script, the one-time setup |
 | [skin-packages.md](skin-packages.md) | The custom skin package format: its files, `skin.json`, the compiler `skinc`, its rules and limits, the shapers that take a skin |
+| [mod-packages.md](mod-packages.md) | The mod package format: the folder, `mod.json` and its blocks (rules, levelling, shapers, abilities), the compiler `modc`, its rules and limits, versions and delivery |
 | [ui-channel.md](ui-channel.md) | How a UI class of ours talks to the server: adding a feature, the wire, who a connection belongs to |
 | [decisions/](decisions/) | Design decisions: languages, the setup in Go, third-party Go modules, the UI channel |
 | [../how-it-works.md](../how-it-works.md) | An overview of the pieces |

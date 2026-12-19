@@ -313,6 +313,7 @@ func (bc *blazeConn) switchLogin(fr fire.Frame, b Bookmark, out []byte, name, ty
 		time.Since(start).Round(time.Millisecond), blazePort, qosPort)
 	f.deliverMaps(s)  // the server's maps the copy lacks, in the background (front_mapdist.go)
 	f.deliverSkins(s) // the server's skins the skins folder lacks, in the background (front_skindist.go)
+	f.deliverMods(s)  // the server's mods the mods folder lacks, in the background (moddist.go)
 	if err := f.Bookmarks.Used(b.Tag, f.Now()); err != nil && !errors.Is(err, ErrNoBookmark) {
 		f.logf("the server list: %v", err)
 	}

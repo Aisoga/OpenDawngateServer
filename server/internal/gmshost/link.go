@@ -173,6 +173,9 @@ func checkLinkOffer(a AgentAuth, mainPorts string) error {
 	if err := checkOfferedSkins(a.Skins); err != nil { // SKINHOSTM (skins.go); the skins aren't in the proof
 		return err
 	}
+	if err := checkOfferedMods(a.Mods); err != nil { // MOD4 (mods.go); the mods aren't in the proof
+		return err
+	}
 	if len(a.Maps) > maxOfferedMaps {
 		return fmt.Errorf("%d maps offered (at most %d)", len(a.Maps), maxOfferedMaps)
 	}
@@ -380,6 +383,8 @@ func (m *Manager) linkHello(c net.Conn, r *LineReader, h AgentHello, peer, expor
 		h.Name, mach.Region, peer, h.Build, auth.Public, auth.Bind, first, last, gw, len(auth.Maps), len(auth.Skins))
 	m.machineRegistered(h.Name, auth.Maps) // REGION5: region_link.go
 	m.SetMachineSkins(h.Name, auth.Skins)  // SKINHOSTM: skins.go (a new registration replaces the last one's)
+	m.SetMachineMods(h.Name, auth.Mods)    // MOD4: mods.go (likewise)
+	m.log.Logf(who, "%s", describeMachineMods(h.Name, auth.Mods))
 	if len(ours) > 0 || len(auth.Skins) > 0 {
 		m.log.Logf(who, "%s", describeMachineSkins(h.Name, auth.Skins, ours))
 	}

@@ -95,7 +95,7 @@ func seed(st *store.Store, now time.Time, key string, modes []string) (SeedRepor
 		for _, m := range ms {
 			after = m.ID
 			rep.Matches++
-			if !slices.Contains(modes, ModeOf(m)) {
+			if !slices.Contains(modes, BoardOf(m)) { // MODRATE: a mod's game is its board's, never seeded here
 				continue
 			}
 			v, changes := Rate(m, current)

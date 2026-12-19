@@ -56,8 +56,18 @@ type Format struct {
 	// most Limits.File) and the bytes it must start with, checked before it is written (SKINGEO: a skin's .glb,
 	// 16 MB, the glTF binary header's magic and version 2).
 	Binary func(name string) (max int64, head []byte, ok bool)
+	// Bound tightens one file's bounds (nil, or ok false: Limits' own): its bytes (at most what Limits gives its kind)
+	// and, for a PNG, its largest side (at most Limits.Side; 0 keeps Limits.Side). Checked before the file is written
+	// (MOD6: a mod's card, its mod.json and its bundled maps' and skins' files each keep their own compiler's bound).
+	Bound func(name string) (max int64, side int, ok bool)
 	// Err marks a bundle refused for its content (a bound, a name, the format), as against a failed read.
 	Err error
+	// Canonical (MOD6FIX: a mod's bundle) refuses any bundle its sender's bundler would not have written: the names
+	// after First in strictly increasing byte order (the order the folder is bundled in again), and no two paths alike
+	// ignoring case at any level, a folder's as a file's ("maps/Foo/x" and "maps/foo/y"). Such a bundle would be
+	// stored as another folder than the one sent, so its SHA-256 would not say what the folder holds. Off for maps and
+	// skins (their bundles unchanged).
+	Canonical bool
 }
 
 // Refused is an error of f's Err with the message.
@@ -172,7 +182,7 @@ type Unpacked struct {
 
 // Unpack reads a bundle of kind f from r into dir, a new folder (it must not exist), checking every bound of lim
 // before the bytes it governs are written: the head, the file count, each name (f.CheckName, f.First exactly once and
-// first, no two names equal ignoring case), each size (a JSON file lim.JSON, a PNG lim.File, the whole lim.Total), a
+// first, no two names equal ignoring case; with f.Canonical the bundler's order and no two folders alike), each size (a JSON file lim.JSON, a PNG lim.File, the whole lim.Total), a
 // PNG's signature, first chunk and sides (lim.Side) from its first bytes, and nothing after the last file. On an
 // error dir may hold part of the package: the caller removes it.
 func Unpack(f Format, r io.Reader, dir string, lim Limits) (*Unpacked, error) {
@@ -198,6 +208,8 @@ func Unpack(f Format, r io.Reader, dir string, lim Limits) (*Unpacked, error) {
 	}
 	out := &Unpacked{}
 	seen := map[string]bool{}
+	paths := map[string]foldPath{} // Canonical: every path and folder by its lower case
+	prev := ""
 	var total int64 = int64(len(head))
 	for i := 0; i < count; i++ {
 		var nl [2]byte
@@ -225,12 +237,30 @@ func Unpack(f Format, r io.Reader, dir string, lim Limits) (*Unpacked, error) {
 		} else {
 			seen[low] = true
 		}
+		if f.Canonical {
+			if prev != "" && prev != f.First && name <= prev {
+				return nil, f.Refused("%q comes after %q: not in the order the %s's files are bundled in", name, prev, f.Noun)
+			}
+			prev = name
+			if err := foldCheck(paths, name); err != nil {
+				return nil, f.Refused("%v", err)
+			}
+		}
 		max := lim.File
 		if f.IsJSON(name) {
 			max = lim.JSON
 		} else if f.Binary != nil {
 			if bm, _, ok := f.Binary(name); ok {
 				max = min(bm, lim.File)
+			}
+		}
+		side := lim.Side
+		if f.Bound != nil {
+			if bm, bs, ok := f.Bound(name); ok {
+				max = min(max, bm)
+				if bs > 0 {
+					side = min(side, bs)
+				}
 			}
 		}
 		if size > max {
@@ -240,7 +270,9 @@ func Unpack(f Format, r io.Reader, dir string, lim Limits) (*Unpacked, error) {
 		if total > lim.Total {
 			return nil, f.Refused("more than %d bytes", lim.Total)
 		}
-		if err := unpackFile(f, br, dir, name, size, lim); err != nil {
+		flim := lim
+		flim.Side = side
+		if err := unpackFile(f, br, dir, name, size, flim); err != nil {
 			return nil, err
 		}
 		out.Files = append(out.Files, name)
@@ -254,6 +286,36 @@ func Unpack(f Format, r io.Reader, dir string, lim Limits) (*Unpacked, error) {
 	copy(out.SHA256[:], h.Sum(nil))
 	out.Size = cr.n
 	return out, nil
+}
+
+// foldPath is a path of a bundle seen so far (Format.Canonical): as written, and whether it is a folder.
+type foldPath struct {
+	name string
+	dir  bool
+}
+
+// foldCheck adds name and each of its folders to paths (by lower case); a path alike ignoring case to another one as
+// written, or a file's path that is also a folder's, is an error: the disk (on Windows) would hold them as one.
+func foldCheck(paths map[string]foldPath, name string) error {
+	add := func(p string, dir bool) error {
+		low := strings.ToLower(p)
+		if s, ok := paths[low]; ok {
+			if s.name != p || !dir || !s.dir {
+				return fmt.Errorf("%q and %q are alike ignoring case (or a file and a folder of one name)", s.name, p)
+			}
+			return nil
+		}
+		paths[low] = foldPath{name: p, dir: dir}
+		return nil
+	}
+	for i := 0; i < len(name); i++ {
+		if name[i] == '/' {
+			if err := add(name[:i], true); err != nil {
+				return err
+			}
+		}
+	}
+	return add(name, false)
 }
 
 // unpackFile writes one file of size bytes from br to dir/name, a new file; a PNG's head is checked first.

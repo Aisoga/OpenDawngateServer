@@ -124,6 +124,10 @@ func offeredVersions(level string, custom []string, versions map[string][32]byte
 // left out, not fatal, so one bad package doesn't stop the server). A level already added the same way (a second run
 // in one process) is kept. An error only for a level whose name or tag a built-in map has.
 func addFolderMaps(dir string) ([]string, error) {
+	// MODMAPS: the mods' maps of an earlier server in this process go first (offerMods adds this server's again)
+	if err := blaze.ReplaceModLevels(); err != nil {
+		return nil, err
+	}
 	if dir == "" {
 		return nil, nil
 	}

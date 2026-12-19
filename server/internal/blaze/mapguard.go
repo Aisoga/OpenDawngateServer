@@ -195,6 +195,11 @@ type mapCheck struct {
 // list, a direct client ClientMaps doesn't name), when its Start-Client came through the tunnel and is this server's
 // release, or when it came without the tunnel from an address MapTrust names.
 func (s *Server) canLoad(c *Conn, level string) mapCheck {
+	if l, ok := FindLevel(level); ok && l.Mod != "" {
+		// MODMAPS: a mod's map is in the mod's build: a game on it always has the mod, whose check (modguard.go) is the
+		// one that decides and gives the one text
+		return mapCheck{ok: true, why: "the map comes with the mod " + l.Mod + ", whose check decides"}
+	}
 	arch := levelArchive(level)
 	if arch == "" {
 		return mapCheck{ok: true}
@@ -357,6 +362,7 @@ func (s *Server) forgetMapNotes(c *Conn) {
 	s.sys.mu.Lock()
 	delete(s.sys.mapNotes, c)
 	delete(s.sys.rulesNotes, c)
+	delete(s.sys.modNotes, c)
 	delete(s.sys.pauseNotes, c)
 	s.sys.mu.Unlock()
 }

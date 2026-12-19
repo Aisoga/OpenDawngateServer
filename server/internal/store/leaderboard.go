@@ -58,7 +58,8 @@ func (s *Store) Leaderboard(excludeFrom string, minGames, limit int, only map[in
 // rated game of those days (HistoryDay.RatingBefore), as far as the account's history keeps them (HistoryDays days; ""
 // = now). Disabled, banned and deleted accounts are left out. mode is the game type (M30, MMR1: one of RatingModes):
 // ModeStandard ranks by History.Rating, the others by their History.ModeRatings entry (only the accounts with one);
-// LeaderRow's Rating and RatedGames are the type's too. An unknown mode is an error. only is Leaderboard's.
+// LeaderRow's Rating and RatedGames are the type's too. A mod's board ("mod:<id>", MODRATE) ranks as the other types.
+// An unknown mode is an error. only is Leaderboard's.
 func (s *Store) RatingLeaderboard(mode, excludeFrom string, minGames, limit int, only map[int64]bool) ([]LeaderRow, error) {
 	if err := checkMode(mode); err != nil {
 		return nil, err
@@ -179,7 +180,7 @@ func (s *Store) MatchesEnded(fromDay, toDay string) ([]Match, error) {
 		out = append(out, m)
 		return nil
 	}, `SELECT m.id, m.game_id, m.kind, m.mode, m.level, m.winner, m.reason, m.started, m.ended, m.duration_ms, m.rules,
-		m.unrated, m.map_rules, ms.seat, ms.persona_id, ms.user_id, ms.team, ms.bot
+		m.unrated, m.map_rules, m.mod, ms.seat, ms.persona_id, ms.user_id, ms.team, ms.bot
 		FROM matches m JOIN match_seats ms ON ms.match_id = m.id
 		WHERE substr(m.ended, 1, 10) >= ? AND substr(m.ended, 1, 10) < ? ORDER BY m.id, ms.seat`, fromDay, toDay)
 	return out, err

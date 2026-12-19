@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"dawngate/server/cmd/assets"
+	"dawngate/server/internal/moddist"
 	"dawngate/server/internal/setup/gamecontent"
+	"dawngate/server/internal/setup/modc"
 )
 
 // The launcher's pictures (LAUNCH6a): the game's art from the player's own copy, the skins' cards
@@ -43,6 +45,7 @@ type launcherArt struct {
 	dir      string // <Dawngate-Data>\launcher\art
 	copy     string // the player copy (its Dawngate folder)
 	skinsDir string // the skins folder beside the programs
+	modsDir  string // the mods folder beside the programs (MOD6: a mod's card; "": none)
 
 	// make is gamecontent.WriteLauncherArt (a test replaces it)
 	make func(gameDir, dir string, stop <-chan struct{}) (*gamecontent.LauncherArtInfo, error)
@@ -190,6 +193,8 @@ func (a *launcherArt) serve(w http.ResponseWriter, r *http.Request) bool {
 		a.mu.Unlock()
 		rest := strings.TrimPrefix(r.URL.Path, "/art/")
 		switch {
+		case strings.HasPrefix(rest, "mods/") && strings.HasSuffix(rest, ".png"): // the mods folder's, not the copy's art
+			body = a.modCard(strings.TrimSuffix(strings.TrimPrefix(rest, "mods/"), ".png"))
 		case info == nil:
 		case rest == gamecontent.LauncherBackdrop && info.Backdrop, rest == gamecontent.LauncherStarting && info.Starting:
 			body, typ = a.file(rest), "image/jpeg"
@@ -233,6 +238,50 @@ func (a *launcherArt) portrait(info *gamecontent.LauncherArtInfo, class, rest st
 		}
 	}
 	return nil
+}
+
+// modCard is a mod's card.png for its row (MOD6), re-encoded as the skins' cards are (nil: none, or not a mod id).
+func (a *launcherArt) modCard(id string) []byte {
+	if !moddist.ValidID(id) || a.modsDir == "" {
+		return nil
+	}
+	return a.cleanCard("mod:"+id, filepath.Join(a.modsDir, id, "card.png"), modc.MaxCardBytes, modc.MaxCardSide)
+}
+
+// withMods gives the art the mods folder for the mods' cards.
+func (a *launcherArt) withMods(dir string) *launcherArt {
+	a.modsDir = dir
+	return a
+}
+
+// cleanCard is a card file re-encoded (cleanPNGSide), kept by key while its size and time stay (nil: none, over max
+// bytes or side pixels a side, not a picture).
+func (a *launcherArt) cleanCard(key, card string, max int64, side int) []byte {
+	st, err := os.Lstat(card)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > max {
+		return nil
+	}
+	a.mu.Lock()
+	c, ok := a.cards[key]
+	a.mu.Unlock()
+	if ok && c.size == st.Size() && c.mod.Equal(st.ModTime()) {
+		return c.png
+	}
+	raw, err := os.ReadFile(card)
+	if err != nil {
+		return nil
+	}
+	clean, err := cleanPNGSide(raw, side)
+	if err != nil {
+		return nil
+	}
+	a.mu.Lock()
+	if len(a.cards) >= launcherCardsMax {
+		a.cards = map[string]artCard{}
+	}
+	a.cards[key] = artCard{size: st.Size(), mod: st.ModTime(), png: clean}
+	a.mu.Unlock()
+	return clean
 }
 
 // skinCard is a skin's picture for its row: its card.png re-encoded, else its shaper's portrait (nil: neither).

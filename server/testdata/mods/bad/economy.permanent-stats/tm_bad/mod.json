@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "economy": {
+    "permanentStats": {
+      "price": 20001
+    }
+  }
+}

@@ -726,9 +726,12 @@ constexpr unsigned char kSetAvailableGoldBytes[] = {0xF3, 0x0F, 0x10, 0x44, 0x24
 namespace itemdata {
 constexpr std::uintptr_t kCheatItem = 0xB4;
 }  // namespace itemdata
-// An asset: +0 name (char*), +0x60 id, +0x68 data. Item data (AssetData "Item"): +0x0 Category, +0x10 ItemCost.
+// An asset: +0 name (char*), +0x54 status, +0x60 id, +0x68 data (never null for a listed asset: one whose file didn't
+// load has status 3 and a default object, AssetCatalog_LoadAsset 0x008D4C70). Item data (AssetData "Item"): +0x0 Category, +0x10 ItemCost.
 namespace asset {
 constexpr std::uintptr_t kName = 0x00;
+constexpr std::uintptr_t kStatus = 0x54;
+constexpr int kStatusLoaded = 4;
 constexpr std::uintptr_t kId = 0x60;
 constexpr std::uintptr_t kData = 0x68;
 }  // namespace asset

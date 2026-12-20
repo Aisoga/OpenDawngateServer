@@ -112,6 +112,7 @@ SPECS = {
     "roletip": Spec("roletip", "RoleVimTip", "roletip_tags.hex", char_id=2004, depth=2004),
     "hudscale": Spec("hudscale", "HudScale", "hudscale_tags.hex", char_id=2005, depth=2005),
     "welcometip": Spec("welcometip", "WelcomeTip", "welcometip_tags.hex", char_id=2006, depth=2006),
+    "powerboard": Spec("powerboard", "PowerBoard", "powerboard_tags.hex", char_id=2007, depth=2007),
     "options": Spec("options", "DragGrabOption", "options_tags.hex", symbols=((74, "OptPanelBody"), (77, "OptPanelBar"))),
     "optionsmm": Spec("options", "PauseMenuButton", "optionsmm_tags.hex"),
     "pauseline": Spec("pauseline", "PauseLine", "pauseline_tags.hex"),

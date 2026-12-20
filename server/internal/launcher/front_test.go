@@ -842,8 +842,8 @@ func TestStartClientPicker(t *testing.T) {
 	if code, out = run(t, RunClient, dir, "--non-interactive", "--setup-only", "--picker", "maybe"); code != 1 {
 		t.Errorf("--picker maybe: exit %d\n%s", code, out)
 	}
-	if d, _ := exepatch.Describe(exe); d["appdata"] != "DawngateData" {
-		t.Errorf("a player's copy has per-user folders of its own: %v", d)
+	if d, _ := exepatch.Describe(exe); d["appdata"] != "DawngateData"+OwnDataSuffix || d["documents"] != "Dawngate"+OwnDataSuffix {
+		t.Errorf("a player's copy shares its per-user folders with other clients: %v", d)
 	}
 	// the test lanes' hook: the copy's per-user folders get the lane's letter (a game beside the other lanes' clients)
 	if code, out = run(t, RunClient, dir, "--non-interactive", "--setup-only", "--tunnel-address", frontLocal, "--test-lane", "d"); code != 0 {

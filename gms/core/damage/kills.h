@@ -219,6 +219,14 @@ struct KillReceiver {
   float xpModifier = 1.f;          // .enemyPlayerKillOrAssistXPModifier
 };
 
+// A mod's economy block (core/mods/economy_rules.h): a factor on the kill's XP, and with `vim` each receiver's own bounty
+// in place of the streak bounty. Without one (null) the classic rules below run unchanged.
+struct TakedownRule {
+  float xpFactor = 1.f;
+  bool vim = false;
+  float bounty[kMaxPlayers] = {};  // by player index, the rules' kill gold factor included
+};
+
 struct PlayerKillRewards {
   float baseGold = 0.f;  // the bounty before modifiers
   float xpBase = 0.f;    // killXpPercent x the victim's level step
@@ -238,27 +246,32 @@ struct PlayerKillRewards {
 // ROLEVIM-2: a role's kill or assist gold modifier above 1 (the Predator's 1.5 and 2.0) is its own grant right after
 // the normal one (PushWithRole: 300, then 150 for a level-even Predator's kill). The XP modifier stays inside the one
 // XP grant [assumed: no XP popup to split], since the client's own OnGrantXP dispatch would run on both parts.
-// `receivers` are the killer's team's players (the killer and the assisters among them).
+// `receivers` are the killer's team's players (the killer and the assisters among them). `rule` (a mod's, else null)
+// scales the XP before the shares and replaces the bounty per receiver; everything after the bounty is the same.
 inline PlayerKillRewards ComputePlayerKillRewards(const PlayerKillTuning& t, const KillOutcome& o, int victimLevel,
-                                                  float victimStepXp, const std::vector<KillReceiver>& receivers) {
+                                                  float victimStepXp, const std::vector<KillReceiver>& receivers,
+                                                  const TakedownRule* rule = nullptr) {
   PlayerKillRewards r;
   if (o.killer < 0) return r;
   r.baseGold = PlayerKillBaseGold(t, o.victimKillStreak, o.victimDeathStreak);
   r.xpBase = t.killXpPercent * victimStepXp;
+  if (rule) r.xpBase *= rule->xpFactor;
   auto isAssister = [&o](int p) {
     for (int a : o.assisters)
       if (a == p) return true;
     return false;
   };
   const int nAssist = static_cast<int>(o.assisters.size());
-  const float assistTotal = nAssist > 0 ? r.baseGold * t.assistShare.At(nAssist - 1, 0.f) : 0.f;
+  const float assistShare = nAssist > 0 ? t.assistShare.At(nAssist - 1, 0.f) : 0.f;
   std::vector<const KillReceiver*> xpTakers;
   for (const KillReceiver& k : receivers) {
     if (k.player < 0) continue;
     const bool killer = k.player == o.killer, assister = isAssister(k.player);
+    const float bounty = rule && rule->vim && k.player < kMaxPlayers ? rule->bounty[k.player] : r.baseGold;
+    const float assistTotal = bounty * assistShare;
     if (killer) {
       PushWithRole(&r.gold, k.player,
-                   r.baseGold * LevelMultiplier(t.lowerLevelGold, t.higherLevelGold, k.level, victimLevel),
+                   bounty * LevelMultiplier(t.lowerLevelGold, t.higherLevelGold, k.level, victimLevel),
                    k.killGoldModifier, true);
     } else if (assister && assistTotal > 0.f) {
       PushWithRole(&r.gold, k.player,

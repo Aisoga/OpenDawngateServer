@@ -32,7 +32,7 @@ const KeptLoginFile = "login.token"
 
 // KeptLoginPath is where Start-Client keeps the login for a server (by its address, as TrustedGateway).
 func KeptLoginPath(l setup.Layout, server string) string {
-	return filepath.Join(l.Root, "servers", server, KeptLoginFile)
+	return filepath.Join(serverDir(l, server), KeptLoginFile)
 }
 
 // keptLoginVersion is the file's format (inside the encryption).

@@ -16,7 +16,9 @@ import (
 // copies, and in a player copy also game\Data\zz_RoleVim.snap, the class's settings saying "package 1"
 // (moviepatch.RoleVimArchive). The two come together in one step: the class (in zz_CollectionItems.snap, whose own
 // settings say "package 0") asks the game for the script only when the settings say the package is there, since the
-// game asserts on a script name it doesn't know. The match host's copy needs the package to make the carriers.
+// game asserts on a script name it doesn't know. The match host's copy needs the package to make the carriers. The
+// scoreboard's power levels (client_ui/powerboard) go the same way: their scripts in the package, "power 1" in the
+// settings. The package is written first, and the settings only when that worked.
 func (s *Setup) stepRoleVim(step, copy string, client bool) bool {
 	pkg, err := roletip.BuildPackage()
 	if err != nil {

@@ -29,6 +29,8 @@ var (
 	procSystemParametersInfoW    = user32.NewProc("SystemParametersInfoW")
 	procGetTickCount             = kernel32.NewProc("GetTickCount")
 	procOpenMutexW               = kernel32.NewProc("OpenMutexW")
+	procCreateMutexW             = kernel32.NewProc("CreateMutexW")
+	procWineGetVersion           = syscall.NewLazyDLL("ntdll.dll").NewProc("wine_get_version")
 )
 
 // UserIdle is how long the user has given no input (GetLastInputInfo), and the user's ForegroundLockTimeout
@@ -57,12 +59,52 @@ func windowPid(h uintptr) uint32 {
 	return pid
 }
 
-// ClientMutex is the game's single-instance mutex: a client started without -multipleInstances creates it and exits
-// when it exists (the match hosts run with -multipleInstances and don't hold it).
-const ClientMutex = `Global\Dawngate`
+// underWine says whether this program runs under Wine (its ntdll.dll has an export of its own).
+func underWine() bool { return procWineGetVersion.Find() == nil }
 
-// ClientRunning reports whether a Dawngate client holds ClientMutex.
-func ClientRunning() bool { return mutexExists(ClientMutex) }
+// ClientRunning reports whether a game Start-Client started runs (OwnGameMutex). Another project's client doesn't count:
+// it may run beside this one.
+func ClientRunning() bool { return mutexExists(OwnGameMutex) }
+
+// claimMutex creates a named mutex and keeps it until release (or this process's end): its existence is the lock. With
+// errMutexHeld another process has it; release then closes this one's handle to it.
+func claimMutex(mutex string) (release func(), err error) {
+	name, err := syscall.UTF16PtrFromString(mutex)
+	if err != nil {
+		return func() {}, err
+	}
+	h, _, err := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(name)))
+	if h == 0 {
+		if errors.Is(err, syscall.ERROR_ACCESS_DENIED) { // another Windows user's
+			err = errMutexHeld
+		}
+		return func() {}, err
+	}
+	release = func() { syscall.CloseHandle(syscall.Handle(h)) }
+	if errors.Is(err, syscall.ERROR_ALREADY_EXISTS) {
+		return release, errMutexHeld
+	}
+	return release, nil
+}
+
+// holdMutex gives process a handle of its own to a named mutex, so that the mutex exists until the process has ended.
+func holdMutex(process syscall.Handle, mutex string) error {
+	name, err := syscall.UTF16PtrFromString(mutex)
+	if err != nil {
+		return err
+	}
+	h, _, err := procCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(name)))
+	if h == 0 {
+		return fmt.Errorf("CreateMutex %s: %w", mutex, err)
+	}
+	defer syscall.CloseHandle(syscall.Handle(h))
+	self, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return err
+	}
+	var theirs syscall.Handle
+	return syscall.DuplicateHandle(self, syscall.Handle(h), process, &theirs, 0, false, syscall.DUPLICATE_SAME_ACCESS)
+}
 
 func mutexExists(mutex string) bool {
 	name, _ := syscall.UTF16PtrFromString(mutex)
@@ -76,7 +118,9 @@ func mutexExists(mutex string) bool {
 
 // StartOptions are StartGame's.
 type StartOptions struct {
-	Args string // the game's command line after the program (none for a player)
+	Args string // the game's command line after the program
+	// Mutex is a named mutex the game's process holds while it runs (OwnGameMutex; "": none, a test lane's).
+	Mutex string
 	// NoActivate is the test hook's start (with Park): STARTUPINFO asks for SW_SHOWNOACTIVATE. The game doesn't honour
 	// it: it shows its splash itself (also with SW_HIDE asked for) and then activates its splash and its
 	// still hidden main window itself, which takes the foreground whenever Windows lets this program's children do so.
@@ -129,6 +173,10 @@ func startProcess(exe string, o StartOptions) (*Game, error) {
 		return nil, fmt.Errorf("starting %s: %w", exe, err)
 	}
 	syscall.CloseHandle(pi.Thread)
+	if o.Mutex != "" {
+		// without it (a game that ended at once) only a Start-Client after a killed one couldn't tell that its game runs
+		_ = holdMutex(pi.Process, o.Mutex)
+	}
 	return &Game{Pid: int(pi.ProcessId), Exe: exe, process: pi.Process}, nil
 }
 

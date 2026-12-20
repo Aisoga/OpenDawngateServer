@@ -117,6 +117,11 @@ add_library(dgsim SHARED
   core/matchflow/flow.cpp      # D1c-live: the match flow's engine-free rules (also in gms_tests)
   core/matchflow/maprules.cpp  # MAPRULES4: the kill race, the time limit, the alerts, the start level (also in gms_tests)
   engine/maprules.cpp          # MAPRULES4: a map's victory rules and start level on the host (core/matchflow/maprules)
+  engine/permanent.cpp         # a mod's permanent stats, sold by the host (core/mods/permanent.h)
+  engine/economy.cpp           # a mod's economy block: XP, death timer, base speed, takedown vim (core/mods/economy_rules.h)
+  engine/carriers.cpp          # icon-less modifiers that carry numbers to a player's own client: make, find, set
+  engine/powerboard.cpp        # the power levels on the Tab scoreboard: the carriers on the human players
+  core/mods/powerboard.cpp     # their encoding, engine-free (also in gms_tests)
   engine/mods.cpp              # MOD5b: the host plays createGame's mod (Level, Nouns, ranks, bots, base names)
   core/mods/mods.cpp           # MOD5b: the manifest, base <-> variant names and keys, rankgate's test (also in gms_tests)
   engine/startup.cpp           # H1-live: the headless host's start-up changes (stage 2, [host] keys)
@@ -267,10 +272,14 @@ if(RAKNET_FOUND)
     tests/test_hardening.cpp    # RakNet's handshake cookies, no IP ban, short REQUEST_1, the ordered-ahead limit
     tests/test_bots2.cpp        # BOTS2: the second bot brain (core/bots2: states, team plan, never idle, census)
     tests/test_maprules.cpp     # MAPRULES4: the kill race, the time limit, sudden death, the alerts (core/matchflow)
+    tests/test_permanent.cpp    # a mod's permanent stats (core/mods/permanent.h)
+    tests/test_economy.cpp      # a mod's economy rules (core/mods/economy_rules.h, kills.h TakedownRule)
+    tests/test_powerboard.cpp   # the power levels' encoding for the Tab scoreboard (core/mods/powerboard)
     tests/test_mods.cpp         # MOD5b: the manifest, names and keys, the schedule, the bots' order (core/mods)
     core/matchflow/flow.cpp
     core/matchflow/maprules.cpp
     core/mods/mods.cpp
+    core/mods/powerboard.cpp
     core/watchdog/monitor.cpp
     core/timing/timing.cpp
     core/stats/stats.cpp

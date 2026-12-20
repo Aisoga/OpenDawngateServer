@@ -132,10 +132,13 @@ type Setup struct {
 	// LoginAuto gives the client copy the login without a form instead (Start-Client's launcher mode: stepLoginAuto),
 	// in the picker's archive; it wins over Picker.
 	LoginAuto bool
-	// DataSuffix (tests only) gives the client copy per-user folders of its own, %APPDATA%\DawngateData<X> and
-	// Documents\Dawngate<X> (exepatch.Options.DataSuffix), so it can run beside another client on the same PC; ""
-	// keeps the shipped names, as for every player.
+	// DataSuffix gives the client copy per-user folders of its own, %APPDATA%\DawngateData<X> and Documents\Dawngate<X>
+	// (exepatch.Options.DataSuffix), so it can run beside another client on the same PC (Start-Client's
+	// launcher.OwnDataSuffix, a test lane's letter); "" keeps the shipped names.
 	DataSuffix string
+	// CarrySettings copies the player's options and keys from the shipped folder (%APPDATA%\DawngateData) into
+	// DataSuffix's once, as long as that one has none (stepGameSettings).
+	CarrySettings bool
 	// Progress (optional) also gets an extraction's progress: the step ("host copy"), the archive's phase
 	// (archive.PhaseHashZip, PhaseExtract, PhaseVerify) and its percentage. Start-Client shows the setup of "This PC"
 	// in the login screen's server list with it.
@@ -461,6 +464,7 @@ func (s *Setup) Client(server string, ca []byte) (err error) {
 	s.room([]string{s.ClientCopy()})
 	if s.ensureCopy("client copy", s.ClientCopy(), clientExempt) || (s.Check && isDir(s.ClientCopy())) {
 		s.stepExe("client exe", s.ClientCopy(), ca, opts, nil)
+		s.stepGameSettings("game settings")
 		s.stepConfig("client config", s.ClientCopy(), server)
 		s.stepLocale("client texts", s.ClientCopy(), server)
 		s.stepSkinsSet("client", s.ClientCopy())

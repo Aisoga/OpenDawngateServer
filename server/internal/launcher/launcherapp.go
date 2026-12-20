@@ -57,7 +57,7 @@ type launcherGame struct {
 	park       bool                    // --test-park: the game kept parked
 	foreground func() uintptr          // ForegroundWindow (nil: none), given back by Park
 	presence   func(pid int) func()    // the Discord status for a game (nil: none)
-	otherGame  func() bool             // another client holds Global\Dawngate (nil: not checked)
+	otherGame  func() bool             // a game of an earlier start runs (OwnGameMutex; nil: not checked)
 	focus      func()                  // brings the launcher's window forward (nil: nothing)
 	parkEvents func() ParkEvents       // the test hook's lines (nil: none)
 	logf       func(string, ...any)    // Start-Client's console (nil: none)
@@ -603,7 +603,7 @@ func (a *launcherApp) Play() error {
 		}
 		err = callErr(http.StatusConflict, "%s runs another version (%s): it takes only Start-Client of its own release.", s.Name, v)
 	case a.game.otherGame != nil && a.game.otherGame():
-		err = callErr(http.StatusConflict, "Another Dawngate client runs on this PC (only one can run at a time): close it, then press Play again.")
+		err = callErr(http.StatusConflict, "A game from an earlier start still runs on this PC (Start-Client runs only one at a time): close it, then press Play again.")
 	}
 	if err != nil {
 		return a.failed(err)

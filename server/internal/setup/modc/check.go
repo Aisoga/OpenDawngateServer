@@ -107,8 +107,8 @@ var Rules = []Rule{
 	{RuleCard, "card.png is a PNG of at most 512 KB, 64-1024 pixels a side"},
 	{RuleSkins, "every bundled skin passes skinc's own checks (skinc.Load)"},
 	{RuleLimit, fmt.Sprintf("at most %d bundled maps, %d bundled skins, %d files and %d MB in the folder, %d exceptions, "+
-		"%d edits, %d listed maps: checked before anything else is read", MaxBundledMaps, MaxBundledSkins, MaxPackageFiles,
-		MaxPackageBytes>>20, MaxExceptions, MaxEdits, MaxMapList)},
+		"%d edits, %d listed maps, %d items: checked before anything else is read", MaxBundledMaps, MaxBundledSkins,
+		MaxPackageFiles, MaxPackageBytes>>20, MaxExceptions, MaxEdits, MaxMapList, MaxItems)},
 	{RuleNumber, "every number in mod.json is finite and fits a float32 (at most 3.4e38 either way)"},
 	{RuleMapsMode, `maps is "all", "own" (the mod bundles maps) or a non-empty list`},
 	{RuleMapsName, "a listed map is a tag (a-z, 0-9) or a Level name (A-Z, a-z, 0-9, _), at most 80, once"},
@@ -128,6 +128,20 @@ var Rules = []Rule{
 		"range's floor at every level 1-20"},
 	{RuleAbilitiesResample, `resample is "linear"; a warning when the ranks are classic's (nothing to resample)`},
 	{RuleAbilitiesException, "an exception names a script and a table and has values (1-8) or keep true, not both; a table once"},
+	{RuleNeedsInterface, fmt.Sprintf("a mod with an economy or an items block states interface %d", BlocksInterface)},
+	{RuleEconomyEmpty, "the economy block and its xp, when given, state something"},
+	{RuleEconomyXP, "xp.majorCamps, xp.otherCamps and xp.takedowns are factors of 0-10"},
+	{RuleEconomyDeath, "deathTimer has shorterBy (1-120 s), until and gone (minutes, 0-90); gone is not before until"},
+	{RuleEconomySpeed, "baseSpeed has bonus (0.01-2, 0.5 is +50%), fade and guardian (0-60 s)"},
+	{RuleEconomyPower, "powerLevel.vim is 50-5000"},
+	{RuleEconomyVim, "takedownVim has base, min and max (0-5000, min at most max), perLevelAbove and perLevelBelow (0-500) " +
+		"and shutdown (1-200 levels), and needs powerLevel"},
+	{RulePermanent, "permanentStats.price is 1-20000; a warning when it is no multiple of the vim per power level; its stats " +
+		"name entries (Life, Resilience, Will, Power, Time, Hunger), each with stats as an item's"},
+	{RuleItemsItem, "an items entry names a stat item (Basic_, Advanced_ or Legendary_) and has a price, stats or both; the list isn't empty"},
+	{RuleItemsPrice, "an item's price is 1-20000; a warning when it is no multiple of the vim per power level"},
+	{RuleItemsStats, "an item's stat is one the game's items have, above 0 and at most 4 times the highest shipped item's"},
+	{RuleItemsTwice, "an item is changed once"},
 }
 
 // RulesIDs are the rules block's ids, mapc's own (mapc/rules.go).
@@ -235,6 +249,9 @@ func Check(dir string) (*Report, *Mod) {
 			c.levelling()
 			c.shapers()
 			c.abilities()
+			c.needsInterface()
+			c.economy()
+			c.items()
 		}
 		if !c.overLimit {
 			c.bundledSkins()

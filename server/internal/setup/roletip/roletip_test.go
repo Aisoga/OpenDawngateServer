@@ -27,6 +27,15 @@ func TestKeys(t *testing.T) {
 		Slot1:   0x62B74F23,
 		Slot2:   0x62B74F20,
 		Slot3:   0x62B74F21,
+
+		// gms/core/mods/powerboard.h's kSlotGuids
+		PowerDisplay:     0x2CA39B6C,
+		PowerCarriers[0]: 0x50F18652,
+		PowerCarriers[1]: 0xDD04C070,
+		PowerCarriers[2]: 0xDD04C073,
+		PowerCarriers[3]: 0xDD04C072,
+		PowerCarriers[4]: 0xDD04C075,
+		PowerCarriers[5]: 0xDD04C074,
 	}
 	for name, w := range want {
 		if got := Instance(name); got != w {
@@ -48,7 +57,7 @@ func TestKeys(t *testing.T) {
 			t.Errorf("%s: key %08X-%08X-%016X", Scripts[i], e.Type, e.Group, e.Instance)
 		}
 	}
-	if fmt.Sprint(Carriers) != fmt.Sprint(Scripts[1:]) {
+	if fmt.Sprint(Carriers) != fmt.Sprint(Scripts[1:5]) {
 		t.Errorf("Carriers %v are not the scripts after the display script %v", Carriers, Scripts)
 	}
 }
@@ -130,11 +139,15 @@ func TestScripts(t *testing.T) {
 				t.Errorf("%s: %s %v: a carrier or the text must have none", name, f, v)
 			}
 		}
-		if name == Display {
+		if name == Display || name == PowerDisplay {
 			continue
 		}
-		if v := s.Field("maxStackCount"); v != float64(MaxStackCount) {
-			t.Errorf("%s: maxStackCount %v, want %d", name, v, MaxStackCount)
+		most := MaxStackCount
+		if strings.HasPrefix(name, PowerDisplay) {
+			most = PowerMaxStackCount
+		}
+		if v := s.Field("maxStackCount"); v != float64(most) {
+			t.Errorf("%s: maxStackCount %v, want %d", name, v, most)
 		}
 		if !strings.Contains(string(src), name+"[ nAbilityFns.Tick ] = function( p )\n  nThread.WaitForever()\nend\n") {
 			t.Errorf("%s: its Tick doesn't just wait forever", name)
@@ -174,6 +187,32 @@ func TestDisplay(t *testing.T) {
 		tok := "rabc"[i : i+1]
 		if !strings.Contains(string(src), `p.token == "`+tok+`" then`+"\n    p.slotMod = self."+f+"\n") {
 			t.Errorf("token %s doesn't read %s", tok, f)
+		}
+	}
+}
+
+// The scoreboard's text script: the HUD table's line with a token per player index, and every carrier named once.
+func TestPowerDisplay(t *testing.T) {
+	src, err := Source(PowerDisplay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := luac.Load(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := s.Field("localizedGroup"); v != luac.SPID("HUD") {
+		t.Errorf("localizedGroup %v, want the HUD table", v)
+	}
+	if v := s.Field("localizedDescription"); v != luac.GUID("0x5e70c10f") {
+		t.Errorf("localizedDescription %v", v)
+	}
+	if got := localepatch.HUDLines[0x5E70C10F]; got != "dgpower ~t~ ~p0~ ~p1~ ~p2~ ~p3~ ~p4~ ~p5~ ~p6~ ~p7~ ~p8~ ~p9~" {
+		t.Errorf("the HUD line 0x5e70c10f is %q", got)
+	}
+	for _, c := range PowerCarriers {
+		if n := strings.Count(string(src), `"`+c+`"`); n != 1 {
+			t.Errorf("%s is named %d times", c, n)
 		}
 	}
 }

@@ -16,7 +16,8 @@ const LineMax = 200
 
 // DescribeMod is the one text players read about a mod (the lobby, the match's System line, the site): lines of at
 // most LineMax characters, deterministic, in this order: the author's description, the Q/W/E ranks with the first
-// level a player can take each (firstTake), the ultimate, the ability points, the health, the attribute edits, the abilities, the rules
+// level a player can take each (firstTake), the ultimate, the ability points, the health, the attribute edits, the abilities, the
+// economy, the changed items, the rules
 // (mapc.DescribeRules), the maps. The title is the caller's heading. Vectors: server/testdata/modrules/describe.json.
 func DescribeMod(m *Mod) []string { return DescribeModNamed(m, nil) }
 
@@ -67,6 +68,8 @@ func DescribeModNamed(m *Mod, name func(entry string) string) []string {
 		}
 		lines = append(lines, t+".")
 	}
+	lines = append(lines, economyLines(m.Economy)...)
+	lines = append(lines, itemLines(m.Items)...)
 	if summary, _ := mapc.DescribeRules(m.Rules); summary != "" {
 		lines = append(lines, wrap("Rules: ", strings.Split(strings.TrimSuffix(summary, "."), "; "), "; ", ".")...)
 	}

@@ -10,6 +10,8 @@ A **mod** changes how a custom game plays: its rules, how abilities rank up, the
 - [Levelling](#levelling)
 - [Shapers](#shapers)
 - [Abilities](#abilities)
+- [Economy](#economy)
+- [Items](#items)
 - [The compiler, modc](#the-compiler-modc)
 - [The rules](#the-rules)
 - [The limits](#the-limits)
@@ -24,7 +26,7 @@ A **mod** changes how a custom game plays: its rules, how abilities rank up, the
 - **A mod says only how a game differs from the normal game.** Everything it doesn't name stays as the game has it. Every PC that plays the mod builds it from its own untouched copy of the game, so a package holds no file of the game, only its maker's settings.
 - **A mod is declarative.** `mod.json` holds numbers, names and texts; no member names a script, a program or a path, and the folder may hold nothing but the files below. Nothing of a package is ever run: the compiler reads it as JSON and PNG and turns it into records of the game's own kinds.
 - **One mod per custom game.** Mods are never combined. The game's creator picks one in the CREATE GAME dialog, or none.
-- **What a mod can change:** the match rules (the same block a map package has: a kill race, a time limit, the death timer, gold, experience, waves, Bindings, wells, surrender); the levelling (how many ranks Q, W, E and the ultimate have, the levels at which ranks open, the ability points per level, ranks learned at the start, an ultimate that ranks up by itself); every shaper's health curve and other attribute numbers; the ability tables, which follow the new rank counts by a fixed rule, with exceptions set by hand; and the maps it is played on, its own maps included.
+- **What a mod can change:** the match rules (the same block a map package has: a kill race, a time limit, the death timer, gold, experience, waves, Bindings, wells, surrender); the levelling (how many ranks Q, W, E and the ultimate have, the levels at which ranks open, the ability points per level, ranks learned at the start, an ultimate that ranks up by itself); every shaper's health curve and other attribute numbers; the ability tables, which follow the new rank counts by a fixed rule, with exceptions set by hand; the experience of jungle creatures and takedowns, the early death timer, a speed bonus out of the base, the vim for takedowns and stats to buy after the sixth Legendary item ([Economy](#economy)); the prices and stats of the stat items ([Items](#items)); and the maps it is played on, its own maps included.
 - **What a mod can't change:** anything else. A mod may carry skin packages in a `skins` folder, but this version doesn't build them: the build leaves them out with a warning (`mod.skins-unbuilt`).
 - **The normal game is untouched.** A mod's records are new records under new names beside the game's own; no record or script of the game is replaced ([How a mod works](#how-a-mod-works)).
 
@@ -62,7 +64,7 @@ One JSON object, UTF-8. An unknown member, a member given twice, a wrong type or
 | `id` | text | the folder's name: `a`-`z`, `0`-`9` and `_`, 2 to 24 characters; not holding `_mod_` and not starting `mod_` | required | `"quick_games"` |
 | `title` | text | 1 to 24 characters, no control characters, no space at either end | required | `"Quick Games"` |
 | `description` | text | at most 200 characters, no control characters | none | `"Short games: more gold and experience, faster respawns."` |
-| `interface` | number | 1 (the interface this compiler builds) | `1` | `1` |
+| `interface` | number | 1 or 2 (the interfaces this compiler builds); `2` is required with an `economy` or an `items` block | `1` | `2` |
 | `maps` | text or list | `"all"`, `"own"`, or a list of map tags and map names | `"all"` | `["sm", "mm"]` |
 | `rules` | object | [The rules block](#the-rules-block) | none | `{"xp": {"speed": 1.5}}` |
 | `levelling.abilityRanks` | number | 1 to 8 | `5` | `6` |
@@ -83,6 +85,24 @@ One JSON object, UTF-8. An unknown member, a member given twice, a wrong type or
 | `abilities.exceptions[].table` | text | a table's name in that script: letters, digits and `_`, at most 96 | required | `"damage"` |
 | `abilities.exceptions[].values` | list of numbers | 1 to 8 numbers, one a rank | one of `values` and `keep` | `[45, 60, 75, 90, 110]` |
 | `abilities.exceptions[].keep` | `true` | `true` | one of `values` and `keep` | `true` |
+| `economy.xp.majorCamps` | number | 0 to 10 | `1` | `0.8` |
+| `economy.xp.otherCamps` | number | 0 to 10 | `1` | `1.1` |
+| `economy.xp.takedowns` | number | 0 to 10 | `1` | `0.6` |
+| `economy.deathTimer.shorterBy` | number | 1 to 120 seconds | required in `deathTimer` | `4` |
+| `economy.deathTimer.until` | number | 0 to 90, a match minute | required in `deathTimer` | `3` |
+| `economy.deathTimer.gone` | number | 0 to 90, a match minute, not before `until` | required in `deathTimer` | `9` |
+| `economy.baseSpeed.bonus` | number | 0.01 to 2 (0.4 is +40%) | required in `baseSpeed` | `0.4` |
+| `economy.baseSpeed.fade` | number | 0 to 60 seconds | required in `baseSpeed` | `3` |
+| `economy.baseSpeed.guardian` | number | 0 to 60 seconds | required in `baseSpeed` | `7` |
+| `economy.powerLevel.vim` | whole number | 50 to 5000 | required in `powerLevel` | `200` |
+| `economy.takedownVim.base`, `.min`, `.max` | whole numbers | 0 to 5000, `min` not above `max` | required in `takedownVim` | `260`, `120`, `600` |
+| `economy.takedownVim.perLevelAbove`, `.perLevelBelow` | whole numbers | 0 to 500 | required in `takedownVim` | `15`, `8` |
+| `economy.takedownVim.shutdown` | whole number | 1 to 200 power levels | required in `takedownVim` | `7` |
+| `economy.permanentStats.price` | whole number | 1 to 20000 vim | required in `permanentStats` | `400` |
+| `economy.permanentStats.stats.<entry>.<stat>` | number | entry: `Life`, `Resilience`, `Will`, `Power`, `Time` or `Hunger`; stat and range as `items[].stats` | its Basic item's stats | `{"Hunger": {"Power": 6, "LifeDrain": 0.05}}` |
+| `items[].item` | text | a stat item's name in the game: `Basic_`, `Advanced_` or `Legendary_` and its name, at most 64 characters, each item once | required | `"Basic_Power"` |
+| `items[].price` | whole number | 1 to 20000 | the game's | `400` |
+| `items[].stats.<stat>` | number | above 0, up to the stat's most ([Items](#items)) | the game's | `{"Power": 11}` |
 
 **The id** is the mod's name everywhere: its folder, the server's `custom_mods`, the logs, its rating board (`mod:<id>`) and the names of its variants. Two mods with the same id can't be on one server.
 
@@ -303,6 +323,109 @@ In the worked example, the wolves' damage takes 45/60/75/90/110 instead of the r
     damageArrowDamage 10/15/20/25/30  kept (undecided: the constant 1 in modifier_Savage_Passive; the context's rankUpRank (no handler of the script sets it) in modifier_Savage_Passive)
 ```
 
+## Economy
+
+The `economy` block changes what fights and the jungle give, and how fast a fallen player is back. It needs `"interface": 2` (`mod.needs-interface`). Each of its six members can be left out: the normal game's rule then stays. A block or an `xp` that states nothing is an error (`economy.empty`). Inside `deathTimer`, `baseSpeed`, `powerLevel`, `takedownVim` and `permanentStats` every member is required, because the normal game has no value for them; only `permanentStats.stats` can be left out.
+
+The match host alone plays these rules, so the block changes no record of the game; only `permanentStats` adds records and scripts of its own. A match host of an older build doesn't know it: the server then refuses to start the game (*This game's match host is an older build that can't play the mod …*).
+
+**`xp`** holds factors on the normal game's experience: `majorCamps` for the major jungle creatures (the large one of a camp with a buff, and the large Gold Pig), `otherCamps` for every other jungle creature, `takedowns` for a player kill, whoever gets a share of it. Lane minions, the parasite, bindings and the Guardian keep the normal game's experience. On MM_Map_v3 the large camp creatures keep it too, because the game counts them as lane units there. 0.8 is 20% less, 1.5 is 50% more, 0 is none.
+
+**`deathTimer`** makes early deaths shorter. `shorterBy` seconds come off the death timer the game then has, after the rules' [`respawn`](#the-rules-block) (the mod's or the map's). The full amount applies until match minute `until`; then it falls linearly to 0 at minute `gone`, and from there the timer is unchanged. With `until` equal to `gone` it stops at once at that minute. A death timer never goes below 1 second.
+
+**`baseSpeed`** is a movement speed bonus out of the base. A player has the full `bonus` while standing in their own base zone; on leaving it the bonus falls linearly to 0 over `fade` seconds (`fade` 0: it ends at the zone's edge). Damage taken ends it, also a hit that a shield absorbs whole: outside the base zone until the player's next visit, inside it until the player has taken no damage for 3 seconds. Death ends it too. While the team's own Guardian counts as fighting, nobody of that team gets the bonus and a running one ends; it counts as fighting when it attacked or was hit within the last `guardian` seconds (`guardian` 0: the Guardian never matters). Bots get it like players. The base zone is the area where the base heals; on a map whose base has none it is 40 units around the base.
+
+The game itself dampens movement speed above a threshold, for this bonus as for every other, so the real gain is smaller than the number. A shaper of the usual speed (380) without other bonuses moves about 42% faster with `bonus` 0.6 and about 64% faster with `bonus` 1. Glowing blue feet show the bonus as long as it lasts, standing and walking (the game's Outrider perk looks the same). Vex, whose model lacks the bones the glow hangs on, shows white streaks instead, only while he moves. Everybody who sees the player sees the glow, teammates and enemies alike, and it is still there after a player reconnects.
+
+**`powerLevel`** gives every player a power level: the total prices of the items in slots 0 to 5 (the six stat item slots) divided by `vim`, rounded down. Consumables and spells don't count. The Tab scoreboard shows every player's power level left of the kills, up to 999; spectators don't see it.
+
+**`takedownVim`** pays a takedown by power level, in place of the bounty for kill streaks and death streaks. It needs `powerLevel`. Each receiver, the killer and each assister, is paid by their own difference to the victim:
+
+- `base` at equal power levels;
+- `perLevelAbove` more for each level the victim is above the receiver, or `perLevelBelow` less for each level the victim is below;
+- never less than `min` or more than `max`.
+
+The rules' `gold.kills` (the mod's or the map's) multiplies the result after `min` and `max`; with `gold.kills` 0 a takedown pays no vim. A takedown is a shutdown when the victim is `shutdown` or more levels above the average power level of those involved: the killer and the assisters, without the victim. The average isn't rounded. A death without a credited killer is no shutdown. The game's *has been shutdown* line follows this rule; its killing-spree lines stay. First blood, the role bonuses and the assisters' share stay the normal game's.
+
+**`permanentStats`** gives vim a use after the sixth item: a player whose six item slots all hold Legendary items can buy the stats of a Basic item, as often as they like.
+
+- The shop's Consumables tab lists six entries from the start: *Extra Life*, *Extra Resilience*, *Extra Will*, *Extra Power*, *Extra Time* and *Extra Hunger*, each with the icon and the stats of its Basic item. The stats are the mod's when its [`items`](#items) block changes that Basic item, else the normal game's. They have none of the Basic items' passives. All six cost `price`.
+- `stats` gives single entries their own stats: `"stats": {"Hunger": {"Power": 6, "LifeDrain": 0.05}}` makes every purchase of *Extra Hunger* add 6 Power and 5% Lifedrain. They replace **all** stats of that entry, the `items` block's too, and may be any of the [stats an item can have](#items), up to the same most; an entry that isn't named keeps its Basic item's. The Basic item itself doesn't change, nor do the entry's icon, name and price. The shop and the tooltip show the new stats.
+- Their description says *Needs six Legendary items.* Without them the match host refuses the purchase: nothing changes, and the player reads *You need six Legendary items for that.* A purchase refused for too little vim or away from the shop says so too.
+- A purchase takes no slot. Its stats count at once and stay for the rest of the match, also after a death, a reconnect or the sale of an item. It can't be sold or refunded. There is no limit, and the purchases simply add up: twenty of 5% Lifedrain are 100%, on top of what the items give. The game has no cap on Lifedrain.
+- With a `powerLevel`, each purchase adds its price to what the power level counts. A price that is no multiple of `powerLevel.vim` gets a warning (`economy.permanent-stats`).
+- An icon on the buff bar shows the number of purchases, its tooltip the number of each kind (*2047+* from 2,047 on). It appears with the first purchase.
+- Bots with six Legendary items buy them too, in the mix of their items' stats. An entry that gives less of a stat than another one counts less for it.
+- The match history, the website and the Discord post show the six items as always; they don't list these purchases.
+- A refund of an item bought in the same visit stays possible: a player can buy the sixth Legendary item, buy permanent stats and take the item back. The stats stay, and the next purchase needs six Legendary items again.
+- A dead player whose two consumable slots are both full can't buy any: the game's own shop blocks it, as for every consumable. Alive it works with full slots too.
+
+## Items
+
+The `items` block gives stat items new prices and stats. It needs `"interface": 2` (`mod.needs-interface`). A game with such a mod sells copies of all 88 stat items, the changed ones with the mod's numbers; the normal game's items stay as they are, and the two never mix: the shop, the recommended items and the bots' builds name only the copies. Consumables and spells are the normal game's.
+
+- `item` is the item's name in the game's files: its tier (`Basic_`, `Advanced_`, `Legendary_`) and its name, for example `Basic_Power` or `Legendary_Fate`. Consumables and spells can't be changed. An entry changes at least one thing, the price or a stat.
+- `price` is the whole price, the components included. Only the items that are named change their price: an upgrade that isn't named keeps its whole price, so its upgrade step gets cheaper or dearer by what its component changed. A component can't cost more than an item built from it (the build's `items.price-tree`; the same price is allowed). `modc check` can't see that, because it doesn't read the game's files: the setup names it.
+- With an `economy.powerLevel`, a price that is no multiple of its `vim` gets a warning: the rest may count for nothing (`items.price`; for the game's own prices the build's `items.price-step`).
+- An item keeps its name, icon, description and passives; a changed stat shows its new number in the shop and the tooltips. The match history, the website and the Discord post name the items as in a normal game, and the history page's tooltip shows the normal game's price and stats.
+- `stats` names the stats it changes, with their new values. A stat of the item that isn't named keeps the game's value, and only stats the item has in the game can be changed.
+
+| Stat in `stats` | The shop's word | Most |
+|---|---|---|
+| `Power` | Power | 360 |
+| `Mastery` | Mastery | 100 |
+| `Haste` | Haste | 200 |
+| `DefensePenetration` | Defense Penetration | 60 |
+| `LifeDrain` | Lifedrain, as a share: 0.05 is 5% | 0.4 |
+| `MaxHealth` | Health | 3600 |
+| `HealthRegen` | Health Regen per 5 Seconds | 180 |
+| `PhysicalDamageReduction` | Armor | 360 |
+| `MagicalDamageReduction` | Magic Resistance | 240 |
+| `MovementSpeedPercentIncrease` | Movement Speed, as a share: 0.05 is 5% | 0.4 |
+
+The most is four times the highest value an item of the game has.
+
+**An example** with both blocks (`modc check` says `mod strong_targets: ok (0 warning(s))`):
+
+```json
+{
+  "format": 1,
+  "id": "strong_targets",
+  "title": "Strong Targets",
+  "interface": 2,
+  "economy": {
+    "xp": {"majorCamps": 0.8, "otherCamps": 1.1, "takedowns": 0.6},
+    "deathTimer": {"shorterBy": 4, "until": 3, "gone": 9},
+    "baseSpeed": {"bonus": 0.4, "fade": 3, "guardian": 7},
+    "powerLevel": {"vim": 200},
+    "takedownVim": {"base": 260, "perLevelAbove": 15, "perLevelBelow": 8, "min": 120, "max": 600, "shutdown": 7}
+  },
+  "items": [
+    {"item": "Basic_Power", "price": 400, "stats": {"Power": 11}},
+    {"item": "Basic_Life", "stats": {"HealthRegen": 7}}
+  ]
+}
+```
+
+- A player with items of 1,700 vim has power level 8 (1700 / 200, rounded down).
+- A killer of level 8 gets 260 + 15 × 4 = 320 vim for a victim of level 12; an assister of level 14 is paid by 260 − 8 × 2 = 244, of which they get the normal game's assist share.
+- With attackers of level 8 and 14, the average is 11: the victim of level 12 is no shutdown, one of level 18 is.
+- A death at minute 2 is 4 seconds shorter, one at minute 6 is 2 seconds shorter, one at minute 9 as long as without the mod.
+
+`modc describe` writes:
+
+```
+Strong Targets
+Experience: major jungle creatures give 20% less, other jungle creatures 10% more, takedowns 40% less.
+Death timer: 4 s shorter until minute 3, then fading to no change at minute 9.
+Base speed: you move 40% faster in your base, fading over 3 s after you leave it; damage ends it, and nobody gets it within 7 s of your Guardian fighting.
+Power level: one level for every 200 vim of items (consumables and spells don't count).
+Takedown vim: 260, 15 more for each power level the victim is above you, 8 less for each level below, between 120 and 600; kill streaks don't count.
+Shutdown: a takedown of a player 7 power levels or more above the attackers' average.
+Changed items: Power (basic) costs 400 vim and gives 11 Power; Life (basic) gives 7 Health Regen per 5 Seconds.
+Played on every map.
+```
+
 ## The compiler, modc
 
 `modc` is part of the source code (`server/tools/modc`); the release doesn't include it. Run it from the checkout's `server` folder with Go ([building.md](building.md)):
@@ -365,11 +488,12 @@ Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or 
 | `mod.format` | `format` is 1 |
 | `mod.id` | `id` is the folder's name: `a`-`z`, `0`-`9` and `_`, 2 to 24 characters, without `_mod_` and not starting `mod_` |
 | `mod.text` | `title` 1 to 24 characters, `description` at most 200, no control characters |
-| `mod.interface` | `interface`, when given, is 1 |
+| `mod.interface` | `interface`, when given, is 1 or 2 |
+| `mod.needs-interface` | a mod with an `economy` or an `items` block states `interface` 2 |
 | `mod.files` | the folder holds only `mod.json`, `card.png`, `maps\<Name>\` (with a `map.json`) and `skins\<name>\`, and no link (a symbolic link or a junction): nothing is read through one |
 | `mod.card` | `card.png` is a PNG of at most 512 KB, 64 to 1024 pixels a side |
 | `mod.skins` | every skin in `skins\` passes the skin compiler's own checks |
-| `mod.limit` | at most 16 maps and 16 skins, 512 files and folders and 64 MB in the folder, 1024 exceptions, 1024 edits, 64 listed maps: measured before anything else is read |
+| `mod.limit` | at most 16 maps and 16 skins, 512 files and folders and 64 MB in the folder, 1024 exceptions, 1024 edits, 64 listed maps, 128 items: measured before anything else is read |
 | `mod.number` | every number in `mod.json` is finite and fits the game's number size (about 3.4 × 10^38 either way) |
 | `maps.mode` | `maps` is `"all"`, `"own"` (the mod brings maps) or a list that isn't empty |
 | `maps.name` | a listed map is a tag (`a`-`z`, `0`-`9`) or a map name (letters, digits, `_`), at most 80 characters, listed once |
@@ -387,6 +511,17 @@ Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or 
 | `shapers.range` | a value stays in its attribute's [range](#shapers); the `health` block leaves every shaper at least 110 maximum health at every level |
 | `abilities.resample` | `resample` is `"linear"`; a warning when the rank counts are the normal ones (nothing to resample), or when they change without an `abilities` block |
 | `abilities.exception` | an exception names a script and a table and has `values` (1 to 8) or `keep: true`, not both; a table once |
+| `economy.empty` | the `economy` block and its `xp`, when given, state something |
+| `economy.xp` | the three factors are 0 to 10 |
+| `economy.death-timer` | `deathTimer` has its three members, each in its range, and `gone` isn't before `until` |
+| `economy.base-speed` | `baseSpeed` has its three members, each in its range |
+| `economy.power-level` | `powerLevel.vim` is 50 to 5000 |
+| `economy.takedown-vim` | `takedownVim` has its six members, each in its range, `min` isn't above `max`, and there is a `powerLevel` |
+| `economy.permanent-stats` | `permanentStats.price` is 1 to 20000; a warning when it is no multiple of the mod's `powerLevel.vim`. `permanentStats.stats` names entries (`Life`, `Resilience`, `Will`, `Power`, `Time`, `Hunger`), each with at least one stat, checked as an item's |
+| `items.item` | the list isn't empty; an entry names a stat item (`Basic_`, `Advanced_`, `Legendary_`) and has a `price`, `stats` or both |
+| `items.price` | a price is 1 to 20000; a warning when it is no multiple of the mod's `powerLevel.vim` |
+| `items.stats` | a stat is one of the [table](#items)'s, above 0 and not above its most |
+| `items.twice` | an item is changed once |
 | `rules.victory`, `rules.start-level`, `rules.respawn`, `rules.minions`, `rules.gold`, `rules.xp`, `rules.bindings`, `rules.wells`, `rules.surrender`, `rules.lobby-preset` | the [rules block](#the-rules-block)'s members, as in a map package |
 
 **The build's findings.** Building a mod on a game copy (the setup, and `modc report` for the ability tables) finds what only the game's files can tell. An error keeps the mod out of that copy; the setup's window names it with its first error. Whatever a mod's content causes keeps only that mod out: the other mods, the normal game, the maps and the skins are built as before. If the mods can't be built at all, the game is set up without them and the launcher says so.
@@ -395,6 +530,9 @@ Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or 
 |---|---|
 | `shapers.unknown` (error) | an edit names a shaper the game doesn't have |
 | `mod.skins-unbuilt` (warning) | the mod's `skins\` are left out: this version doesn't build them |
+| `items.unknown` (error) | an entry names no stat item of the game, or a stat the item doesn't have there |
+| `items.price-tree` (error) | a component costs more than an item built from it, with the mod's prices and the game's: the finding names both items and both prices |
+| `items.price-step` (warning) | stat items whose prices the mod leaves alone cost no multiple of its `powerLevel.vim` |
 | `abilities.exception-unused` (warning) | an exception settles nothing: a `keep` on a table the rule leaves alone, or a script no shaper uses |
 | `abilities.exception-unknown` (warning) | an exception names no script of the game, or no number table of its script |
 | `abilities.outside-reference` (warning) | a script no shaper uses names an ability with a variant; it keeps naming the normal one |
@@ -423,6 +561,7 @@ When two mods clash, the one whose id sorts later is left out, and the launcher'
 | Ranks | 8 for Q, W and E, 8 for the ultimate; 3 points at one level |
 | Exceptions | 1024 in a mod, 8 values each; a script's and a table's name 96 characters |
 | Edits | 1024 in a mod |
+| Changed items | 128 in a mod |
 | The folder | 16 maps, 16 skins, 512 files and folders, 64 MB in all; a map list of 64 |
 | One mod's build | 64 map records (variants and its own maps together, counted before anything is built), 4096 shaper records, 64 MB of files, an ability script package of 32 MB |
 | A game copy | 16 mods; a server hands out 16 |
@@ -468,4 +607,4 @@ Each mod has its own rating and its own board on the Leaderboard (`mod:<id>`, un
 
 ## The test packages
 
-`server/testdata/mods` holds small made-up mods: `tm_ranks` (levelling, health, edits and exceptions), `tm_rules` (rules only), `tm_maps` (a map of its own, `"maps": "own"`, and a skin package that isn't built), and `bad/<rule>/tm_bad`, which fails that rule.
+`server/testdata/mods` holds small made-up mods: `tm_ranks` (levelling, health, edits and exceptions), `tm_rules` (rules only), `tm_maps` (a map of its own, `"maps": "own"`, and a skin package that isn't built), `interface2/tm_economy` (the economy and the items blocks), `permanent/tm_permanent` (permanent stats), and `bad/<rule>/tm_bad`, which fails that rule.

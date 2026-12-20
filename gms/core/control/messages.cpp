@@ -107,7 +107,64 @@ Json RosterJson(const std::vector<RosterEntry>& entries) {
   return roster;
 }
 
-// MOD5b: createGame's mod in gmshost.GameMod's member order (modc.HostMod's, then level); levelling omitted when nil.
+// An optional number, left out when empty (Go: a nil pointer with omitempty).
+void SetOpt(Json& o, const char* key, const std::optional<double>& v) {
+  if (v) o.Set(key, Json::Double(*v));
+}
+void SetOpt(Json& o, const char* key, const std::optional<int64_t>& v) {
+  if (v) o.Set(key, Json::Int(*v));
+}
+
+// createGame's mod.economy (modc.Economy's member order); an absent sub-block is left out.
+Json ModEconomyJson(const CreateGame::ModEconomy& e) {
+  Json o = Json::Object();
+  if (e.xp) {
+    Json j = Json::Object();
+    SetOpt(j, "majorCamps", e.xp->majorCamps);
+    SetOpt(j, "otherCamps", e.xp->otherCamps);
+    SetOpt(j, "takedowns", e.xp->takedowns);
+    o.Set("xp", std::move(j));
+  }
+  if (e.deathTimer) {
+    Json j = Json::Object();
+    SetOpt(j, "shorterBy", e.deathTimer->shorterBy);
+    SetOpt(j, "until", e.deathTimer->until);
+    SetOpt(j, "gone", e.deathTimer->gone);
+    o.Set("deathTimer", std::move(j));
+  }
+  if (e.baseSpeed) {
+    Json j = Json::Object();
+    SetOpt(j, "bonus", e.baseSpeed->bonus);
+    SetOpt(j, "fade", e.baseSpeed->fade);
+    SetOpt(j, "guardian", e.baseSpeed->guardian);
+    o.Set("baseSpeed", std::move(j));
+  }
+  if (e.powerLevel) {
+    Json j = Json::Object();
+    SetOpt(j, "vim", e.powerLevel->vim);
+    o.Set("powerLevel", std::move(j));
+  }
+  if (e.takedownVim) {
+    const CreateGame::ModEconomy::TakedownVim& t = *e.takedownVim;
+    Json j = Json::Object();
+    SetOpt(j, "base", t.base);
+    SetOpt(j, "perLevelAbove", t.perLevelAbove);
+    SetOpt(j, "perLevelBelow", t.perLevelBelow);
+    SetOpt(j, "min", t.min);
+    SetOpt(j, "max", t.max);
+    SetOpt(j, "shutdown", t.shutdown);
+    o.Set("takedownVim", std::move(j));
+  }
+  if (e.permanentStats) {
+    Json j = Json::Object();
+    SetOpt(j, "price", e.permanentStats->price);
+    o.Set("permanentStats", std::move(j));
+  }
+  return o;
+}
+
+// MOD5b: createGame's mod in gmshost.GameMod's member order (modc.HostMod's, then level); levelling and economy omitted
+// when nil, items when false.
 Json ModJson(const CreateGame::Mod& m) {
   Json o = Json::Object();
   o.Set("id", Json::Str(m.id)).Set("title", Json::Str(m.title)).Set("version", Json::Str(m.version));
@@ -126,6 +183,8 @@ Json ModJson(const CreateGame::Mod& m) {
     j.Set("startRanks", std::move(s)).Set("ultimateLevels", IntList(l.ultimateLevels));
     o.Set("levelling", std::move(j));
   }
+  if (m.economy) o.Set("economy", ModEconomyJson(*m.economy));
+  if (m.items) o.Set("items", Json::Bool(true));
   o.Set("level", Json::Str(m.level));
   return o;
 }
@@ -360,6 +419,20 @@ struct Fields {
     out = v->AsInt();
     return true;
   }
+  bool OptInt(std::string_view key, std::optional<int64_t>& out) {
+    const Json* v = o.Find(key);
+    if (!v || v->IsNull()) return true;
+    if (!v->IsInt()) return Bad(key, "an integer");
+    out = v->AsInt();
+    return true;
+  }
+  bool OptNum(std::string_view key, std::optional<double>& out) {
+    const Json* v = o.Find(key);
+    if (!v || v->IsNull()) return true;
+    if (!v->IsInt() && v->type() != Json::Type::Double) return Bad(key, "a number");
+    out = v->AsDouble();
+    return true;
+  }
   bool Str(std::string_view key, std::string& out) {
     const Json* v = o.Find(key);
     if (!v || v->IsNull()) return true;
@@ -497,6 +570,70 @@ bool DecodeRewards(Fields& f, std::string_view key, Rewards& out, bool* present)
   return true;
 }
 
+// One sub-block of createGame's mod.economy: absent or null leaves out empty; read fills it from the object's members.
+// A wrong type refuses the line with the whole name ("mod.economy.xp: field \"takedowns\": want a number").
+template <class T, class Read>
+bool EconomyPart(Fields& f, const Json& economy, const char* key, std::optional<T>& out, Read read) {
+  const Json* v = economy.Find(key);
+  if (!v || v->IsNull()) return true;
+  if (!v->IsObject()) {
+    if (f.err.empty()) f.err = "mod.economy: field \"" + std::string(key) + "\": want an object";
+    return false;
+  }
+  T part;
+  Fields pf{*v, {}};
+  read(pf, part);
+  if (!pf.err.empty()) {
+    if (f.err.empty()) f.err = "mod.economy." + std::string(key) + ": " + pf.err;
+    return false;
+  }
+  out = part;
+  return true;
+}
+
+// createGame's mod.economy: an object of optional sub-blocks with optional numbers; unknown members are ignored. The
+// values are the engine's to check (core/mods/economy.h).
+bool DecodeEconomy(Fields& f, const Json& v, std::optional<CreateGame::ModEconomy>& out) {
+  if (!v.IsObject()) {
+    if (f.err.empty()) f.err = "mod: field \"economy\": want an object";
+    return false;
+  }
+  using E = CreateGame::ModEconomy;
+  E e;
+  const bool ok =
+      EconomyPart(f, v, "xp", e.xp,
+                  [](Fields& p, E::Xp& x) {
+                    p.OptNum("majorCamps", x.majorCamps);
+                    p.OptNum("otherCamps", x.otherCamps);
+                    p.OptNum("takedowns", x.takedowns);
+                  }) &&
+      EconomyPart(f, v, "deathTimer", e.deathTimer,
+                  [](Fields& p, E::DeathTimer& d) {
+                    p.OptNum("shorterBy", d.shorterBy);
+                    p.OptNum("until", d.until);
+                    p.OptNum("gone", d.gone);
+                  }) &&
+      EconomyPart(f, v, "baseSpeed", e.baseSpeed,
+                  [](Fields& p, E::BaseSpeed& b) {
+                    p.OptNum("bonus", b.bonus);
+                    p.OptNum("fade", b.fade);
+                    p.OptNum("guardian", b.guardian);
+                  }) &&
+      EconomyPart(f, v, "powerLevel", e.powerLevel, [](Fields& p, E::PowerLevel& l) { p.OptInt("vim", l.vim); }) &&
+      EconomyPart(f, v, "takedownVim", e.takedownVim, [](Fields& p, E::TakedownVim& t) {
+        p.OptInt("base", t.base);
+        p.OptInt("perLevelAbove", t.perLevelAbove);
+        p.OptInt("perLevelBelow", t.perLevelBelow);
+        p.OptInt("min", t.min);
+        p.OptInt("max", t.max);
+        p.OptInt("shutdown", t.shutdown);
+      }) &&
+      EconomyPart(f, v, "permanentStats", e.permanentStats,
+                  [](Fields& p, E::PermanentStats& s) { p.OptInt("price", s.price); });
+  if (ok) out = e;
+  return ok;
+}
+
 // MOD5b: createGame's mod (MOD4's wire); absent or null = a classic game. An object with string id (not empty),
 // title, version, level, a boolean needsRankGate and an optional levelling object (integers, integer arrays and the
 // object startRanks of integers); a member of the wrong type refuses the line with its name ("mod.levelling: field
@@ -512,6 +649,7 @@ bool DecodeMod(Fields& f, std::optional<CreateGame::Mod>& out) {
   mf.Str("title", m.title);
   mf.Str("version", m.version);
   mf.Bool("needsRankGate", m.needsRankGate);
+  mf.Bool("items", m.items);
   mf.Str("level", m.level);
   if (mf.err.empty() && m.id.empty()) mf.Bad("id", "a mod's id");
   if (!mf.err.empty()) {
@@ -553,6 +691,8 @@ bool DecodeMod(Fields& f, std::optional<CreateGame::Mod>& out) {
     }
     m.levelling = std::move(l);
   }
+  const Json* ec = v->Find("economy");
+  if (ec && !ec->IsNull() && !DecodeEconomy(f, *ec, m.economy)) return false;
   out = std::move(m);
   return true;
 }

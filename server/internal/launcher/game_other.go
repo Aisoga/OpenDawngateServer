@@ -7,11 +7,16 @@ import (
 	"time"
 )
 
-// ClientMutex is the game's single-instance mutex (Windows only).
-const ClientMutex = `Global\Dawngate`
-
 // ClientRunning is false outside Windows.
 func ClientRunning() bool { return false }
+
+func mutexExists(string) bool { return false }
+
+// underWine is false outside Windows (Start-Client is a Windows program).
+func underWine() bool { return false }
+
+// claimMutex locks nothing outside Windows.
+func claimMutex(string) (func(), error) { return func() {}, errors.ErrUnsupported }
 
 // ForegroundWindow is the foreground window (Windows only).
 func ForegroundWindow() uintptr { return 0 }
@@ -26,6 +31,7 @@ type ParkEvents struct {
 // StartOptions are StartGame's.
 type StartOptions struct {
 	Args       string
+	Mutex      string
 	NoActivate bool
 }
 

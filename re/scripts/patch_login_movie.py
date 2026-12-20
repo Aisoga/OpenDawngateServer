@@ -179,7 +179,8 @@ SPECS = {
                              Part("ProfileModes", 2003, 2003, os.path.join(MOVIEPATCH, "profile_tags.hex")),
                              Part("RoleVimTip", 2004, 2004, os.path.join(MOVIEPATCH, "roletip_tags.hex")),
                              Part("HudScale", 2005, 2005, os.path.join(MOVIEPATCH, "hudscale_tags.hex")),
-                             Part("WelcomeTip", 2006, 2006, os.path.join(MOVIEPATCH, "welcometip_tags.hex"))),
+                             Part("WelcomeTip", 2006, 2006, os.path.join(MOVIEPATCH, "welcometip_tags.hex")),
+                             Part("PowerBoard", 2007, 2007, os.path.join(MOVIEPATCH, "powerboard_tags.hex"))),
                        extra=(("UI/Scaleform/Collection/dgrolevim.json",
                                b"dawngate-rolevim\t1\npackage\t0\nend\n"),
                               ("UI/Scaleform/Collection/dghudscale.json", b"dawngate-hudscale\t1\non\t1\nend\n"),
@@ -236,7 +237,8 @@ REFUND_SETTINGS_PATH, REFUND_SETTINGS = SPECS["itemshop"].extra[0]
 # zz_RoleVim.snap with "package 1" (role_vim_archive), which sorts after zz_CollectionItems.snap, so the game's file
 # depot takes its entry. moviepatch.RoleVimSettingsPath, RoleVimSettings, RoleVimArchive.
 ROLEVIM_SETTINGS_PATH, ROLEVIM_SETTINGS_OFF = SPECS["collection"].extra[0]
-ROLEVIM_SETTINGS_ON = ROLEVIM_SETTINGS_OFF.replace(b"package\t0", b"package\t1")
+# "power 1": the package also holds the scoreboard's power level scripts (client_ui/powerboard/PowerBoard.as).
+ROLEVIM_SETTINGS_ON = ROLEVIM_SETTINGS_OFF.replace(b"package\t0\n", b"package\t1\npower\t1\n")
 ROLEVIM_ARCHIVE = "zz_RoleVim.snap"
 # The HUD scale's settings file (client_ui/hudscale/HudScale.as reads it as Collection/dghudscale.json): "on 1"; the
 # class asks for it at every start, so the archive always holds it (a missing file costs a FileDepot.cpp 138 assert).
@@ -251,7 +253,8 @@ WELCOMETIP_SETTINGS_PATH, WELCOMETIP_SETTINGS = SPECS["collection"].extra[2]
 
 
 def role_vim_archive():
-    """zz_RoleVim.snap's bytes: the role-vim tooltip's settings saying "package 1", alone (moviepatch.RoleVimArchive)."""
+    """zz_RoleVim.snap's bytes: the role-vim tooltip's settings saying "package 1" and "power 1", alone
+    (moviepatch.RoleVimArchive)."""
     return pack_bytes([(ROLEVIM_SETTINGS_PATH, ROLEVIM_SETTINGS_ON)])
 
 PICKER = SPECS["picker"]

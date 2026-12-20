@@ -26,6 +26,29 @@
         "Rules: First to 20 kills wins; respawn 8 s; XP x1.5.",
         "Played on every map."
       ]
+    },
+    {
+      "mod": "interface2/tm_economy",
+      "lines": [
+        "Experience: major jungle creatures give 30% less, other jungle creatures 10% less, takedowns 60% less.",
+        "Death timer: 6 s shorter until minute 4, then fading to no change at minute 15.",
+        "Base speed: you move 60% faster in your base, fading over 5 s after you leave it; damage ends it, and nobody gets it within 3 s of your Guardian fighting.",
+        "Power level: one level for every 150 vim of items (consumables and spells don't count).",
+        "Takedown vim: 240, 12 more for each power level the victim is above you, 6 less for each level below, between 90 and 480; kill streaks don't count.",
+        "Shutdown: a takedown of a player 9 power levels or more above the attackers' average.",
+        "Changed items: Power (basic) costs 450 vim and gives 13 Power; Life (basic) costs 450 vim and gives 120 Health, 6 Health Regen per 5 Seconds; Resilience (basic) costs 450 vim.",
+        "Changed items: Will (basic) costs 450 vim; Time (basic) costs 450 vim; Hunger (basic) costs 450 vim; Motion (advanced) gives 6% Movement Speed.",
+        "Played on every map."
+      ]
+    },
+    {
+      "mod": "permanent/tm_permanent",
+      "lines": [
+        "Power level: one level for every 120 vim of items (consumables and spells don't count).",
+        "Permanent stats: with six Legendary items you can buy a basic item's stats for 240 vim, as often as you like; they last for the rest of the match and count for the power level.",
+        "Changed items: Will (basic) gives 23 Magic Resistance.",
+        "Played on every map."
+      ]
     }
   ]
 }

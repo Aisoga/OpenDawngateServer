@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "tm_permanent",
+  "title": "Test Permanent Stats",
+  "interface": 2,
+  "economy": {
+    "powerLevel": {
+      "vim": 120
+    },
+    "permanentStats": {
+      "price": 240
+    }
+  },
+  "items": [
+    {
+      "item": "Basic_Will",
+      "stats": {
+        "MagicalDamageReduction": 23
+      }
+    }
+  ]
+}

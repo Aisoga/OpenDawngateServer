@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "economy": {
+    "baseSpeed": {
+      "bonus": 0.6,
+      "fade": 90,
+      "guardian": 3
+    }
+  }
+}

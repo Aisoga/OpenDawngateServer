@@ -14,6 +14,7 @@
 #include "hook.h"
 #include "log.h"
 #include "matchstats.h"
+#include "mods.h"
 #include "perks.h"
 
 using namespace game;
@@ -107,7 +108,7 @@ void Rebuild(void* sim, int seat) {
     for (int k = 0; k < 2; ++k) t.Set(h.slots[s][k], st::SlotSource(s));
   for (const Holdings::Item& it : h.items) {
     if (!it.asset) continue;
-    const st::Source src = st::ItemSource(it.spell, it.asset);
+    const st::Source src = st::ItemSource(it.spell, mods::BaseKey(it.asset));  // a mod's item: the game's
     t.Set(it.active, src);
     t.Set(it.activeModifier, src);
     for (int k = 0; k < it.passiveCount; ++k) t.Set(it.passives[k], src);

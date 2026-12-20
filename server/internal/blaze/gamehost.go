@@ -194,7 +194,8 @@ type hostedGame struct {
 	mapHost  bool
 	mapHost2 bool
 	// MOD4 (modguard.go): the game's mod (nil: classic), fixed at its creation, and whether its match host plays it (its
-	// hello names gmshost.FeatureMods) and has rankgate (gmshost.FeatureRankGate); set at gameReady
+	// hello names every feature the mod needs, gmshost.MissingModFeature) and has rankgate (gmshost.FeatureRankGate); set
+	// at gameReady
 	mod         *mods.PlayableMod
 	modHost     bool
 	modRankGate bool
@@ -532,7 +533,12 @@ func (hg *hostedGame) events() gmshost.Events {
 			hg.mapHost = mt.Supports(gmshost.FeatureMapRules)
 			hg.mapHost2 = mt.Supports(gmshost.FeatureMapRules2) // WINBIND-B: the Binding race
 			// MOD4: whether the host plays the game's mod, and has rankgate
-			hg.modHost, hg.modRankGate = mt.Supports(gmshost.FeatureMods), mt.Supports(gmshost.FeatureRankGate)
+			modLacks := ""
+			if hg.mod != nil {
+				modLacks = gmshost.MissingModFeature(hg.mod.Host, mt.Supports)
+			}
+			hg.modHost = mt.Supports(gmshost.FeatureMods) && modLacks == ""
+			hg.modRankGate = mt.Supports(gmshost.FeatureRankGate)
 			g, mr, mapHost, mapHost2 := hg.game, hg.mapRules, hg.mapHost, hg.mapHost2
 			mod, modHost, modGate := hg.mod, hg.modHost, hg.modRankGate
 			hg.mu.Unlock()
@@ -540,7 +546,7 @@ func (hg *hostedGame) events() gmshost.Events {
 				played := "plays it"
 				switch {
 				case !modHost:
-					played = "lacks " + gmshost.FeatureMods + ": it isn't played"
+					played = "lacks " + modLacks + ": it isn't played"
 				case mod.NeedsRankGate && !modGate:
 					played = "lacks " + gmshost.FeatureRankGate + ", which the mod needs"
 				}

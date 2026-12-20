@@ -24,6 +24,10 @@ var (
 	modsDir  = filepath.Join("..", "..", "..", "testdata", "mods")
 	rulesDir = filepath.Join("..", "..", "..", "testdata", "modrules")
 	goodMods = []string{"tm_maps", "tm_ranks", "tm_rules"}
+	// the good fixtures in a folder of their own (as bad/'s), which the tests that offer testdata/mods don't see: the
+	// mods that need interface 2
+	interface2Mods = []string{"interface2/tm_economy", "permanent/tm_permanent"}
+	vectorMods     = append(append([]string(nil), goodMods...), interface2Mods...)
 )
 
 func checkGood(t *testing.T, name string) *Mod {
@@ -39,9 +43,9 @@ func checkGood(t *testing.T, name string) *Mod {
 }
 
 func TestGoodFixtures(t *testing.T) {
-	for _, n := range goodMods {
+	for _, n := range vectorMods {
 		m := checkGood(t, n)
-		if m.ID != n {
+		if m.ID != filepath.Base(n) {
 			t.Errorf("%s: id %q", n, m.ID)
 		}
 	}
@@ -427,7 +431,7 @@ func golden(t *testing.T, file, about string, cases []vectorCase) {
 
 func TestHostModVectors(t *testing.T) {
 	var cases []vectorCase
-	for _, n := range goodMods {
+	for _, n := range vectorMods {
 		cases = append(cases, vectorCase{Mod: n, Host: checkGood(t, n).HostMod()})
 	}
 	golden(t, "hostmod.json", "HostMod's vectors (server/internal/setup/modc/host.go): the block the match host gets "+
@@ -437,7 +441,7 @@ func TestHostModVectors(t *testing.T) {
 
 func TestDescribeVectors(t *testing.T) {
 	var cases []vectorCase
-	for _, n := range goodMods {
+	for _, n := range vectorMods {
 		lines := DescribeMod(checkGood(t, n))
 		for _, l := range lines {
 			if utf8.RuneCountInString(l) > LineMax {

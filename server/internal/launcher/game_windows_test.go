@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -23,7 +24,7 @@ func TestMain(m *testing.M) {
 		time.Sleep(300 * time.Millisecond)
 		os.Exit(n)
 	}
-	os.Exit(m.Run())
+	os.Exit(runTests(m))
 }
 
 // startProcess (StartGame's) starts a program in its folder and Wait returns its exit code; with NoActivate too.
@@ -177,5 +178,52 @@ func TestMutexExists(t *testing.T) {
 	defer syscall.CloseHandle(syscall.Handle(h))
 	if !mutexExists(name) {
 		t.Error("not found")
+	}
+}
+
+// The game's own lock: the started game holds it, also after Start-Client let go of everything, and it ends with the
+// game; a lane's game (no Mutex) holds none. claimMutex refuses a second holder until the first releases it.
+func TestGameHoldsItsMutex(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf(`Global\OpenDawngate test %d`, os.Getpid())
+	t.Setenv(childEnv, "0")
+	if g, err := startProcess(exe, StartOptions{}); err != nil || mutexExists(name) {
+		t.Fatalf("no mutex asked for: %v, held %v", err, mutexExists(name))
+	} else {
+		g.Wait()
+		g.Release()
+	}
+	g, err := startProcess(exe, StartOptions{Args: gameArgs, Mutex: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mutexExists(name) {
+		t.Error("the running game doesn't hold its mutex")
+	}
+	if rel, err := claimMutex(name); !errors.Is(err, errMutexHeld) {
+		t.Errorf("claimed beside the game: %v", err)
+	} else {
+		rel()
+	}
+	g.Wait()
+	g.Release()
+	if mutexExists(name) {
+		t.Error("the mutex outlived the game")
+	}
+	rel, err := claimMutex(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel2, err := claimMutex(name); !errors.Is(err, errMutexHeld) {
+		t.Errorf("claimed twice: %v", err)
+	} else {
+		rel2()
+	}
+	rel()
+	if mutexExists(name) {
+		t.Error("held after the release")
 	}
 }

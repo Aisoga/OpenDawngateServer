@@ -16,11 +16,17 @@
 
 #include "bots.h"
 #include "commands.h"
+#include "core/mods/economy.h"
+#include "core/mods/items.h"
 #include "core/mods/mods.h"
+#include "core/mods/records.h"
+#include "core/protocol/check.h"
 #include "core/protocol/messages.h"
+#include "economy.h"
 #include "game.h"
 #include "host/control.h"
 #include "log.h"
+#include "permanent.h"
 
 using namespace game;
 namespace gm = gms::mods;
@@ -31,14 +37,19 @@ namespace {
 // ---- the game's state ------------------------------------------------------------------------------------------
 bool g_mod = false;               // armed by Start for a game with a mod; nothing below runs without it
 std::string g_id, g_title, g_version, g_level;
+std::string g_baseLevel;          // createGame's level, before the variant replaced it
 gm::Installed g_installed;        // the copy's manifest block of the mod
 bool g_levelled = false;          // the mod has a levelling block
 gm::Levelling g_lv;
-gm::KeyMap g_keys;                // variant key -> base key (the Nouns, the scripts)
+bool g_hasEconomy = false;        // the mod has an economy block (its rules: engine/economy.cpp)
+gm::Economy g_economy;
+bool g_hasItems = false;          // the mod has an items block (createGame's mod.items)
+gm::KeyMap g_keys;                // variant key -> base key (the Nouns, the scripts, the items)
 
 struct Stats {
   unsigned nounsMapped = 0, nounsMissing = 0, startRanks = 0, startFailed = 0, ultByGame = 0, ultRefused = 0;
   unsigned orderWrites = 0, leftoverSpent = 0, skinPairs = 0, outsideFields = 0, spidNames = 0, scriptKeys = 0;
+  unsigned itemPairs = 0;
   bool outsideRan = false, outsideOk = false;
 } g_st;
 bool g_started[16] = {};
@@ -93,6 +104,85 @@ const char* SehName(void* asset) {
   }
 }
 
+// The level's ItemSet: its name (empty when it has none) and its items' asset ids. PODs only (SEH).
+constexpr int kMaxShop = 512;
+struct RawShop {
+  const char* set = "";
+  int items = 0;
+  std::uint32_t id[kMaxShop] = {};
+};
+bool SehReadShop(void* sim, RawShop* out) {
+  __try {
+    void* level = Field<void*>(sim, sim::kLevel);
+    char* d = level ? Field<char*>(level, asset::kData) : nullptr;
+    void* set = d ? Field<void*>(d, level::kActiveItems) : nullptr;
+    if (!set) return true;
+    out->set = SehName(set);
+    char* sd = Field<char*>(set, asset::kData);
+    void** arr = sd ? Field<void**>(sd, 0) : nullptr;
+    const int n = sd ? Field<int>(sd, 4) : 0;
+    for (int i = 0; arr && i < n && out->items < kMaxShop; ++i)
+      if (arr[i]) out->id[out->items++] = Field<std::uint32_t>(arr[i], asset::kId);
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+// The asset's own file is loaded: a listed asset without it has a default object as its data.
+bool SehLoaded(void* a) {
+  __try {
+    return a && Field<int>(a, asset::kStatus) == asset::kStatusLoaded && Field<void*>(a, asset::kData) != nullptr;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+// Every asset of the game's catalog (AssetCatalog_FindById 0x008CF2D0's hash table: {key, asset, next} nodes). The game
+// loads every asset the catalog lists when it starts (AssetCatalog_Initialize 0x008D5010), so each has its final status.
+constexpr std::uintptr_t kCatalogBuckets = 0x28, kCatalogBucketCount = 0x2C;  // of *kAssetGlobals
+using AssetFn = void (*)(void* asset, void* ctx);
+bool SehEachAsset(AssetFn fn, void* ctx) {
+  __try {
+    char* g = *reinterpret_cast<char**>(kAssetGlobals);
+    if (!g) return false;
+    void*** buckets = Field<void***>(g, kCatalogBuckets);
+    const unsigned n = Field<unsigned>(g, kCatalogBucketCount);
+    if (!buckets || !n) return false;
+    for (unsigned i = 0; i < n; ++i)
+      for (void** node = buckets[i]; node; node = static_cast<void**>(node[2]))
+        if (node[1]) fn(node[1], ctx);
+    return true;
+  } __except (SehNote(GetExceptionInformation(), "the asset catalog")) {
+    return false;
+  }
+}
+
+// The script keys of a PlayerClass (modc's AbilityMembers; the offsets: LabsPlayer_GetAbilityInSlot 0x00911B80 and
+// game.h kPlayerClassEmoteAbility). False when the asset isn't a loaded one.
+constexpr std::uintptr_t kScriptKeys[] = {0x1C, 0x54, 0x64, 0x74, 0x84, 0x94, 0xA4,
+                                          0xB4, 0xC4, 0xD4, 0xE4, 0xF4, kPlayerClassEmoteAbility};
+constexpr int kScriptKeyCount = static_cast<int>(sizeof kScriptKeys / sizeof kScriptKeys[0]);
+bool SehScriptKeys(void* playerClass, std::uint32_t* out) {
+  __try {
+    if (!playerClass || Field<int>(playerClass, asset::kStatus) != asset::kStatusLoaded) return false;
+    char* d = Field<char*>(playerClass, asset::kData);
+    if (!d) return false;
+    for (int i = 0; i < kScriptKeyCount; ++i) out[i] = Field<std::uint32_t>(d, kScriptKeys[i]);
+    return true;
+  } __except (SehNote(GetExceptionInformation(), "a PlayerClass")) {
+    return false;
+  }
+}
+
+bool SehRegistered(std::uint32_t key) {
+  __try {
+    return FindStaticAbility(key) != nullptr;
+  } __except (SehNote(GetExceptionInformation(), "FindStaticAbility")) {
+    return false;
+  }
+}
+
 void* SehFind(std::uint32_t id) {
   __try {
     return FindAssetById(id);
@@ -119,9 +209,9 @@ void* VariantNoun(void* noun, unsigned index, const char* who) {
   }
   const std::uint32_t id = gms::AssetIdOf(variant + ".Noun");
   void* v = SehFind(id);
-  if (!v) {
+  if (!SehLoaded(v)) {  // CheckLevelItems has refused a copy without it: only a Noun asked for before the level
     ++g_st.nounsMissing;
-    Log("mods: player %u (%s): the variant %s.Noun of %s is not in the host's catalog; the base stays", index, who,
+    Log("mods: player %u (%s): the variant %s.Noun of %s is not loaded on this host; the base stays", index, who,
         variant.c_str(), name.c_str());
     return noun;
   }
@@ -506,6 +596,16 @@ bool Start(char* level, std::size_t size, std::string* why) {
     g_lv = l;
     g_levelled = true;
   }
+  if (m.economy) {
+    const std::string bad = gm::EconomyFromWire(*m.economy, &g_economy);
+    if (!bad.empty()) {
+      *why = "mod " + mid + ": its economy block can't be played (" + bad + ")";
+      Log("mods: createGame's mod REFUSED: %s; nothing is played", why->c_str());
+      return false;
+    }
+    g_hasEconomy = true;
+  }
+  g_hasItems = m.items;
   const std::string base(gm::StripType(level));
   if (!m.level.empty()) {
     const std::string want = gm::LevelVariantOf(*mine, base);
@@ -527,6 +627,7 @@ bool Start(char* level, std::size_t size, std::string* why) {
   g_title = m.title;
   g_version = m.version;
   g_installed = *mine;
+  g_baseLevel = base;
   for (const gm::NounLine& n : g_installed.nouns) g_keys.AddVariant(n.variant + ".Noun", g_id);
   if (!m.level.empty()) {
     std::snprintf(level, size, "%s.Level", m.level.c_str());
@@ -545,6 +646,12 @@ bool Start(char* level, std::size_t size, std::string* why) {
         g_lv.maxAbilityRank, g_lv.abilityRankFrequency, g_lv.maxUltimateRank, g_lv.ultimateRankFrequency, g_lv.startQ,
         g_lv.startW, g_lv.startE, g_lv.startR, ult.c_str());
   }
+  if (g_hasEconomy) {
+    economy::Start(g_economy);
+    permanent::Start(g_id, g_economy.permanentPrice);
+    Log("mods: economy: %s", gm::EconomyText(g_economy).c_str());
+  }
+  if (HasOwnShop()) gms::check::SetShopTable(false);  // the strict check's shop is the level's set or nothing
   return true;
 }
 
@@ -584,6 +691,94 @@ std::vector<std::pair<std::uint32_t, std::uint32_t>> VariantPairs(
   g_st.skinPairs += static_cast<unsigned>(out.size());
   return out;
 }
+
+bool HasItems() { return g_mod && g_hasItems; }
+bool HasOwnShop() { return HasItems() || (g_mod && permanent::Active()); }
+
+namespace {
+
+struct ModAssets {
+  std::vector<gm::CatalogRecord> records;
+  std::vector<void*> classes;  // the variant PlayerClasses
+};
+
+void AddModAsset(void* a, void* ctx) {
+  const char* name = SehName(a);
+  if (!gm::IsRecordOf(name, g_id)) return;
+  ModAssets* out = static_cast<ModAssets*>(ctx);
+  out->records.push_back({name, SehLoaded(a)});
+  const std::string_view n(name), type(".PlayerClass");
+  if (n.size() > type.size() && gm::SameName(n.substr(n.size() - type.size()), type)) out->classes.push_back(a);
+}
+
+// The mod's records, its own maps' records and the scripts its PlayerClasses start are there (core/mods/records.h says
+// what that covers).
+bool CheckLevelRecords(std::string* why) {
+  ModAssets mine;
+  std::string bad;
+  gm::RecordCheck c;
+  if (!SehEachAsset(AddModAsset, &mine)) {
+    bad = "the asset catalog isn't readable";
+  } else {
+    std::vector<gm::ScriptUse> scripts;
+    std::vector<gm::MapRecord> maps;
+    for (void* pc : mine.classes) {
+      const std::string name = SehName(pc);
+      std::uint32_t keys[kScriptKeyCount] = {}, base[kScriptKeyCount] = {};
+      if (!SehScriptKeys(pc, keys)) continue;  // not loaded: named by its record
+      SehScriptKeys(SehFind(gm::KeyOf(gm::BaseName(name, g_id))), base);
+      for (int i = 0; i < kScriptKeyCount; ++i)
+        if (keys[i] && keys[i] != base[i]) scripts.push_back({name, keys[i], SehRegistered(keys[i])});
+    }
+    for (const std::string& map : gm::CheckedMaps(g_installed, g_baseLevel))
+      for (gm::MapRecord& r : gm::MapRecordsOf(map)) {
+        void* a = SehFind(gm::KeyOf(r.name));
+        r.listed = a != nullptr;
+        r.loaded = a && SehLoaded(a);
+        maps.push_back(std::move(r));
+      }
+    bad = gm::CheckRecords(g_installed, mine.records, maps, scripts, &c);
+  }
+  if (!bad.empty()) {
+    for (const std::string& name : c.missing) Log("mods: records: missing %s", name.c_str());
+    *why = "mod " + g_id + ": its build can't be played: " + bad;
+    Log("mods: ERROR: %s; this copy's build of the mod is broken; nothing is played", why->c_str());
+    return false;
+  }
+  Log("mods: records: all %u listed records named after the mod loaded, %u of its maps' own records, %u variant Nouns "
+      "listed, %u script keys of its PlayerClasses registered",
+      c.records, c.maps, c.nouns, c.scripts);
+  return true;
+}
+
+}  // namespace
+
+bool CheckLevelItems(void* sim, std::string* why) {
+  if (!g_mod) return true;
+  static RawShop shop;  // 2 KB: not on the stack
+  shop = RawShop();
+  gm::ItemPairs p;
+  const bool read = sim && SehReadShop(sim, &shop);
+  const std::vector<std::uint32_t> ids(shop.id, shop.id + shop.items);
+  std::string bad = HasOwnShop() ? "the level's shop set isn't readable" : "";
+  if (read)
+    bad = gm::CheckItems(&g_keys, g_id, g_hasItems, shop.set, ids, [](std::uint32_t id) { return SehLoaded(SehFind(id)); }, &p,
+                         permanent::Active());
+  if (!bad.empty()) {
+    for (const std::string& name : p.missing) Log("mods: items: missing %s", name.c_str());
+    *why = "mod " + g_id + ": its items can't be played: " + bad;
+    Log("mods: ERROR: %s; this copy's build of the mod is broken; nothing is played", why->c_str());
+    return false;
+  }
+  if (read && !permanent::CheckLevel(g_id, shop.set, ids, why)) return false;
+  if (g_hasItems) {
+    g_st.itemPairs = p.found;
+    Log("mods: items: %u of %u item pairs found (the level's shop set %s)", p.found, p.expected, shop.set);
+  }
+  return CheckLevelRecords(why);
+}
+
+std::uint32_t ShopKey(std::uint32_t id) { return gm::ShopKey(g_keys, HasItems(), id); }
 
 void OnLevelStarted(void* sim) {
   if (!g_mod || !sim) return;
@@ -633,6 +828,7 @@ void OnLevelStarted(void* sim) {
 }
 
 void AfterTick(void* sim) {
+  permanent::Tick(sim);
   if (!g_mod || !g_levelled || !sim) return;
   for (unsigned i = 0; i < 10; ++i) PlayerTick(sim, i);
   SharedEntryPass(sim);  // MODFIX2 R2: only bots that share a BotClass
@@ -674,12 +870,13 @@ bool FormatStats(char* buf, std::size_t size) {
   std::snprintf(buf, size,
                 "mod %s (version %.16s...), level %s, nouns mapped %u (missing %u), start ranks written %u (failed %u), "
                 "R ranks by the game %u (refused %u), bot order entries written %u, bot points spent by the host %u, "
-                "skin fallback pairs %u, outside references %s (%u fields, SPID %u names), script keys %u",
+                "skin fallback pairs %u, outside references %s (%u fields, SPID %u names), script keys %u, item pairs %u",
                 g_id.c_str(), g_version.c_str(), g_level.empty() ? "createGame's" : g_level.c_str(), g_st.nounsMapped,
                 g_st.nounsMissing, g_st.startRanks, g_st.startFailed, g_st.ultByGame, g_st.ultRefused,
                 g_st.orderWrites, g_st.leftoverSpent, g_st.skinPairs,
                 !g_st.outsideRan ? "not run" : g_st.outsideOk ? "ok" : "FAILED", g_st.outsideFields, g_st.spidNames,
-                g_st.scriptKeys);
+                g_st.scriptKeys, g_st.itemPairs);
+  permanent::LogStats();  // a line of its own
   return true;
 }
 

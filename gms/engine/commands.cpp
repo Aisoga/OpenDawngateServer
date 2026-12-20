@@ -26,6 +26,7 @@
 #include "log.h"
 #include "matchrec.h"
 #include "mods.h"
+#include "permanent.h"
 #include "matchstats.h"
 #include "perf.h"
 #include "refund.h"
@@ -768,7 +769,8 @@ bool RulesRefused(void* sim, unsigned index, const PlayerInfo& pi, const gms::It
   const ShopReach reach = SehShopReach(sim, pi);
   const int in = SehInProximity(pi.player);
   if (in >= 0) shoprules::OnPosition(index, reach.dead, in == 1, reach.distance);
-  const gms::rules::Verdict v = shoprules::Check(index, r.type, r.item);
+  const std::uint32_t item = mods::BaseKey(r.item);  // the pools name the game's items; a mod's count as theirs
+  const gms::rules::Verdict v = shoprules::Check(index, r.type, item);
   if (v == gms::rules::Verdict::kAllowed) return false;
   const Wallet w = SehWallet(pi.player);
   ++g_st.itemsRefused[r.type <= 5 ? r.type : 0];
@@ -778,8 +780,8 @@ bool RulesRefused(void* sim, unsigned index, const PlayerInfo& pi, const gms::It
   if (due) mask = SendPlayerText(sim, index, def);
   Log("commands: %s player %u: ItemTransaction %s (%s, %s) -> refused: RULES4a: %s; shop rules %s/%s, pass %d, "
       "%.2f from the base object%s; answered success 0; text %s",
-      source, index, gms::DescribeItemTransaction(r).c_str(), gms::rules::ItemNameOf(r.item),
-      gms::rules::KindName(gms::rules::KindOf(r.item)), gms::rules::Describe(v),
+      source, index, gms::DescribeItemTransaction(r).c_str(), gms::rules::ItemNameOf(item),
+      gms::rules::KindName(gms::rules::KindOf(item)), gms::rules::Describe(v),
       gms::rules::Name(shoprules::Current().shop), gms::rules::Name(shoprules::Current().pool),
       shoprules::HasPass(index) ? 1 : 0, reach.distance, reach.dead ? ", dead" : "",
       !due ? "paced (one every 2 s)" : mask ? def : "FAILED (see the text line above)");
@@ -790,8 +792,46 @@ bool RulesRefused(void* sim, unsigned index, const PlayerInfo& pi, const gms::It
   a.msg = std::move(m);
   a.early = true;
   g_answers.push_back(std::move(a));
-  matchrec::OnItemResult(index, source, r, r.slot, false, false, w.gold, w.gold);  // MATCHREC
+  if (permanent::IsEntry(r.item))
+    matchrec::OnPermanent(index, source, permanent::EntryIndex(r.item), 1, false, w.gold, w.gold);
+  else
+    matchrec::OnItemResult(index, source, r, r.slot, false, false, w.gold, w.gold);  // MATCHREC
   return true;
+}
+
+// A mod's permanent stats (permanent.h): a purchase of one of its entries, as type 1 or 4, is the host's own sale. It is
+// answered success 0 to the player only, as an undo is: a client repeats a successful purchase on its copy, which would put
+// the entry into a slot there. Neither the refund nor the match's statistics know it: no slot changes and no item is
+// bought; the recording has an event of its own. A refused player reads why (one line every 2 s, each 3 s long).
+bool PermanentStats(void* sim, unsigned index, const PlayerInfo& pi, const gms::ItemTransactionRequest& r,
+                    const char* source) {
+  const permanent::Sale s = permanent::Buy(sim, index, r.item, r.type);
+  const bool sold = s.verdict == gms::mods::PermanentVerdict::kSold;
+  ++(sold ? g_st.itemsDone : g_st.itemsRefused)[r.type <= 5 ? r.type : 0];
+  std::string text;
+  if (!sold) {
+    bool due = false;
+    text = permanent::RefusalText(index, s.verdict, &due);
+    if (text.empty())
+      text = "; text none";
+    else if (!due)
+      text = "; text paced (" + text + " is up)";
+    else
+      text = "; text " + std::string(SendPlayerText(sim, index, text.c_str()) ? text : "FAILED");
+  }
+  matchrec::OnPermanent(index, source, permanent::EntryIndex(r.item), 1, sold, s.vimBefore, s.vimAfter);  // MATCHREC
+  Log("commands: %s player %u: ItemTransaction %s -> permanent stats %s; vim %.1f -> %.1f; answered success 0%s%s%s",
+      source, index, gms::DescribeItemTransaction(r).c_str(), gms::mods::Describe(s.verdict), s.vimBefore, s.vimAfter,
+      text.c_str(), s.text.empty() ? "" : "; ", s.text.c_str());
+  gms::Bytes m = gms::BuildItemTransactionResult(static_cast<std::uint8_t>(index), r.type, r.item, r.slot, false);
+  Answer a;
+  a.players = static_cast<std::uint16_t>((1u << index) & 0x3FF);
+  a.what = gms::DescribeCommandAnswer(m);
+  a.msg = std::move(m);
+  a.early = true;
+  g_answers.push_back(std::move(a));
+  if (sold) shop::OnItemPurchased(sim, index, pi.creature, pi.team, r.item, source);
+  return sold;
 }
 
 bool OnItemTransaction(void* sim, unsigned index, const PlayerInfo& pi, const gms::ItemTransactionRequest& r,
@@ -801,6 +841,7 @@ bool OnItemTransaction(void* sim, unsigned index, const PlayerInfo& pi, const gm
   // RULES4a: the match's shop rules come first (an undo is a sale: under Shop on Death it needs the pass, which a
   // player holds through the whole visit the history lasts)
   if (human && RulesRefused(sim, index, pi, r, source)) return false;
+  if (permanent::IsEntry(r.item)) return PermanentStats(sim, index, pi, r, source);
   if (human && r.type == gms::kItemSell && refund::Any(index)) {
     const float goldBefore = SehWallet(pi.player).gold;
     if (UndoSale(sim, index, pi, r, source)) {
@@ -1326,7 +1367,7 @@ bool OnClientMessage(void* sim, unsigned index, std::uint8_t wire, const std::ui
     ++g_st.items;
     gms::ItemTransactionRequest r;
     const bool parsed = gms::ParseItemTransaction(body, n, &r);
-    if (parsed) matchrec::OnItem(index, source, r);  // MATCHREC: the request as received
+    if (parsed && !permanent::IsEntry(r.item)) matchrec::OnItem(index, source, r);  // MATCHREC: the request as received
     if (!parsed) {
       ++g_st.parseErrors;
       Log("commands: %s player %u: ItemTransaction of %zu B not parsed", source, index, n);

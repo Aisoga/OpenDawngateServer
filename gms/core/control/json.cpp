@@ -1,5 +1,6 @@
 #include "control/json.h"
 
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -361,9 +362,17 @@ void Write(std::string& out, const Json& v) {
         out += "null";  // JSON has no NaN or infinity
         return;
       }
-      char buf[40];
-      std::snprintf(buf, sizeof buf, "%.17g", d);
-      out += buf;
+      // as Go's encoding/json: the shortest digits that read back as d, plain from 1e-6 up to 1e21, else with an
+      // exponent without leading zeros
+      const double a = std::fabs(d);
+      const bool plain = a == 0 || (a >= 1e-6 && a < 1e21);
+      char buf[64];
+      const std::to_chars_result r = std::to_chars(buf, buf + sizeof buf, d,
+                                                   plain ? std::chars_format::fixed : std::chars_format::scientific);
+      std::string text(buf, r.ptr);
+      const std::size_t e = text.find('e');
+      if (e != std::string::npos && text.size() - e == 4 && text[e + 1] == '-' && text[e + 2] == '0') text.erase(e + 2, 1);
+      out += text;
       return;
     }
     case Json::Type::String:

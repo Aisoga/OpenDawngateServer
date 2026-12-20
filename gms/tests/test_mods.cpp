@@ -5,10 +5,18 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
+#include "core/bots/guidebuild.h"
+#include "core/bots/shopping.h"
+#include "core/mods/items.h"
 #include "core/mods/mods.h"
+#include "core/mods/records.h"
+#include "core/protocol/messages.h"
+#include "core/rules/items.h"
+#include "core/rules/shop.h"
 #include "tests/check.h"
 
 using namespace gms::mods;
@@ -169,9 +177,281 @@ GMS_TEST(ModsKeys) {
   CHECK(k.Base(0xA1D5F247u) == KeyOf("ability_Alpha_Q_SoulTear"));
   CHECK(k.Variant(KeyOf("ability_Alpha_Q_SoulTear")) == 0xA1D5F247u);
   CHECK(k.Base(KeyOf("ability_Alpha_Q_SoulTear")) == KeyOf("ability_Alpha_Q_SoulTear"));
+  // what the match's report, its statistics and its recording name: a shaper's Noun as the shaper's, a skin's as that
+  // skin's own and not its shaper's, also the ghost's; a Noun of no mod as it is
+  for (const char* noun : {"alpha", "alpha_seawolf", "alpha_thenine", "guardian_hooded", "Doll"}) {
+    const std::string base = std::string(noun) + ".Noun", variant = std::string(noun) + "_mod_tm_ranks.Noun";
+    CHECK(k.AddVariant(variant, "tm_ranks"));
+    CHECK(KeyOf(variant) != KeyOf(base));
+    CHECK(k.Base(KeyOf(variant)) == KeyOf(base));
+    CHECK(k.Base(KeyOf(base)) == KeyOf(base));
+    CHECK(BaseName(variant, "tm_ranks") == base);
+  }
+  CHECK(k.Base(KeyOf("golem.Noun")) == KeyOf("golem.Noun"));
   // the host's own by-key fixes: Kensu's passive, Sakari's W
   CHECK(k.AddVariant("modifier_Savage_Passive_mod_tm_ranks", "tm_ranks"));
   CHECK(k.Base(KeyOf("modifier_Savage_Passive_mod_tm_ranks")) == 0xB499A7D4u);
+}
+
+// The build's records and scripts (CheckRecords): one whose file didn't load (a listed asset with a blank default object)
+// refuses the game, whatever kind it is; so does a manifest Noun that isn't listed, and a script that isn't registered.
+GMS_TEST(ModsRecordCheck) {
+  Installed m;
+  m.id = "tm_x";
+  m.nouns.push_back(NounLine{"alpha", "alpha_mod_tm_x", "mod"});
+  m.nouns.push_back(NounLine{"Doll", "Doll_mod_tm_x", "mod"});
+  const std::vector<CatalogRecord> whole = {
+      {"alpha_mod_tm_x.Noun", true},          {"ALPHA_mod_tm_x_DollGhost.Noun", true}, {"doll_mod_tm_x.Noun", true},
+      {"PC_Alpha_mod_tm_x.PlayerClass", true}, {"Alpha_mod_tm_x.ClassAttributes", true}, {"SM_Map_v5_mod_tm_x.Level", true},
+      {"Default_mod_tm_x.LevelUpTuning", true}, {"Basic_Power_mod_tm_x.Item", true}};
+  const std::vector<ScriptUse> scripts = {{"PC_Alpha_mod_tm_x.PlayerClass", 0xA1D5F247u, true},
+                                          {"PC_Alpha_mod_tm_x.PlayerClass", 0x0F807936u, true}};
+  RecordCheck c;
+  CHECK_EQ(CheckRecords(m, whole, {}, scripts, &c), std::string());
+  CHECK_EQ(c.records, 8u);
+  CHECK_EQ(c.nouns, 2u);
+  CHECK_EQ(c.scripts, 2u);
+  CHECK(c.missing.empty());
+  // each record in turn: its file didn't load
+  for (std::size_t i = 0; i < whole.size(); ++i) {
+    auto r = whole;
+    r[i].loaded = false;
+    CHECK_EQ(CheckRecords(m, r, {}, scripts, &c), "1 of its records not loaded: " + whole[i].name);
+    CHECK_EQ(c.missing.size(), static_cast<std::size_t>(1));
+  }
+  // a Noun of the manifest the catalog doesn't list, once
+  auto r = whole;
+  r.erase(r.begin());
+  CHECK_EQ(CheckRecords(m, r, {}, scripts, &c), std::string("1 of its records not loaded: alpha_mod_tm_x.Noun"));
+  // the game's own records and another mod's don't count
+  r = whole;
+  r.push_back({"alpha.Noun", false});
+  r.push_back({"alpha_mod_tm_y.Noun", false});
+  CHECK_EQ(CheckRecords(m, r, {}, scripts, &c), std::string());
+  CHECK_EQ(c.records, 8u);
+  // the script package missing; with a record
+  auto s = scripts;
+  s[1].registered = false;
+  const std::string script = "the script 0x0f807936 of PC_Alpha_mod_tm_x.PlayerClass";
+  CHECK_EQ(CheckRecords(m, whole, {}, s, &c), "1 of its scripts not loaded: " + script);
+  r = whole;
+  r[4].loaded = false;
+  CHECK_EQ(CheckRecords(m, r, {}, s, &c),
+           "1 of its records not loaded, 1 of its scripts not loaded: Alpha_mod_tm_x.ClassAttributes, " + script);
+  // five are named, the log has them all
+  for (CatalogRecord& x : r) x.loaded = false;
+  const std::string why = CheckRecords(m, r, {}, scripts, &c);
+  CHECK(why.rfind("8 of its records not loaded: ", 0) == 0 && why.size() > 5 && why.substr(why.size() - 5) == ", ...");
+  CHECK_EQ(c.missing.size(), static_cast<std::size_t>(8));
+  // a mod that only changes rules: no variant at all
+  Installed rules;
+  rules.id = "tm_x";
+  CHECK_EQ(CheckRecords(rules, {}, {}, {}, &c), std::string());
+}
+
+// The maps a mod brings along keep their own names, so they are asked for by name.
+GMS_TEST(ModsRecordCheckMaps) {
+  Installed m;
+  m.id = "tm_x";
+  m.levels.push_back(LevelLine{"SM_Map_v5", "SM_Map_v5_mod_tm_x", 1, "mod"});
+  m.levels.push_back(LevelLine{"MM_Map_v3", "", 0, ""});
+  m.levels.push_back(LevelLine{"CM_Own", "CM_Own_mod_tm_x", 2, "mod"});
+  m.levels.push_back(LevelLine{"CM_Plain", "", 0, ""});
+  m.levels.push_back(LevelLine{"CM_Folder", "CM_Folder_mod_tm_x", 3, std::string(64, 'a')});
+  CHECK(CheckedMaps(m, "SM_Map_v5.Level") == std::vector<std::string>{"CM_Own"});
+  CHECK(CheckedMaps(m, "MM_Map_v3") == std::vector<std::string>{"CM_Own"});
+  CHECK(CheckedMaps(m, "CM_Folder") == std::vector<std::string>{"CM_Own"});
+  CHECK(CheckedMaps(m, "cm_plain.Level") == (std::vector<std::string>{"CM_Own", "CM_Plain"}));
+
+  std::vector<MapRecord> whole = MapRecordsOf("CM_Own");
+  CHECK_EQ(whole.size(), static_cast<std::size_t>(18));
+  for (MapRecord& r : whole) r.listed = r.loaded = !r.optional;
+  const std::vector<CatalogRecord> own = {{"CM_Own_mod_tm_x.Level", true}};
+  RecordCheck c;
+  CHECK_EQ(CheckRecords(m, own, whole, {}, &c), std::string());
+  CHECK_EQ(c.maps, 14u);
+  CHECK_EQ(c.records, 1u);
+  for (std::size_t i = 0; i < whole.size(); ++i) {
+    auto r = whole;  // listed, its file not loaded: refused, the optional ones too
+    r[i].listed = true;
+    r[i].loaded = false;
+    CHECK_EQ(CheckRecords(m, own, r, {}, &c), "1 of its records not loaded: " + whole[i].name);
+    r[i].listed = false;  // not listed: refused unless it is optional
+    CHECK_EQ(CheckRecords(m, own, r, {}, &c),
+             whole[i].optional ? std::string() : "1 of its records not loaded: " + whole[i].name);
+  }
+}
+
+// The refusal stands from before the check until it has answered: a check that never answers refuses every mod.
+GMS_TEST(ModsStartCheck) {
+  StartCheck s;
+  CHECK(s.why.empty());
+  s.Arm("tm_x");
+  const std::string failed = "mod tm_x: its build can't be played: the check failed";
+  CHECK_EQ(s.why, failed);
+  s.Answer(false, "");  // a refusal without a reason is one too
+  CHECK_EQ(s.why, failed);
+  s.Answer(false, "mod tm_x: why");
+  CHECK_EQ(s.why, std::string("mod tm_x: why"));
+  s.Answer(true, "");
+  CHECK(s.why.empty());
+}
+
+// The items block: every stat item's variant counts as its item (the statistics', the recording's and the pools' lookup),
+// and a pool judges the variant as the item.
+GMS_TEST(ModsItemPairs) {
+  namespace r = gms::rules;
+  KeyMap keys;
+  const ItemPairs p = PairItems(&keys, "tm_shop", [](std::uint32_t) { return true; });
+  CHECK_EQ(p.found, 88u);
+  CHECK_EQ(p.expected, 88u);
+  CHECK(p.missing.empty());
+  CHECK_EQ(keys.Size(), static_cast<std::size_t>(88));
+  std::size_t n = 0;
+  const r::ItemRow* rows = r::ItemTable(&n);
+  for (std::size_t i = 0; i < n; ++i) {
+    const std::uint32_t v = gms::AssetIdOf(std::string(rows[i].name) + "_mod_tm_shop.Item");
+    CHECK_EQ(keys.Base(rows[i].id), rows[i].id);  // the game's own item stays itself
+    if (!r::IsStatKind(rows[i].kind)) {           // a spell or a consumable has no variant
+      CHECK_EQ(keys.Variant(rows[i].id), rows[i].id);
+      continue;
+    }
+    CHECK(v != rows[i].id);
+    CHECK(r::KindOf(v) == r::ItemKind::kUnknown);  // what a lookup without the map says
+    CHECK_EQ(keys.Variant(rows[i].id), v);
+    CHECK_EQ(keys.Base(v), rows[i].id);
+    CHECK(r::KindOf(keys.Base(v)) == rows[i].kind);
+    CHECK(std::string(r::ItemNameOf(keys.Base(v))) == rows[i].name);
+    for (r::ItemPool pool : {r::ItemPool::kAll, r::ItemPool::kNoLegendary, r::ItemPool::kBasics, r::ItemPool::kLightning})
+      CHECK(r::InPool(pool, keys.Base(v)) == r::InPool(pool, rows[i].id));
+  }
+  // a broken copy: the missing one is named, the others are paired
+  KeyMap some;
+  const std::uint32_t gone = gms::AssetIdOf("Basic_Power_mod_tm_shop.Item");
+  const ItemPairs q = PairItems(&some, "tm_shop", [gone](std::uint32_t id) { return id != gone; });
+  CHECK_EQ(q.found, 87u);
+  CHECK(q.missing == std::vector<std::string>{"Basic_Power_mod_tm_shop.Item"});
+  CHECK_EQ(some.Base(gone), gone);
+  // a mod without the block: nothing
+  KeyMap none;
+  CHECK_EQ(PairItems(&none, "tm_shop", [](std::uint32_t) { return false; }).found, 0u);
+  CHECK(none.Empty());
+}
+
+// A mod with items is played only with its whole shop: without the set, without its data, with one item missing (from the
+// copy or from the set) and with a server that doesn't name the items the game is refused, and why says what is missing.
+GMS_TEST(ModsItemCheck) {
+  const std::string set = "ActiveItems_SM_Map_V5_mod_tm_shop.ItemSet", classic = "ActiveItems_SM_Map_V5.ItemSet";
+  const std::uint32_t potion = gms::AssetIdOf("Consumable_Potion_HealingPotion.Item");
+  const std::uint32_t gone = gms::AssetIdOf("Basic_Power_mod_tm_shop.Item");
+  std::vector<std::uint32_t> shop{potion};
+  std::size_t n = 0;
+  const gms::rules::ItemRow* rows = gms::rules::ItemTable(&n);
+  for (std::size_t i = 0; i < n; ++i)
+    if (gms::rules::IsStatKind(rows[i].kind)) shop.push_back(gms::AssetIdOf(std::string(rows[i].name) + "_mod_tm_shop.Item"));
+  const auto all = [](std::uint32_t) { return true; };
+  const auto check = [&](bool items, const std::string& name, const std::vector<std::uint32_t>& ids,
+                         const std::function<bool(std::uint32_t)>& exists, ItemPairs* p) {
+    KeyMap keys;
+    ItemPairs mine;
+    return CheckItems(&keys, "tm_shop", items, name, ids, exists, p ? p : &mine);
+  };
+  ItemPairs p;
+  CHECK_EQ(check(true, set, shop, all, &p), std::string());
+  CHECK_EQ(p.found, 88u);
+  CHECK_EQ(check(false, classic, {}, all, nullptr), std::string());  // a mod without items
+  CHECK_EQ(check(false, "", {}, all, nullptr), std::string());
+  CHECK_EQ(check(false, set, shop, all, nullptr),
+           "the level's shop set " + set + " is the mod's, but the server named no items");
+  CHECK_EQ(check(true, "", {}, all, nullptr), std::string("the level's shop set is missing"));
+  CHECK_EQ(check(true, classic, shop, all, nullptr), "the level's shop set is " + classic + ", not the mod's");
+  CHECK_EQ(check(true, set, {}, all, nullptr), "the level's shop set " + set + " has no items");
+  const std::string one = "1 of its 88 items missing: Basic_Power_mod_tm_shop.Item";
+  CHECK_EQ(check(true, set, shop, [gone](std::uint32_t id) { return id != gone; }, nullptr), one);
+  std::vector<std::uint32_t> less = shop;
+  less.erase(std::find(less.begin(), less.end(), gone));
+  CHECK_EQ(check(true, set, less, all, nullptr), one);
+  const std::string none = check(true, set, {potion}, all, &p);
+  CHECK(none.rfind("88 of its 88 items missing: ", 0) == 0 && none.substr(none.size() - 5) == ", ...");
+  CHECK_EQ(p.missing.size(), static_cast<std::size_t>(88));
+}
+
+// What a bot buys for an item of its build: never the game's stat item in a game with the mod's items, pair or no pair.
+GMS_TEST(ModsItemShopKey) {
+  const std::uint32_t power = gms::AssetIdOf("Basic_Power.Item"), variant = gms::AssetIdOf("Basic_Power_mod_tm_shop.Item");
+  const std::uint32_t gone = gms::AssetIdOf("Basic_Life.Item"), goneVariant = gms::AssetIdOf("Basic_Life_mod_tm_shop.Item");
+  const std::uint32_t potion = gms::AssetIdOf("Consumable_Potion_HealingPotion.Item"), blink = gms::AssetIdOf("Spell_Blink.Item");
+  KeyMap keys;
+  PairItems(&keys, "tm_shop", [goneVariant](std::uint32_t id) { return id != goneVariant; });
+  CHECK_EQ(ShopKey(keys, true, power), variant);
+  CHECK_EQ(ShopKey(keys, true, variant), variant);
+  CHECK_EQ(ShopKey(keys, true, gone), 0u);
+  CHECK_EQ(ShopKey(keys, true, potion), potion);
+  CHECK_EQ(ShopKey(keys, true, blink), blink);
+  CHECK_EQ(ShopKey(keys, true, gms::AssetIdOf("Made_Up.Item")), 0u);
+  CHECK_EQ(ShopKey(keys, true, 0), 0u);
+  std::size_t n = 0;
+  const gms::rules::ItemRow* rows = gms::rules::ItemTable(&n);
+  const KeyMap empty;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (gms::rules::IsStatKind(rows[i].kind)) CHECK_EQ(ShopKey(empty, true, rows[i].id), 0u);
+    CHECK_EQ(ShopKey(empty, false, rows[i].id), rows[i].id);  // no mod, or a mod without items
+  }
+}
+
+// A bot's build names the game's items; its plan on the mapped ones buys only variants, at the mod's prices.
+GMS_TEST(ModsItemBotPlan) {
+  namespace b = gms::bots;
+  KeyMap keys;
+  PairItems(&keys, "tm_shop", [](std::uint32_t) { return true; });
+  const auto base = [](const char* name) { return gms::AssetIdOf(std::string(name) + ".Item"); };
+  const auto v = [](const char* name) { return gms::AssetIdOf(std::string(name) + "_mod_tm_shop.Item"); };
+  const std::uint32_t potion = base("Consumable_Potion_HealingPotion");
+  b::ItemCatalog c;
+  // the game's, and the mod's: Hunger and Life at 450, the rest at the game's totals
+  c.Add({base("Basic_Hunger"), 460, {}, false, 1});
+  c.Add({base("Advanced_Desire"), 1200, {base("Basic_Hunger")}, false, 1});
+  c.Add({base("Legendary_Ambition"), 2700, {base("Advanced_Desire")}, false, 1});
+  c.Add({base("Basic_Life"), 380, {}, false, 1});
+  c.Add({v("Basic_Hunger"), 450, {}, false, 1});
+  c.Add({v("Advanced_Desire"), 1200, {v("Basic_Hunger")}, false, 1});
+  c.Add({v("Legendary_Ambition"), 2700, {v("Advanced_Desire")}, false, 1});
+  c.Add({v("Basic_Life"), 450, {}, false, 1});
+  c.Add({potion, 40, {}, true, 5});
+  std::vector<std::uint32_t> build;
+  for (const char* n : {"Basic_Life", "Consumable_Potion_HealingPotion", "Legendary_Ambition"})
+    build.push_back(keys.Variant(base(n)));
+  CHECK_EQ(build[1], potion);  // the consumable stays the game's
+  b::ShopPlanner plan(&c, build);
+  b::Inventory inv;
+  b::Purchase p;
+  CHECK(plan.Next(inv, &p) && p.item == v("Basic_Life") && p.price == 450);
+  inv.items = {v("Basic_Life")};
+  CHECK(plan.Next(inv, &p) && p.item == v("Basic_Hunger") && p.price == 450);
+  inv.items = {v("Basic_Life"), v("Basic_Hunger")};
+  // the total stays 1200, so the step takes the difference of the component's price
+  CHECK(plan.Next(inv, &p) && p.item == v("Advanced_Desire") && p.price == 750 && p.replaces == v("Basic_Hunger"));
+  inv.items = {v("Basic_Life"), v("Advanced_Desire")};
+  CHECK(plan.Next(inv, &p) && p.item == v("Legendary_Ambition") && p.price == 1500);
+  inv.items = {v("Basic_Life"), v("Legendary_Ambition")};
+  CHECK(!plan.Next(inv, &p));
+  // every profile build's names: variants of stat items, the game's consumables
+  std::set<std::uint32_t> variants;
+  std::size_t n = 0;
+  const gms::rules::ItemRow* rows = gms::rules::ItemTable(&n);
+  for (std::size_t i = 0; i < n; ++i)
+    if (gms::rules::IsStatKind(rows[i].kind)) variants.insert(v(rows[i].name));
+  const b::GuideBuildDef* def = b::GuideBuildFor("PC_Desecrator_Tactician");
+  CHECK(def != nullptr);
+  unsigned items = 0;
+  for (const b::BuildEntry& e : b::GuidePlanner::Resolve(
+           *def, [&](const std::string& name) { return keys.Variant(gms::AssetIdOf(name + ".Item")); }))
+    for (const auto& option : e.options)
+      for (std::uint32_t id : option) {
+        ++items;
+        CHECK(variants.count(id) || gms::rules::KindOf(id) == gms::rules::ItemKind::kConsumable);
+      }
+  CHECK(items > 0);
 }
 
 GMS_TEST(ModsSchedule) {

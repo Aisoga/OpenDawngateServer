@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "economy": {
+    "deathTimer": {
+      "shorterBy": 6,
+      "until": 15,
+      "gone": 4
+    }
+  }
+}

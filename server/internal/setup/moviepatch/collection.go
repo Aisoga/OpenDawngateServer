@@ -33,7 +33,9 @@ var collectionTagsHex string
 // also runs the match HUD), 2004, with its default settings (RoleVimSettingsPath: no script package; the setup's role
 // vim tooltip step adds the archive that says otherwise, RoleVimArchive), and the HUD scale (client_ui/hudscale,
 // HudScale), 2005, with its settings (HudScaleSettingsPath), and the class that opens the Welcome tip by itself in a
-// guided practice (client_ui/welcometip, WelcomeTip), 2006, with its settings (WelcomeTipSettingsPath). Another class
+// guided practice (client_ui/welcometip, WelcomeTip), 2006, with its settings (WelcomeTipSettingsPath), and every
+// player's power level on the scoreboard (client_ui/powerboard, PowerBoard), 2007, which reads the role-vim
+// tooltip's settings. Another class
 // of the front end's movie is one
 // more Part in More (the next free id and depth), with its tags file embedded here and the same Part in
 // re/scripts/patch_login_movie.py's SPECS["collection"].
@@ -45,10 +47,20 @@ var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.sn
 		{Class: "ProfileModes", CharID: 2003, Depth: 2003, Tags: ProfileTags},
 		{Class: "RoleVimTip", CharID: 2004, Depth: 2004, Tags: RoleVimTags},
 		{Class: "HudScale", CharID: 2005, Depth: 2005, Tags: HudScaleTags},
-		{Class: "WelcomeTip", CharID: 2006, Depth: 2006, Tags: WelcomeTipTags}},
+		{Class: "WelcomeTip", CharID: 2006, Depth: 2006, Tags: WelcomeTipTags},
+		{Class: "PowerBoard", CharID: 2007, Depth: 2007, Tags: PowerBoardTags}},
 	Extra: []snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(false)},
 		{Name: HudScaleSettingsPath, Data: HudScaleSettings()},
 		{Name: WelcomeTipSettingsPath, Data: WelcomeTipSettings()}}}
+
+// PowerBoardTags are the four tags of the class that shows every player's power level on the match HUD's scoreboard
+// (client_ui/powerboard, PowerBoard: read through the game's GetAbilityDescription from the script package
+// DG_RoleVim.package, only with "power 1" in RoleVimSettingsPath's file): DefineSprite 2007, DoABC (the class),
+// SymbolClass 2007 -> PowerBoard, PlaceObject3 of 2007 at depth 2007 without an instance name.
+var PowerBoardTags = mustHex(powerBoardTagsHex)
+
+//go:embed powerboard_tags.hex
+var powerBoardTagsHex string
 
 // WelcomeTipTags are the four tags of the class that opens the Welcome tip by itself at the start of a guided
 // practice (client_ui/welcometip, WelcomeTip: the tips' own open call, the one a click on the tip's entry makes, once;
@@ -131,16 +143,17 @@ const RoleVimSettingsPath = "UI/Scaleform/Collection/dgrolevim.json"
 // RoleVimArchiveRel is the setup's archive with the settings that say "package 1".
 const RoleVimArchiveRel = "game/Data/zz_RoleVim.snap"
 
-// RoleVimSettings is the settings file: its first line, the package line, then its end.
+// RoleVimSettings is the settings file: its first line, the package line, with the package also "power 1" (it holds
+// the scoreboard's power level scripts, which client_ui/powerboard/PowerBoard.as asks for), then its end.
 func RoleVimSettings(havePackage bool) []byte {
-	p := "0"
+	p := "package\t0\n"
 	if havePackage {
-		p = "1"
+		p = "package\t1\npower\t1\n"
 	}
-	return []byte("dawngate-rolevim\t1\npackage\t" + p + "\nend\n")
+	return []byte("dawngate-rolevim\t1\n" + p + "end\n")
 }
 
-// RoleVimArchive is zz_RoleVim.snap's bytes: the settings file saying "package 1", alone.
+// RoleVimArchive is zz_RoleVim.snap's bytes: the settings file saying "package 1" and "power 1", alone.
 func RoleVimArchive() []byte {
 	return snap.Pack([]snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(true)}})
 }

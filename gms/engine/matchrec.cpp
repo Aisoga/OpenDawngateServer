@@ -16,6 +16,7 @@
 #include "core/bots2/world.h"
 #include "core/matchrec/matchrec.h"
 #include "core/matchrec/world.h"
+#include "core/mods/permanent.h"
 #include "core/protocol/commands.h"
 #include "core/stats/stats.h"
 #include "director.h"
@@ -23,6 +24,7 @@
 #include "host/host.h"
 #include "log.h"
 #include "match.h"
+#include "mods.h"
 
 using namespace game;
 namespace mr = gms::matchrec;
@@ -284,8 +286,8 @@ void WriteSeat(void* sim, int seat) {
   s.team = r.team;
   s.bot = r.bot || bots::IsBotIndex(seat);
   s.user = r.user;
-  s.noun = r.noun;
-  s.shaper = r.shaper;
+  s.noun = mods::BaseKey(r.noun);  // a mod's shaper or skin is recorded as the game's
+  s.shaper = mods::BaseName(r.shaper);
   s.role = r.role;
   for (const bots::Bot& b : bots::Players())
     if (b.index == seat) s.botClass = b.botClass;
@@ -533,7 +535,9 @@ void OnWorld(const gms::bots2::World& w, float laneWidth, double buildUs) {
 void OnAction(unsigned index, const char* source, const gms::ActionCommand& c) {
   if (!Enabled() || !Recording()) return;
   Spent spent;
-  Put(NowMs(), mr::EncodeCommand(NowMs(), mr::FromAction(c, static_cast<int>(index), IsBot(index, source),
+  gms::ActionCommand base = c;
+  base.guid = mods::BaseKey(c.guid);  // a mod's ability script is recorded as the game's it is a variant of
+  Put(NowMs(), mr::EncodeCommand(NowMs(), mr::FromAction(base, static_cast<int>(index), IsBot(index, source),
                                                          source ? source : "")));
 }
 
@@ -559,8 +563,8 @@ void OnItem(unsigned index, const char* source, const gms::ItemTransactionReques
   c.source = source ? source : "";
   c.kind = "item";
   c.slot = r.slot;
-  c.ability = r.item;
-  c.target = r.item2;
+  c.ability = mods::BaseKey(r.item);  // a mod's item is recorded as the game's item it is a variant of
+  c.target = mods::BaseKey(r.item2);
   c.value = r.type;
   Put(NowMs(), mr::EncodeCommand(NowMs(), c));
 }
@@ -572,16 +576,24 @@ void OnItemResult(unsigned index, const char* source, const gms::ItemTransaction
   const char* type = gms::ItemTransactionName(r.type);
   Put(NowMs(), mr::EncodeEvent(NowMs(), "item",
                                {std::to_string(index), IsBot(index, source) ? "bot" : "human", type ? type : "?",
-                                HexId(r.item), std::to_string(slot), undo ? "undo" : done ? "done" : "refused",
+                                HexId(mods::BaseKey(r.item)), std::to_string(slot), undo ? "undo" : done ? "done" : "refused",
                                 Num0(goldBefore), Num0(goldAfter)}));
+}
+
+void OnPermanent(unsigned index, const char* source, int entry, int count, bool done, float vimBefore, float vimAfter) {
+  if (!Enabled() || !Recording()) return;
+  Spent spent;
+  Put(NowMs(), mr::EncodeEvent(NowMs(), "permanent",
+                               gms::mods::PermanentEventFields(static_cast<int>(index), IsBot(index, source), entry, count,
+                                                               done, vimBefore, vimAfter)));
 }
 
 void OnBotRequest(std::uint32_t self, const char* where, std::uint32_t guid, int slot, std::uint32_t target,
                   const float* pos, int result) {
   if (!Enabled() || !Recording()) return;
   Spent spent;
-  Put(NowMs(), mr::EncodeCommand(NowMs(), mr::FromBotRequest(SeatOfCreature(self), where, guid, slot, target, pos,
-                                                             result)));
+  Put(NowMs(), mr::EncodeCommand(NowMs(), mr::FromBotRequest(SeatOfCreature(self), where, mods::BaseKey(guid), slot,
+                                                             target, pos, result)));
 }
 
 void OnBotPing(std::uint32_t pinger, std::uint32_t target, const float* pos, std::uint8_t pingType) {

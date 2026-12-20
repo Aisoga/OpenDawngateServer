@@ -45,7 +45,8 @@ Because the game's own code and data run the match, every shaper, ability and it
 
 **The player's game copy** is patched in a few places, in its own copy and never in your download:
 
-- It contacts `Start-Client.exe` on your own PC (`127.0.0.1`) instead of EA's addresses.
+- It contacts `Start-Client.exe` on your own PC (`127.0.0.21`, or the next free address up to `127.0.0.29`) instead of EA's addresses.
+- It keeps its options and log in folders of its own (`%APPDATA%\DawngateData1`, `Documents\Dawngate1`) and may run beside another Dawngate client.
 - It trusts a certificate authority made fresh for your PC, instead of EA's.
 - Its network sockets stay on the addresses it needs, and router port-opening (UPnP) is switched off.
 - It may use 4 GB of memory instead of 2 GB, so long matches don't run out.
@@ -64,7 +65,7 @@ Because the game's own code and data run the match, every shaper, ability and it
 - At the login, the front opens the tunnel to the picked server, checks the server's key against the one trusted before (a new one stops the first login, as above), replays the game's two pre-login requests there so the server sees an ordinary connection, and passes the login on with the pick removed. From then on the connection belongs to that server.
 - After a logout the game asks the front again where to log in, so the player is back at the list. Additions and removals also travel in the login name (`alex#+<address>`, `alex#-b`), because the movie has no other way to reach `Start-Client.exe`; the front keeps the list and writes it into the game copy for the next time the login screen loads.
 
-**This PC** is the list's fixed first entry, so that a player needs only `Start-Client.exe`. `Start-Client.exe` contains the whole server, as `Start-Server.exe` does. At the first login to This PC it sets up the match host's copy of the game and starts the server in its own process, with the tunnel, on a loopback address of its own (`127.0.1.11`); the front then connects there like to any other server, and the server stops when the game ends. If `Start-Server.exe` already runs the server of the same folder, This PC is that one: a small lock file in the folder says which program runs the folder's server, so one folder never has two.
+**This PC** is the list's fixed first entry, so that a player needs only `Start-Client.exe`. `Start-Client.exe` contains the whole server, as `Start-Server.exe` does. At the first login to This PC it sets up the match host's copy of the game and starts the server in its own process, with the tunnel, on a loopback address of its own (`127.0.21.11`); the front then connects there like to any other server, and the server stops when the game ends. If `Start-Server.exe` already runs the server of the same folder, This PC is that one: a small lock file in the folder says which program runs the folder's server, so one folder never has two.
 
 **Updates** keep players on the newest numbered release, since a server plays only with `Start-Client.exe` of its own release. At its start `Start-Client.exe` contacts github.com once: it asks the project's repository for its latest release (nothing about the player is sent beyond what any web request carries). When that release is newer and the player agrees, it downloads the release's zip, checks every file against the release's list of SHA-256 hashes (`BUILD.txt`), and swaps the files in. Windows doesn't let a running program be replaced, but it lets it be renamed, so the running `Start-Client.exe` steps aside as `Start-Client.old.exe` and starts the new one; the next start deletes the old file. Its setup then refreshes the game copies from the new release's files.
 

@@ -13,6 +13,7 @@ import (
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/setup/gamecontent"
 	"dawngate/server/internal/setup/localepatch"
+	"dawngate/server/internal/setup/roletip"
 	"dawngate/server/internal/setup/snap"
 	"dawngate/server/internal/setup/testgame"
 )
@@ -452,6 +453,49 @@ func TestRoleVimTags(t *testing.T) {
 	}
 }
 
+func TestPowerBoardTags(t *testing.T) {
+	// DefineSprite 2007, DoABC "powerboard", SymbolClass 2007 -> PowerBoard, PlaceObject3 at depth 2007
+	p := Collection.More[6]
+	if p.Class != "PowerBoard" || p.CharID != 2007 || p.Depth != 2007 || !bytes.Equal(p.Tags, PowerBoardTags) {
+		t.Fatalf("the eighth Part: %s %d/%d", p.Class, p.CharID, p.Depth)
+	}
+	tags, err := tagsOf(p.Tags, 0, len(p.Tags))
+	if err != nil || len(tags) != 4 || tags[3].end != len(p.Tags) {
+		t.Fatalf("powerboard_tags.hex: %d tags, %v", len(tags), err)
+	}
+	for i, code := range []int{39, 82, 76, 70} {
+		if tags[i].code != code {
+			t.Errorf("tag %d: code %d, want %d", i, tags[i].code, code)
+		}
+	}
+	if d := p.Tags[tags[1].start:tags[1].end]; !bytes.HasPrefix(d, []byte("\x01\x00\x00\x00powerboard\x00")) {
+		t.Errorf("DoABC %x…: not lazy and named powerboard", d[:16])
+	}
+	// its script (after one of the game's own), the two settings lines, what it changes, the tooltip's text with its key
+	for _, s := range []string{roletip.PowerDisplay, "modifier_Item_Legendary_OnTookMagicalDamage_StoreDamage", "dgpower",
+		"Global.GetAbilityDescription", "Collection/dgrolevim.json", "dawngate-rolevim\t1", "package", "power",
+		"maxis.Hud.Scoreboard", "mcBlue", "mcRed", "mcName", "mcKills", "REMOVED_FROM_STAGE", "^HUD!0x5e70c110",
+		localepatch.HUDLines[0x5E70C110]} {
+		if !bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class lacks %q", s)
+		}
+	}
+	// no socket, no UI channel, no chat: nothing in a match that could take the client down
+	for _, s := range []string{"Socket", "ServerChannel", "Channel/dgchannel.json", "ChatManager"} {
+		if bytes.Contains(p.Tags, []byte(s)) {
+			t.Errorf("the class holds %q", s)
+		}
+	}
+	ps, err := pairs(p.Tags, tags[2].start, tags[2].end)
+	if err != nil || len(ps) != 1 || ps[0] != (pair{2007, "PowerBoard"}) {
+		t.Errorf("SymbolClass %+v, %v: want 2007 -> PowerBoard", ps, err)
+	}
+	d := p.Tags[tags[3].start:tags[3].end]
+	if !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(2007, 2007), []byte{0})) {
+		t.Errorf("PlaceObject3 %x: not character 2007 at depth 2007 without a name", d)
+	}
+}
+
 func TestWelcomeTipTags(t *testing.T) {
 	// DefineSprite 2006, DoABC "welcometip", SymbolClass 2006 -> WelcomeTip, PlaceObject3 at depth 2006
 	p := Collection.More[5]
@@ -555,10 +599,10 @@ func TestHudScaleTags(t *testing.T) {
 }
 
 // roleVimArchive is zz_RoleVim.snap's SHA-256 (re/scripts/test_picker.py pins the same, ROLEVIM_ARCHIVE_SHA).
-const roleVimArchive = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
+const roleVimArchive = "08ba414990e837447e797e3cb44a5f748129e529e2ea0efa1884b9dcd5198380"
 
 func TestRoleVimArchive(t *testing.T) {
-	if got := string(RoleVimSettings(true)); got != "dawngate-rolevim\t1\npackage\t1\nend\n" {
+	if got := string(RoleVimSettings(true)); got != "dawngate-rolevim\t1\npackage\t1\npower\t1\nend\n" {
 		t.Errorf("the settings with the package: %q", got)
 	}
 	out := RoleVimArchive()
@@ -614,7 +658,7 @@ func TestBuildCollection854(t *testing.T) {
 		!s.ids[2001] || !s.depths[2001] || !s.names["LeaderboardRating"] || !s.ids[2002] || !s.depths[2002] ||
 		!s.names["ProfileModes"] || !s.ids[2003] || !s.depths[2003] || !s.names["RoleVimTip"] || !s.ids[2004] ||
 		!s.depths[2004] || !s.names["HudScale"] || !s.ids[2005] || !s.depths[2005] || !s.names["WelcomeTip"] ||
-		!s.ids[2006] || !s.depths[2006] {
+		!s.ids[2006] || !s.depths[2006] || !s.names["PowerBoard"] || !s.ids[2007] || !s.depths[2007] {
 		t.Errorf("the patched movie: %v", err)
 	}
 	// for a byte-for-byte comparison with the Python twin: the archive, and beside it the content it was made from

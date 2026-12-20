@@ -73,7 +73,15 @@ void SetLevelSize(uint32_t levelAssetId, float sizeX, float sizeY);
 // SetLevelShopItems: IsShopItem answers from these items (the level's activeItems without the debug consumables)
 // instead of the table; an empty list goes back to the table.
 void SetLevelShopItems(const std::vector<uint32_t>& assetIds);
-// Counts the calls of both, so a holder of BoundsForLevel's result can tell it is out of date.
+// SetShopTable(false): IsShopItem never answers from the table, so without the level's items nothing is a shop item
+// (a game whose mod has its own items: the table is the game's shop). true, the default: as above.
+void SetShopTable(bool on);
+// SetSlotlessItems: the level's consumables whose purchase fills no slot (a mod's permanent stats). Only for these a
+// consume may come from slot 11, "no slot": that is what the client's shop sends when both consumable slots are full.
+// CheckFormat and CheckWorld both make this exception (no slot holds the item).
+void SetSlotlessItems(const std::vector<uint32_t>& assetIds);
+bool IsSlotlessItem(uint32_t assetId);
+// Counts the calls of SetLevelSize and SetLevelShopItems, so a holder of BoundsForLevel's result can tell it is out of date.
 unsigned LevelDataGeneration();
 // The two debug consumables of every ItemSet, which no shop offers (the table leaves them out too).
 bool IsDebugItemName(const std::string& name);

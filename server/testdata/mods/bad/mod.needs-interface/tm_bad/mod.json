@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 1,
+  "economy": {
+    "powerLevel": {
+      "vim": 150
+    }
+  }
+}

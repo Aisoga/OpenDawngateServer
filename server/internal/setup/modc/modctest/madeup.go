@@ -1,8 +1,8 @@
 // Package modctest writes a made-up game copy for the tests of the mods' variant compiler (setup/modc) and of the
 // setup's mod steps: synthgame's folder (the setup tests' made-up build) with an AssetData.snap that also holds a
 // tuning level (SM_Map_v5's Level and its three tuning assets), two shapers a player picks (PC_Alpha with two skins
-// and their Doll ghosts, PC_Doll with its default skin only), a testing-only one, their collection items and
-// catalog entries, LevelFiles.snap with SM_Map_v5's two tag files, and a ServerData.package with the made-up shapers'
+// and their Doll ghosts, PC_Doll with its default skin only), a testing-only one, their collection items, a shop of
+// four stat items, a spell and a consumable with Alpha's recommended build, the catalog entries, LevelFiles.snap with SM_Map_v5's two tag files, and a ServerData.package with the made-up shapers'
 // ability scripts (scripts.go). Nothing in it comes from the game.
 package modctest
 
@@ -33,6 +33,10 @@ const (
 	AlphaSpeed      = 3.4
 	DollBaseHealth  = 500
 	DollPerLevel    = 70
+
+	BasicPrice     = 400
+	AdvancedPrice  = 900
+	LegendaryPrice = 2100
 )
 
 func obj(kv ...any) *assetdata.Object {
@@ -66,7 +70,34 @@ func assets() []asset {
 		return obj("nounType", "creature", "playerClassData", pc, "classAttributeData", ca, "collectionItem", item,
 			"skinName", skinName, "parentNoun", parent, "modelPath", "Heroes/made/made.bmdl")
 	}
+	ref := func(names ...string) []any {
+		var out []any
+		for _, n := range names {
+			out = append(out, obj("asset", n+".Item"))
+		}
+		return out
+	}
+	stat := func(tier string, cost uint64, power float64, from, into []any) *assetdata.Object {
+		return obj("Category", "Stat", "Tier", tier, "ItemCost", cost, "SellPercent", f(0.5), "StackCount", uint64(1),
+			"Attribute", []any{obj("id", "Power", "value", f(power)), obj("id", "Haste", "value", f(2))},
+			"UpgradesFrom", from, "UpgradesInto", into)
+	}
 	return []asset{
+		{"Basic_Test.Item", stat("Basic", BasicPrice, 5, ref(), ref("Advanced_Test")), "Items/Basic_Test.Item", nil},
+		{"Basic_Other.Item", stat("Basic", BasicPrice, 6, ref(), ref("Advanced_Test")), "Items/Basic_Other.Item", nil},
+		{"Advanced_Test.Item", stat("Advanced", AdvancedPrice, 15, ref("Basic_Test", "Basic_Other"), ref("Legendary_Test")),
+			"Items/Advanced_Test.Item", nil},
+		{"Legendary_Test.Item", stat("Legendary", LegendaryPrice, 40, ref("Advanced_Test"), ref()),
+			"Items/Legendary_Test.Item", nil},
+		{"Consumable_Test.Item", obj("Category", "Consumable", "ItemCost", uint64(40), "Consumable", true, "StackCount",
+			uint64(5)), "Items/Consumable_Test.Item", nil},
+		{"Spell_Test.Item", obj("Category", "Ability"), "Items/Spell_Test.Item", nil},
+		{"Made_Up.ItemSet", obj("Item", ref("Spell_Test", "Consumable_Test", "Basic_Test", "Legendary_Test", "Advanced_Test",
+			"Basic_Other")), "Items/Made_Up.ItemSet", nil},
+		{"RecommendedItemBuild_Alpha.ItemBuild", obj("category", []any{
+			obj("item", ref("Basic_Test", "Consumable_Test"), "name", "Items!0x00000001"),
+			obj("item", ref("Legendary_Test"), "name", "Items!0x00000002")}),
+			"Items/RecommendedItemBuild_Alpha.ItemBuild", nil},
 		{"SM_Map_v5.Level", obj("levelSize", []any{f(500), f(500)}, "navMeshPathPlayer",
 			"levels/SM_Map_v5/SM_Map_v5_Player.bfx", "tagMap", "images/32bit/SM_Map_v5_Tags.tga",
 			"activeItems", "Made_Up.ItemSet", "levelUpTuning", "Tuning.LevelUpTuning", "rewardsTuning",
@@ -82,7 +113,8 @@ func assets() []asset {
 		{"PC_Alpha.ClassAttributes", obj("baseHealth", f(AlphaBaseHealth), "healthPerLevel", f(AlphaPerLevel),
 			"basePower", f(AlphaPower), "baseMovementSpeed", f(AlphaSpeed)), "Heroes/alpha/PC_Alpha.ClassAttributes", nil},
 		{"PC_Alpha.Noun", obj("nounType", "creature", "playerClassData", "PC_Alpha.PlayerClass", "classAttributeData",
-			"PC_Alpha.ClassAttributes", "skin", []any{"alpha.Noun", "alpha_nine.Noun"}), "Heroes/alpha/PC_Alpha.Noun",
+			"PC_Alpha.ClassAttributes", "skin", []any{"alpha.Noun", "alpha_nine.Noun"}, "recommendedItems",
+			[]any{obj("build", "RecommendedItemBuild_Alpha.ItemBuild")}), "Heroes/alpha/PC_Alpha.Noun",
 			[]string{"pc"}},
 		{"alpha.Noun", noun("PC_Alpha.PlayerClass", "PC_Alpha.ClassAttributes", "PC_Alpha.Noun", "alpha_default",
 			"alpha.CollectionItem"), "Heroes/alpha/models/alpha.Noun", []string{"pc", "creature", "skin"}},
@@ -116,9 +148,26 @@ func assets() []asset {
 	}
 }
 
+// basics are made-up records with the names of the game's six Basic items (the permanent stats' tests), each with one
+// stat, an icon and a passive; the made-up shop doesn't sell them.
+func basics() []asset {
+	var out []asset
+	for i, n := range []string{"Life", "Resilience", "Will", "Power", "Time", "Hunger"} {
+		name := "Basic_" + n + ".Item"
+		out = append(out, asset{name, obj("Category", "Stat", "Tier", "Basic", "ItemCost", uint64(BasicPrice), "SellPercent",
+			float32(0.5), "Name", "Items!0x00000003", "IconSmall", "UI/made/"+n+".dds", "IconLarge", "UI/made/"+n+".dds",
+			"StackCount", uint64(1), "Attribute", []any{obj("id", "Power", "value", float32(i+1))}, "Passive",
+			[]any{obj("PassiveModifier", "modifier_Made_"+n, "PassiveModifierRank", uint64(1))}, "UpgradesInto",
+			[]any{obj("asset", "Advanced_Test.Item")}), "Items/" + name, nil})
+	}
+	return out
+}
+
 // AssetData is the made-up AssetData.snap: synthgame's files without its raw SM_Map_v5 Level, with the made-up
 // records and the catalog listing them after synthgame's.
-func AssetData() ([]byte, error) {
+func AssetData() ([]byte, error) { return assetData(assets()) }
+
+func assetData(records []asset) ([]byte, error) {
 	ts, err := assetdata.Embedded()
 	if err != nil {
 		return nil, err
@@ -139,7 +188,7 @@ func AssetData() ([]byte, error) {
 		}
 	}
 	src := botprofiles.CatalogSource{Name: "made up"}
-	for _, a := range assets() {
+	for _, a := range records {
 		class := a.name[strings.LastIndex(a.name, ".")+1:]
 		b, err := ts.Write(ts.Type(class), a.o, assetdata.WriteOptions{})
 		if err != nil {
@@ -194,11 +243,16 @@ func Manifest(dir string) (*archive.Manifest, error) {
 
 // Write makes a made-up copy in dir (dir\game\Data\...): synthgame's folder, the made-up AssetData.snap,
 // LevelFiles.snap and ServerData.package (the made-up ability scripts, scripts.go).
-func Write(dir string) error {
+func Write(dir string) error { return write(dir, assets()) }
+
+// WriteBasics is Write with six more records: items with the names of the game's Basic items.
+func WriteBasics(dir string) error { return write(dir, append(assets(), basics()...)) }
+
+func write(dir string, records []asset) error {
 	if err := synthgame.Write(dir); err != nil {
 		return err
 	}
-	ad, err := AssetData()
+	ad, err := assetData(records)
 	if err != nil {
 		return err
 	}

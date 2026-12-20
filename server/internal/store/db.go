@@ -329,6 +329,14 @@ func (s *Store) UpdateMany(userIDs []int64, fn func(a *Account), key, value stri
 		return err
 	}
 	defer tx.Rollback()
+	if err := updateMany(tx, userIDs, fn, key, value, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// updateMany is UpdateMany inside a transaction (s.mu held).
+func updateMany(tx *sql.Tx, userIDs []int64, fn func(a *Account), key, value string, now time.Time) error {
 	for _, id := range userIDs {
 		a, err := load(tx, id)
 		if err != nil {
@@ -348,7 +356,7 @@ func (s *Store) UpdateMany(userIDs []int64, fn func(a *Account), key, value stri
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // UpdateGroup changes the accounts in userIDs together through fn, in one transaction (a rated game: every player's new

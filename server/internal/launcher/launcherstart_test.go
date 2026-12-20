@@ -285,7 +285,7 @@ func TestLauncherStartFailuresOnThePage(t *testing.T) {
 	defer func() { clientRunning = orig }()
 	before := r.windows()
 	run = r.start(true)
-	failed("another client", run, "A Dawngate client is already running")
+	failed("another client", run, "The game is already running")
 	if r.windows() != before+1 {
 		t.Errorf("another client: %d windows opened, want one", r.windows()-before)
 	}

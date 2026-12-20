@@ -70,6 +70,15 @@ inline constexpr const char* kFeaturePause = "pause";
 // MOD5b: the host plays createGame's mod (the control channel notes' *Mods on the match host (MOD4)*). Go:
 // gmshost.FeatureMods; dgserver sends the field only to a host that names it.
 inline constexpr const char* kFeatureMods = "mods";
+// The host takes createGame's mod.economy (core/mods/economy.h). Go: gmshost.FeatureModEconomy; dgserver sends a mod
+// with the block only to a host that names it.
+inline constexpr const char* kFeatureModEconomy = "modeconomy";
+// The host takes createGame's mod.items: it plays the mod's own items and refuses the game when its copy lacks any of
+// them (core/mods/items.h). Go: gmshost.FeatureModItems; dgserver sends a mod with items only to a host that names it.
+inline constexpr const char* kFeatureModItems = "moditems";
+// The host plays the block's permanentStats (core/mods/permanent.h). Go: gmshost.FeatureModPermanent; dgserver sends a mod
+// with that member only to a host that names it.
+inline constexpr const char* kFeatureModPermanent = "modpermanent";
 // MOD5b: the host's own exe has the rankgate patch (both sites and both caves; core/mods CheckRankGate). Not in
 // HostFeatures(): host/control.cpp adds it only after the byte test. Go: gmshost.FeatureRankGate.
 inline constexpr const char* kFeatureRankGate = "rankgate";
@@ -78,7 +87,8 @@ inline constexpr const char* kFeatureRankGate = "rankgate";
 // has the patch).
 inline std::vector<std::string> HostFeatures() {
   return {kFeatureRules,     kFeatureRules2,   kFeatureMapRules, kFeatureMapRules2, kFeatureLongLines,
-          kFeatureStartAck,  kFeatureSkinFall, kFeaturePause,    kFeatureMods};
+          kFeatureStartAck,  kFeatureSkinFall, kFeaturePause,    kFeatureMods,
+          kFeatureModEconomy, kFeatureModItems, kFeatureModPermanent};
 }
 
 // MAPRULES8's test aid ([host] features_off=<name>[,<name>...]): the features without the listed ones, so this build
@@ -202,11 +212,42 @@ struct CreateGame {
     int64_t startQ = 0, startW = 0, startE = 0, startR = 0;  // startRanks {q, w, e, r}
     std::vector<int64_t> ultimateLevels;
   };
+  // The mod's economy block (modc.Economy, mod.json's names and shape; written after levelling, only when the mod has
+  // the block). A member left out, here an empty optional, keeps classic's rule. The numbers' ranges and their meaning:
+  // core/mods/economy.h.
+  struct ModEconomy {
+    struct Xp {
+      std::optional<double> majorCamps, otherCamps, takedowns;
+    };
+    struct DeathTimer {
+      std::optional<double> shorterBy, until, gone;
+    };
+    struct BaseSpeed {
+      std::optional<double> bonus, fade, guardian;
+    };
+    struct PowerLevel {
+      std::optional<int64_t> vim;
+    };
+    struct TakedownVim {
+      std::optional<int64_t> base, perLevelAbove, perLevelBelow, min, max, shutdown;
+    };
+    struct PermanentStats {
+      std::optional<int64_t> price;
+    };
+    std::optional<Xp> xp;
+    std::optional<DeathTimer> deathTimer;
+    std::optional<BaseSpeed> baseSpeed;
+    std::optional<PowerLevel> powerLevel;
+    std::optional<TakedownVim> takedownVim;
+    std::optional<PermanentStats> permanentStats;  // only to a host that names kFeatureModPermanent
+  };
   struct Mod {
     std::string id, title, version;
     bool needsRankGate = false;
     std::optional<ModLevelling> levelling;
     std::string level;
+    std::optional<ModEconomy> economy;  // written after levelling, before level
+    bool items = false;  // the mod has an items block; written after economy, only when true
   };
   std::optional<Mod> mod;
   // PAUSE1 (only to a host that names kFeaturePause): the pause's settings (gms/core/pause Settings): on (written only

@@ -1,6 +1,6 @@
 <#
   The release's live check: runs an unpacked release (Start-Server.exe,
-  Start-Client.exe) as a player would, in lane a (127.0.0.1, %APPDATA%\DawngateData, re\logs\session.lock), with the
+  Start-Client.exe) as a player would, in lane a (the server on 127.0.0.1, the game's front on 127.0.0.21, %APPDATA%\DawngateData1, re\logs\session.lock), with the
   game window parked and never focused (the user's rule of 2026-10-09), and checks the result:
     1. lane a must be free: its lock names no live session (or names -LockPid, a holder the caller started), no
        Dawngate.exe, dgserver.exe, Start-Server.exe or Start-Client.exe runs, no dumpcap writes into re\logs, and
@@ -99,7 +99,7 @@ $StartServer = Join-Path $Root 'Start-Server.exe'
 $StartClient = Join-Path $Root 'Start-Client.exe'
 $Data = Join-Path $Root 'Dawngate-Data'
 $GameDir = Join-Path $Data 'client\Dawngate'
-$AppLog = Join-Path $env:APPDATA 'DawngateData\Application.log'
+$AppLog = Join-Path $env:APPDATA 'DawngateData1\Application.log'  # a player's copy has its own folders (launcher\ownclient.go)
 $LockFile = Join-Path $Repo 're\logs\session.lock'
 $Session = Join-Path $Repo "re\logs\$Name"
 if ($Name -notmatch '^[\w.-]+$') { Write-Host "invalid -Name '$Name'" -ForegroundColor Red; exit 2 }
@@ -171,7 +171,7 @@ function In-S([string]$f) { Join-Path $Session $f }
 
 $TcpPorts = @(42127, 10041, 17502, 18080, 9988, 10039, 10040, 42128, 443)
 $UdpPorts = @(17502, 42128) + (10042..10051)
-$LaneAddrs = @('127.0.0.1', '0.0.0.0', '::')
+$LaneAddrs = @('127.0.0.1', '127.0.0.21', '0.0.0.0', '::')
 if ($IsLan) { $LaneAddrs += $Address }
 function Get-Held {
     $h = @()
@@ -417,7 +417,7 @@ $hostDirs = @(Get-ChildItem (Join-Path $Data 'logs\hosts') -Directory -ErrorActi
 foreach ($h in $hostDirs) { Copy-Item $h.FullName (Join-Path (In-S 'host') $h.Name) -Recurse -Force }
 
 # egress
-$egArgs = @('-I', (Join-Path $PSScriptRoot 'egress_report.py'), $Session, '--lane-address', '127.0.0.1')
+$egArgs = @('-I', (Join-Path $PSScriptRoot 'egress_report.py'), $Session, '--lane-address', '127.0.0.1', '--lane-address', '127.0.0.21')
 if ($IsLan) { $egArgs += @('--allow-host', $Address) }
 $egOut = & $Python @egArgs 2>&1
 $egCode = $LASTEXITCODE

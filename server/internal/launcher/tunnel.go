@@ -35,7 +35,8 @@ const (
 	TunnelOff  = "off"
 )
 
-// DefaultTunnelAddress is where the client side of the tunnel listens and the player copy connects.
+// DefaultTunnelAddress is where the client side of the tunnel listens and the game connects unless told otherwise: a
+// test lane's, and a player's under Wine. A player's Start-Client chooses one of OwnTunnelAddresses (ownclient.go).
 const DefaultTunnelAddress = "127.0.0.1"
 
 // GatewayPinFile is the trusted gateway key's file in Dawngate-Data\servers\<address>\.
@@ -92,7 +93,7 @@ func gatewayPort(v string) (int, error) {
 
 // TrustedGateway is where Start-Client keeps a server's gateway key pin once the player confirmed it.
 func TrustedGateway(l setup.Layout, server string) string {
-	return filepath.Join(l.Root, "servers", server, GatewayPinFile)
+	return filepath.Join(serverDir(l, server), GatewayPinFile)
 }
 
 // TunnelCerts is the folder of this PC's own redirector certificate set for the tunnel address (CN = that address):

@@ -32,9 +32,10 @@ import (
 //     one without the map (ErrMapFilesMissing and a System line naming the mod and what to do; the launcher's short
 //     variant for a Start-Client whose player chose the content in its launcher).
 //   - The match host: createGame's mod (gameModFor) goes only to a host whose hello names gmshost.FeatureMods (the
-//     manager strips it otherwise, gmshost/mods.go), and a custom game's START, a practice group's too, is refused on
-//     a host without it, or without gmshost.FeatureRankGate when the mod needs rankgate (modHostFinding, a lobby
-//     finding; startRulesLocked).
+//     manager strips it otherwise, gmshost/mods.go; a mod with an economy block needs gmshost.FeatureModEconomy too,
+//     one with items gmshost.FeatureModItems, one that sells permanent stats gmshost.FeatureModPermanent:
+//     gmshost.MissingModFeature), and a custom game's START, a practice group's too, is refused on a host without it, or
+//     without gmshost.FeatureRankGate when the mod needs rankgate (modHostFinding, a lobby finding; startRulesLocked).
 //   - What players see (each from one function): the browser's prefix "[<title>] " (modPrefix), lobby.state's mod
 //     (lobbyMod) and modNote, the System lines at the match's start (modNoteLines, from modc.DescribeMod), the match
 //     history's mod column (modRecordLocked, schema 17), the website's match JSON (dgserver) and the Discord result's

@@ -16,6 +16,10 @@
 // The carriers have no icon and no name (never on the buff bar), last the whole match (deactivationType 0, not
 // ended by a death) and hold up to maxStackCount 8000000 (the game's SetStackCount clamps to it).
 //
+// The package also holds the scripts of the scoreboard's power levels (client_ui/powerboard), which work the same way:
+// the text script modifier_DG_Power and its six carriers modifier_DG_Power_Roster and _1 to _5, whose stack counts are
+// all ten players' teams and levels (gms/core/mods/powerboard.h), in a match whose mod has a power level.
+//
 // Both copies need the package: the client to answer GetAbilityDescription (an unknown name asserts there), the
 // match host to create the carriers. For game\Data\*.package the scripts' loader lists every package's keys, so a
 // new script in an added package registers like a shipped one; the names are new, so nothing of the game's is
@@ -41,7 +45,7 @@ const (
 )
 
 // PackageSHA256 is BuildPackage's SHA-256 (the tests check it): a setup can take a file with this digest as current.
-const PackageSHA256 = "b3c9decce396d4b785ff00a5295f5045a42e2b2620546a190402814ec88965af"
+const PackageSHA256 = "40da623460f83da692f2dcef9485dc682f273cd504826ba06e9471af7b96d3c3"
 
 // The scripts' names: the text the HUD class asks for and the four carriers the host sets.
 const (
@@ -52,14 +56,25 @@ const (
 	Slot3   = "modifier_DG_RoleVim_3"
 )
 
-// Scripts are the package's scripts in its order: the display script, then the carriers r, a, b, c.
-var Scripts = []string{Display, Role, Slot1, Slot2, Slot3}
+// The scoreboard's power levels: the text the class asks for and the carriers, the roster first, then the pairs of
+// player indices 0 and 1 to 8 and 9.
+const PowerDisplay = "modifier_DG_Power"
+
+var PowerCarriers = []string{"modifier_DG_Power_Roster", "modifier_DG_Power_1", "modifier_DG_Power_2",
+	"modifier_DG_Power_3", "modifier_DG_Power_4", "modifier_DG_Power_5"}
+
+// Scripts are the package's scripts in its order: the display script, then the carriers r, a, b, c; then the same for
+// the power levels.
+var Scripts = append([]string{Display, Role, Slot1, Slot2, Slot3, PowerDisplay}, PowerCarriers...)
 
 // Carriers are the four carriers in token order (r, a, b, c).
 var Carriers = []string{Role, Slot1, Slot2, Slot3}
 
 // MaxStackCount is the carriers' maxStackCount: below 2^24, so the client's 4-byte float Lua numbers hold it exactly.
 const MaxStackCount = 8000000
+
+// PowerMaxStackCount is the power level carriers' (gms/core/mods/powerboard.h's kMaxStacks).
+const PowerMaxStackCount = 2000000
 
 //go:embed scripts/*.lua
 var sources embed.FS

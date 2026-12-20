@@ -184,9 +184,9 @@ type launcherPlaySetup struct {
 	log        *logging.Log
 	front      *Front
 	park       bool
-	gameArgs   string
+	gameMutex  string // what the game holds while it runs (OwnGameMutex; "" in a test lane)
 	presence   func(pid int) func()
-	checkOther bool // refuse Play while another client runs (not in a test lane)
+	checkOther bool // refuse Play while an earlier start's game runs (not in a test lane)
 	browser    bool // the page's links open the player's browser (false: --non-interactive, only logged)
 	coverOff   bool // test hook --test-login-cover-off: the cover's status stays off (the game's own form shows)
 	coverNotes bool // test hook --test-login-notes: the cover notes its facts in the game's log (never for a player)
@@ -251,7 +251,7 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 			return c.front.launcherPlay(tag, c.l.ClientCopy())
 		},
 		start: func() (gameProcess, error) {
-			return launcherStartGame(c.l.ClientCopy(), StartOptions{Args: c.gameArgs, NoActivate: c.park})
+			return launcherStartGame(c.l.ClientCopy(), StartOptions{Args: gameArgs, Mutex: c.gameMutex, NoActivate: c.park})
 		},
 		loginStatus: func(on bool, server, name string) error {
 			_, err := moviepatch.WriteLoginStatusNotes(c.l.ClientCopy(), on && !c.coverOff, on && c.coverNotes, server, name)

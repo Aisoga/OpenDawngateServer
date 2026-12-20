@@ -25,6 +25,7 @@
 #include "commands.h"
 #include "damage.h"
 #include "director.h"
+#include "economy.h"
 #include "game.h"
 #include "hook.h"
 #include "host/control.h"
@@ -35,6 +36,7 @@
 #include "matchrec.h"
 #include "matchstats.h"
 #include "matchstats_gold.h"
+#include "mods.h"
 #include "passives.h"
 #include "perks.h"
 #include "wells.h"
@@ -75,6 +77,7 @@ dmg::KillBook g_book;
 struct PendingKill {  // a player's killing blow counted before its report, until OnDeath takes it
   std::uint32_t victim = 0;
   dmg::KillOutcome o;
+  economy::KillJudgement judged;  // a mod's economy: the levels at the killing blow
 };
 std::vector<PendingKill> g_kills;
 std::map<std::uint32_t, dmg::RecapLog> g_recap;  // by the victim creature's id
@@ -992,9 +995,11 @@ void StartDeathTimer(const ObjInfo& v, std::string* line) {
   }
   const Tuning& t = TuningNow();
   const double matchSeconds = match::Enabled() && match::Started() ? match::MatchSeconds() : 0.0;
-  const float secs = g_opt.respawnSeconds > 0.f
+  float secs = g_opt.respawnSeconds > 0.f
                          ? g_opt.respawnSeconds
                          : dmg::DeathSeconds(t.deathBase, t.deathPerLevel, t.deathPerMinute, level, matchSeconds);
+  std::string shorter;
+  if (economy::Active() && !(g_opt.respawnSeconds > 0.f)) secs = economy::DeathTimer(secs, matchSeconds, &shorter);
   Respawn r;
   r.index = v.playerIndex;
   r.creature = v.id;
@@ -1016,7 +1021,7 @@ void StartDeathTimer(const ObjInfo& v, std::string* line) {
                 r.index, level, team, matchSeconds, secs,
                 g_opt.respawnSeconds > 0.f ? " ([host] respawn_s)" : " (deathTimeBase + PerLevel x level + PerMinute x min)",
                 r.deathMs, r.respawnMs);
-  *line = b;
+  *line = b + shorter;
 }
 
 struct RespawnFacts {
@@ -1404,6 +1409,8 @@ void Rewards(void* victim, const ObjInfo& v, const ObjInfo* killer, int creditIn
     *line = " rewards: no CharacterRewardData";
     return;
   }
+  const float classicXp = xp;
+  if (economy::Active() && !v.player) xp *= economy::CampXp(v.npcType);
   const Tuning& t = TuningNow();
   const int cls = VictimClass(v);
   float radius = cls == 0 ? t.radiusPlayer : cls == 2 ? t.radiusJungle : t.radiusMinion;
@@ -1463,6 +1470,10 @@ void Rewards(void* victim, const ObjInfo& v, const ObjInfo* killer, int creditIn
   std::snprintf(b, sizeof b, " rewards: xp %.2f (type %d), gold %.2f (type %d), radius %.2f, team %d, area %zu, last hitter %d;",
                 xp, xpType, gold, goldType, radius, receiving, area.size(), lastHitter);
   *line = std::string(b) + " xp" + Grants(xg) + "; gold" + Grants(gg);
+  if (xp != classicXp) {
+    std::snprintf(b, sizeof b, "; economy: the game's %.2f xp x %g", classicXp, xp / classicXp);
+    *line += b;
+  }
   // D14: the reward buffs (the jungle majors' Green/Blue/Orange to the last player to hit, the parasite's stage 2/3
   // buffs to the team), to living receivers only (gms::damage::BuffReceivers).
   if (!g_opt.rewardBuffs) return;
@@ -1509,7 +1520,8 @@ void SehRoleModifiers(unsigned role, float* killGold, float* assistGold, float* 
 // as receivers, in the area when alive within radiusForPlayerKillRewards of the victim; the roles' modifiers from
 // RolesTuning by mRole; the victim's level step from LevelUpTuning. Granted through LabsPlayer_GrantGold (PlayerKill 2
 // / PlayerAssist 3, so OnGrantGold runs) and LabsPlayer_GrantXPIfValid (the same sources).
-void PlayerKillRewards(const ObjInfo& v, int victimIndex, const dmg::KillOutcome& o, std::string* line) {
+void PlayerKillRewards(const ObjInfo& v, int victimIndex, const dmg::KillOutcome& o, const economy::KillJudgement& judged,
+                       std::string* line) {
   if (o.killer < 0) {
     *line = "; player-kill rewards: none (no player credited)";
     return;
@@ -1535,7 +1547,11 @@ void PlayerKillRewards(const ObjInfo& v, int victimIndex, const dmg::KillOutcome
     rc.push_back(r);
   }
   const float step = dmg::LevelStepXp(t.levelXp.data(), static_cast<int>(t.levelXp.size()), static_cast<int>(vf.level));
-  const dmg::PlayerKillRewards r = dmg::ComputePlayerKillRewards(t.kill, o, static_cast<int>(vf.level), step, rc);
+  dmg::TakedownRule rule;
+  if (economy::Active()) rule = economy::KillRule(o, judged, t.kill.killStreakGold.At(0, -1.f));
+  const dmg::PlayerKillRewards r = dmg::ComputePlayerKillRewards(t.kill, o, static_cast<int>(vf.level), step, rc,
+                                                                 economy::Active() ? &rule : nullptr);
+  if (economy::Active()) economy::LogKill(o, judged, rule, r);
   GrantGoldAll(
       r.gold, players,
       [](bool lastHit, float amount) {
@@ -1556,12 +1572,12 @@ void PlayerKillRewards(const ObjInfo& v, int victimIndex, const dmg::KillOutcome
           if (k.player == g.player && k.xpModifier > 1.f)
             matchstats::gold::OnPredatorXp(g.player, g.amount - g.amount / k.xpModifier);
       }
-  char b[200];
+  char b[300];
   std::snprintf(b, sizeof b,
-                "; player-kill rewards: bounty %.0f (victim streak %u, death streak %u), first blood %.0f, xp %.2f (%.0f%% "
+                "; player-kill rewards: bounty %.0f%s (victim streak %u, death streak %u), first blood %.0f, xp %.2f (%.0f%% "
                 "of the level-%u step %.0f);",
-                r.baseGold, o.victimKillStreak, o.victimDeathStreak, r.firstBloodGold, r.xpBase, t.kill.killXpPercent * 100.f,
-                vf.level, step);
+                r.baseGold, rule.vim ? ", not paid: the mod's takedown vim instead" : "", o.victimKillStreak,
+                o.victimDeathStreak, r.firstBloodGold, r.xpBase, t.kill.killXpPercent * 100.f, vf.level, step);
   *line = std::string(b) + " gold" + Grants(r.gold) + "; xp" + Grants(r.xp);
 }
 
@@ -1748,16 +1764,19 @@ void OnDeath(void* victim, void* killer, std::uint32_t killerId, void* snapshot,
   // the GameObject_Kill path counts here)
   const int victimIndex = PlayerOfCreature(v);
   dmg::KillOutcome ko;
+  economy::KillJudgement judged;
   bool counted = false;
   if (victimIndex >= 0) {
     for (auto it = g_kills.begin(); it != g_kills.end(); ++it)
       if (it->victim == v.id) {
         ko = it->o;
+        judged = it->judged;
         g_kills.erase(it);
         counted = true;
         break;
       }
     if (!counted) ko = CountPlayerDeath(victim, victimIndex);
+    if (economy::Active() && !judged.read) judged = economy::JudgeKill(ko);
   }
   if (g_opt.nearby) {
     // 1. OnNearbyDeath on the victim, the killer and everything with abilities within the reward radius
@@ -1850,7 +1869,7 @@ void OnDeath(void* victim, void* killer, std::uint32_t killerId, void* snapshot,
     kills = kb;
     if (ko.killer >= 0) kills += " (killer " + CountersText(ko.killer) + ")";
     std::string pk;
-    if (g_opt.rewards) PlayerKillRewards(v, victimIndex, ko, &pk);
+    if (g_opt.rewards) PlayerKillRewards(v, victimIndex, ko, judged, &pk);
     kills += pk;
     std::string rc;
     QueueRecap(v, victimIndex, &rc);
@@ -1918,6 +1937,10 @@ KillReport BeforeKillingBlowReport(void* victim) {
   r.counted = true;
   r.extraFlags = pk.o.extraFlags;
   r.victimKillStreak = pk.o.victimKillStreak;
+  if (economy::Active()) {  // a mod's takedown vim: "has been shutdown" (TargetKillStreakEnd) by the levels
+    pk.judged = economy::JudgeKill(pk.o);
+    if (economy::JudgesShutdowns()) r.victimKillStreak = pk.judged.shutdown ? TuningNow().killStreakStart : 0;
+  }
   r.killerPrevKillStreak = pk.o.killerPrevStreak;
   g_kills.push_back(pk);
   ++g_st.killReports;
@@ -1989,7 +2012,7 @@ void LogPlayerFinish(int winnerTeam, unsigned long long durationMs, unsigned des
     m.stats["tetraKills"] = t.multiKills[4];
     m.stats["omniKills"] = t.multiKills[5];
     m.stats["durationMs"] = static_cast<std::int64_t>(durationMs);
-    m.stats["noun"] = c.noun;
+    m.stats["noun"] = mods::BaseKey(c.noun);  // a mod's shaper or skin: the game's, the only one dgserver knows
     m.stats["role"] = 1 + static_cast<std::int64_t>(c.role);  // B7d: 1 + mRole
     dggms::control::Rewards rw;
     if (g_finishRewards && g_finishRewards(i, c.team == winnerTeam, durationMs, descriptors, &rw)) m.rewards = rw;

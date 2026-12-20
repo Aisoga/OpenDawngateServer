@@ -17,6 +17,7 @@
 #include "core/matchflow/mapbase.h"
 #include "crowd.h"
 #include "death.h"
+#include "economy.h"
 #include "game.h"
 #include "host/control.h"
 #include "log.h"
@@ -1121,6 +1122,7 @@ void Tick(void* sim) {
   CheckGuardians();
   if (!g_ended) maprules::Tick(sim, g_t);  // MAPRULES4: the kill race, the time limit, the start level
   if (!g_ended && g_opt.endAfterS > 0 && g_t >= g_opt.endAfterS) EndByFixture();  // D8-live
+  if (economy::Active()) economy::Tick(sim, g_t, g_ended);  // a mod's economy: the power levels, the base speed
   if (!g_ended) {
     const double first = director::FirstWaveTime();
     if (first >= 0) {
@@ -1157,6 +1159,12 @@ void SetDescriptors(std::uint32_t descriptors) {
 }
 
 std::uint32_t Descriptors() { return g_opt.descriptors; }
+
+int GuardianTeam(std::uint32_t id) {
+  for (const Guardian& g : g_guardians)
+    if (id && g.id == id) return g.team;
+  return 0;
+}
 
 bool EndBySurrender(int team, std::uint32_t reason, int yesPercent) {
   if (!Enabled() || !g_started || g_ended || (team != 1 && team != 2) || (reason != 2 && reason != 4)) return false;

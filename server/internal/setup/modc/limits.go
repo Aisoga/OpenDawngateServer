@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 )
 
@@ -129,6 +130,10 @@ func (c *checker) counts() bool {
 		c.errorf(RuleLimit, "maps", "%d listed maps: at most %d", len(s.List), MaxMapList)
 		c.overLimit = true
 	}
+	if n := len(m.Items); n > MaxItems {
+		c.errorf(RuleLimit, "items", "%d items: at most %d", n, MaxItems)
+		c.overLimit = true
+	}
 	return !c.overLimit
 }
 
@@ -158,7 +163,9 @@ func walkNumbers(v reflect.Value, path string, f func(string, float64)) {
 			walkNumbers(v.Index(i), fmt.Sprintf("%s[%d]", path, i), f)
 		}
 	case reflect.Map:
-		for _, k := range v.MapKeys() {
+		keys := v.MapKeys()
+		sort.Slice(keys, func(i, j int) bool { return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j]) })
+		for _, k := range keys {
 			walkNumbers(v.MapIndex(k), joinPath(path, fmt.Sprint(k.Interface())), f)
 		}
 	case reflect.Struct:

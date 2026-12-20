@@ -26,8 +26,8 @@ import (
 const Format = 1
 
 // Interface is the modc interface version this compiler offers: a mod whose "interface" is higher needs a newer
-// modc (mod.interface).
-const Interface = 1
+// modc (mod.interface). 2 added the economy and items blocks, whose mods must state it (mod.needs-interface).
+const Interface = 2
 
 // The package's own names.
 const (
@@ -47,11 +47,13 @@ type Mod struct {
 	Description string `json:"description,omitempty"` // at most 200 characters
 	Interface   *int   `json:"interface,omitempty"`   // the modc interface version a build needs (default 1)
 
-	Maps      *MapSet     `json:"maps,omitempty"`      // where the mod may be played (default: every map)
-	Rules     *mapc.Rules `json:"rules,omitempty"`     // the match rules, map.json's block (they win over a map's)
-	Levelling *Levelling  `json:"levelling,omitempty"` // ranks, the level gate, points, start ranks, the ultimate
-	Shapers   *Shapers    `json:"shapers,omitempty"`   // the shapers' attributes (ClassAttributes)
-	Abilities *Abilities  `json:"abilities,omitempty"` // how the ability numbers follow new rank counts
+	Maps      *MapSet      `json:"maps,omitempty"`      // where the mod may be played (default: every map)
+	Rules     *mapc.Rules  `json:"rules,omitempty"`     // the match rules, map.json's block (they win over a map's)
+	Levelling *Levelling   `json:"levelling,omitempty"` // ranks, the level gate, points, start ranks, the ultimate
+	Shapers   *Shapers     `json:"shapers,omitempty"`   // the shapers' attributes (ClassAttributes)
+	Abilities *Abilities   `json:"abilities,omitempty"` // how the ability numbers follow new rank counts
+	Economy   *Economy     `json:"economy,omitempty"`   // experience, death timer, base speed, takedown vim (interface 2)
+	Items     []ItemChange `json:"items,omitempty"`     // prices and stats of the stat items (interface 2)
 
 	// Dir is the package's folder (Load sets it); Bundled the packages found in it (Load lists them).
 	Dir     string  `json:"-"`

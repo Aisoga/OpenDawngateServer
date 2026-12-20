@@ -148,11 +148,12 @@ Players reach the server only on TCP and UDP 42128 (the tunnel; gateway_port); i
 tunnel. The website uses TCP 443 (web_port). From the internet forward only those two. Inside the PC each running
 match uses one UDP port of 10042-10051 on a loopback address of its own (127.0.1.10; for a server on 127.0.0.N,
 127.0.N.10), and the match hosts' control port (TCP 10040) stays on 127.0.0.1: never forward them. So a
-Start-Server and a Start-Client run side by side on one PC. The server Start-Client runs for This PC listens
-only on 127.0.1.11 (TCP and UDP 42128, TCP 10040, its matches' UDP 10042-10051). With tunnel = off (a
-developers' option) the server
-listens on TCP 42127, 10041, 17502, 18080 and 9988, UDP 17502 and the matches' 10042-10051 on its address
-instead, and players need Start-Client.exe --tunnel off.
+Start-Server and a Start-Client run side by side on one PC. Start-Client talks to the game on 127.0.0.21 (the
+next address up to 127.0.0.29 when that one is taken), so another project's client can run beside it. The server
+Start-Client runs for This PC listens only on 127.0.21.11 (TCP and UDP 42128, TCP 10040, its matches' UDP
+10042-10051). With tunnel = off (a developers' option) the server listens on TCP 42127, 10041, 17502, 18080 and
+9988, UDP 17502 and the matches' 10042-10051 on its address instead, and players need Start-Client.exe
+--tunnel off.
 
 
 Windows warnings
@@ -200,7 +201,7 @@ Start-Client.ini   server (the address to play on; empty: the server list), fold
                    off = one server, no launcher). Start-Client.exe <address or tag> preselects a server of
                    the list; --gateway-pin <key> with an address trusts the key its operator handed out.
 Logs: Dawngate-Data\logs (the server, and one folder per match under hosts). The game's own log is in
-%APPDATA%\DawngateData.
+%APPDATA%\DawngateData1.
 
 
 When something goes wrong
@@ -260,9 +261,10 @@ Dawngate-Data. The full list: docs/privacy.md in the project's repository.
 Removing it
 -----------
 The programs install nothing into Windows. Close the game and Start-Server.exe, then delete this folder (with
-Dawngate-Data; keep Dawngate.zip to play again later). The game also writes %APPDATA%\DawngateData,
-Documents\Dawngate and, after a crash, %LOCALAPPDATA%\CrashRpt\UnsentCrashReports\Dawngate_1.0.903.854: delete
-them too. With Discord's Join used:  reg delete HKCU\Software\Classes\discord-1561733580789514310 /f
+Dawngate-Data; keep Dawngate.zip to play again later). The game also writes %APPDATA%\DawngateData1,
+Documents\Dawngate1 and, after a crash, %LOCALAPPDATA%\CrashRpt\UnsentCrashReports\Dawngate_1.0.903.854: delete
+them too (and %APPDATA%\DawngateData and Documents\Dawngate, unless another project's client uses them).
+With Discord's Join used:  reg delete HKCU\Software\Classes\discord-1561733580789514310 /f
 Firewall answers Windows kept: Windows Security, Firewall & network protection, Allow an app through firewall.
 
 

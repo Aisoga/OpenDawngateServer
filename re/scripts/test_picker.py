@@ -45,7 +45,7 @@ COLLECTION_SYNTH_SHA = "1285191cb22c588e30ece5118dd0dccd9722fc8884035446e3676545
 # the same with a second class's tags b"MORETAGS" after them (the lobby's ready check's Part), as collection_test.go
 COLLECTION_SYNTH_TWO_SHA = "847d79f8cf761672d8e5ec55ef4ae69325502ed30e11f20bb59bcec6cc76e629"
 # the role-vim tooltip's archive zz_RoleVim.snap (its settings saying "package 1"), as collection_test.go pins it
-ROLEVIM_ARCHIVE_SHA = "ac61eb4379f20db1185f88b15b5dfc88d2294f42fa13299f3c567ea4bc25c2fd"
+ROLEVIM_ARCHIVE_SHA = "08ba414990e837447e797e3cb44a5f748129e529e2ea0efa1884b9dcd5198380"
 
 
 def sha(b):
@@ -649,9 +649,11 @@ def main(argv):
                                                                   ("ProfileModes", 2003, 2003),
                                                                   ("RoleVimTip", 2004, 2004),
                                                                   ("HudScale", 2005, 2005),
-                                                                  ("WelcomeTip", 2006, 2006)],
+                                                                  ("WelcomeTip", 2006, 2006),
+                                                                  ("PowerBoard", 2007, 2007)],
           "the collection spec's classes: CollectionItems 2000/2000, LobbyReady 2001/2001, LeaderboardRating 2002/2002, "
-          "ProfileModes 2003/2003, RoleVimTip 2004/2004, HudScale 2005/2005, WelcomeTip 2006/2006")
+          "ProfileModes 2003/2003, RoleVimTip 2004/2004, HudScale 2005/2005, WelcomeTip 2006/2006, "
+          "PowerBoard 2007/2007")
     ltags = plm.read_tags(parts[1].tags)
     lt = plm.tags_of(ltags, 0, len(ltags))
     check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags) and
@@ -711,8 +713,8 @@ def main(argv):
               for i in range(0x5E70C102, 0x5E70C10F)),
           "the role-vim class's texts: the locale step's HUD lines 0x5e70c102-0x5e70c10e, keys and English fallbacks")
     check(cs.extra[0] == (plm.ROLEVIM_SETTINGS_PATH, b"dawngate-rolevim\t1\npackage\t0\nend\n") and
-          plm.ROLEVIM_SETTINGS_ON == b"dawngate-rolevim\t1\npackage\t1\nend\n",
-          "the role-vim settings: package 0 in the front end's archive, package 1 in the step's")
+          plm.ROLEVIM_SETTINGS_ON == b"dawngate-rolevim\t1\npackage\t1\npower\t1\nend\n",
+          "the role-vim settings: package 0 in the front end's archive, package 1 and power 1 in the step's")
     rv = plm.role_vim_archive()
     check(sha(rv) == ROLEVIM_ARCHIVE_SHA and plm.ROLEVIM_ARCHIVE.lower() > os.path.basename(cs.rel).lower(),
           f"zz_RoleVim.snap as collection_test.go pins it ({len(rv)} bytes), sorting after zz_CollectionItems.snap")
@@ -757,9 +759,22 @@ def main(argv):
           "the Welcome tip opener's settings in the front end's archive: on 1 (moviepatch.WelcomeTipSettings)")
     check(b"dgWelcomeTip" in plm.read_tags(plm.SPECS["matchtype"].tags),
           "the play screen's class names the opener's marker (dgWelcomeTip)")
-    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags + wtags,
+    # every player's power level on the scoreboard: the eighth class (character and depth 2007)
+    btags = plm.read_tags(parts[7].tags)
+    bt = plm.tags_of(btags, 0, len(btags))
+    check([c for c, *_ in bt] == [39, 82, 76, 70] and bt[-1][3] == len(btags) and
+          plm._pairs(btags, bt[2][2], bt[2][3]) == [(2007, "PowerBoard")] and
+          btags[bt[3][2]:bt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2007, 2007) + b"\0" and
+          btags[bt[1][2]:bt[1][2] + 15] == b"\x01\0\0\0powerboard\0" and
+          all(s in btags for s in (b"modifier_DG_Power", b"Global.GetAbilityDescription", b"dgpower",
+                                   b"Collection/dgrolevim.json", b"maxis.Hud.Scoreboard", b"REMOVED_FROM_STAGE",
+                                   b"^HUD!0x5e70c110", patch_locale.HUD_LINES[0x5E70C110].encode())),
+          "powerboard_tags.hex: DefineSprite, DoABC, SymbolClass 2007 -> PowerBoard, PlaceObject3 at 2007")
+    check(all(w not in btags for w in (b"Socket", b"ServerChannel", b"Channel/dgchannel.json", b"ChatManager")),
+          "powerboard_tags.hex: no socket, UI channel or chat")
+    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags + wtags + btags,
           "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, the Profile's, the "
-          "role-vim tooltip's, the HUD scale's, then the Welcome tip opener's")
+          "role-vim tooltip's, the HUD scale's, the Welcome tip opener's, then the power board's")
     if game and os.environ.get("DAWNGATE_COLLECTION_GO"):
         # moviepatch's TestBuildCollection854 output and the content it was made from (<file>.content.json)
         go_out = os.environ["DAWNGATE_COLLECTION_GO"]

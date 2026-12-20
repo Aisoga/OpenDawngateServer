@@ -31,9 +31,10 @@
      BUILD.txt (commit, Go version, every file's SHA-256). The compiled classes of the server picker, the bot check box,
      the chat rooms opened by default and the After Action Review's tabs are checked to be in the SWF tags Start-Client.exe
      embeds (picker_tags.hex, matchoptions_tags.hex, chatrooms_tags.hex, aftaction_tags.hex, matchtype_tags.hex, pvplobby_tags.hex, itemshop_tags.hex,
-     collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex, roletip_tags.hex, hudscale_tags.hex, welcometip_tags.hex: the Collection's
+     collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex, roletip_tags.hex, hudscale_tags.hex, welcometip_tags.hex,
+     powerboard_tags.hex: the Collection's
      class, the lobby's ready check, the Leaderboard's Rating column, the Profile's game-type tabs, the role-vim
-     tooltip, the HUD scale and the Welcome tip's opener go into the same movie;
+     tooltip, the HUD scale, the Welcome tip's opener and the scoreboard's power levels go into the same movie;
      options_tags.hex, the Options menu's drag scroll check box; optionsmm_tags.hex, the in-match menu's pause button),
      and those in
      the built Start-Client.exe; the notices name their AGPL sources and the development-only tools (the Flex SDK compiler, FFDec), which aren't shipped.
@@ -207,6 +208,7 @@ $profileModes = Test-UiClass "the Profile's game-type tabs" 'profile_tags.hex' '
 $roleVimTip = Test-UiClass "the role-vim tooltip" 'roletip_tags.hex' 'roletip' 'RoleVimTip'
 $hudScale = Test-UiClass "the HUD scale" 'hudscale_tags.hex' 'hudscale' 'HudScale'
 $welcomeTip = Test-UiClass "the Welcome tip's opener" 'welcometip_tags.hex' 'welcometip' 'WelcomeTip'
+$powerBoard = Test-UiClass "the scoreboard's power levels" 'powerboard_tags.hex' 'powerboard' 'PowerBoard'
 $dragOption = Test-UiClass "the Options menu's drag scroll check box" 'options_tags.hex' 'options' 'DragGrabOption'
 $pauseButton = Test-UiClass "the in-match menu's pause button" 'optionsmm_tags.hex' 'options' 'PauseMenuButton'
 $tagsBytes = $picker.Bytes; $firstLine = $picker.First
@@ -341,12 +343,12 @@ function New-Notices([string]$sep, [string]$programs, [string]$contain, [string[
             $n += @('', "---- $($f.BaseName -replace '^OFL_', ''): the SIL Open Font License ----", '')
             $n += @([IO.File]::ReadAllLines($f.FullName))
         }
-        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund, the role-vim tooltip, the HUD scale and the launcher''s login ----', '',
+        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund, the role-vim tooltip, the scoreboard''s power levels, the HUD scale and the launcher''s login ----', '',
             $pickerFirst,
             "this project's own code under the GNU AGPL v3 (LICENSE.txt); their sources are client_ui/serverpicker/ServerPicker.as,",
             'client_ui/matchoptions/BotCheckbox.as, client_ui/chatrooms/AutoRooms.as, client_ui/aftaction/AfterActionTabs.as,',
             'client_ui/itemshop/ShopRefund.as, client_ui/roletip/RoleVimTip.as, client_ui/hudscale/HudScale.as,',
-            'client_ui/welcometip/WelcomeTip.as and',
+            'client_ui/powerboard/PowerBoard.as, client_ui/welcometip/WelcomeTip.as and',
             'client_ui/loginauto/LoginAuto.as in the source repository, published with the rest of the code. On the player''s PC, Start-Client adds these tags to copies of',
             'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s, the item shop''s and the front end''s movies taken',
             'from the player''s own game files; no file of the game is in this release.',

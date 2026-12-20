@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "tm_economy",
+  "title": "Test Economy",
+  "interface": 2,
+  "economy": {
+    "xp": {
+      "majorCamps": 0.7,
+      "otherCamps": 0.9,
+      "takedowns": 0.4
+    },
+    "deathTimer": {
+      "shorterBy": 6,
+      "until": 4,
+      "gone": 15
+    },
+    "baseSpeed": {
+      "bonus": 0.6,
+      "fade": 5,
+      "guardian": 3
+    },
+    "powerLevel": {
+      "vim": 150
+    },
+    "takedownVim": {
+      "base": 240,
+      "perLevelAbove": 12,
+      "perLevelBelow": 6,
+      "min": 90,
+      "max": 480,
+      "shutdown": 9
+    }
+  },
+  "items": [
+    {
+      "item": "Basic_Power",
+      "price": 450,
+      "stats": {
+        "Power": 13
+      }
+    },
+    {
+      "item": "Basic_Life",
+      "price": 450,
+      "stats": {
+        "MaxHealth": 120,
+        "HealthRegen": 6
+      }
+    },
+    {
+      "item": "Basic_Resilience",
+      "price": 450
+    },
+    {
+      "item": "Basic_Will",
+      "price": 450
+    },
+    {
+      "item": "Basic_Time",
+      "price": 450
+    },
+    {
+      "item": "Basic_Hunger",
+      "price": 450
+    },
+    {
+      "item": "Advanced_Motion",
+      "stats": {
+        "MovementSpeedPercentIncrease": 0.06
+      }
+    }
+  ]
+}

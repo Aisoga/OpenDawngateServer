@@ -104,7 +104,7 @@ type editorGame struct {
 	list       editorList                                // the front (nil: none)
 	setup      func(out io.Writer) (*setup.Setup, error) // the player copy's setup again, under the folder's lock
 	dialogMaps func() []moviepatch.Map                   // the maps folder's create-dialog entries now
-	otherGame  func() bool                               // another client holds Global\Dawngate (nil: not checked)
+	otherGame  func() bool                               // a game of an earlier start runs (OwnGameMutex; nil: not checked)
 
 	mu      sync.Mutex
 	n       int
@@ -145,7 +145,7 @@ func (e *editorGame) Test(req mapedit.TestRequest) error {
 		return errFolderServer(held)
 	}
 	if e.g == nil && e.otherGame != nil && e.otherGame() {
-		return errors.New("another Dawngate client runs on this PC (only one can run at a time): close it, then press Test again")
+		return errors.New("a game from an earlier start still runs on this PC (Start-Client runs only one at a time): close it, then press Test again")
 	}
 	e.n++
 	st := &mapedit.TestStatus{Name: fmt.Sprintf("%s-%d", req.Map, e.n), Pkg: req.Pkg, Map: req.Map, Phase: testPhaseCheck,

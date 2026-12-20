@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "items": [
+    {
+      "item": "Basic_Power",
+      "price": 450
+    },
+    {
+      "item": "Basic_Power",
+      "stats": {
+        "Power": 13
+      }
+    }
+  ]
+}

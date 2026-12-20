@@ -79,7 +79,7 @@ var allSteps = []string{"certificates", "client copy", "client exe", "client con
 
 // synthLocal is the client copy's AA_Server.package for 127.0.0.1 from the synthetic archive's Locale.package: what
 // re/scripts/patch_locale.py makes from the same file (test_ph2b.py and localepatch_test.go pin the same SHA-256).
-const synthLocal = "b9c834942249ca60889e2c474d3e70a44ff129706fb993f8227005c6b7188bab"
+const synthLocal = "49c40dc9dc7ca31ea790885495f81667149a7d29f2e7597c051a75ed9dbf826f"
 
 func localeSHA(t *testing.T, copy string) string {
 	t.Helper()
@@ -175,6 +175,13 @@ func TestServerSetupAndRerun(t *testing.T) {
 	if isFile(filepath.Join(s.HostCopy(), filepath.FromSlash(moviepatch.RoleVimArchiveRel))) {
 		t.Error("the host copy got the role-vim settings")
 	}
+	// "power 1" only beside a package that holds the scoreboard's scripts: the settings come after the package, and the
+	// front end's own default has no such line
+	if !bytes.Contains(pkg, []byte(roletip.PowerDisplay+" = nAbility.create()")) ||
+		!bytes.Contains(moviepatch.RoleVimSettings(true), []byte("\npower\t1\n")) ||
+		bytes.Contains(moviepatch.RoleVimSettings(false), []byte("power")) {
+		t.Error("the power line and the package's scripts don't go together")
+	}
 	for _, leftover := range []string{"client.partial", "client.extract", "host.partial", "host.extract"} {
 		if exists(filepath.Join(s.Root, leftover)) {
 			t.Errorf("%s left behind", leftover)
@@ -186,6 +193,34 @@ func TestServerSetupAndRerun(t *testing.T) {
 		t.Fatalf("rerun: %v", err)
 	}
 	expect(t, s2, every(OK))
+}
+
+// A package that can't be written (held open by a running game, say) leaves the player copy's old settings: never
+// "power 1" beside an older package.
+func TestRoleVimSettingsAfterThePackage(t *testing.T) {
+	s, _ := newSetup(t)
+	if err := s.Server(ServerOptions{Address: Local}); err != nil {
+		t.Fatal(err)
+	}
+	pkg := filepath.Join(s.ClientCopy(), filepath.FromSlash(roletip.PackageRel))
+	rv := filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.RoleVimArchiveRel))
+	old := []byte("the older settings")
+	if err := os.WriteFile(rv, old, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// a folder in the package's place: the write fails on every system
+	if err := os.Remove(pkg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(pkg, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := again(s).RoleVim("role vim tooltip", s.ClientCopy(), true); err == nil {
+		t.Fatal("the step passed without its package")
+	}
+	if b, _ := os.ReadFile(rv); !bytes.Equal(b, old) {
+		t.Errorf("the settings were written without the package: %q", b)
+	}
 }
 
 func TestCheckWritesNothing(t *testing.T) {

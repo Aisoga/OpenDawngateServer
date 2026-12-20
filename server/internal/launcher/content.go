@@ -83,7 +83,7 @@ func LauncherChoicePath(l setup.Layout, server string) (string, error) {
 	if !serverFolderRE.MatchString(server) || strings.Contains(server, "..") {
 		return "", fmt.Errorf("%q can't name a server's folder", server)
 	}
-	return filepath.Join(l.Root, "servers", server, LauncherFile), nil
+	return filepath.Join(serverDir(l, server), LauncherFile), nil
 }
 
 // LoadContentChoice reads a server's launcher.json: DefaultContentChoice without one; a file that doesn't read (not

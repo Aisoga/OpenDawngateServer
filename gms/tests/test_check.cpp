@@ -453,6 +453,55 @@ void Deliver(gms::GmsSession& s, gms::ConnId conn, const Bytes& m) { s.OnMessage
 
 }  // namespace
 
+// UC5: a mod's permanent stats. With both consumable slots full the client's shop sends the purchase as a consume from slot
+// 11, "no slot"; the bytes are a real client's. Both screens let it through, for such an entry from slot 11 only, and the
+// session hands it to the match.
+GMS_TEST(CheckSlotlessConsume) {
+  const Bytes bought = FromHex("c304d88a080a0b00000000ff");
+  const uint32_t entry = 0x0A088AD8, potion = gms::AssetIdOf("Consumable_Potion_HealingPotion.Item");
+  const auto consume = [&bought](uint32_t item, uint8_t slot) {
+    Bytes m = bought;
+    for (int k = 0; k < 4; ++k) m[2 + k] = static_cast<uint8_t>(item >> (8 * k));
+    m[6] = slot;
+    return m;
+  };
+  CHECK(consume(entry, 11) == bought);
+  FakeWorld w;
+  for (int slot : {9, 10}) w.inv.item[slot] = potion, w.inv.count[slot] = 5;
+  gms::check::SetLevelShopItems({entry, potion});
+  CHECK(W(bought, w) == Verdict::kInvalid);  // a game without permanent stats
+  gms::check::SetSlotlessItems({entry});
+  const auto world = [&w](const Bytes& m) {
+    return gms::check::CheckWorld(m[0], m.data() + 1, m.size() - 1, 1, w).verdict;
+  };
+  CHECK(Fmt(bought).ok() && world(bought) == Verdict::kOk);
+  CHECK(W(consume(potion, 11), w) == Verdict::kInvalid && world(consume(potion, 11)) == Verdict::kStale);
+  CHECK(W(consume(potion, 9), w) == Verdict::kOk);    // a potion from its own slot
+  CHECK(W(consume(entry, 9), w) == Verdict::kStale);  // the entry is in no slot
+  Bytes sale = bought;
+  sale[1] = gms::kItemSell;
+  CHECK(W(sale, w) == Verdict::kInvalid && world(sale) == Verdict::kStale);
+
+  Net net;
+  CheckMatch match;  // the strict check with the world, as a match host runs by default
+  match.world.inv = w.inv;
+  gms::SessionOptions so;
+  so.stopAfter = gms::kStepHello;
+  CHECK_EQ(so.check.mode, 1);
+  gms::GmsSession s(net, match, so, gms::SteadyClock::now());
+  s.OnConnected(5, "127.0.0.1|1");
+  Deliver(s, 5, FromHex("810100000000000000a2c5000000000000"));
+  Deliver(s, 5, bought);
+  CHECK_EQ(match.got.size(), size_t(1));
+  CHECK(!match.got.empty() && match.got.back() == bought);
+  CHECK_EQ(net.Count(gms::kGmsItemTransaction), 0);  // no refusal from the screen
+  Deliver(s, 5, consume(potion, 11));
+  CHECK_EQ(match.got.size(), size_t(1));
+  CHECK_EQ(s.CheckTotals().ok, uint64_t(2));
+  gms::check::SetSlotlessItems({});
+  gms::check::SetLevelShopItems({});
+}
+
 GMS_TEST(CheckInTheSession) {
   Net net;
   CheckMatch match;

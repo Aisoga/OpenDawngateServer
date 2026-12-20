@@ -44,9 +44,6 @@ const launcherTokenHeader = "X-Dawngate-Launcher"
 const launcherCSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; frame-ancestors 'none'; " +
 	"form-action 'none'; base-uri 'none'"
 
-// launcherMarker is POST /focus's answer: a second Start-Client knows the first one by it.
-const launcherMarker = "OpenDawngate launcher"
-
 // launcherBodyMax bounds a call's body.
 const launcherBodyMax = 16 << 10
 
@@ -370,7 +367,8 @@ func (p *launcherPage) api(w http.ResponseWriter, r *http.Request) {
 
 // serveLauncherPage listens on addr (a loopback address) and serves the page until the returned stop. A port in use
 // by another program falls back to a free one on the same address (port 0: the page's origin, and so Edge's storage
-// for it, differs for that run). A running launcher of Start-Client's own is found before (focusRunningLauncher).
+// for it, differs for that run). A running launcher of Start-Client's own is found before (focusRunningLauncher,
+// asked only while OwnRunMutex is held).
 func serveLauncherPage(addr string, mk func(host string) *launcherPage) (*launcherPage, func(), error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {

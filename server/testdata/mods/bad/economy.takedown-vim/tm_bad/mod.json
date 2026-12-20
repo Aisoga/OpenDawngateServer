@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "economy": {
+    "takedownVim": {
+      "base": 240,
+      "perLevelAbove": 12,
+      "perLevelBelow": 6,
+      "min": 90,
+      "max": 480,
+      "shutdown": 9
+    }
+  }
+}

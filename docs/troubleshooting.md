@@ -39,8 +39,14 @@ The server on your PC couldn't be set up or started. The launcher shows why, and
 **"The server on this PC is still being set up"**
 Its first setup took longer than the login waits (50 seconds), on a slow disk for example. It goes on: wait until the server list says *online*, then log in again.
 
-**The game closes right away**
-Only one Dawngate client can run at a time. Close the other one, including any that's still open from an earlier session.
+**"Start-Client is already running", or "The game is already running"**
+`Start-Client.exe` and its game run only once at a time, the map editor included, from whichever folder. Close the other one, including any that's still open from an earlier session. Another project's Dawngate client doesn't count: it can stay open ([Playing beside another Dawngate client](playing.md#playing-beside-another-dawngate-client)).
+
+**"The game's ports can't be used on any address from 127.0.0.21 to 127.0.0.29"**
+`Start-Client.exe` talks to the game on an address of its own inside your PC and takes the next one when another program uses it. This message means that none of them works, and it names the port in the way. Usually Windows keeps that port for itself (Hyper-V, WSL or Docker reserve ranges of ports): restart the PC, then start `Start-Client.exe` again.
+
+**"Could not create the Graphics Device"**
+Usually another game is running in full-screen mode and keeps the display for itself. Set that game to a window or a borderless window in its options, or close it, then start this one again.
 
 **The launcher opens in the browser, or in an Edge window with a title bar**
 The launcher's own window uses the WebView2 runtime, a part of Windows 10 and 11. On a PC without it the same page opens in Microsoft Edge or your default browser and works the same. To get the window, install Microsoft's *Evergreen WebView2 Runtime* (<https://developer.microsoft.com/microsoft-edge/webview2/>) and start `Start-Client.exe` again.
@@ -200,7 +206,7 @@ In big fights the frame rate drops while the server and your connection are fine
 In a match the game ignores it. Leave the match from the gear menu above the minimap, then close the game.
 
 **Messages in the game's log**
-`%APPDATA%\DawngateData\Application.log` contains many asserts. Most are harmless and come from the game itself, for example `GameSimulator.cpp` 7412 in every match.
+`%APPDATA%\DawngateData1\Application.log` contains many asserts. Most are harmless and come from the game itself, for example `GameSimulator.cpp` 7412 in every match.
 
 ## Playing over a network
 
@@ -235,8 +241,8 @@ While `Start-Server.exe` runs in the same folder, This PC is that server, and th
 **"The map editor plays your map on This PC ... which needs the server picker"**
 Your `Start-Client.ini` sets a `server`, `picker = off` or `tunnel = off`. *Test* plays on This PC, which only the login screen's server list has: leave `server =` empty and set `picker = auto` and `tunnel = auto`.
 
-**"another Dawngate client runs on this PC"**
-Only one game runs at a time. Close the other game (or the other `Start-Client.exe`), then start the editor again, or press *Test* again.
+**"a game from an earlier start still runs on this PC"**
+`Start-Client.exe` runs only one game at a time. Close that game, then press *Test* again.
 
 **A map doesn't build**
 - In the editor, *Test Map* checks the saved map first: a map that fails the check doesn't start, View > Messages shows its first error and Map > Check lists them all, each with the place in the map it concerns. Fix them and *Save*. `editor\docs\making-maps.md` explains every rule and what to do about it.
@@ -303,7 +309,7 @@ The server offers skins or maps your game doesn't have yet, or has in another ve
 Its start-up log has `WARNING: skin delivery: <name> isn't handed out: <why>`: for example a package bigger than `--serve-skins-max-mb`, more than 32 skins, a delivered package, or a package changed since the setup (start the server again). `skin delivery: hands out none: …` means the match hosts' copy has no record of its skins: start `Start-Server.exe` again so that its setup makes it.
 
 **The Collection's new skin cards have no picture**
-The first start after the skins changed rebuilds the game's picture cache (`Documents\Dawngate\portraits.snap`), about half a minute after the game starts. Close the Collection and open it again after that.
+The first start after the skins changed rebuilds the game's picture cache (`Documents\Dawngate1\portraits.snap`), about half a minute after the game starts. Close the Collection and open it again after that.
 
 ## Mods
 
@@ -368,7 +374,7 @@ The match host that would run the game comes from an older release than the serv
 Please include:
 
 - what you did and what happened, with the time;
-- the game's log, `%APPDATA%\DawngateData\Application.log`;
+- the game's log, `%APPDATA%\DawngateData1\Application.log`;
 - for a problem in a match, the match's folder from `Dawngate-Data\logs\hosts\`, if you run the server.
 
 Logs contain login names and addresses. Remove what you don't want to share.

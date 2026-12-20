@@ -154,7 +154,8 @@ func RunClient(args []string, o IO) int {
 	tunnelFlag := fs.String("tunnel", "", "the encrypted tunnel: auto or on (every server; the default), off (a server whose Start-Server.ini has tunnel = off)")
 	gwPortFlag := fs.String("gateway-port", "", "the server's tunnel port (default 42128)")
 	gwPinFlag := fs.String("gateway-pin", "", "the server's tunnel key (64 hex digits), when its operator handed it out (no question)")
-	tunnelAddr := fs.String("tunnel-address", DefaultTunnelAddress, "the loopback address the tunnel listens on and the game connects to (tests)")
+	tunnelAddr := fs.String("tunnel-address", "", "the address on this PC the tunnel listens on and the game connects to (default: the first of "+
+		OwnTunnelAddresses[0]+" to "+OwnTunnelAddresses[len(OwnTunnelAddresses)-1]+" whose ports are free)")
 	pickerFlag := fs.String("picker", "", "the server picker on the login screen (the list in "+`Dawngate-Data\servers\`+BookmarksFile+
 		"): auto (the default) whenever the tunnel is used, on always (needs the tunnel), off plays on one server")
 	lane := fs.String("test-lane", "", `test hook: one letter X; the game copy gets per-user folders of its own (%APPDATA%\DawngateDataX, `+
@@ -209,32 +210,55 @@ func RunClient(args []string, o IO) int {
 		}
 		fmt.Fprintf(o.Out, "  editor   the map editor (its page %s)\n", ed.pages)
 	}
+	var focus func() bool // a second start while the launcher runs brings its window forward
 	if !ed.on && !*check && !*setupOnly {
-		// a second start while the launcher runs brings its window forward
 		pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
-		if on, err := launcherSetting(*launcherFlag, pre, *nonInteractive); err == nil && on && focusRunningLauncher(*launcherAddr) {
-			fmt.Fprintln(o.Out, "The launcher runs already: its window is brought forward.")
-			return 0
+		if on, err := launcherSetting(*launcherFlag, pre, *nonInteractive); err == nil && on {
+			focus = func() bool { return focusRunningLauncher(*launcherAddr) }
 		}
 	}
-	if *lane == "" && !*check && clientRunning() {
-		// a second Start-Client (e.g. Discord starting it for a Join while the game runs) changes nothing: the running
-		// one keeps the server list in memory and would write over what this one wrote
-		const text = "A Dawngate client is already running (only one can run at a time): close it, then start " +
-			"Start-Client.exe again. A Join from Discord goes to the running game while its Discord status is on."
-		pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
-		srv, _ := ReadConfig(filepath.Join(o.ExeDir, ServerConfigName))
-		if !launcherPageWanted(*launcherFlag, pre, srv, *nonInteractive, ed.on || *setupOnly, *pickerFlag, *tunnelFlag) {
-			return o.fail(text)
+	focused := func() int {
+		fmt.Fprintln(o.Out, "The launcher runs already: its window is brought forward.")
+		return 0
+	}
+	// another project's launcher may have the page's port: asked only when a Start-Client runs (a test lane's has no lock)
+	if focus != nil && (*lane != "" || startClientRunning()) && focus() {
+		return focused()
+	}
+	if *lane == "" && !*check {
+		// refuse ends a start that would work on the files another Start-Client or its game uses
+		refuse := func(text string) int {
+			pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
+			srv, _ := ReadConfig(filepath.Join(o.ExeDir, ServerConfigName))
+			if !launcherPageWanted(*launcherFlag, pre, srv, *nonInteractive, ed.on || *setupOnly, *pickerFlag, *tunnelFlag) {
+				return o.fail("%s", text)
+			}
+			// the launcher's start: its window says so (no console shows there)
+			fmt.Fprintln(o.Out, "\n"+text)
+			interrupt := make(chan os.Signal, 1)
+			notifyInterrupt(interrupt)
+			defer stopInterrupt(interrupt)
+			root := Resolve(o.ExeDir, clientFolder(pre, srv))
+			return launcherFirstStart(firstConfig{o: o, root: root, addr: *launcherAddr, urlFile: *launcherURLFile,
+				window: !*nonInteractive, profile: filepath.Join(root, "launcher", "edge"), quit: interrupt, blocked: text}).code
 		}
-		// the launcher's start: its window says so (no console shows there)
-		fmt.Fprintln(o.Out, "\n"+text)
-		interrupt := make(chan os.Signal, 1)
-		notifyInterrupt(interrupt)
-		defer stopInterrupt(interrupt)
-		root := Resolve(o.ExeDir, clientFolder(pre, srv))
-		return launcherFirstStart(firstConfig{o: o, root: root, addr: *launcherAddr, urlFile: *launcherURLFile,
-			window: !*nonInteractive, profile: filepath.Join(root, "launcher", "edge"), quit: interrupt, blocked: text}).code
+		if clientRunning() {
+			// a second Start-Client (e.g. Discord starting it for a Join while the game runs) changes nothing: the running
+			// one keeps the server list in memory and would write over what this one wrote
+			return refuse("The game is already running (Start-Client runs only one at a time): close it, then start " +
+				"Start-Client.exe again. A Join from Discord goes to the running game while its Discord status is on.")
+		}
+		if !*setupOnly { // the lock is held until Start-Client ends; another project's client doesn't hold it
+			release, forward, err := takeRun(focus)
+			if forward {
+				return focused()
+			}
+			if err != nil {
+				return refuse("Start-Client is already running (only one can run at a time): close it or its map editor, " +
+					"then start Start-Client.exe again.")
+			}
+			defer release()
+		}
 	}
 
 	clientIni := filepath.Join(o.ExeDir, ClientConfigName)
@@ -411,10 +435,21 @@ func RunClient(args []string, o IO) int {
 	if tunnelled {
 		// the game talks to the tunnel on this PC; the tunnel's key is pinned (confirmed once), the redirector's
 		// certificates are this PC's own (no server CA needed)
-		if ip := net.ParseIP(*tunnelAddr).To4(); ip == nil || !ip.IsLoopback() {
-			return o.fail("--tunnel-address %s: a loopback address such as 127.0.0.1", *tunnelAddr)
+		switch {
+		case *tunnelAddr != "":
+			if ip := net.ParseIP(*tunnelAddr).To4(); ip == nil || !ip.IsLoopback() {
+				return o.fail("--tunnel-address %s: a loopback address such as %s", *tunnelAddr, OwnTunnelAddresses[0])
+			}
+			patchFor = *tunnelAddr
+		case *lane != "":
+			patchFor = DefaultTunnelAddress
+		default:
+			addrs := tunnelAddresses()
+			if patchFor, err = chooseTunnelAddress(l.ClientCopy(), addrs, *check || *setupOnly, frontPortsFree); err != nil {
+				return o.fail("%v", errNoTunnelAddress(addrs, err))
+			}
+			fmt.Fprintf(o.Out, "  address  the game connects to %s on this PC\n", patchFor)
 		}
-		patchFor = *tunnelAddr
 		ownAddrs, ownPin, ownKey := ownServerKey(scfg, o.ExeDir, l) // this PC's Start-Server in the same folder
 		if picker {
 			bookmarks = choice.bm
@@ -542,7 +577,7 @@ func RunClient(args []string, o IO) int {
 	keepContent := launcherOn || launcherCopy
 	newSetup := func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error) {
 		s := &setup.Setup{Layout: l, Out: out, FindZip: findZip, Manifest: manifest, WebDomain: webDomain,
-			DataSuffix: *lane, Picker: picker && !launcherOn && !launcherCopy, LoginAuto: picker && (launcherOn || launcherCopy), Maps: MapsDir(o.ExeDir),
+			DataSuffix: firstNonEmpty(*lane, OwnDataSuffix), CarrySettings: *lane == "", Picker: picker && !launcherOn && !launcherCopy, LoginAuto: picker && (launcherOn || launcherCopy), Maps: MapsDir(o.ExeDir),
 			SkipFailedMaps: skipFailedMaps, KeepContent: keepContent}
 		var dir string
 		var sel *skinset.Selection
@@ -593,11 +628,11 @@ func RunClient(args []string, o IO) int {
 			return o.fail("%v", err)
 		}
 	}
-	if *lane == "" && clientRunning() && !*check { // a test lane's game runs beside the others (-multipleInstances)
+	if *lane == "" && clientRunning() && !*check { // started meanwhile (a test lane's game runs beside the others)
 		if release != nil {
 			release()
 		}
-		return o.fail("A Dawngate client is already running (only one can run at a time): close it, then start " +
+		return o.fail("The game is already running (Start-Client runs only one at a time): close it, then start " +
 			"Start-Client.exe again.")
 	}
 	if early != nil && launcherBeforeSetup != nil {
@@ -706,9 +741,9 @@ func RunClient(args []string, o IO) int {
 		}
 		defer stop()
 	}
-	gameArgs := ""
+	gameMutex := OwnGameMutex
 	if *lane != "" {
-		gameArgs = "-multipleInstances"
+		gameMutex = ""
 	}
 	if ed.on {
 		exe, err := os.Executable()
@@ -717,7 +752,7 @@ func RunClient(args []string, o IO) int {
 		}
 		game := &editorGame{out: o.Out, park: *park, foreground: ForegroundWindow, pc: pc, list: joinFront,
 			start: func() (gameProcess, error) {
-				g, err := StartGame(l.ClientCopy(), StartOptions{Args: gameArgs, NoActivate: *park})
+				g, err := StartGame(l.ClientCopy(), StartOptions{Args: gameArgs, Mutex: gameMutex, NoActivate: *park})
 				if err != nil {
 					return nil, err
 				}
@@ -780,11 +815,11 @@ func RunClient(args []string, o IO) int {
 			profile: filepath.Join(l.Root, "launcher", "edge"), front: joinFront, selected: launcherSelected(bookmarks, preselect),
 			art: newLauncherArt(filepath.Join(l.Root, "launcher", "art"), l.ClientCopy(), SkinsDir(o.ExeDir)).withMods(ModsDir(o.ExeDir)),
 			game: launcherPlayGame(launcherPlaySetup{o: o, l: l, newSetup: newSetup, findZip: pc.findZip, patchFor: patchFor, ca: ca,
-				bookmarks: bookmarks, md: md, sd: sd, mo: mo, log: flog.log, front: joinFront, park: *park, gameArgs: gameArgs,
+				bookmarks: bookmarks, md: md, sd: sd, mo: mo, log: flog.log, front: joinFront, park: *park, gameMutex: gameMutex,
 				presence: presence, checkOther: *lane == "", browser: !*nonInteractive, coverOff: *coverOff, coverNotes: *coverNotes}),
 			quit: interrupt})
 	}
-	return play(o, l, *park, gameArgs, presence)
+	return play(o, l, *park, gameMutex, presence)
 }
 
 // pageFailText is a failure's console text as the launcher's page shows it: one paragraph (a list's lines joined by
@@ -830,8 +865,7 @@ func ownServerDomain(scfg Config, exeDir, root, server string) string {
 // server on a loopback address.
 var remoteServer = func(address string) bool { return !net.ParseIP(address).IsLoopback() }
 
-// clientRunning is ClientRunning (the game's Global\Dawngate mutex); the tests replace it, since a test lane's client on
-// this PC holds that mutex too.
+// clientRunning is ClientRunning (a game Start-Client started runs); the tests replace it, since one may run on this PC.
 var clientRunning = ClientRunning
 
 // parseInterspersed parses flags before and after the arguments that aren't flags (Start-Client.exe <address>
@@ -941,9 +975,9 @@ func remoteCA(o IO, in *bufio.Reader, l setup.Layout, server, caFile string, tru
 
 // play starts the game and waits for it; Ctrl+C or closing the window closes the game. presence (nil: none) starts
 // the Discord status for the game's process; the function it returns clears it when the game has ended.
-func play(o IO, l setup.Layout, park bool, args string, presence func(pid int) func()) int {
+func play(o IO, l setup.Layout, park bool, mutex string, presence func(pid int) func()) int {
 	prev := ForegroundWindow() // the test hook gives the foreground back to it (Park)
-	g, err := StartGame(l.ClientCopy(), StartOptions{Args: args, NoActivate: park})
+	g, err := StartGame(l.ClientCopy(), StartOptions{Args: gameArgs, Mutex: mutex, NoActivate: park})
 	if err != nil {
 		return o.fail("The game didn't start: %v", err)
 	}

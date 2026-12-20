@@ -21,9 +21,10 @@ namespace rolevim {
 
 // [host] role_vim_tip (1), read at the first call.
 bool Enabled();
-// The carriers' static GUIDs while Enabled (the owner-only routing), else none.
+// Every carrier's static GUID for the owner-only routing: the role-vim ones while Enabled, and the power board's
+// (powerboard.h).
 std::vector<std::uint32_t> OwnerOnlyGuids();
-// The player mask (one bit, the seat) of the creature `carrier` the step gave carriers; 0 for any other object.
+// The player mask (one bit, the seat) of the creature `carrier` either step gave carriers; 0 for any other object.
 std::uint16_t OwnerBitsOf(std::uint32_t carrier);
 // A ModifierCreated's body as the host drains it: a Tactician's marker is counted (matchstats::gold::OnTacticianHit).
 void OnModifierCreated(const std::uint8_t* body, std::size_t n);

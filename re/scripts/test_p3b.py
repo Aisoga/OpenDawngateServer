@@ -81,7 +81,7 @@ import halloween  # noqa: E402
 MM_ARCHIVE = "zz_MM_Map_v3.snap"
 # ROLETIP3: the role-vim tooltip's scripts, the same bytes in every copy (server/internal/setup/roletip's PackageSHA256)
 ROLEVIM_PACKAGE = "DG_RoleVim.package"
-ROLEVIM_PACKAGE_SHA256 = "b3c9decce396d4b785ff00a5295f5045a42e2b2620546a190402814ec88965af"
+ROLEVIM_PACKAGE_SHA256 = "40da623460f83da692f2dcef9485dc682f273cd504826ba06e9471af7b96d3c3"
 # RULES0b: the match rules' ClientFeedbackDefs, which the Go setup adds to zz_BotProfiles.snap (botprofiles.RulesFeedback)
 RULES_FEEDBACK_FILES = ("AssetData/Binary/Rules_ShopClosed.ClientFeedbackDef.bin",
                         "AssetData/Binary/Rules_ItemNotAllowed.ClientFeedbackDef.bin",
@@ -157,7 +157,7 @@ def main(argv):
                     "(LAUNCH1, LAUNCH4b): patched as in picker mode, with the login's cover instead of the picker's movie")
     ap.add_argument("--tunnel-address", help="with --picker: the tunnel address the client copy is patched for "
                     "(Start-Client --tunnel-address; default --address)")
-    ap.add_argument("--data-suffix", help="the client copy's per-user folder letter (Start-Client --test-lane X)")
+    ap.add_argument("--data-suffix", help="the client copy's per-user folder letter (Start-Client --test-lane X; 1 for a player's copy)")
     a = ap.parse_args(argv[1:])
     tunnel_set = a.picker or a.launcher
     if not sys.flags.isolated:

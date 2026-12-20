@@ -10,13 +10,14 @@
 #include <string>
 
 #include "bots.h"
+#include "carriers.h"
 #include "core/stats/gold.h"
 #include "core/stats/rolevim.h"
 #include "game.h"
 #include "host/host.h"
 #include "log.h"
 #include "matchstats_gold.h"
-#include "passives.h"
+#include "powerboard.h"
 
 using namespace game;
 namespace st = gms::stats;
@@ -31,7 +32,8 @@ bool g_off;           // a carrier's script is missing, or the end has passed
 bool g_ready;         // the statics and the Tactician's vim are read
 void* g_static[rv::kSlots];
 double g_vim[3] = {st::kTacticianHitVim, st::kTacticianHitVim, st::kTacticianHitVim};  // [hit]: None, Ranged, Melee
-unsigned g_exceptions, g_logged, g_runs, g_runFailures;
+carriers::Faults g_faults = {"role vim (ROLETIP)"};
+unsigned g_logged, g_runs, g_runFailures;
 
 struct Seat {
   bool used = false;
@@ -44,47 +46,11 @@ Seat g_seats[st::kSeats];
 rv::ChangeFilter g_filter;
 std::map<std::uint32_t, int> g_carrierSeat;  // creature -> seat
 
-DWORD SehNote(EXCEPTION_POINTERS* ep, const char* what) {
-  if (++g_exceptions <= 20)
-    Log("EXCEPTION in role vim (ROLETIP) (%s): code %08lX at %08lX", what, ep->ExceptionRecord->ExceptionCode,
-        reinterpret_cast<DWORD>(ep->ExceptionRecord->ExceptionAddress));
-  return EXCEPTION_EXECUTE_HANDLER;
-}
-
-// A Lua chunk on the server's lua_State under lua_pcall; its string result (or the error) in `out`.
-bool SehRunLua(void* sim, const char* chunk, unsigned size, const char* name, char* out, unsigned cap) {
-  __try {
-    out[0] = 0;
-    void* L = Field<void*>(static_cast<char*>(sim) + sim::kLua, luasim::kLuaState);
-    const int top = LuaGetTop(L);
-    int rc = LuaLoadBuffer(L, chunk, size, name);
-    if (rc == 0) rc = LuaPcall(L, 0, 1, 0);
-    const char* s = LuaToString(L, -1, nullptr);
-    if (s) {
-      unsigned k = 0;
-      for (; s[k] && k + 1 < cap; ++k) out[k] = s[k];
-      out[k] = 0;
-    }
-    LuaSetTop(L, top);
-    return rc == 0;
-  } __except (SehNote(GetExceptionInformation(), "RunLua")) {
-    return false;
-  }
-}
-
-void* SehStatic(std::uint32_t guid) {
-  __try {
-    return FindStaticAbility(guid);
-  } __except (SehNote(GetExceptionInformation(), "FindStaticAbility")) {
-    return nullptr;
-  }
-}
-
 // The carriers' statics (all four, or the step goes off) and the Tactician's rangedVim / meleeVim from its script.
 void Prepare(void* sim) {
   g_ready = true;
   for (int i = 0; i < rv::kSlots; ++i) {
-    g_static[i] = SehStatic(rv::kSlotGuids[i]);
+    g_static[i] = carriers::Static(rv::kSlotGuids[i], g_faults);
     if (!g_static[i]) {
       g_off = true;
       Log("role vim (ROLETIP): the script %s (%08X) is not in the host's serverdata; the role-vim tooltip's carriers "
@@ -98,7 +64,7 @@ void Prepare(void* sim) {
       "if type(t) ~= 'table' then return 'none' end "
       "return tostring(t.rangedVim) .. ' ' .. tostring(t.meleeVim)";
   char out[128];
-  const bool ok = SehRunLua(sim, kRead, sizeof kRead - 1, "dgsim role vim (read)", out, sizeof out);
+  const bool ok = carriers::RunLua(sim, kRead, sizeof kRead - 1, "dgsim role vim (read)", out, sizeof out, g_faults);
   double ranged = 0.0, melee = 0.0;
   if (ok && std::sscanf(out, "%lf %lf", &ranged, &melee) == 2 && ranged > 0.0 && melee > 0.0) {
     g_vim[static_cast<int>(st::TacticianHit::Ranged)] = ranged;
@@ -126,41 +92,19 @@ SeatFacts SehSeat(void* sim, int seat) {
     f.role = Field<unsigned char>(p, player::kRole);
     f.creature = Field<std::uint32_t>(p, player::kCurrentCreature);
     if (f.creature && !GetObjectById(f.creature)) f.creature = 0;
-  } __except (SehNote(GetExceptionInformation(), "the seat")) {
+  } __except (carriers::Note(g_faults, GetExceptionInformation(), "the seat")) {
   }
   return f;
 }
 
-// The slots (a bit each) whose carrier the creature lacks; ~0u on an exception.
-unsigned SehMissing(std::uint32_t creature) {
-  __try {
-    void* c = GetObjectById(creature);
-    if (!c) return ~0u;
-    unsigned mask = 0;
-    for (int i = 0; i < rv::kSlots; ++i)
-      if (!passives::CreatureHasLiveInstance(c, g_static[i])) mask |= 1u << i;
-    return mask;
-  } __except (SehNote(GetExceptionInformation(), "the carriers")) {
-    return ~0u;
-  }
-}
-
-std::uint32_t SehActivate(std::uint32_t guid, std::uint32_t creature) {
-  __try {
-    return ActivateFromDefinition(guid, creature, creature, 0, 1, 0.f, 0.f, 0.f, 0);
-  } __except (SehNote(GetExceptionInformation(), "ActivateFromDefinition")) {
-    return 0;
-  }
-}
-
 // The seat's carriers: every missing one activated. False if one couldn't be (the seat waits for the next second).
 bool EnsureCarriers(int seat, Seat& s, double t) {
-  const unsigned missing = SehMissing(s.creature);
+  const unsigned missing = carriers::Missing(s.creature, g_static, rv::kSlots, g_faults);
   if (missing == ~0u) return false;
   bool ok = true;
   for (int i = 0; i < rv::kSlots; ++i) {
     if (!((missing >> i) & 1u)) continue;
-    const std::uint32_t inst = SehActivate(rv::kSlotGuids[i], s.creature);
+    const std::uint32_t inst = carriers::Activate(rv::kSlotGuids[i], s.creature, g_faults);
     if (!inst) {
       ok = false;
       if (++s.activateFailed <= 5)
@@ -191,13 +135,14 @@ bool Enabled() {
 }
 
 std::vector<std::uint32_t> OwnerOnlyGuids() {
-  if (!Enabled()) return {};
-  return std::vector<std::uint32_t>(rv::kSlotGuids, rv::kSlotGuids + rv::kSlots);
+  std::vector<std::uint32_t> guids = powerboard::Guids();
+  if (Enabled()) guids.insert(guids.end(), rv::kSlotGuids, rv::kSlotGuids + rv::kSlots);
+  return guids;
 }
 
 std::uint16_t OwnerBitsOf(std::uint32_t carrier) {
   const auto it = g_carrierSeat.find(carrier);
-  return it != g_carrierSeat.end() ? static_cast<std::uint16_t>(1u << it->second) : static_cast<std::uint16_t>(0);
+  return it != g_carrierSeat.end() ? static_cast<std::uint16_t>(1u << it->second) : powerboard::OwnerBitsOf(carrier);
 }
 
 void OnModifierCreated(const std::uint8_t* body, std::size_t n) {
@@ -232,7 +177,8 @@ void EverySecond(void* sim, double t) {
   if (updates.empty()) return;
   const std::string chunk = rv::SetStacksChunk(updates);
   char out[512];
-  const bool ok = SehRunLua(sim, chunk.c_str(), static_cast<unsigned>(chunk.size()), "dgsim role vim", out, sizeof out);
+  const bool ok = carriers::RunLua(sim, chunk.c_str(), static_cast<unsigned>(chunk.size()), "dgsim role vim", out,
+                                   sizeof out, g_faults);
   ++g_runs;
   const unsigned set = ok ? rv::SeatsSet(out) : 0u;
   if (!ok) ++g_runFailures;
@@ -278,7 +224,7 @@ void AtMatchEnd() {
   }
   Log("role vim (ROLETIP): the end: %d seat(s) with carriers%s; %u chunk run(s), %u failed, exceptions %u", seats,
       !g_ready ? " (never started)" : wasOff ? " (off: a carrier's script is missing)" : "", g_runs,
-      g_runFailures, g_exceptions);
+      g_runFailures, g_faults.count);
 }
 
 }  // namespace rolevim

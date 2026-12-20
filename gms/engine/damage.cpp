@@ -14,6 +14,7 @@
 #include "core/damage/rules.h"
 #include "core/damage/snapshot_ids.h"
 #include "death.h"
+#include "economy.h"
 #include "game.h"
 #include "hook.h"
 #include "log.h"
@@ -491,6 +492,8 @@ bool Core(void* target, void* snapshot, float damage, float coef, unsigned lo, u
     playerIdx = Field<unsigned char>(snapshot, snap::kCreditPlayerIndex);
     if (playerIdx == 0xFF) playerIdx = Field<unsigned char>(snapshot, snap::kPlayerIndex);
   }
+  // a mod's economy: a Guardian's fight, also a hit its immunity refuses
+  if (economy::Active()) economy::OnHit(attackerId, targetId, team == Field<unsigned char>(target, gobj::kTeam));
   // 1. Immune (46) [assumed]: no damage, combat event 0x80
   if (SehAttr(target, attr::kImmune) > 0.f) {
     ++g_st.immune;
@@ -613,6 +616,11 @@ bool Core(void* target, void* snapshot, float damage, float coef, unsigned lo, u
   // D9: a capturer's damage pauses its capture; since D9c only an enemy player's hit (the attacker player-controlled or
   // a player's pet, the damage tracker's "player damage"), not a worker's, minion's, creep's or structure's
   if (dealt > 0.f) wells::OnDamaged(target, attacker, dealt);
+  // a mod's economy: damage taken ends a shaper's base speed, also what a shield absorbed; not a health cost (no
+  // snapshot), a self-inflicted hit or a teammate's
+  if (economy::Active() && snapshot && (dealt > 0.f || t.absorbed > 0.f) && !(lo & dmg::kIsSelfInflicted) &&
+      attackerId != targetId && team != Field<unsigned char>(target, gobj::kTeam))
+    economy::OnDamaged(target);
   if (dmg::FiresDamageEvents(lo)) {
     const unsigned rangeSnapshot = SehBasicRangeSnapshot(snapshot, attacker, lo);
     SehFireEvents(targetId, attackerId, team, playerIdx, dealt, lo, hi, creditGuid, eventInstance, damage, coef,

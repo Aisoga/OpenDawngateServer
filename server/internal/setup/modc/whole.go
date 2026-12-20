@@ -16,6 +16,9 @@ import (
 var BuildRules = []Rule{
 	{RuleShapersUnknown, "an edit names a shaper the copy doesn't have (an error: the mod is left out)"},
 	{RuleSkinsUnbuilt, "a warning: this version doesn't build a mod's bundled skins (they are left out)"},
+	{RuleItemsUnknown, "an item the copy has no stat item for, or a stat the item lacks in the game (an error: the mod is left out)"},
+	{RuleItemsPriceTree, "a component costs more than an item built from it, with the mod's and the game's prices (an error: the mod is left out)"},
+	{RuleItemsPriceStep, "a warning: stat item prices of the game that are no multiples of the mod's vim per power level"},
 	{RuleExceptionUnused, "a warning: an exception settles nothing (a keep on a table the rule leaves, or a script no shaper starts)"},
 	{RuleExceptionUnknown, "a warning: an exception names no script of the game, or no number table of its script"},
 	{RuleOutsideReference, "a warning: a script no shaper starts names a script with a variant (it keeps naming the base)"},
@@ -37,11 +40,11 @@ var BuildRules = []Rule{
 }
 
 // NeedsScripts says whether a mod's whole build needs the copy's game scripts (OpenGameScripts): it has an
-// abilities block.
-func NeedsScripts(m *Mod) bool { return m != nil && m.Abilities != nil }
+// abilities block, or permanent stats, whose scripts' names the game must not hold.
+func NeedsScripts(m *Mod) bool { return m != nil && (m.Abilities != nil || m.permanent() != nil) }
 
 // errNoScripts is BuildMod's answer to a mod with an abilities block and no game scripts.
-var errNoScripts = errors.New("modc: the mod has an abilities block and the build was given no game scripts (OpenGameScripts)")
+var errNoScripts = errors.New("modc: the mod has an abilities block or permanent stats and the build was given no game scripts (OpenGameScripts)")
 
 // BuildMod is one mod's whole build on one copy: the one entry point through which every machine builds a mod (the
 // setup's install on a player's and a match host's copy, the lanes' mapsetup, MOD6's verifier), so a client and
@@ -53,7 +56,9 @@ var errNoScripts = errors.New("modc: the mod has an abilities block and the buil
 // package and the manifest lists it. The scripts' findings (abilities.exception-unused, abilities.exception-unknown,
 // abilities.outside-reference) follow Build's in Built.Findings. ServerData.package joins Built.Reads.
 //
-// A mod without an abilities block is Build with no options, byte for byte (gs is not read and may be nil; sb is
+// A mod with permanent stats has its scripts' names checked against the game's (checkPermanent); their package is Build's.
+//
+// A mod with neither is Build with no options, byte for byte (gs is not read and may be nil; sb is
 // nil). err is a fault of the copy's files or of this code, as Build's and GameScripts.Build's.
 func BuildMod(m *Mod, g *Game, gs *GameScripts) (built *Built, sb *ScriptBuild, err error) {
 	if !NeedsScripts(m) {
@@ -65,6 +70,12 @@ func BuildMod(m *Mod, g *Game, gs *GameScripts) (built *Built, sb *ScriptBuild, 
 	}
 	if sb, err = gs.Build(m); err != nil {
 		if f, ok := asFault(err); ok { // MODFIX2: the mod's content: its finding, no build
+			return failedBuild(m, nil, Counts{}, f), nil, nil
+		}
+		return nil, nil, err
+	}
+	if err = gs.checkPermanent(m); err != nil {
+		if f, ok := asFault(err); ok {
 			return failedBuild(m, nil, Counts{}, f), nil, nil
 		}
 		return nil, nil, err

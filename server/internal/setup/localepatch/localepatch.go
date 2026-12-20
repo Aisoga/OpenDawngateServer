@@ -65,7 +65,8 @@ var OptionsLines = map[uint32]string{
 // label for a purchase that can be undone, the line above it and the tooltip's line; the class puts the price in for
 // ~price~, as the shop's own "Sell for ~price~ vim?" (0x0B5A6F63). From 0x5E70C101 the role icon's vim tooltip: the
 // text of roletip's modifier_DG_RoleVim, whose tokens are its four carriers' stacks (the HUD class reads the
-// numbers), then the class's own lines: the total per role (1 Gladiator ... 4 Predator) and the role's parts.
+// numbers), then the class's own lines: the total per role (1 Gladiator ... 4 Predator) and the role's parts. Then the
+// scoreboard's power levels: the text of modifier_DG_Power, read the same way, and the column icon's tooltip.
 var HUDLines = map[uint32]string{
 	0x5E70C001: "Refund",
 	0x5E70C002: "Refund for ~price~ vim?",
@@ -86,6 +87,20 @@ var HUDLines = map[uint32]string{
 	0x5E70C10C: "Kills",
 	0x5E70C10D: "Assists",
 	0x5E70C10E: "Spirit well workers",
+	0x5E70C10F: "dgpower ~t~ ~p0~ ~p1~ ~p2~ ~p3~ ~p4~ ~p5~ ~p6~ ~p7~ ~p8~ ~p9~",
+	0x5E70C110: "Power Level",
+	// a mod's permanent stats (modc/permanent.go): the shop entries' description, the buff bar icon's name and tooltip
+	// (its tokens are the six counts) and a full count there, then the entries' names in the Basic items' order
+	0x5E70C121: "Needs six Legendary items.<br>The stats last for the rest of the match, even after death. They can't be sold.",
+	0x5E70C122: "Permanent Stats",
+	0x5E70C123: "Life ~permLife~<br>Resilience ~permResilience~<br>Will ~permWill~<br>Power ~permPower~<br>Time ~permTime~<br>Hunger ~permHunger~",
+	0x5E70C124: "2047+",
+	0x5E70C131: "Extra Life",
+	0x5E70C132: "Extra Resilience",
+	0x5E70C133: "Extra Will",
+	0x5E70C134: "Extra Power",
+	0x5E70C135: "Extra Time",
+	0x5E70C136: "Extra Hunger",
 }
 
 // LabsAlertsLines are the match rules' refusals in the HUD's alert line: the text keys of the ClientFeedbackDefs
@@ -96,6 +111,9 @@ var LabsAlertsLines = map[uint32]string{
 	0x5E70E001: "You can shop only after dying.",
 	0x5E70E002: "That item is not allowed in this match.",
 	0x5E70E003: "Only Time, Energy, Chaos, Potency, Resonance.",
+	0x5E70E004: "You need six Legendary items for that.", // a mod's permanent stats (modc/permanent.go)
+	0x5E70E005: "You don't have enough vim for that.",
+	0x5E70E006: "You are too far from the shop.",
 	// MAPRULES4: a map's own rules' alerts (botprofiles.MapRulesFeedbackDefs, in the same order)
 	0x5E70E010: "Your team needs 10 more kills!",
 	0x5E70E011: "The enemy needs 10 more kills!",

@@ -107,6 +107,9 @@ void SetDescriptors(std::uint32_t descriptors);
 // The game's descriptors as they stand (nGameDescriptors: 0x8 IsSoloPractice, 0x100 IsFTUE, 0x400 BotsFillTeams, ...).
 std::uint32_t Descriptors();
 
+// The team whose Guardian the object is, 0 for any other object.
+int GuardianTeam(std::uint32_t id);
+
 void FormatStats(char* buf, std::size_t size);
 
 }  // namespace match

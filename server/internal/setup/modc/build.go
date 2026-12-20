@@ -20,8 +20,10 @@ import (
 // CompilerVersion is the variant compiler's version: the setup's build record keys a kept build by it, so a modc
 // that builds other bytes must raise it (modglue-1: the whole build, BuildMod, with the ability scripts; rounding-2:
 // the resampling rule's decimals where whole numbers would repeat a rank, Resample; rounding-3: MODFIX2's refusals, the
-// same bytes for every mod they let in, so a kept build of the older compiler is checked again).
-const CompilerVersion = "rounding-3"
+// same bytes for every mod they let in, so a kept build of the older compiler is checked again; items-1: the items
+// block's variants, the same bytes for every mod without one; permanent-2: the permanent stats' entries and scripts, the
+// same bytes for every mod without them).
+const CompilerVersion = "permanent-4"
 
 // The build's rule ids (Build's findings, beside Check's).
 const (
@@ -99,8 +101,15 @@ type Counts struct {
 	ClassAttributes int `json:"classAttributes"`
 	Items           int `json:"items"` // hidden collection items
 	ScriptKeys      int `json:"scriptKeys"`
-	Files           int `json:"files"`
-	Bytes           int `json:"bytes"`
+	// the items block's variants: the stat items, the shop's sets, the recommended builds and the shaper Nouns (PC_*)
+	StatItems   int `json:"statItems,omitempty"`
+	ItemSets    int `json:"itemSets,omitempty"`
+	ItemBuilds  int `json:"itemBuilds,omitempty"`
+	ShaperNouns int `json:"shaperNouns,omitempty"`
+	// economy.permanentStats' shop entries
+	PermanentItems int `json:"permanentItems,omitempty"`
+	Files          int `json:"files"`
+	Bytes          int `json:"bytes"`
 }
 
 // Built is one mod's build on one copy.
@@ -170,6 +179,11 @@ type builder struct {
 	counts Counts
 	fs     []Finding
 	reads  map[string]bool
+	core   *part               // the mod's own part
+	items  map[string]shopItem // the stat items by lower-case name, for a mod with an items block (nil: none)
+	made   map[string]string   // the items block's variants made once (items_build.go once), by the base's lower-case name
+
+	permanent []string // the permanent stats' items (permanent.go), for a mod with them
 }
 
 func (b *builder) errorf(rule, path, format string, a ...any) {
@@ -177,15 +191,15 @@ func (b *builder) errorf(rule, path, format string, a ...any) {
 }
 
 // Build compiles one mod (it passed Check) against a copy: the variant Levels of every map it may be played on, the
-// variant PlayerClasses, ClassAttributes and Nouns (with their ghosts and hidden items) of every shaper it changes,
-// the bundled maps, the extra files; then its version and the safety checks. A build with an error finding is no
+// variant PlayerClasses, ClassAttributes and Nouns (with their ghosts and hidden items) of every shaper it changes, the
+// items block's records, the permanent stats' entries and scripts, the bundled maps, the extra files; then its version and the safety checks. A build with an error finding is no
 // build (Built holds the findings only). err is a fault of the copy's files or of this code; what the mod's content
 // causes is a finding (MODFIX2: a content fault ends the build with the finding of its rule, build.failed by default).
 func Build(m *Mod, g *Game, opt Options) (*Built, error) {
 	if err := g.load(); err != nil {
 		return nil, err
 	}
-	b := &builder{g: g, m: m, opt: opt, reads: map[string]bool{}}
+	b := &builder{g: g, m: m, opt: opt, reads: map[string]bool{}, core: &part{}, made: map[string]string{}}
 	out, err := b.build()
 	if f, ok := asFault(err); ok {
 		return failedBuild(m, b.fs, b.counts, f), nil
@@ -202,12 +216,23 @@ func (b *builder) build() (*Built, error) {
 		out.Counts, out.Findings = b.counts, b.fs
 		return out, nil
 	}
-	core := &part{}
+	core := b.core
 	var items []*part // in the build's order: each folder map's, each package skin's
 	if len(m.Bundled.Skins) > 0 {
 		b.fs = append(b.fs, Finding{Rule: RuleSkinsUnbuilt, Severity: Warning, Path: SkinsDir,
 			Message: fmt.Sprintf("this version does not build a mod's bundled skins yet (%s left out)",
 				strings.Join(m.Bundled.Skins, ", "))})
+	}
+	if err := b.itemFindings(); err != nil {
+		return nil, err
+	}
+	if err := b.permanentItems(); err != nil {
+		return nil, err
+	}
+	if x, ok, err := permanentPackage(m); err != nil {
+		return nil, err
+	} else if ok {
+		opt.Extra = append(append([]ExtraFile(nil), opt.Extra...), x)
 	}
 
 	// the Levels
@@ -226,9 +251,10 @@ func (b *builder) build() (*Built, error) {
 		levels = append(levels, l)
 	}
 	// MODFIX2 R5: MaxLevels from the counts before a bundled map is built: every offered Level may get a variant when
-	// the mod changes tunings (rules, levelling), and every bundled map is a Level of its own and may get one too
+	// the mod changes tunings (rules, levelling) or the shop (items, permanent stats), and every bundled map is a Level of its own and may
+	// get one too
 	may := 0
-	if m.Rules != nil || m.Levelling != nil {
+	if m.Rules != nil || m.Levelling != nil || b.items != nil || len(b.permanent) > 0 {
 		may = 1
 	}
 	upper := len(m.Bundled.Maps) * (1 + may)

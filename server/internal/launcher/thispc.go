@@ -34,7 +34,7 @@ import (
 //     with Start-Client (its match hosts with it: they are in dgserver's job object).
 
 // ThisPCAddress is the loopback address Start-Client runs the server for This PC on, from its tunnel address:
-// 127.0.N.11 for 127.0.0.N (a player's 127.0.0.1: 127.0.1.11), else the tunnel address's /24 with .11 (.12 when that is
+// 127.0.N.11 for 127.0.0.N (a player's 127.0.0.21: 127.0.21.11), else the tunnel address's /24 with .11 (.12 when that is
 // the tunnel address). Its gateway (42128), control port and match hosts all bind it, so it shares no port with the
 // front (the game's ports on the tunnel address), with a Start-Server on 127.0.0.N (its gateway there, its hosts on
 // HostsAddress, 127.0.N.10) or with the test lanes' server machines (127.0.N.8, .9).
@@ -74,7 +74,7 @@ type thisPC struct {
 	l       setup.Layout
 	address string // where Start-Client's own server runs (ThisPCAddress)
 	// certsAddr names its certificate set (certs\<certsAddr>, also the gateway key): this folder's Start-Server's
-	// address when there is one, else address
+	// address when there is one, else address (serverFolder: for a player 127.0.1.11)
 	certsAddr string
 	gwPort    int
 	hostDir   string // the release's host\ folder: dgsim.dll and lua\
@@ -132,7 +132,7 @@ func (p *thisPC) mapsDir() string {
 func newThisPC(o IO, l setup.Layout, tunnelIP, hostDir string, serverIni Config, bm *Bookmarks, check, localTrust bool) *thisPC {
 	p := &thisPC{out: o.Out, live: o.Live, l: l, address: ThisPCAddress(tunnelIP), gwPort: tunnel.DefaultPort, hostDir: hostDir,
 		serverIni: serverIni, bm: bm, run: dgserver.Run, pct: -1, check: check, localTrust: localTrust}
-	p.certsAddr = p.address
+	p.certsAddr = serverFolder(p.address) // one set whatever address the front has
 	if a := serverIni["address"]; a != "" {
 		if _, err := setup.ClientOptions(a); err == nil {
 			// the folder's Start-Server's certificate set: the host copy's exe is patched with one CA for both, so

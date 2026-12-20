@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "items": [
+    {
+      "item": "Basic_Power",
+      "stats": {
+        "Strength": 12
+      }
+    }
+  ]
+}

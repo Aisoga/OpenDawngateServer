@@ -439,7 +439,7 @@ A server may offer **custom skins**: new looks for some shapers, made by the peo
 - **A missing card** on the skin page means your account doesn't own that skin, or your game doesn't have it in the server's version (you didn't restart after the download, for example). Your saved choice stays for the next game.
 - **A skin your game lacks** shows as the shaper's default skin: when someone else plays it, your game draws that shaper's own look, effects and name instead, so it never meets files it doesn't have. Everyone whose game has the skin sees it as usual, and its owner plays it. (On a server whose match hosts are of an older release, a skin one player's game lacks is offered to nobody in that game instead.)
 - **The Collection shows a lock** on a skin your account doesn't own, with its price when it is for sale, in a game set up by this release's `Start-Client.exe` (which patches the game for the locks). A game without that patch shows every skin as *Unlocked*, as the 2014 game did; what you own still decides the skin page in shaper select.
-- **The first start after the skins changed** rebuilds the game's cache of the Collection's pictures (`Documents\Dawngate\portraits.snap`), which takes about half a minute in the background; the new skins' cards in the Collection get their pictures once it is done.
+- **The first start after the skins changed** rebuilds the game's cache of the Collection's pictures (`Documents\Dawngate1\portraits.snap`), which takes about half a minute in the background; the new skins' cards in the Collection get their pictures once it is done.
 - **Joining a running game** or spectating one works whatever skins your game holds; a skin you lack shows as the default. Only on a server whose match hosts can't show the default is a join into a game that uses a skin your game lacks refused, with *Error Code: 01310004* and a *System* line in the chat that says which skin and what to do (usually: start `Start-Client.exe` again).
 - **Turning one off:** switch it off in the launcher: it is never downloaded, and your game leaves it out on that server. Another player who wears it shows as the shaper's default skin in your game.
 - **Turning all downloads off:** `skin_download = off` in `Start-Client.ini` (or `Start-Client.exe --skin-download off`), when you want no server's custom skins at all. `Start-Client.exe` then downloads none, and from its next start your game holds none of the skins a server handed you before: they stay in the `skins` folder, unused, for the day you turn downloads on again (no new download needed then). Skin packages you made or copied there yourself (folders without a `delivered.txt`) stay in your game. Every other custom skin shows as its shaper's default skin in your game, also on another player who wears it, and you can't pick one yourself, even one you bought. The login's notice then says nothing about skins (maps as before). **Other players aren't affected:** they still see and play their own skins.
@@ -500,10 +500,20 @@ A map you got from a server this way has a `delivered.txt` in its folder and ope
 ## Stopping and logs
 
 - **To stop:** close the game in the main menu, then the launcher. In a match the game window's close button doesn't work, so leave the match first (the launcher's **Close game** ends the game at any time). The server on your PC ends with the launcher; without the launcher, `Start-Client.exe` ends with the game. If you run `Start-Server.exe`, press Ctrl+C in its window, or close it.
-- **The game's own log** is `%APPDATA%\DawngateData\Application.log`.
+- **The game's own log** is `%APPDATA%\DawngateData1\Application.log`.
 - **The server's logs** are in `Dawngate-Data\logs`, with one folder per match under `hosts`. `Start-Client.exe`'s own log is `front-<time>.log` there.
 
 If something goes wrong, see [troubleshooting.md](troubleshooting.md).
+
+## Playing beside another Dawngate client
+
+Other projects have Dawngate clients of their own. This one runs beside them, in either order of starting:
+
+- `Start-Client.exe` talks to the game on an address of its own inside your PC (`127.0.0.21`, or the next free one up to `127.0.0.29`), not on the `127.0.0.1` the others use.
+- The game keeps its options, keys and log in folders of its own, `%APPDATA%\DawngateData1` and `Documents\Dawngate1`. The first start copies your options and keys from `%APPDATA%\DawngateData`, where every other client keeps them. After that, a change in one client's options doesn't reach the other's.
+- `Start-Client.exe` itself and its game still run only once at a time.
+
+Set both games to a window or a borderless window: a game in full-screen mode can stop the other one from starting.
 
 ## Uninstalling
 
@@ -512,8 +522,9 @@ The programs install nothing into Windows. To remove everything:
 1. Close the game and `Start-Server.exe`.
 2. Delete the folder you unpacked the release into. That removes the programs, your settings (`Start-Client.ini`, `Start-Server.ini`) and `Dawngate-Data`: both game copies, the server's accounts, certificates and logs, and your server list. Keep `Dawngate.zip` if you want to play again later; it is never changed. If `folder` in an `.ini` pointed elsewhere, delete that folder too.
 3. Delete what the game itself writes:
-   - `%APPDATA%\DawngateData` (the game's settings and log),
-   - `Documents\Dawngate` (the game's cache of shaper portraits),
+   - `%APPDATA%\DawngateData1` (the game's settings and log),
+   - `Documents\Dawngate1` (the game's cache of shaper portraits),
+   - `%APPDATA%\DawngateData` and `Documents\Dawngate`, the same folders of earlier releases; keep them if you play with another project's client, which uses them too,
    - `%LOCALAPPDATA%\CrashRpt\UnsentCrashReports\Dawngate_1.0.903.854`, if the game ever crashed.
 4. If you used the Discord status with Join, delete the registry key Discord uses to start `Start-Client.exe` (your own user's, no administrator needed): `reg delete HKCU\Software\Classes\discord-1561733580789514310 /f` in a command prompt.
 5. If Windows asked whether `Start-Server.exe` or the game may use the network, it kept your answer as a firewall rule. *Windows Security* → *Firewall & network protection* → *Allow an app through firewall* lists them; remove the entries for `Start-Server.exe` and `Dawngate.exe` there (this needs an administrator).

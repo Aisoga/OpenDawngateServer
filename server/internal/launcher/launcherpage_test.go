@@ -206,7 +206,7 @@ func TestLauncherStateMachine(t *testing.T) {
 	r.mu.Lock()
 	r.other = true
 	r.mu.Unlock()
-	if err := r.app.Play(); err == nil || !strings.Contains(err.Error(), "Another Dawngate client runs") {
+	if err := r.app.Play(); err == nil || !strings.Contains(err.Error(), "A game from an earlier start still runs") {
 		t.Errorf("Play beside another client: %v", err)
 	}
 	r.mu.Lock()

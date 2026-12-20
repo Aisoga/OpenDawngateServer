@@ -19,6 +19,7 @@
 #include "matchstats_cc.h"
 #include "matchstats_sources.h"
 #include "matchstats_gold.h"
+#include "mods.h"
 
 using namespace game;
 namespace st = gms::stats;
@@ -209,7 +210,9 @@ void OnItem(unsigned seat, unsigned type, std::uint32_t item, bool done, bool un
   if (!done || !Enabled() || g_sent || seat >= static_cast<unsigned>(st::kSeats)) return;
   st::ItemKind kind = st::ItemKind::Undo;
   if (!undo && !st::ItemKindOfTransaction(type, &kind)) return;  // a use or a swap
-  g_acc.OnItem(MatchMs(match::MatchSeconds()), static_cast<int>(seat), kind, static_cast<std::int64_t>(item));
+  // a mod's item counts as the game's item it is a variant of: the server, the site and the Discord row know no other
+  g_acc.OnItem(MatchMs(match::MatchSeconds()), static_cast<int>(seat), kind,
+               static_cast<std::int64_t>(mods::BaseKey(item)));
 }
 
 void AtMatchEnd(void* sim, int winnerTeam, unsigned long long durationMs, int surrenderTeam) {
@@ -222,12 +225,13 @@ void AtMatchEnd(void* sim, int winnerTeam, unsigned long long durationMs, int su
   st::SeatFacts seats[st::kSeats];
   for (int i = 0; i < st::kSeats; ++i) {
     if (!SehSeatFacts(sim, i, &seats[i])) continue;
+    seats[i].noun = mods::BaseKey(static_cast<std::uint32_t>(seats[i].noun));  // a mod's shaper or skin: the game's
     seats[i].bot = bots::IsBotIndex(i);
     // MITEMS2: the final inventory (asset id by slot; ReadInventory reads under SEH, false = none)
     std::uint32_t item[ctl::kInventorySlots] = {};
     std::int32_t count[ctl::kInventorySlots] = {};
     if (cmds::ReadInventory(sim, static_cast<unsigned>(i), item, count))
-      for (std::size_t s = 0; s < ctl::kInventorySlots; ++s) seats[i].inventory[s] = item[s];
+      for (std::size_t s = 0; s < ctl::kInventorySlots; ++s) seats[i].inventory[s] = mods::BaseKey(item[s]);
   }
   const bool channel = hostctl::Active();
   LogSources(g_acc, seats);  // MSTATS3: per seat the rows' sums against damageDealt/healingDone, the unknown GUIDs

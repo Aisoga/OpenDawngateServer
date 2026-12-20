@@ -54,6 +54,8 @@ void OnItem(unsigned index, const char* source, const gms::ItemTransactionReques
 // An item transaction's outcome (commands.cpp OnItemTransaction): `slot` the server's slot, gold before and after.
 void OnItemResult(unsigned index, const char* source, const gms::ItemTransactionRequest& r, unsigned slot, bool done,
                   bool undo, float goldBefore, float goldAfter);
+// A purchase of a mod's permanent stats (entry 0-5) or its refusal: an event of its own and no item line.
+void OnPermanent(unsigned index, const char* source, int entry, int count, bool done, float vimBefore, float vimAfter);
 // A request the bot layer made for the bot whose creature is `self` (agents.cpp SehBotRequest).
 void OnBotRequest(std::uint32_t self, const char* where, std::uint32_t guid, int slot, std::uint32_t target,
                   const float* pos, int result);

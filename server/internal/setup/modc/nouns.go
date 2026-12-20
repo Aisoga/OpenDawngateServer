@@ -30,12 +30,13 @@ type shaperVariant struct {
 
 // shaperRecords builds a shaper's variant PlayerClass (when the mod has an abilities block or the script hook gives a
 // variant of one of its scripts) and ClassAttributes (when the shapers block changes its numbers) into part. ok
-// false: neither, so the shaper gets no variant Noun.
+// false: neither and no items block, so the shaper gets no variant Noun (an items block needs one of every shaper: the
+// Recommended Items panel reads the deployed Noun's parentNoun).
 func (b *builder) shaperRecords(s shaper, part *part) (shaperVariant, bool, error) {
 	g := b.g
 	pcName := s.Class + ".PlayerClass"
 	out := shaperVariant{pc: pcName, ca: s.Attributes}
-	made := false
+	made := b.items != nil
 	// ClassAttributes: the health rule, then the edits
 	if sh := b.m.Shapers; sh != nil {
 		ca, caBytes, err := g.shipped(s.Attributes)
@@ -219,6 +220,11 @@ func (b *builder) nounVariant(s shaper, sv shaperVariant, noun string, ns nounSo
 	}
 	o.Set("playerClassData", sv.pc)
 	o.Set("classAttributeData", sv.ca)
+	if b.items != nil {
+		if err := b.itemNoun(o); err != nil {
+			return "", err
+		}
+	}
 	data, err := g.write(variant+".Noun", o, ns.data)
 	if err != nil {
 		return "", err

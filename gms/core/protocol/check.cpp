@@ -147,7 +147,8 @@ Result CheckItemTransaction(const uint8_t* body, size_t n) {
     case kItemUse:
     case kItemConsume:
       if (!IsShopItem(t.item)) return Bad(Verdict::kInvalid, "%s of 0x%08x, no shop item", ItemTransactionName(t.type), t.item);
-      if (!InventorySlot(t.slot)) return Bad(Verdict::kInvalid, "%s from slot %u (0-10)", ItemTransactionName(t.type), t.slot);
+      if (!InventorySlot(t.slot) && !(t.type == kItemConsume && t.slot == kInventorySlotNone && IsSlotlessItem(t.item)))
+        return Bad(Verdict::kInvalid, "%s from slot %u (0-10)", ItemTransactionName(t.type), t.slot);
       if (!itemOrNone(t.item2)) return Bad(Verdict::kInvalid, "%s: second item 0x%08x", ItemTransactionName(t.type), t.item2);
       return Result();
     case kItemSwap:
@@ -205,6 +206,8 @@ struct LevelData {
   float sizeX = 0.f, sizeY = 0.f;
   bool haveSize = false;
   std::vector<uint32_t> items;  // sorted; empty: the table
+  bool table = true;            // SetShopTable
+  std::vector<uint32_t> slotless;  // SetSlotlessItems
   unsigned generation = 0;
 };
 LevelData& Level() {
@@ -230,6 +233,24 @@ void SetLevelShopItems(const std::vector<uint32_t>& assetIds) {
   d.items.erase(std::remove(d.items.begin(), d.items.end(), 0u), d.items.end());
   std::sort(d.items.begin(), d.items.end());
   ++d.generation;
+}
+
+void SetShopTable(bool on) {
+  LevelData& d = Level();
+  std::lock_guard<std::mutex> lock(d.mu);
+  d.table = on;
+}
+
+void SetSlotlessItems(const std::vector<uint32_t>& assetIds) {
+  LevelData& d = Level();
+  std::lock_guard<std::mutex> lock(d.mu);
+  d.slotless = assetIds;
+}
+
+bool IsSlotlessItem(uint32_t assetId) {
+  LevelData& d = Level();
+  std::lock_guard<std::mutex> lock(d.mu);
+  return assetId && std::find(d.slotless.begin(), d.slotless.end(), assetId) != d.slotless.end();
 }
 
 unsigned LevelDataGeneration() {
@@ -278,7 +299,7 @@ bool IsShopItem(uint32_t assetId) {
   {
     LevelData& d = Level();
     std::lock_guard<std::mutex> lock(d.mu);
-    if (!d.items.empty()) return assetId != 0 && std::binary_search(d.items.begin(), d.items.end(), assetId);
+    if (!d.items.empty() || !d.table) return assetId != 0 && std::binary_search(d.items.begin(), d.items.end(), assetId);
   }
   const std::vector<uint32_t>& v = ShopItems();
   return assetId != 0 && std::binary_search(v.begin(), v.end(), assetId);
@@ -381,7 +402,8 @@ Result CheckWorld(uint8_t wire, const uint8_t* body, size_t n, ConnId conn, IWor
   if (wire == kGmsItemTransaction) {
     ItemTransactionRequest t;
     if (!ParseItemTransaction(body, n, &t)) return Bad(Verdict::kMalformed, "ItemTransaction of %zu B", n);
-    if (t.type == kItemSell || t.type == kItemUse || t.type == kItemConsume) {
+    const bool slotless = t.type == kItemConsume && t.slot == kInventorySlotNone && IsSlotlessItem(t.item);
+    if (!slotless && (t.type == kItemSell || t.type == kItemUse || t.type == kItemConsume)) {
       InventoryView inv;
       if (!world.Inventory(conn, &inv)) return Bad(Verdict::kStale, "the player's inventory can't be read");
       if (t.slot >= 11 || inv.item[t.slot] != t.item || inv.count[t.slot] <= 0)

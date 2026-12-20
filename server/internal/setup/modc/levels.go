@@ -121,8 +121,9 @@ func offered(m *Mod, l *baseLevel) bool {
 // levelVariant compiles the mod's variant of one Level into part: the tuning assets the mod changes (the map's rules
 // and the mod's merged, compiled from the tuning level's shipped assets with mapc's code; the levelling block on the
 // LevelUpTuning) and, when any differs from what the base Level names, the Level's record under the variant's name
-// with those tunings and copies of the files the engine finds by the Level's name. No variant (""), when every tuning
-// equals the base's: the game then plays the base Level.
+// with those tunings and copies of the files the engine finds by the Level's name; for a mod with an items block or
+// permanent stats also the variant of its ItemSet. No variant (""), when every tuning equals the base's and the mod has
+// neither: the game then plays the base Level.
 func (b *builder) levelVariant(l *baseLevel, part *part) (string, error) {
 	g := b.g
 	variant := VariantName(l.Name, b.m.ID)
@@ -177,10 +178,22 @@ func (b *builder) levelVariant(l *baseLevel, part *part) (string, error) {
 		}
 		changed = append(changed, tuned{k.LevelMember, name, data})
 	}
-	if len(changed) == 0 {
+	// the shop: a mod with an items block or permanent stats has a variant of every Level that has a shop, with its own set
+	set := text(lv, "activeItems")
+	if b.items == nil && len(b.permanent) == 0 {
+		set = ""
+	}
+	if len(changed) == 0 && set == "" {
 		return "", nil
 	}
 	v := assetdata.CloneObject(lv)
+	if set != "" {
+		name, err := b.itemSet(set)
+		if err != nil {
+			return "", err
+		}
+		v.Set("activeItems", name)
+	}
 	for _, c := range changed {
 		v.Set(c.member, c.name)
 		src, tags := g.source(l, text(lv, c.member))

@@ -368,7 +368,7 @@ func TestEditorGameFailures(t *testing.T) {
 	}
 	r.gate = nil
 
-	// the folder's Start-Server is This PC; another client runs
+	// the folder's Start-Server is This PC; a game of an earlier start runs
 	r.pc.held = true
 	if err := r.e.Test(r.request(nil)); err == nil || !strings.Contains(err.Error(), "Start-Server (pid 4242) is running") ||
 		!strings.Contains(err.Error(), "map = CM_<name>") {
@@ -376,8 +376,8 @@ func TestEditorGameFailures(t *testing.T) {
 	}
 	r.pc.held = false
 	r.e.otherGame = func() bool { return true }
-	if err := r.e.Test(r.request(nil)); err == nil || !strings.Contains(err.Error(), "another Dawngate client") {
-		t.Errorf("another client: %v", err)
+	if err := r.e.Test(r.request(nil)); err == nil || !strings.Contains(err.Error(), "a game from an earlier start still runs") {
+		t.Errorf("an earlier start's game: %v", err)
 	}
 	r.e.otherGame = nil
 

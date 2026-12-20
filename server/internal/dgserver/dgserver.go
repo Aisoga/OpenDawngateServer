@@ -927,6 +927,12 @@ func start(cfg config) (*instance, error) {
 		} else {
 			log.Logf("stub", "profiles: Unrated games (UNRATEDPROFILE): %s", rep)
 		}
+		// SHAPERFIX: the shapers of the modded matches v1.2 stored, once; after the recount, whose mark it needs
+		if rep, err := blaze.RepairModShapers(bz.Store, bz.Content, bz.Now()); err != nil {
+			log.Logf("stub", "profiles: the repair of the modded matches' shapers (SHAPERFIX) NOT DONE, nothing changed: %v", err)
+		} else {
+			log.Logf("stub", "profiles: shapers of modded matches (SHAPERFIX): %s", rep)
+		}
 		if cfg.testHistorySeed != "" { // MHIST3's test aid (historyseed.go)
 			if note, err := seedHistory(bz.Store, bz.Content, cfg.testHistorySeed, bz.Now()); err != nil {
 				log.Logf("stub", "TEST: --test-history-seed %s: %v", cfg.testHistorySeed, err)

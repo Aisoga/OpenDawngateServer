@@ -273,6 +273,14 @@ GMS_TEST(MapedLevelSizeAndShop) {
   ck::SetLevelShopItems({});
   CHECK(ck::IsShopItem(blink) && !ck::IsShopItem(made));
   CHECK_EQ(ck::ShopItems().size(), static_cast<std::size_t>(104));
+  // a mod with its own items: never the table, so without the level's items nothing is sold
+  ck::SetShopTable(false);
+  CHECK(!ck::IsShopItem(blink) && !ck::IsShopItem(made) && !ck::IsShopItem(0));
+  ck::SetLevelShopItems({made});
+  CHECK(ck::IsShopItem(made) && !ck::IsShopItem(blink));
+  ck::SetLevelShopItems({});
+  ck::SetShopTable(true);
+  CHECK(ck::IsShopItem(blink) && !ck::IsShopItem(made));
   CHECK(ck::IsDebugItemName("Consumable_Debug_GrantGold.Item") && !ck::IsDebugItemName("Spell_Blink.Item"));
   // a bad size is ignored (the table or +-300 again)
   ck::SetLevelSize(grove, 0.f, 450.f);

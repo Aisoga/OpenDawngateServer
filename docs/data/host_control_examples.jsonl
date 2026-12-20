@@ -155,3 +155,22 @@
 # C++ codec reads it (gms/core/control CreateGame::Mod), so both suites round-trip the createGame line.
 {"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","rankgate"]}
 {"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_ranks","title":"Test Ranks","version":"abababababababababababababababababababababababababababababababab","needsRankGate":true,"levelling":{"maxAbilityRank":6,"maxUltimateRank":4,"abilityRankFrequency":131074,"ultimateRankFrequency":65541,"abilityCaps":[2,2,3,3,4,4,5,5,6,6,6,6,6,6,6,6,6,6,6,6],"ultimateCaps":[0,0,0,0,1,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4],"points":[0,1,1,1,0,1,1,1,1,0,1,1,1,1,0,1,1,1,1,0],"startRanks":{"q":1,"w":1,"e":1,"r":0},"ultimateLevels":[5,10,15,20]},"level":"SM_Map_v5_mod_tm_ranks"}}
+
+# A mod's economy block: a host that plays it names "modeconomy" beside "mods". createGame's mod.economy is mod.json's
+# economy block with its names and shape (experience factors, the early death timer, the base speed, the power level and
+# takedown vim); a sub-block the mod leaves out is left out and keeps classic's rule. Only a host that names both features
+# gets a mod with the block (gmshost gameFor).
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","modeconomy","rankgate"]}
+{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_economy","title":"Test Economy","version":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","needsRankGate":false,"economy":{"xp":{"majorCamps":0.7,"otherCamps":0.9,"takedowns":0.4},"deathTimer":{"shorterBy":6,"until":4,"gone":15},"baseSpeed":{"bonus":0.6,"fade":5,"guardian":3},"powerLevel":{"vim":150},"takedownVim":{"base":240,"perLevelAbove":12,"perLevelBelow":6,"min":90,"max":480,"shutdown":9}},"level":""}}
+
+# A mod's own items: a host that plays them names "moditems" beside "mods". createGame's mod.items says that the mod has an
+# items block (left out when it has none; the block itself isn't sent, the host's copy holds the build), so the host refuses
+# the game when its copy lacks the mod's shop or any of its items. Only a host that names the feature gets such a mod.
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","modeconomy","moditems","rankgate"]}
+{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_economy","title":"Test Economy","version":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","needsRankGate":false,"economy":{"xp":{"majorCamps":0.7,"otherCamps":0.9,"takedowns":0.4},"deathTimer":{"shorterBy":6,"until":4,"gone":15},"baseSpeed":{"bonus":0.6,"fade":5,"guardian":3},"powerLevel":{"vim":150},"takedownVim":{"base":240,"perLevelAbove":12,"perLevelBelow":6,"min":90,"max":480,"shutdown":9}},"items":true,"level":"SM_Map_v5_mod_tm_economy"}}
+
+# A mod that sells permanent stats: economy.permanentStats, the last part of the block, with the price of a purchase;
+# this one has an items block too. Only a host that names "modpermanent" gets such a mod (gmshost gameFor); the six shop
+# entries are the variant Level's.
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","modeconomy","moditems","modpermanent","rankgate"]}
+{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_permanent","title":"Test Permanent Stats","version":"efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef","needsRankGate":false,"economy":{"powerLevel":{"vim":120},"permanentStats":{"price":240}},"items":true,"level":"SM_Map_v5_mod_tm_permanent"}}

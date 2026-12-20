@@ -36,6 +36,7 @@
 #include "hunterroute.h"
 #include "log.h"
 #include "match.h"
+#include "permanent.h"
 #include "replicate.h"
 #include "wardspots.h"
 
@@ -1222,6 +1223,20 @@ std::uint32_t AddItem(void* asset, int depth = 0) {
   return r.id;
 }
 
+// What a bot buys for an item of its build: in a game whose mod has an items block the item's variant (the shop has no
+// other), else the item itself. Null, so nothing is bought, for a stat item without its variant: a bot's purchase passes
+// neither the strict check nor the rules, so the game's item at the game's price would go through.
+void* ShopAsset(void* item) {
+  const std::uint32_t id = item ? SehAssetId(item) : 0;
+  const std::uint32_t v = mods::ShopKey(id);
+  if (v == id) return item;
+  void* a = v ? SehAsset(v) : nullptr;
+  static std::set<std::uint32_t> logged;
+  if (!a && logged.insert(id).second)
+    Log("bots: ERROR: the mod's %s is missing: no bot buys anything for it", SehAssetName(item));
+  return a;
+}
+
 // The ItemBuild asset's items in category order (Starting, Core, Offensive, Defensive).
 bool SehBuildItems(void* buildAsset, std::vector<void*>* items) {
   __try {
@@ -1260,7 +1275,7 @@ void* SehRecommendedBuild(void* noun) {
 bool ShopOfGuide(const Bot& b, const gb::GuideBuildDef& def, BotShop* s) {
   std::string missing;
   auto idOf = [&missing](const std::string& name) -> std::uint32_t {
-    const std::uint32_t id = AddItem(SehAsset(gms::AssetIdOf(name + ".Item")));
+    const std::uint32_t id = AddItem(ShopAsset(SehAsset(gms::AssetIdOf(name + ".Item"))));
     if (!id) missing += (missing.empty() ? "" : ", ") + name;
     return id;
   };
@@ -1387,7 +1402,8 @@ BotShop& ShopOf(const Bot& b) {
   if (build) SehBuildItems(build, &items);
   s.buildName = build ? SehAssetName(build) : "none";
   std::string list;
-  for (void* a : items) {
+  for (void* built : items) {
+    void* a = ShopAsset(built);
     const std::uint32_t id = AddItem(a);
     if (!id) continue;
     const gb::ItemDef* d = g_catalog.Find(id);
@@ -1650,6 +1666,7 @@ void ShopVisits(unsigned long long now) {
       ++items;
     }
     if (ShopViewOf(b, &s, &inv, &gold)) potions = PurchasePotionsFor(b, *s, inv, gold, "potions (the host's shop visit)");
+    if (permanent::Active()) permanent::BuyForBot(g_sim, static_cast<unsigned>(b.index));  // what is left, with a full build
     if (!items && !potions) continue;
     ++g_ss.visits;
     g_ss.visitItems += static_cast<unsigned>(items);

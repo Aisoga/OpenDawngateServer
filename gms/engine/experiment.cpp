@@ -40,11 +40,13 @@
 #include "bots2.h"
 #include "components.h"
 #include "control/messages.h"
+#include "core/mods/records.h"
 #include "volumes.h"
 #include "effects.h"
 #include "crowd.h"
 #include "damage.h"
 #include "death.h"
+#include "economy.h"
 #include "game.h"
 #include "gms_host.h"
 #include "guards.h"
@@ -640,6 +642,13 @@ void TickMatch() {
   mapfix::Tick(g_sim);  // MAPLUA: dgsim_mapfix.Apply() again while a script's table is missing
   if (GmsHostActive()) banter::Tick(g_sim, match::MatchSeconds());  // D11b: the meeting banter (banter.h)
 }
+// A mod is played only when its start check passed (mods.h CheckLevelItems): the refusal, "" when it did.
+gms::mods::StartCheck g_modCheck;
+void CheckModItems() {
+  std::string why;
+  const bool ok = mods::CheckLevelItems(g_sim, &why);
+  g_modCheck.Answer(ok, why);
+}
 void MatchLevelStarted() {
   mods::OnLevelStarted(g_sim);  // MOD5b: the outside references and the script keys, before the bots' Lua and mapfix
   match::OnLevelStarted(g_sim);
@@ -829,6 +838,7 @@ void Stats(unsigned now, bool histo) {
     }
     char m0[600];
     if (mods::FormatStats(m0, sizeof m0)) Log("stats mods: %s", m0);  // MOD5b
+    if (economy::FormatStats(m0, sizeof m0)) Log("stats economy: %s", m0);
     char bs[3000];
     bots::FormatStats(bs, sizeof bs);
     Log("stats bots: %s", bs);
@@ -1248,6 +1258,16 @@ void Drive() {
       Log("phase 2: level %s", g_cfg.level);
       bool ok = WithServerSim("level", StepLevel) && g_level;
       HostMark(ok ? "level loaded" : "level FAILED");
+      // a mod's shop, records and scripts, as mods::Start's refusals: the create fails (fatal, no retry) and
+      // nothing is played
+      if (ok && mods::Active()) {
+        g_modCheck.Arm(mods::Id());  // what stands when the check itself fails, for every mod
+        WithServerSim("mod items", CheckModItems);
+        if (!g_modCheck.why.empty() && hostctl::Active()) {
+          hostctl::ReportError(dggms::control::kErrLevelLoad, g_modCheck.why, true);
+          hostctl::Exit(2, g_modCheck.why.c_str());
+        }
+      }
       // D1c-live: the director's level data, the Guardians, the tower table and the wells, before the first tick
       if (ok && match::Enabled()) WithServerSim("match level", MatchLevelStarted);
       Guarded("stats", CountObjects);

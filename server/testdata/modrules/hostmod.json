@@ -111,6 +111,62 @@
         "version": "",
         "needsRankGate": false
       }
+    },
+    {
+      "mod": "interface2/tm_economy",
+      "host": {
+        "id": "tm_economy",
+        "title": "Test Economy",
+        "version": "",
+        "needsRankGate": false,
+        "economy": {
+          "xp": {
+            "majorCamps": 0.7,
+            "otherCamps": 0.9,
+            "takedowns": 0.4
+          },
+          "deathTimer": {
+            "shorterBy": 6,
+            "until": 4,
+            "gone": 15
+          },
+          "baseSpeed": {
+            "bonus": 0.6,
+            "fade": 5,
+            "guardian": 3
+          },
+          "powerLevel": {
+            "vim": 150
+          },
+          "takedownVim": {
+            "base": 240,
+            "perLevelAbove": 12,
+            "perLevelBelow": 6,
+            "min": 90,
+            "max": 480,
+            "shutdown": 9
+          }
+        },
+        "items": true
+      }
+    },
+    {
+      "mod": "permanent/tm_permanent",
+      "host": {
+        "id": "tm_permanent",
+        "title": "Test Permanent Stats",
+        "version": "",
+        "needsRankGate": false,
+        "economy": {
+          "powerLevel": {
+            "vim": 120
+          },
+          "permanentStats": {
+            "price": 240
+          }
+        },
+        "items": true
+      }
     }
   ]
 }

@@ -55,6 +55,7 @@ func TestCleanAndSame(t *testing.T) {
 	}{
 		{"r1", "r1", true}, {"r1", "r2", false}, {"r1", "", false}, {"", "", false}, {"dev-1+dirty", "dev-1", false},
 		{"v1.1.1", "v1.2", false}, {"v1.2", "v1.1.1", false}, {"v1.2", "v1.2", true},
+		{"v1.2", "v1.3", false}, {"v1.3", "v1.2", false}, {"v1.3", "v1.3", true},
 	} {
 		if Same(c.own, c.server) != c.want {
 			t.Errorf("Same(%q, %q) != %v", c.own, c.server, c.want)

@@ -42,7 +42,9 @@ copy's own file at setup time):
                             ~price~ for the price as the shop's own "Sell for ~price~ vim?" (0x0b5a6f63); the
                             role icon's vim tooltip (ROLETIP): 0x5e70c101 the text of the script
                             modifier_DG_RoleVim, "dgrolevim ~r~ ~a~ ~b~ ~c~", and 0x5e70c102-0x5e70c10e the
-                            HUD class's labels (the total per role, the role's parts)
+                            HUD class's labels (the total per role, the role's parts); the scoreboard's power
+                            levels: 0x5e70c10f the text of the script modifier_DG_Power, 0x5e70c110 the
+                            column icon's tooltip
   LabsAlerts   0xB6F72728   the match's alert line (ClientFeedbackDef text keys): the match rules' refusals,
                             0x5e70e001 "You can shop only after dying.", 0x5e70e002 "That item is not allowed in
                             this match." and 0x5e70e003 "Only Time, Energy, Chaos, Potency, Resonance." (LIGHTNING1),
@@ -285,6 +287,23 @@ HUD_LINES = {
     0x5E70C10C: "Kills",
     0x5E70C10D: "Assists",
     0x5E70C10E: "Spirit well workers",
+    # the scoreboard's power levels: the text of modifier_DG_Power, read the same way, and the column icon's tooltip
+    0x5E70C10F: "dgpower ~t~ ~p0~ ~p1~ ~p2~ ~p3~ ~p4~ ~p5~ ~p6~ ~p7~ ~p8~ ~p9~",
+    0x5E70C110: "Power Level",
+    # a mod's permanent stats (Go modc/permanent.go): the shop entries' description, the buff bar icon's name and
+    # tooltip (its tokens are the six counts) and a full count there, then the entries' names in the Basic items' order
+    0x5E70C121: "Needs six Legendary items.<br>The stats last for the rest of the match, even after death. "
+                "They can't be sold.",
+    0x5E70C122: "Permanent Stats",
+    0x5E70C123: "Life ~permLife~<br>Resilience ~permResilience~<br>"
+                "Will ~permWill~<br>Power ~permPower~<br>Time ~permTime~<br>Hunger ~permHunger~",
+    0x5E70C124: "2047+",
+    0x5E70C131: "Extra Life",
+    0x5E70C132: "Extra Resilience",
+    0x5E70C133: "Extra Will",
+    0x5E70C134: "Extra Power",
+    0x5E70C135: "Extra Time",
+    0x5E70C136: "Extra Hunger",
 }
 # the match rules' refusals in the HUD's alert line, the text keys of the ClientFeedbackDefs Rules_ShopClosed,
 # Rules_ItemNotAllowed and Rules_LightningOnly (Go botprofiles.RulesFeedbackDefs); no ~token~ (only the client's
@@ -293,6 +312,9 @@ LABS_ALERTS_LINES = {
     0x5E70E001: "You can shop only after dying.",
     0x5E70E002: "That item is not allowed in this match.",
     0x5E70E003: "Only Time, Energy, Chaos, Potency, Resonance.",
+    0x5E70E004: "You need six Legendary items for that.",  # a mod's permanent stats (Go modc/permanent.go)
+    0x5E70E005: "You don't have enough vim for that.",
+    0x5E70E006: "You are too far from the shop.",
     # MAPRULES4: a map's own rules' alerts (Go botprofiles.MapRulesFeedbackDefs, in the same order)
     0x5E70E010: "Your team needs 10 more kills!",
     0x5E70E011: "The enemy needs 10 more kills!",

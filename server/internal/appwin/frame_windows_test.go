@@ -44,10 +44,11 @@ func TestFrameMessages(t *testing.T) {
 	if frame.normal.W != scaled(500, scale) || frame.normal.H != scaled(320, scale) {
 		t.Errorf("the smallest size: %+v", frame.normal)
 	}
-	// a screen of 150 %: the window takes the rectangle Windows suggests
-	r := rect{120, 80, 120 + 1050, 80 + 750}
+	// a screen of 150 %: the window takes the rectangle Windows suggests (one that fits on a screen of 1024 x 768: Windows
+	// makes no window larger than the screen)
+	r := rect{120, 80, 120 + 960, 80 + 700}
 	wndProc(hwnd, wmDpiChanged, 144<<16|144, uintptr(unsafe.Pointer(&r)))
-	if want := (box{int(120 + b), 80, int(1050 - 2*b), int(750 - b)}); frame.normal != want {
+	if want := (box{int(120 + b), 80, int(960 - 2*b), int(700 - b)}); frame.normal != want {
 		t.Errorf("after the change of scale: %+v, want %+v", frame.normal, want)
 	}
 	normal := frame.normal

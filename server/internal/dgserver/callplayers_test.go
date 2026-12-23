@@ -83,7 +83,9 @@ func (p *callsPC) listen(name string) web.LauncherListenAnswer {
 // the waiting ones at once; off, both paths are 404.
 func TestCallPlayersOption(t *testing.T) {
 	lc := limits.Default()
-	lc.OpenPerAddr = 7 // instead of 24: a launcher holds its session's connection and its waiting one; one is for the short ones
+	// instead of 24: a launcher holds its session's connection and its waiting one; two are for its short ones, which the
+	// server may still count for a moment after they closed. A launcher that kept a third one would be refused
+	lc.OpenPerAddr = 8
 	in, err := start(config{bind: "127.0.9.60", certs: testCerts(t), logDir: t.TempDir(), tunnel: TunnelOn, plain: PlainOff,
 		gmsBind: "127.0.9.61", limitsMode: limits.On, limitsCfg: &lc, callPlayers: true})
 	if err != nil {

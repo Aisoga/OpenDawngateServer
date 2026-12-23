@@ -109,6 +109,10 @@ func TestLinkMatch(t *testing.T) {
 		!reflect.DeepEqual(info.Maps, map[string]string{"zz_cm_ring.snap": ringSHA}) {
 		t.Errorf("machine %+v %v", info, ok)
 	}
+	// the main server has the machine before its answer, with the key and the clock, is at the agent
+	for deadline := time.Now().Add(5 * time.Second); len(ta.TicketKey()) == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	if len(info.TicketKey) != 32 || hex.EncodeToString(info.TicketKey) != hex.EncodeToString(ta.TicketKey()) {
 		t.Errorf("ticket keys: main %x, agent %x", info.TicketKey, ta.TicketKey())
 	}

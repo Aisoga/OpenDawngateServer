@@ -274,8 +274,15 @@ func TestWatchBroadcasts(t *testing.T) {
 	}
 	waitFor("file written", []Broadcast{{Flags: 4, Text: "Welcome"}, {Flags: 2, Text: "Restart at 20:00 UTC"},
 		{Flags: 4, Text: "Thanks for playing"}})
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
+	// Windows removes no file that the watcher has open at this moment
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		err := os.Remove(path)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
 	}
 	waitFor("file removed", []Broadcast{{Flags: 4, Text: "Welcome"}})
 	stop()

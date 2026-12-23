@@ -12,9 +12,13 @@ import (
 )
 
 // TestMembers holds the list of the page's members self-test (modedit/web/selftest/members.js, PATHS) against the format
-// itself: a member of mod.json that the list lacks has no screen that shows it, and is named here.
+// itself: a member of mod.json that the list lacks has no screen that shows it, and is named here. The page has a public
+// repository of its own, so a checkout of the server alone has nothing to check.
 func TestMembers(t *testing.T) {
 	js, err := os.ReadFile("../../../modedit/web/selftest/members.js")
+	if os.IsNotExist(err) {
+		t.Skip("the mod editor's page isn't in this checkout")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

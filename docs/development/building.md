@@ -16,7 +16,7 @@ Windows 10 or 11, x64, with about 6 GB of free disk space for the setup.
 | Tool | Version used | What for |
 |---|---|---|
 | Python | 3.12 | The setup, the patchers and the play and test scripts. Create a virtual environment in the repository folder: `python -m venv .venv`, then `.venv\Scripts\pip install pefile cryptography`. |
-| Go | 1.24 | The server and the release's programs. Keep `GOTOOLCHAIN=local`. The first build downloads the pinned modules (`modernc.org/sqlite`, `golang.org/x/crypto`; checked against `server/go.sum`). Later builds work offline. |
+| Go | 1.24 or newer | The server and the release's programs. The releases are built with 1.27.4 (`go-version` in `.github/workflows/build.yml`): take a version that still gets security fixes. Keep `GOTOOLCHAIN=local`. The first build downloads the pinned modules (`modernc.org/sqlite`, `golang.org/x/crypto`; checked against `server/go.sum`). Later builds work offline. |
 | Visual Studio 2022 | 17.14 (MSVC 14.44) | *Desktop development with C++* with the **x86** compiler. Its bundled CMake builds the match host. CMake isn't on the PATH; it's at `Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`. |
 | Git for Windows | any | Its `openssl.exe` signs the developers' certificates with MD5, which Python's `cryptography` refuses. |
 | Wireshark with Npcap | optional | Captures each play session so the egress check can prove nothing left the PC. Install Npcap with **"Support loopback traffic capture"**. Without it, play with `-NoCapture`. |
@@ -195,7 +195,7 @@ The public repository builds itself with GitHub Actions (`.github/workflows/buil
 4. runs the Lua check;
 5. builds the release zip and the Linux archive with `make_release.ps1`.
 
-Beside it, a Linux job on `ubuntu-24.04` runs `gofmt`, `go vet` and `go test` in `server/` with the same Go version and `GOTOOLCHAIN=local`, then builds the Linux programs `dgserver` and `start-server` (`GOOS=linux GOARCH=amd64`, without cgo). `start-client` stays Windows-only: it starts the Windows game. Tests that need Wine or a host copy skip themselves there, as the ones that need the game's files do. To run the same checks on a Linux machine, use Go from `server/go.mod` and run those commands in `server/`.
+Beside it, a Linux job on `ubuntu-24.04` runs `gofmt`, `go vet` and `go test` in `server/` with the same Go version and `GOTOOLCHAIN=local`, then builds the Linux programs `dgserver` and `start-server` (`GOOS=linux GOARCH=amd64`, without cgo). `start-client` stays Windows-only: it starts the Windows game. Tests that need Wine or a host copy skip themselves there, as the ones that need the game's files do. To run the same checks on a Linux machine, use the Go version that `build.yml` names and run those commands in `server/`.
 
 A third job, also on `ubuntu-24.04`, checks the Linux archive the Windows job built: one top folder, owner and group 0, the modes, no file outside the layout, LF text files, every file's SHA-256 as its `BUILD.txt` lists it, and that `start-server --version` prints the release's name.
 

@@ -36,6 +36,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # go-version below: the Go that builds the releases, one that still gets security fixes; server/go.mod names the oldest
+  # that can build this code
   GOTOOLCHAIN: local
   # a signed release's second run: the id of the tag's push run whose programs the maintainer signed
   UNSIGNED_RUN: ${{ inputs.unsigned_run }}
@@ -128,7 +130,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: server/go.mod
+          go-version: '1.27.4'
           cache-dependency-path: server/go.sum
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -293,7 +295,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: server/go.mod
+          go-version: '1.27.4'
           cache-dependency-path: server/go.sum
 
       - name: Go (format, vet, tests)

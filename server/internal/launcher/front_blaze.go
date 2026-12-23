@@ -3,7 +3,6 @@ package launcher
 import (
 	"bufio"
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -62,25 +61,11 @@ type blazeConn struct {
 	noJoinCodes bool      // the server answered a join-code request with an error (an older server)
 	inviteDue   bool      // a redeem's invite comes next (seenInvite logs it)
 	persona     int64     // the own persona (the loginPersona reply's PDTL.PID)
-	news        int       // the news overlay: newsUnknown, newsClear, newsSet (watchLogin, watchGame)
+	news        int       // the news overlay: newsUnknown, newsClear, newsSet, newsNever (watchLogin, watchGame)
 	newsAt      time.Time // when it was found set
+	menuAt      time.Time // the login's first chat room join: the menu stands (watchGame)
 
 	lc launcherConn // launcher mode (launcherlogin.go)
-}
-
-// readFrame reads one Fire frame: its bytes as sent and the frame.
-func readFrame(r io.Reader) ([]byte, fire.Frame, error) {
-	var hdr [fire.HeaderLen]byte
-	if _, err := io.ReadFull(r, hdr[:]); err != nil {
-		return nil, fire.Frame{}, err
-	}
-	raw := make([]byte, fire.HeaderLen+int(binary.BigEndian.Uint16(hdr[0:])))
-	copy(raw, hdr[:])
-	if _, err := io.ReadFull(r, raw[fire.HeaderLen:]); err != nil {
-		return nil, fire.Frame{}, err
-	}
-	f, err := fire.NewReader(bytes.NewReader(raw)).Next()
-	return raw, f, err
 }
 
 func (f *Front) serveBlaze(gc net.Conn) {
@@ -91,7 +76,7 @@ func (f *Front) serveBlaze(gc net.Conn) {
 	defer bc.launcherEnded()
 	r := bufio.NewReader(gc)
 	for {
-		raw, fr, err := readFrame(r)
+		raw, fr, err := fire.ReadFrame(r)
 		if err != nil {
 			if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
 				f.logf("Blaze %s: %s: %v", bc.peer, logging.ErrName(err), err)
@@ -100,8 +85,8 @@ func (f *Front) serveBlaze(gc net.Conn) {
 			return
 		}
 		f.Presence.fromGame(fr) // the Discord status: reads the frame only
-		if f.DiscordJoin {
-			f.watchAnswer(fr) // the game's answer to the server's invite (Join from Discord): reads it only
+		if f.Presence != nil {
+			f.watchAnswer(fr) // the game's answer to the server's invite (a Join from Discord, a call): reads it only
 			bc.watchGame(fr)  // the news overlay's dismissal: reads it only
 		}
 		if fr.Type == fire.Request && fr.Component == blaze.ComponentAuthentication && fr.Command == blaze.CmdAuthLogout {
@@ -314,7 +299,9 @@ func (bc *blazeConn) switchLogin(fr fire.Frame, b Bookmark, out []byte, name, ty
 	f.deliverMaps(s)  // the server's maps the copy lacks, in the background (front_mapdist.go)
 	f.deliverSkins(s) // the server's skins the skins folder lacks, in the background (front_skindist.go)
 	f.deliverMods(s)  // the server's mods the mods folder lacks, in the background (moddist.go)
-	if err := f.Bookmarks.Used(b.Tag, f.Now()); err != nil && !errors.Is(err, ErrNoBookmark) {
+	if b.Tag == ThisPCTag && f.ThisPC.testing() != nil {
+		// a Test of the mod editor: the server the player used last stays the one the next start selects
+	} else if err := f.Bookmarks.Used(b.Tag, f.Now()); err != nil && !errors.Is(err, ErrNoBookmark) {
 		f.logf("the server list: %v", err)
 	}
 	// the list file's last line now, while the game is away from the login screen: the movie loads the file when
@@ -334,7 +321,7 @@ func asFrontError(err error) *frontError {
 // cleanLogin takes the tag off a login request's MAIL: it returns MAIL as typed, the name, the tag and the request
 // to send (as sent when MAIL has no '#'; else with the name only, the header's other bits kept).
 func cleanLogin(raw []byte) (mail, name, tag string, out []byte, err error) {
-	payload := raw[fire.HeaderLen:]
+	payload := fire.Payload(raw)
 	st, err := tdf.Decode(payload)
 	if err != nil {
 		return "", "", "", nil, fmt.Errorf("doesn't decode: %v", err)
@@ -352,7 +339,7 @@ func cleanLogin(raw []byte) (mail, name, tag string, out []byte, err error) {
 			st.Fields[i].Value = name
 		}
 	}
-	if out, err = withPayload(raw, tdf.Encode(st)); err != nil {
+	if out, err = fire.WithPayload(raw, tdf.Encode(st)); err != nil {
 		return mail, name, tag, nil, err
 	}
 	return mail, name, tag, out, nil
@@ -380,7 +367,7 @@ func (bc *blazeConn) setUp(up net.Conn, s *frontSession) {
 		defer close(done)
 		r := bufio.NewReader(up)
 		for {
-			raw, fr, err := readFrame(r)
+			raw, fr, err := fire.ReadFrame(r)
 			if err != nil {
 				break
 			}
@@ -527,7 +514,7 @@ func (bc *blazeConn) awaitReply(up net.Conn, r *bufio.Reader, req fire.Frame) (f
 	up.SetReadDeadline(time.Now().Add(bc.f.ReplyTimeout))
 	defer up.SetReadDeadline(time.Time{})
 	for {
-		_, fr, err := readFrame(r)
+		_, fr, err := fire.ReadFrame(r)
 		if err != nil {
 			return fr, err
 		}

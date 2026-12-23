@@ -413,3 +413,28 @@ func windowsOf(pid uint32) []syscall.Handle {
 	procEnumWindows.Call(enumCB, 0)
 	return append([]syscall.Handle(nil), enumFound...)
 }
+
+// focusGame brings a game's window forward, restored when it is minimised (a click on the launcher's notification,
+// which gives this program the right to). False: it has no window yet.
+func focusGame(pid int) bool {
+	for _, h := range windowsOf(uint32(pid)) {
+		v, _, _ := procIsWindowVisible.Call(uintptr(h))
+		owner, _, _ := procGetWindow.Call(uintptr(h), 4) // GW_OWNER
+		iconic, _, _ := procIsIconic.Call(uintptr(h))
+		if v == 0 || owner != 0 || iconic == 0 && uintptr(h) != gameWindow(uint32(pid)) {
+			continue
+		}
+		if iconic != 0 {
+			procShowWindow.Call(uintptr(h), 9) // SW_RESTORE
+		}
+		procSetForegroundWindow.Call(uintptr(h))
+		return true
+	}
+	return false
+}
+
+// gameInFront says whether the foreground window is the game's.
+func gameInFront(pid int) bool {
+	h := ForegroundWindow()
+	return h != 0 && windowPid(h) == uint32(pid)
+}

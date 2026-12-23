@@ -45,6 +45,7 @@ func TestFrontMapList(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.50's, 127.0.9.51's and 127.0.9.52's ports")
 	}
+	lockAddresses(t)
 	portA, _ := serveTunnelLogged(t, frontServerA, "--custom-maps", "MM_Map_v3")
 	portB, _ := serveTunnelLogged(t, frontServerB)
 	l := setup.Layout{Root: t.TempDir()}

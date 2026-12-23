@@ -87,6 +87,10 @@ type presenceTracker struct {
 	lobbyRev int
 	joinKey  string
 	changed  func()
+
+	// moved hears of each change of the state, in a goroutine of its own (the launcher's notifications; nil: nobody)
+	moved func(from, to presenceState)
+	seen  presenceState
 }
 
 func newPresenceTracker(now func() time.Time) *presenceTracker {
@@ -199,6 +203,20 @@ func (t *presenceTracker) inMenu() bool {
 	return t.state == psMenu || t.state == psLobby
 }
 
+// onMoved has f hear of each change of the state.
+func (t *presenceTracker) onMoved(f func(from, to presenceState)) {
+	t.mu.Lock()
+	t.moved = f
+	t.mu.Unlock()
+}
+
+// inMatch says whether the player is in shaper select or a match.
+func (t *presenceTracker) inMatch() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.state == psSetup || t.state == psMatch
+}
+
 // setJoin keeps the front's join code (nil: none) and sends the activity again when it changed.
 func (t *presenceTracker) setJoin(j *issuedJoin) {
 	if t == nil {
@@ -239,6 +257,12 @@ func (t *presenceTracker) party() *trackedParty {
 }
 
 func (t *presenceTracker) publish() {
+	if from := t.seen; from != t.state {
+		t.seen = t.state
+		if t.moved != nil {
+			go t.moved(from, t.state)
+		}
+	}
 	t.noteJoinChange()
 	if t.out == nil {
 		return

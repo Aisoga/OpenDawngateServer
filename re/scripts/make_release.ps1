@@ -24,22 +24,23 @@
   3. The folder <Out>\<Name>\: the two programs, host\dgsim.dll, host\lua\*.lua, README.txt (re\scripts\release),
      maps\README.txt (release\maps-README.txt: the maps folder, where players and operators copy map packages; none ship),
      skins\README.txt (release\skins-README.txt: the skins folder, where operators and players copy skin packages; none ship),
+     rules.example.txt (release\rules.example.txt: rules for the launcher's Rules button, which an operator copies to rules.txt),
      LICENSE.txt (the AGPL text: the checkout's LICENSE, else branch public's), THIRD-PARTY-NOTICES.txt (RakNet 4.081's LICENSE and PATENTS
      from tools\raknet\RakNet and a note on this project's RakNet patches (gms\cmake\raknet_patches),
      Go's LICENSE and (ADR-4) the licence files of every outside Go module the two programs link, from the
      module cache: modernc.org/sqlite and its dependencies, golang.org/x/crypto, golang.org/x/sys),
      BUILD.txt (commit, Go version, every file's SHA-256). The compiled classes of the server picker, the bot check box,
      the chat rooms opened by default and the After Action Review's tabs are checked to be in the SWF tags Start-Client.exe
-     embeds (picker_tags.hex, matchoptions_tags.hex, chatrooms_tags.hex, aftaction_tags.hex, matchtype_tags.hex, pvplobby_tags.hex, itemshop_tags.hex,
+     embeds (picker_tags.hex, matchoptions_tags.hex, chatrooms_tags.hex, aftaction_tags.hex, matchtype_tags.hex, pvplobby_tags.hex, itemshop_tags.hex, shopsets_tags.hex, loadouts_tags.hex,
      collection_tags.hex, lobby_tags.hex, leaderboard_tags.hex, profile_tags.hex, roletip_tags.hex, hudscale_tags.hex, welcometip_tags.hex,
-     powerboard_tags.hex: the Collection's
+     powerboard_tags.hex, itemsets_tags.hex, itemseteditor_tags.hex: the Collection's
      class, the lobby's ready check, the Leaderboard's Rating column, the Profile's game-type tabs, the role-vim
-     tooltip, the HUD scale, the Welcome tip's opener and the scoreboard's power levels go into the same movie;
+     tooltip, the HUD scale, the Welcome tip's opener and the scoreboard's power levels and the item sets go into the same movie, the item set editor into the Loadouts screen's, the shop's item sets into the item shop's;
      options_tags.hex, the Options menu's drag scroll check box; optionsmm_tags.hex, the in-match menu's pause button),
      and those in
      the built Start-Client.exe; the notices name their AGPL sources and the development-only tools (the Flex SDK compiler, FFDec), which aren't shipped.
      The folder <Out>\<Name>-linux\ (unless -NoLinux): start-server, the same host\ files, dawngate.service (the
-     systemd unit) and README.txt (re\scripts\release\README-Linux.txt), LICENSE.txt, THIRD-PARTY-NOTICES.txt (for
+     systemd unit) and README.txt (re\scripts\release\README-Linux.txt), rules.example.txt, LICENSE.txt, THIRD-PARTY-NOTICES.txt (for
      start-server's own modules) and BUILD.txt, every text with LF line ends.
   4. The check: no file of the release has the name or the SHA-256 of a file of either build in
      docs\file_manifest.csv, and only the expected kinds of files are in it; then the listing.
@@ -129,7 +130,7 @@ try {
     # double-click shows nothing before the launcher's loading logo. It gets its console itself when it needs one
     # (server\internal\launcher\console_windows.go). Start-Server.exe stays a console program (subsystem 3).
     foreach ($p in @(@('Start-Server.exe', './cmd/start-server', 'OpenDawngateServer: the server', '', 3),
-            @('Start-Client.exe', './cmd/start-client', "OpenDawngateServer: the game's launcher", ' -H=windowsgui', 2))) {
+            @('Start-Client.exe', './cmd/start-client', 'OpenDawngate', ' -H=windowsgui', 2))) {
         Write-Host "building $($p[0]) ..." -ForegroundColor Cyan
         & $go build -C (Join-Path $Repo 'server') -trimpath -ldflags "-s -w$($p[3]) -X dawngate/server/internal/version.release=$Name" -o (Join-Path $dir $p[0]) $p[1]
         if ($LASTEXITCODE -ne 0) { Fail "go build $($p[1]) failed" }
@@ -201,6 +202,8 @@ $aarTabs = Test-UiClass "the After Action Review's tabs" 'aftaction_tags.hex' 'a
 $regionPicker = Test-UiClass "the play screen's Preferred Region" 'matchtype_tags.hex' 'matchtype' 'RegionPicker'
 $partyRegion = Test-UiClass "the party lobby's Preferred Region" 'pvplobby_tags.hex' 'pvplobby' 'PartyRegion'
 $shopRefund = Test-UiClass "the shop's inline refund" 'itemshop_tags.hex' 'itemshop' 'ShopRefund'
+$shopSets = Test-UiClass "the player's item sets in the shop" 'shopsets_tags.hex' 'itemshop' 'ShopSets'
+$loadoutShapers = Test-UiClass "the Loadouts screen's shaper dropdown" 'loadouts_tags.hex' 'loadouts' 'LoadoutShapers'
 $collection = Test-UiClass "the Collection's items" 'collection_tags.hex' 'collection' 'CollectionItems'
 $lobbyReady = Test-UiClass "the custom lobby's ready check" 'lobby_tags.hex' 'lobby' 'LobbyReady'
 $leaderboardRating = Test-UiClass "the Leaderboard's Rating column" 'leaderboard_tags.hex' 'leaderboard' 'LeaderboardRating'
@@ -209,6 +212,8 @@ $roleVimTip = Test-UiClass "the role-vim tooltip" 'roletip_tags.hex' 'roletip' '
 $hudScale = Test-UiClass "the HUD scale" 'hudscale_tags.hex' 'hudscale' 'HudScale'
 $welcomeTip = Test-UiClass "the Welcome tip's opener" 'welcometip_tags.hex' 'welcometip' 'WelcomeTip'
 $powerBoard = Test-UiClass "the scoreboard's power levels" 'powerboard_tags.hex' 'powerboard' 'PowerBoard'
+$itemSets = Test-UiClass "the player's item sets" 'itemsets_tags.hex' 'itemsets' 'ItemSets'
+$itemSetEditor = Test-UiClass "the item set editor" 'itemseteditor_tags.hex' 'loadouts' 'ItemSetEditor'
 $dragOption = Test-UiClass "the Options menu's drag scroll check box" 'options_tags.hex' 'options' 'DragGrabOption'
 $pauseButton = Test-UiClass "the in-match menu's pause button" 'optionsmm_tags.hex' 'options' 'PauseMenuButton'
 $tagsBytes = $picker.Bytes; $firstLine = $picker.First
@@ -268,6 +273,12 @@ foreach ($d in @($dir) + @(if ($Linux) { $ldir })) {
     $null = New-Item -ItemType Directory -Force (Join-Path $d 'skins')
     $text = if ($d -eq $dir) { $skinsReadme -replace "`r?`n", "`r`n" } else { $skinsReadme -replace "`r?`n", "`n" }
     [IO.File]::WriteAllText((Join-Path $d 'skins\README.txt'), $text, $utf8)
+}
+# the rules an operator can start from: copied to rules.txt beside Start-Server, the launcher shows them
+$rulesExample = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release\rules.example.txt'))
+foreach ($d in @($dir) + @(if ($Linux) { $ldir })) {
+    $text = if ($d -eq $dir) { $rulesExample -replace "`r?`n", "`r`n" } else { $rulesExample -replace "`r?`n", "`n" }
+    [IO.File]::WriteAllText((Join-Path $d 'rules.example.txt'), $text, $utf8)
 }
 if ($Linux) {
     $readme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release\README-Linux.txt')).Replace('@VERSION@', $Name)
@@ -330,6 +341,14 @@ function New-Notices([string]$sep, [string]$programs, [string]$contain, [string[
             }
         }
     }
+    # LOGINMUSIC: the Wwise Vorbis codebooks (server/internal/setup/wwvorbis), with their licence file beside them
+    $ww = Join-Path $Repo 'server\internal\setup\wwvorbis\COPYING_ww2ogg.txt'
+    if (-not (Test-Path $ww)) { Fail "no $ww (the licence of ww2ogg's codebook library)" }
+    $n += @('', "$programs also $contain the Vorbis codebook library of ww2ogg (https://github.com/hcs64/ww2ogg, packed_codebooks.bin,",
+        'unchanged), and their conversion of Wwise Vorbis audio follows ww2ogg''s method (written anew in Go). Start-Client uses it',
+        'to turn the login music of the player''s own game files into Ogg Vorbis for the launcher; no game file is in this release.',
+        '', '---- ww2ogg: COPYING ----', '')
+    $n += @([IO.File]::ReadAllLines($ww))
     $n += @('', 'The MSVC static runtime in dgsim.dll needs no notice.')
     if ($pickerFirst) {
         # the launcher's fonts: their licence files lie beside them in the source and are embedded with them
@@ -343,14 +362,16 @@ function New-Notices([string]$sep, [string]$programs, [string]$contain, [string[
             $n += @('', "---- $($f.BaseName -replace '^OFL_', ''): the SIL Open Font License ----", '')
             $n += @([IO.File]::ReadAllLines($f.FullName))
         }
-        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund, the role-vim tooltip, the scoreboard''s power levels, the HUD scale and the launcher''s login ----', '',
+        $n += @('', '---- The server picker, the bot check box of CREATE GAME, the chat rooms opened by default, the After Action Review''s tabs, the shop''s inline refund and item sets, the Loadouts screen''s shaper dropdown and item sets, the role-vim tooltip, the scoreboard''s power levels, the HUD scale and the launcher''s login ----', '',
             $pickerFirst,
             "this project's own code under the GNU AGPL v3 (LICENSE.txt); their sources are client_ui/serverpicker/ServerPicker.as,",
             'client_ui/matchoptions/BotCheckbox.as, client_ui/chatrooms/AutoRooms.as, client_ui/aftaction/AfterActionTabs.as,',
-            'client_ui/itemshop/ShopRefund.as, client_ui/roletip/RoleVimTip.as, client_ui/hudscale/HudScale.as,',
+            'client_ui/itemshop/ShopRefund.as, client_ui/itemshop/ShopSets.as, client_ui/loadouts/LoadoutShapers.as, client_ui/roletip/RoleVimTip.as,',
+            'client_ui/loadouts/ItemSetEditor.as (with ItemSetData.as and ItemSetDoc.as), client_ui/itemsets/ItemSets.as,',
+            'client_ui/hudscale/HudScale.as,',
             'client_ui/powerboard/PowerBoard.as, client_ui/welcometip/WelcomeTip.as and',
             'client_ui/loginauto/LoginAuto.as in the source repository, published with the rest of the code. On the player''s PC, Start-Client adds these tags to copies of',
-            'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s, the item shop''s and the front end''s movies taken',
+            'the login screen''s, the CREATE GAME dialog''s, the chat''s, the After Action Review''s, the item shop''s, the Loadouts screen''s and the front end''s movies taken',
             'from the player''s own game files; no file of the game is in this release.',
             'Two tools are used only during development, to compile and inspect those classes; nothing of them is in this release',
             'and none of their code is in the compiled classes: the Apache Flex SDK compiler (mxmlc, Apache License 2.0) and',
@@ -399,14 +420,14 @@ function Get-BuildLines([string]$d, [string]$allowed, [string]$sep, [string[]]$h
     , $lines
 }
 $dirtyNote = if ($dirty) { ' (with uncommitted changes in server\ or re\scripts\release)' } else { '' }
-$build = Get-BuildLines $dir '^(Start-Server\.exe|Start-Client\.exe|README\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|skins\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '\' @(
+$build = Get-BuildLines $dir '^(Start-Server\.exe|Start-Client\.exe|README\.txt|rules\.example\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|skins\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '\' @(
     "release  $Name", "version  $Name (Start-Server.exe and Start-Client.exe; a player's Start-Client and the server must have the same)",
     "commit   $commit$dirtyNote",
     "built    $built", "go       $goVersion", "dgsim    $dll (current: newer than its sources, its build stamp's bytes)",
     "signed   $(if ($signer) { "Start-Server.exe, Start-Client.exe, host\dgsim.dll: $signer" } else { 'no (unsigned)' })")
 [IO.File]::WriteAllText((Join-Path $dir 'BUILD.txt'), (($build -join "`r`n") + "`r`n"))
 if ($Linux) {
-    $build = Get-BuildLines $ldir '^(start-server|dawngate\.service|README\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|skins\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '/' @(
+    $build = Get-BuildLines $ldir '^(start-server|dawngate\.service|README\.txt|rules\.example\.txt|LICENSE\.txt|THIRD-PARTY-NOTICES\.txt|BUILD\.txt|maps\\README\.txt|skins\\README\.txt|host\\dgsim\.dll|host\\lua\\[A-Za-z0-9_]+\.lua)$' '/' @(
         "release  $Name (the Linux server: start-server for linux/amd64, its match hosts under Wine)",
         "version  $Name (start-server; a player's Start-Client.exe and the server must have the same)",
         "commit   $commit$($dirtyNote.Replace('\', '/'))",

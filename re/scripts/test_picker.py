@@ -10,12 +10,13 @@ TestBuildMatchOptions854 wrote with DAWNGATE_MATCHOPTIONS_OUT, compared byte for
 class that opens the chat rooms the server marks as open by default (DAWNGATE_CHATROOMS_GO naming the file that
 TestBuildChatRooms854 wrote with DAWNGATE_CHATROOMS_OUT), and its Battlegrounds.snap with the After Action Review's tabs
 and the web root file (DAWNGATE_AFTERACTION_GO naming the file TestBuildAfterAction854 wrote with
-DAWNGATE_AFTERACTION_OUT), and its HUD.snap with the item shop's inline refund (DAWNGATE_ITEMSHOP_GO naming the file
+DAWNGATE_AFTERACTION_OUT), and its HUD.snap with the item shop's inline refund and item sets (DAWNGATE_ITEMSHOP_GO naming the file
 TestBuildItemShop854 wrote with DAWNGATE_ITEMSHOP_OUT), and its code.snap with the Collection's Items
 (DAWNGATE_COLLECTION_GO naming the file TestBuildCollection854 wrote with DAWNGATE_COLLECTION_OUT, and the content
 beside it), and its Options.snap with the Options menu's drag scroll check box (DAWNGATE_OPTIONS_GO naming
 the file TestBuildOptions854 wrote with DAWNGATE_OPTIONS_OUT), and its HUD.snap with the paused line (DAWNGATE_PAUSELINE_GO
-naming the file TestBuildPauseLine854 wrote with DAWNGATE_PAUSELINE_OUT), and its LoginScreen.snap with the login
+naming the file TestBuildPauseLine854 wrote with DAWNGATE_PAUSELINE_OUT), and its Battlegrounds.snap with the Loadouts
+screen's shaper dropdown (DAWNGATE_LOADOUTS_GO naming the file TestBuildLoadouts854 wrote with DAWNGATE_LOADOUTS_OUT), and its LoginScreen.snap with the login
 without a form's cover (DAWNGATE_LOGINAUTO_GO naming the file TestBuildLoginAuto854 wrote with DAWNGATE_LOGINAUTO_OUT). --compile also checks that the committed ABC and tags are what the source compiles to (build_picker.py
 check; needs the Flex SDK and Java).
 
@@ -376,6 +377,37 @@ def main(argv):
             with open(os.environ["DAWNGATE_PAUSELINE_GO"], "rb") as f:
                 check(f.read() == built, "the Go setup's zz_PauseLine.snap is the same")
 
+    # the Loadouts screen's shaper dropdown (LOADSHAPER4): the same patcher with its spec
+    lo = plm.SPECS["loadouts"]
+    ltags = plm.read_tags(lo.tags)
+    lt = plm.tags_of(ltags, 0, len(ltags))
+    check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags),
+          "loadouts_tags.hex: DefineSprite, DoABC, SymbolClass, PlaceObject3")
+    check(plm._pairs(ltags, lt[2][2], lt[2][3]) == [(2000, "LoadoutShapers")],
+          "its SymbolClass: 2000 -> LoadoutShapers")
+    check(ltags[lt[3][2]:lt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2000, 2000) + b"\0",
+          "its PlaceObject3: character 2000 at depth 2000, no name")
+    check(not any(s in ltags for s in (b"Socket", b"ServerChannel", b"dgchannel.json", b"ChatManager", b"URLLoader")),
+          "the shaper dropdown holds no socket, channel, chat or loader")
+    # the screen's tab "Items": the second class (character and depth 2001); its sets come from the front end's class
+    etags = plm.read_tags(lo.parts()[1].tags)
+    et = plm.tags_of(etags, 0, len(etags))
+    check(len(lo.parts()) == 2 and [c for c, *_ in et] == [39, 82, 76, 70] and et[-1][3] == len(etags) and
+          plm._pairs(etags, et[2][2], et[2][3]) == [(2001, "ItemSetEditor")] and
+          etags[et[3][2]:et[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2001, 2001) + b"\0" and
+          plm.spec_tags(lo) == ltags + etags,
+          "itemseteditor_tags.hex: DefineSprite, DoABC, SymbolClass 2001 -> ItemSetEditor, PlaceObject3 at 2001, after "
+          "the dropdown's")
+    check(not any(s in etags for s in (b"Socket", b"ServerChannel", b"dgchannel.json", b"ChatManager")),
+          "the item set editor holds no socket, channel or chat")
+    if game:
+        built = plm.build(os.path.join(game, "game", "Data", "Battlegrounds.snap"), spec=lo)
+        check(b"zz" not in lo.movie_path.encode() and len(built) > 1000,
+              f"the player's own Loadouts movie patched ({len(built)} bytes, SHA-256 {sha(built)[:16]})")
+        if os.environ.get("DAWNGATE_LOADOUTS_GO"):  # moviepatch's TestBuildLoadouts854 output
+            with open(os.environ["DAWNGATE_LOADOUTS_GO"], "rb") as f:
+                check(f.read() == built, "the Go setup's zz_Loadouts.snap is the same")
+
     # the chat rooms opened by default: the same patcher with its spec
     cr = plm.SPECS["chatrooms"]
     ctags = plm.read_tags(cr.tags)
@@ -569,6 +601,16 @@ def main(argv):
           "its PlaceObject3: character 2000 at depth 2000, no name")
     check(b"HUD/dgrefund.json" in rtags and b"dawngate-refund\t1" in rtags,
           "the class reads its optional settings, HUD/dgrefund.json")
+    # the shop's second class, the player's item sets (character and depth 2001)
+    stags = plm.read_tags(rs.parts()[1].tags)
+    st = plm.tags_of(stags, 0, len(stags))
+    check(len(rs.parts()) == 2 and [c for c, *_ in st] == [39, 82, 76, 70] and st[-1][3] == len(stags) and
+          plm._pairs(stags, st[2][2], st[2][3]) == [(2001, "ShopSets")] and
+          stags[st[3][2]:st[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2001, 2001) + b"\0" and
+          plm.spec_tags(rs) == rtags + stags,
+          "shopsets_tags.hex: DefineSprite, DoABC, SymbolClass 2001 -> ShopSets, PlaceObject3 at 2001, after the refund's")
+    check(not any(s in stags for s in (b"Socket", b"ServerChannel", b"dgchannel.json", b"ChatManager", b"URLLoader", b"Assert")),
+          "the shop's item sets hold no socket, channel, chat, loader or log line")
     with tempfile.TemporaryDirectory() as d:
         hsnap = os.path.join(d, "HUD.snap")
         with open(hsnap, "wb") as f:
@@ -597,7 +639,7 @@ def main(argv):
         check(len(back.entries) == 2 and back.entries[0].name == rs.movie_path and "ShopRefund" in names and
               back.entries[1].name == plm.REFUND_SETTINGS_PATH and back.read(back.entries[1]) == plm.REFUND_SETTINGS and
               "maxis.Hud.ItemShopUI" in names and "ShopVim" in names and 250 in ids and 2000 in ids and
-              2000 in depths,
+              2000 in depths and "ShopSets" in names and 2001 in ids and 2001 in depths,
               f"the player's own shop movie patched ({len(hbuilt)} bytes, SHA-256 {sha(hbuilt)[:16]})")
         if os.environ.get("DAWNGATE_ITEMSHOP_GO"):  # moviepatch's TestBuildItemShop854 output
             with open(os.environ["DAWNGATE_ITEMSHOP_GO"], "rb") as f:
@@ -650,10 +692,11 @@ def main(argv):
                                                                   ("RoleVimTip", 2004, 2004),
                                                                   ("HudScale", 2005, 2005),
                                                                   ("WelcomeTip", 2006, 2006),
-                                                                  ("PowerBoard", 2007, 2007)],
+                                                                  ("PowerBoard", 2007, 2007),
+                                                                  ("ItemSets", 2008, 2008)],
           "the collection spec's classes: CollectionItems 2000/2000, LobbyReady 2001/2001, LeaderboardRating 2002/2002, "
           "ProfileModes 2003/2003, RoleVimTip 2004/2004, HudScale 2005/2005, WelcomeTip 2006/2006, "
-          "PowerBoard 2007/2007")
+          "PowerBoard 2007/2007, ItemSets 2008/2008")
     ltags = plm.read_tags(parts[1].tags)
     lt = plm.tags_of(ltags, 0, len(ltags))
     check([c for c, *_ in lt] == [39, 82, 76, 70] and lt[-1][3] == len(ltags) and
@@ -692,7 +735,8 @@ def main(argv):
     check([c for c, *_ in pt] == [39, 82, 76, 70] and pt[-1][3] == len(ptags) and
           plm._pairs(ptags, pt[2][2], pt[2][3]) == [(2003, "ProfileModes")] and
           ptags[pt[3][2]:pt[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2003, 2003) + b"\0" and
-          all(s in ptags for s in (b"profile.select", b"profile.state", b"playerProfile", b"Tab000", b"All Modes")),
+          all(s in ptags for s in (b"profile.select", b"profile.state", b"playerProfile", b"Tab000", b"All Modes",
+                                   b"gameStatsChartView", b"chartContent", b"Win rate", b"MSCScrollBar003")),
           "profile_tags.hex: DefineSprite, DoABC, SymbolClass 2003 -> ProfileModes, PlaceObject3 at 2003")
     # the role's vim in the match HUD's role icon tooltip: the fifth class (character and depth 2004; ROLETIP3)
     vtags = plm.read_tags(parts[4].tags)
@@ -772,9 +816,18 @@ def main(argv):
           "powerboard_tags.hex: DefineSprite, DoABC, SymbolClass 2007 -> PowerBoard, PlaceObject3 at 2007")
     check(all(w not in btags for w in (b"Socket", b"ServerChannel", b"Channel/dgchannel.json", b"ChatManager")),
           "powerboard_tags.hex: no socket, UI channel or chat")
-    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags + wtags + btags,
+    # the player's item sets: the ninth class (character and depth 2008), with its UI channel
+    itags = plm.read_tags(parts[8].tags)
+    it = plm.tags_of(itags, 0, len(itags))
+    check([c for c, *_ in it] == [39, 82, 76, 70] and it[-1][3] == len(itags) and
+          plm._pairs(itags, it[2][2], it[2][3]) == [(2008, "ItemSets")] and
+          itags[it[3][2]:it[3][3]] == bytes([0x06, 0]) + struct.pack("<HH", 2008, 2008) + b"\0" and
+          all(s in itags for s in (b"itemsets.get", b"itemsets.done", b"itemsets.state", b"LoadingScreen",
+                                   b"Global.IsLocalUserPlayingGame", b"Channel/dgchannel.json")),
+          "itemsets_tags.hex: DefineSprite, DoABC, SymbolClass 2008 -> ItemSets, PlaceObject3 at 2008")
+    check(plm.spec_tags(cs) == ctags + ltags + rtags + ptags + vtags + htags + wtags + btags + itags,
           "the collection spec's tags: the Collection's, the lobby's, the Leaderboard's, the Profile's, the "
-          "role-vim tooltip's, the HUD scale's, the Welcome tip opener's, then the power board's")
+          "role-vim tooltip's, the HUD scale's, the Welcome tip opener's, the power board's, then the item sets'")
     if game and os.environ.get("DAWNGATE_COLLECTION_GO"):
         # moviepatch's TestBuildCollection854 output and the content it was made from (<file>.content.json)
         go_out = os.environ["DAWNGATE_COLLECTION_GO"]

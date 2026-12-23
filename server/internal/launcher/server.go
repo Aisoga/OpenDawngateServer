@@ -169,6 +169,16 @@ start_waypoints =
 ; 0.02 (one game in 50 against players, one in 100 in practice).
 skin_drop_chance =
 
+; New players: an account that played fewer than new_player_games full 5v5 matches (ten players, no bots, stayed to
+; the end; custom, queued and modded games all count) is new. 0 (the default) switches this off; 5 is a good number.
+; In a custom game's lobby a small sprout marks a new player, who can hide it for that game, and everyone else on the
+; two teams agrees to a rule before the game starts: no targeting of new players on purpose. A match of the queue has
+; no lobby, so a line in its chat names them.
+; When a new player shows the mark and stays to the end of a full 5v5, everyone in the match gets a bonus of
+; waypoints_new_player x the match's Waypoints (with economy = on; 1, the default, doubles them; 0: no bonus).
+new_player_games = 0
+waypoints_new_player = 1
+
 ; Accounts made before the economy keep every skin and ward they had (the server used to give all of them to every
 ; account). economy_reset = on (with economy = on) resets each of them once, at its next login: its shaper skins and
 ; wards that aren't everyone's are taken away (custom skins an admin granted stay), a saved skin or ward choice falls
@@ -277,6 +287,10 @@ dedicated = no
 online_count = on
 online_count_every = 30s
 
+; "Call players": the creator of a custom game can call for players from its lobby, once every 10 minutes. Players
+; whose launcher waits in the tray get a notification, and players in the Matchmaking chat room get a line: on or off.
+call_players = on
+
 ; The public chat rooms in the Social panel's Rooms tab, separated by commas in the tab's order: a name, optionally
 ; followed by :<capacity> (2-1000, default 50), :queue (the room where the server posts the PvP queue's news, at
 ; most one) and :open (every player is put into it at the login, as a tab in the bottom bar; one who closes it stays
@@ -324,26 +338,22 @@ default_rules =
 ; Discord channel posts by webhook (the hosting guide, "Discord channel posts"). Whoever has a webhook address
 ; (https://discord.com/api/webhooks/...) can post to its channel: keep this file private. In Discord: Server
 ; Settings, Integrations, Webhooks, New Webhook, choose the channel, Copy Webhook URL. Empty: no posts.
-;   discord_webhook         the queue message and the match results, unless they have their own below
-;   discord_webhook_queue   the queue message's own channel
+;   discord_webhook_board   one live message with who waits in the PvP queue, the open custom games and the running
+;                           matches, with their maps and mods. It is edited in place and notifies nobody. Give it a
+;                           channel of its own where nobody else can write; it never uses discord_webhook
+;   discord_webhook         the match results, unless they have their own below
 ;   discord_webhook_result  the match results' own channel
 ;   discord_webhook_server  the server's status (online, going down, back after a crash): only this one, never
 ;                           discord_webhook
+discord_webhook_board =
 discord_webhook =
-discord_webhook_queue =
 discord_webhook_result =
 discord_webhook_server =
 
-; The queue message: the id of a role it pings (empty: none), at most every discord_ping_cooldown and not when the
-; match starts within discord_ping_min_wait anyway; discord_queue_edit on: one message edited live, off: a new post
-; per change. Player names in the posts: on, or off ("a player"). The modes whose results are posted: pvp, custom,
+; Player names in the posts: on, or off ("a player"). The modes whose results are posted: pvp, custom,
 ; practice (comma-separated), or none. The results' style: text (a line per player with the shaper, K/D/A, CS, vim and
 ; the items) or image (a picture of the scoreboard, drawn with the game's icons, portraits and fonts from the data
 ; folder: it shows the game's art in your channel; without that art the result is posted as text).
-discord_queue_ping =
-discord_ping_cooldown = 15m
-discord_ping_min_wait = 30s
-discord_queue_edit = on
 discord_names = on
 discord_result_modes = pvp,custom
 discord_result_style = text
@@ -408,9 +418,9 @@ var manifest *archive.Manifest
 
 var serverKeys = []string{"address", "bind", RiskAckKey, "profile", "tunnel", "gateway_port", "shaper_select", "dedicated", "signup",
 	"signups_per_address", "log_days", "web_port", "web_domain", "web_email", "web_proxy", "web_site_dir", "web_pages", "folder", "zip", "server_flags",
-	"wine", ClientPackageKey, "discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server", "discord_queue_ping",
+	"wine", ClientPackageKey, "discord_webhook", "discord_webhook_board", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server", "discord_queue_ping",
 	"discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit", "discord_result_modes",
-	"discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild", "discord_events_poll", "online_count", "online_count_every", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
+	"discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild", "discord_events_poll", "online_count", "online_count_every", "call_players", "chat_rooms", "match_history_names", "halloween", "pause", "pause_per_team", "pause_other_after", "pause_max",
 	"pause_countdown", "map", "custom_maps", CustomModsKey,
 	"match_record", "rating_leaderboard", "show_rating", "leaderboard_active_games", "leaderboard_active_days", "issues", "rule_presets", "default_rules"}
 
@@ -881,10 +891,11 @@ func RunServer(args []string, o IO) int {
 		return 0
 	}
 
-	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(OnlineCountFlags(cfg), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(append(append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ModFlags(cfg)...), ModsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...), ServeSkinsFlags(cfg)...)...)...)
+	own := append(append(append(loginFlags, web.Flags()...), DiscordFlags(cfg)...), append(append(append(append(append(append(OnlineCountFlags(cfg), CallPlayersFlags(cfg)...), ChatRoomsFlags(cfg)...), MatchHistoryFlags(cfg)...), HalloweenFlags(cfg)...), append(append(append(MatchRecordFlags(cfg), RatingFlags(cfg)...), IssuesFlags(cfg)...), RulesFlags(cfg)...)...), append(append(append(append(append(MapFlags(cfg), MapsFlags(o.ExeDir)...), ModFlags(cfg)...), ModsFlags(o.ExeDir)...), ServeMapsFlags(cfg)...), ServeSkinsFlags(cfg)...)...)...)
 	own = append(own, PauseFlags(cfg)...) // PAUSE1: the pause keys
 	own = append(own, skinFlags...)
 	own = append(own, economyFlags...)
+	own = append(own, RulesFileFlags(o.ExeDir)...)
 	if clientPackage {
 		own = append(own, "--client-package")
 	}

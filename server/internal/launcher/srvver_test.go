@@ -65,6 +65,7 @@ func TestFrontVersion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.80-82's ports")
 	}
+	lockAddresses(t)
 	port, logS := serveTunnelLogged(t, verServer)
 	oldAddr, oldPin := oldGateway(t, verOld)
 	_, oldPortS, _ := net.SplitHostPort(oldAddr)
@@ -159,6 +160,7 @@ func TestFetchVersion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.80 and .83's ports")
 	}
+	lockAddresses(t)
 	serveTunnelLogged(t, verServer) // its plain HTTP port too (dgserver's default --plain on)
 	if v, err := FetchVersion(verServer, HTTPPort, 3*time.Second); err != nil || v != version.String() {
 		t.Errorf("FetchVersion: %q, %v (want %q)", v, err, version.String())

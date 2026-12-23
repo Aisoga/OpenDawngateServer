@@ -16,6 +16,29 @@ import (
 // than MinMinutes and nothing for a player who left before the end. The minutes are the smaller of the host's reported
 // length and the server's own clock (PaidMinutes). DailyCap (0 = none) limits what an account gets from games per UTC
 // day (Capped).
+//
+// Since M47 (NP2) the result comes by source (WaypointParts), with the new-player bonus on top (NewPlayerBonus).
+
+// WaypointParts are a game's Waypoints by source, in the order they are paid when a limit cuts them (Limit).
+type WaypointParts struct {
+	Match    uint32 // the match: the time played and the win
+	FirstWin uint32 // the first win of the UTC day
+	Bonus    uint32 // the new-player bonus (M47)
+}
+
+// Sum is all of it together (at most MaxUint32).
+func (p WaypointParts) Sum() uint32 {
+	return uint32(min(uint64(p.Match)+uint64(p.FirstWin)+uint64(p.Bonus), math.MaxUint32))
+}
+
+// Limit is p cut to n Waypoints in all: the match is paid first, then the first win, then the bonus.
+func (p WaypointParts) Limit(n uint32) WaypointParts {
+	for _, v := range []*uint32{&p.Match, &p.FirstWin, &p.Bonus} {
+		*v = min(*v, n)
+		n -= *v
+	}
+	return p
+}
 
 // WaypointRules are the income's numbers (dgserver --waypoints-*).
 type WaypointRules struct {
@@ -69,19 +92,36 @@ func (r WaypointRules) Eligible(g Game) bool {
 	return !g.LeftEarly && g.PaidMinutes > 0 && g.PaidMinutes >= r.MinMinutes
 }
 
-// For is the Waypoints one player's game pays, before the daily cap. g.FirstWin counts only with g.Won.
-func (r WaypointRules) For(g Game) uint32 {
+// For is the Waypoints one player's game pays by source, before the daily cap and without the new-player bonus
+// (NewPlayerBonus). g.FirstWin counts only with g.Won. The sum is the formula rounded down once; the match's part is
+// its own share rounded down, the first win's part is the rest.
+func (r WaypointRules) For(g Game) WaypointParts {
 	if !r.Eligible(g) {
-		return 0
+		return WaypointParts{}
 	}
 	v := r.PerMinute * min(g.PaidMinutes, r.MinutesCap)
-	if g.Won {
-		v += r.Win
-		if g.FirstWin {
-			v += r.FirstWin
-		}
+	if !g.Won {
+		return WaypointParts{Match: wholeWaypoints(r.K(g) * v)}
 	}
-	w := math.Floor(r.K(g) * v)
+	v += r.Win
+	p := WaypointParts{Match: wholeWaypoints(r.K(g) * v)}
+	if g.FirstWin {
+		sum := wholeWaypoints(r.K(g) * (v + r.FirstWin))
+		p.Match = min(p.Match, sum)
+		p.FirstWin = sum - p.Match
+	}
+	return p
+}
+
+// NewPlayerBonus is the new-player bonus of a game that pays p before the daily cap (M47): factor times all of it,
+// rounded down.
+func NewPlayerBonus(factor float64, p WaypointParts) uint32 {
+	return wholeWaypoints(factor * float64(p.Sum()))
+}
+
+// wholeWaypoints is v rounded down, within what a balance can hold.
+func wholeWaypoints(v float64) uint32 {
+	w := math.Floor(v)
 	switch {
 	case w <= 0 || math.IsNaN(w):
 		return 0
@@ -91,13 +131,10 @@ func (r WaypointRules) For(g Game) uint32 {
 	return uint32(w)
 }
 
-// Capped is w limited by the daily cap, given what the account already got from games this UTC day.
-func (r WaypointRules) Capped(w, earnedToday uint32) uint32 {
+// Capped is p limited by the daily cap, given what the account already got from games this UTC day.
+func (r WaypointRules) Capped(p WaypointParts, earnedToday uint32) WaypointParts {
 	if r.DailyCap == 0 {
-		return w
+		return p
 	}
-	if earnedToday >= r.DailyCap {
-		return 0
-	}
-	return min(w, r.DailyCap-earnedToday)
+	return p.Limit(r.DailyCap - min(earnedToday, r.DailyCap))
 }

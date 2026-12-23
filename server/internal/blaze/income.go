@@ -31,6 +31,10 @@ import (
 //     SetSeatEarned once granted) for the later "+N Waypoints" line.
 //   - A new account starts with IncomeStartPC Waypoints and a ledger row "start" (grant, account.go) when the income
 //     is on (dgserver: unless --start-pc is given).
+//   - Since M47 (NP2) the Waypoints come by source (progress.WaypointParts): the match, the first
+//     win of the day, and the new-player bonus when the match earns it (newPlayerBonusLocked, asked once at
+//     finishGame). The first two are one ledger row, the bonus is a second one in the same update (newPlayerRefSuffix).
+//     Once stored, the player gets a notification per source (waypointnotes.go).
 //
 // With the income off (the default) nothing of this runs: no Waypoints, no ledger rows, no seat earnings.
 
@@ -53,6 +57,14 @@ const IncomeStartPC = 100
 // StartRef is the start balance's ledger ref: once per account.
 const StartRef = "start"
 
+// newPlayerRefSuffix makes the new-player bonus's ledger row's ref: the game's key and this. A ref of its own, since
+// the ledger allows one row per account, kind and ref.
+const newPlayerRefSuffix = "/new-player"
+
+// newPlayerBonus asks whether a finished match earns the new-player bonus (persist, hg.mu held); a variable only so
+// that a test can decide it.
+var newPlayerBonus = (*hostedGame).newPlayerBonusLocked
+
 // newRunKey is a server run's key: its start time and a random number (the Blaze game ids restart at 1 in every run).
 func newRunKey(now time.Time) string {
 	return fmt.Sprintf("%s-%08x", now.UTC().Format("20060102T150405Z"), rand.Uint32())
@@ -66,6 +78,8 @@ type gameIncome struct {
 	minutes float64 // progress.PaidMinutes
 	full    bool    // k = 1
 	ref     string  // gameRef
+	// newPlayer: everyone in the match gets the new-player bonus (M47; persist asks newPlayerBonus)
+	newPlayer bool
 }
 
 // incomeLocked is the finished game's income inputs (hg.mu held): ranked is hostedGame.ranked.
@@ -98,28 +112,47 @@ func (s *Server) incomeToday(userID int64, today string) uint32 {
 	return uint32(min(max(n, 0), math.MaxUint32))
 }
 
-// grantIncome adds the game's Waypoints to the account and r, with the ledger row (grantRewards, inside the store
-// update; g.FirstWin already decided), and returns the log text; "" with the income off.
+// grantIncome adds the game's Waypoints to the account and r, with the ledger rows (grantRewards, inside the store
+// update; g.FirstWin already decided), and returns the log text; "" with the income off. The daily cap and the
+// balance's limit leave the match its Waypoints first, then the first win, then the new-player bonus; so a bonus is
+// never paid without the game's own row, whose ref refuses a second finish.
 func (s *Server) grantIncome(a *store.Account, g progress.Game, r *progress.Rewards, earnedToday uint32) string {
 	in := s.Income
 	if !in.Enabled {
 		return ""
 	}
-	full := in.For(g)
-	w := min(in.Capped(full, earnedToday), math.MaxUint32-a.PC)
-	text := in.describe(g, full, w, earnedToday)
-	r.Waypoints = w
-	if w == 0 {
-		return text
+	game := in.For(g)
+	full := game
+	if g.NewPlayer {
+		full.Bonus = progress.NewPlayerBonus(s.NewPlayers.Bonus, game)
 	}
-	a.PC += w
-	a.NewLedger = append(a.NewLedger, store.LedgerEntry{Time: s.Now(), Kind: store.LedgerReward,
-		Currency: store.CurrencyWaypoints, Delta: int64(w), Ref: g.Ref, Note: text})
-	return text
+	paid := in.Capped(full, earnedToday).Limit(math.MaxUint32 - a.PC)
+	r.Waypoints, r.WaypointParts = paid.Sum(), paid
+	a.PC += r.Waypoints
+	row := func(w uint32, ref, note string) {
+		if w > 0 {
+			a.NewLedger = append(a.NewLedger, store.LedgerEntry{Time: s.Now(), Kind: store.LedgerReward,
+				Currency: store.CurrencyWaypoints, Delta: int64(w), Ref: ref, Note: note})
+		}
+	}
+	paidGame := paid
+	paidGame.Bonus = 0
+	row(paidGame.Sum(), g.Ref, in.describe(g, game, paidGame, earnedToday))
+	ref := ""
+	if g.Ref != "" {
+		ref = g.Ref + newPlayerRefSuffix
+	}
+	note := fmt.Sprintf("new-player bonus (%g x the game's %d", s.NewPlayers.Bonus, game.Sum())
+	if paid.Bonus < full.Bonus {
+		note += fmt.Sprintf(", %d cut", full.Bonus-paid.Bonus)
+	}
+	row(paid.Bonus, ref, note+")")
+	return in.describe(g, full, paid, earnedToday)
 }
 
-// describe is the log text (and the ledger note) of a game's Waypoints: w paid of full (before the daily cap).
-func (in Income) describe(g progress.Game, full, w, earnedToday uint32) string {
+// describe is the log text (and the ledger note) of a game's Waypoints: paid of full (before the daily cap), with
+// every source that is worth something before the cap.
+func (in Income) describe(g progress.Game, full, paid progress.WaypointParts, earnedToday uint32) string {
 	switch {
 	case g.LeftEarly:
 		return "none (not in the game at its end)"
@@ -135,11 +168,18 @@ func (in Income) describe(g progress.Game, full, w, earnedToday uint32) string {
 			outcome = "won, the first win of the day"
 		}
 	}
-	text := fmt.Sprintf("%d (%.1f minutes paid, %s, k %g", w, min(g.PaidMinutes, in.MinutesCap), outcome, in.K(g))
+	text := fmt.Sprintf("%d (%.1f minutes paid, %s, k %g; match %d", paid.Sum(), min(g.PaidMinutes, in.MinutesCap),
+		outcome, in.K(g), paid.Match)
+	if full.FirstWin > 0 {
+		text += fmt.Sprintf(", first win %d", paid.FirstWin)
+	}
+	if full.Bonus > 0 {
+		text += fmt.Sprintf(", new-player bonus %d", paid.Bonus)
+	}
 	if in.DailyCap > 0 {
 		text += fmt.Sprintf("; %d of the daily cap %d before", earnedToday, in.DailyCap)
-		if w < full {
-			text += fmt.Sprintf(", %d cut", full-w)
+		if cut := full.Sum() - paid.Sum(); cut > 0 {
+			text += fmt.Sprintf(", %d cut", cut)
 		}
 	}
 	return text + ")"

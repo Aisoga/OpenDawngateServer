@@ -265,15 +265,36 @@ func (a *Account) Page(id uint32) *PerkPage {
 	return nil
 }
 
-// AddPage appends a new empty perk page ("Page <n>", the next id after the highest, version 1, status 1)
-// and returns it.
+// IsSharedPage reports whether id is a shared perk page's (1 up, at most 255 of them), one that every shaper can use;
+// an id over that is a shaper's own page (M45; blaze.ShaperPageID).
+func IsSharedPage(id uint32) bool { return id <= 0xFF }
+
+// SharedPages are the shared pages among pages, in their order (pages itself when all of them are).
+func SharedPages(pages []PerkPage) []PerkPage {
+	if !slices.ContainsFunc(pages, func(p PerkPage) bool { return !IsSharedPage(p.ID) }) {
+		return pages
+	}
+	var out []PerkPage
+	for _, p := range pages {
+		if IsSharedPage(p.ID) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// AddPage adds a new empty shared perk page ("Page <n>", the next id after the highest shared one, version 1, status 1)
+// behind the other shared ones and before the shapers' own, and returns it.
 func (a *Account) AddPage() PerkPage {
 	var id uint32
-	for _, p := range a.PerkPages {
-		id = max(id, p.ID)
+	at, n := 0, 0
+	for i, p := range a.PerkPages {
+		if IsSharedPage(p.ID) {
+			id, at, n = max(id, p.ID), i+1, n+1
+		}
 	}
-	p := PerkPage{ID: id + 1, Name: "Page " + strconv.Itoa(len(a.PerkPages)+1), Version: 1, Status: 1}
-	a.PerkPages = append(a.PerkPages, p)
+	p := PerkPage{ID: id + 1, Name: "Page " + strconv.Itoa(n+1), Version: 1, Status: 1}
+	a.PerkPages = slices.Insert(a.PerkPages, at, p)
 	return p
 }
 

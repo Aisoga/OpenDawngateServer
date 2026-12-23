@@ -205,7 +205,8 @@ const (
 // ended and how long it took, the footer the game id, the timestamp the end. With rows (the host sent seatStats) the
 // text style's fields (rowFields: every seat, bots included, with CS, vim and items; non-inline); else, for an older
 // host, an inline field per team with each human ("name" or "a player" with names off, then the shaper and K/D/A) and
-// the bots counted. Every name goes through Escape; the sender's allowed_mentions pings nobody.
+// the bots counted. Every name goes through Escape; the sender's allowed_mentions pings nobody,
+// and the post notifies nobody (Silent).
 func resultMessage(r matchResult, names bool, c *content.Content) discordhook.Message {
 	e := discordhook.Embed{Color: colorNoWinner, Footer: &discordhook.Footer{Text: fmt.Sprintf("Game %d", r.GameID)}}
 	won := r.WinnerTeam == 1 || r.WinnerTeam == 2
@@ -235,7 +236,7 @@ func resultMessage(r matchResult, names bool, c *content.Content) discordhook.Me
 		if !r.At.IsZero() {
 			e.At(r.At)
 		}
-		return discordhook.Message{Embeds: []discordhook.Embed{e}}
+		return discordhook.Message{Embeds: []discordhook.Embed{e}, Silent: true}
 	}
 	for team := 1; team <= 2; team++ {
 		var lines []string
@@ -259,7 +260,7 @@ func resultMessage(r matchResult, names bool, c *content.Content) discordhook.Me
 	if !r.At.IsZero() {
 		e.At(r.At)
 	}
-	return discordhook.Message{Embeds: []discordhook.Embed{e}}
+	return discordhook.Message{Embeds: []discordhook.Embed{e}, Silent: true}
 }
 
 // playerLine is one human's line: "**name** · shaper · 5/1/7" (no result from the host: "no result").

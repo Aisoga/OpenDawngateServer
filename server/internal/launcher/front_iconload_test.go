@@ -86,6 +86,7 @@ func refusals(t *testing.T, log string) int {
 // ICONLOAD: every icon of a full match at the first view, from a server with the public limits. Before, each icon was
 // a new connection to the server: 27 came, its limit (1/s, burst 30) refused the other 73 and the page kept letters.
 func TestItemIconsFullMatch(t *testing.T) {
+	lockAddresses(t)
 	f, logA := fullMatchServer(t)
 	own := iconPNG(t, 32, 32, "")
 	var reads atomic.Int32
@@ -122,6 +123,7 @@ func TestItemIconsFullMatch(t *testing.T) {
 // sees: the first iconBurst at once, the rest 503 (the page asks again) and one more each 1/iconRate seconds; the
 // player's other connections still get through. A failed read is tried again after ownIconRetry.
 func TestItemIconsPaced(t *testing.T) {
+	lockAddresses(t)
 	f, logA := fullMatchServer(t)
 	var reads atomic.Int32
 	stubOwnIcons(t, f, func(string) (map[string][]byte, error) {
@@ -159,7 +161,7 @@ func TestItemIconsPaced(t *testing.T) {
 	}
 }
 
-// The icons read before stay while the copy is being set up again (PauseList empties listCopy), another copy's are read anew.
+// The icons read before stay while the front has no copy, another copy's are read anew.
 func TestOwnIconsCopyChange(t *testing.T) {
 	f := &Front{}
 	if f.ownIconSet() != nil {
@@ -178,7 +180,7 @@ func TestOwnIconsCopyChange(t *testing.T) {
 	}
 	f.listCopy = ""
 	if b := f.ownIcon("A.png"); string(b) != "one" {
-		t.Errorf("while the copy is set up: %q", b)
+		t.Errorf("without a copy: %q", b)
 	}
 	f.listCopy = "two"
 	if b := f.ownIcon("A.png"); string(b) != "two" || f.ownIcon("B.png") != nil {

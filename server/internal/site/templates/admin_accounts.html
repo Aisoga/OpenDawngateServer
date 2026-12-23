@@ -20,6 +20,7 @@
 <td>{{.Created}}<br>{{.LastLogin}}</td>
 <td>{{if $.Admin.Economy}}<a href="/admin/accounts/inventory?id={{.UserID}}">Inventory</a>
 {{end}}{{if .Deleted}}<span class="muted">deleted</span>{{else}}
+<a href="/admin/accounts/strikes?id={{.UserID}}">Strikes</a>
 {{if not .Self}}<form method="post" action="/admin/accounts/status">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="q" value="{{$.Admin.Query}}">
 <select name="status" aria-label="Status of account {{.UserID}}"><option value="active">active</option><option value="disabled">disabled</option><option value="banned">banned</option></select>
@@ -48,6 +49,7 @@ when it is an admin, or when the server makes the skin free for everyone{{if .Ad
 A grant or revoke counts from the account's next shaper select; a revoke also ends the saved choice of the skin.</p>{{end}}
 <p class="note">At most 50 accounts, newest first. A status change acts at the account's next login (a disabled or
 banned player's client shows the game's own refusal); a player logged in keeps its session until it logs out.
+A ban set here has no end and stays until it is set to active here; Strikes gives warnings and bans that end by themselves.
 A new password, or a status other than active, also ends the account's kept logins (the launcher's "Stay logged in");
 End kept logins ends them alone. Delete removes the personal data as the player's own deletion does; the match history stays without the name.
 Hide the name sets the player's own choice for the website's public data (the match history and leaderboard a page of

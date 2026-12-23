@@ -206,6 +206,11 @@ type hostedGame struct {
 	// (with the income on; a held reward's is set later, SetSeatEarned), and the id the history stored the match as
 	earned    map[int64]store.SeatEarned
 	historyID int64
+
+	// M47 (newplayers.go): the start's new players and who agreed, for the match history; newKept: a queued game's start
+	// kept them
+	newAtStart store.NewPlayers
+	newKept    bool
 }
 
 // heldRewards is one player's finished game whose rewards wait for the host's playerKarma (D8c).
@@ -243,6 +248,8 @@ type hostedPlayer struct {
 	// (ready.go, hostedGame.tilesMode): it can't change during a lobby, and a rejoin is a new hostedPlayer
 	rating     int64
 	ratingRead bool
+	// M47: the account is new (newplayers.go), read from the store once like the rating
+	isNew, newRead bool
 }
 
 // startHostedGame is resetDedicatedServer with a match host: reply now, announce the game once the
@@ -422,10 +429,13 @@ func (hg *hostedGame) leave(conn *Conn, playerID, reason int64) bool {
 	if hp != nil {
 		spectatorsOnly = hg.onlySpectatorsLeftLocked(hp)
 	}
-	mt, ended := hg.match, hg.ended
+	mt, ended, lobby := hg.match, hg.ended, hg.inLobbyLocked()
 	hg.mu.Unlock()
 	if hp == nil {
 		return false
+	}
+	if lobby {
+		hg.tellLobbyLeft(playerID)
 	}
 	if ended || mt == nil {
 		return true
@@ -616,6 +626,7 @@ func (hg *hostedGame) events() gmshost.Events {
 			switch u.Phase {
 			case gmshost.PhaseInGame:
 				hg.setState(GameStateInGame)
+				hg.queuedNewPlayers()   // M47: a queued game's new players (newplayers.go), once
 				hg.announceRulesLater() // RULES1: the players' System line with the rules (lobbyrules.go), once
 			case gmshost.PhasePostGame:
 				hg.setState(GameStatePostGame)
@@ -669,11 +680,13 @@ func (hg *hostedGame) events() gmshost.Events {
 				defer s.browserRemoved(gid) // B15: out of the game browser
 			}
 			hg.mu.Lock()
+			lobby := hg.lobbyPlacesLocked()
 			hg.ended = true
 			g := hg.game
 			held := hg.held
 			hg.held = nil
 			hg.mu.Unlock()
+			hg.tellLobbyLeft(lobby...)
 			// D8c: rewards still waiting for a karma vote the host never reported (it ended, crashed or is an
 			// older build): decided without karma, so the player still gets them (no playerRewards: the host is gone)
 			for _, hp := range hg.players {
@@ -771,6 +784,8 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 	finishes := hg.finishes
 	game := hg.game
 	income := hg.incomeLocked(f, ranked) // ECON4: the Waypoints income's game-wide inputs (income.go)
+	// M47: whether everyone in the match gets the new-player bonus (newPlayerBonusLocked)
+	income.newPlayer = newPlayerBonus(hg)
 	hg.mu.Unlock()
 	for i, hp := range joined {
 		pf := finishes[hp.p.ID]
@@ -783,7 +798,8 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 			s.Log.Logf("blaze", "   account %d: game %d left before its end: counted as a loss", hp.userID, game.ID)
 		}
 		g := progress.Game{Descriptors: game.descriptors(), Won: won, Seconds: float64(f.DurationMs) / 1000,
-			PaidMinutes: income.minutes, FullRate: income.full, LeftEarly: gone[i], Ref: income.ref}
+			PaidMinutes: income.minutes, FullRate: income.full, LeftEarly: gone[i], Ref: income.ref,
+			NewPlayer: income.newPlayer}
 		hold := g.KarmaVote()
 		var drop *skinDrop
 		if !hold { // a held reward's player is read at its grant (grantHeld)
@@ -814,6 +830,7 @@ func (hg *hostedGame) persist(mt *gmshost.Match, f gmshost.FinishGame) []afterGa
 		if err == nil {
 			s.Log.Logf("blaze", "   account %d: game %d history: %s", hp.userID, game.ID, res.describeHistory(s.Content))
 			s.Log.Logf("blaze", "   account %d: game %d leaderboard: %s", hp.userID, game.ID, res.describeRanked(hg.mode))
+			hg.notifyWaypoints(hp, res.Rewards.WaypointParts) // M47: a notification per source (nothing for a held reward)
 		}
 		if practice {
 			s.Log.Logf("blaze", "   account %d: FTUE done (practice game %d finished)", hp.userID, game.ID)
@@ -920,6 +937,7 @@ func (hg *hostedGame) grantHeld(mt *gmshost.Match, h *heldRewards, after string)
 	}
 	if err == nil {
 		hg.recordEarned(h.hp.userID, r) // ECON4: the match history's seat (income.go)
+		hg.notifyWaypoints(h.hp, r.WaypointParts)
 	}
 	if mt != nil {
 		mt.Rewards(h.hp.p.ID, toWire(r))

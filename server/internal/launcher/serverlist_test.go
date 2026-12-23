@@ -28,6 +28,7 @@ func TestWriteServerMapList(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.85-87's ports")
 	}
+	lockAddresses(t)
 	serveTunnelLogged(t, listServerMM, "--custom-maps", "MM_Map_v3") // its plain HTTP port too (--plain on)
 	serveTunnelLogged(t, listServerNone)
 	ln, err := net.Listen("tcp4", listServerOld+":0")

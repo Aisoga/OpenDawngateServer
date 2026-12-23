@@ -27,7 +27,8 @@ var collectionTagsHex string
 //
 // The same movie carries the custom game lobby's ready check (client_ui/lobby, LobbyReady: a READY toggle for the
 // players on the teams, a mark on each tile, the host's START held until all are ready; the server's side is
-// blaze/ready.go), character and depth 2001, the Leaderboard's Rating column (client_ui/leaderboard,
+// blaze/ready.go; also the new players' sprouts, there and on the match's scoreboard, and the prompt with their rule,
+// blaze/newplayers.go), character and depth 2001, the Leaderboard's Rating column (client_ui/leaderboard,
 // LeaderboardRating), 2002, the Profile's game-type tabs (client_ui/profile, ProfileModes; blaze/profilemodes.go),
 // 2003, the role's vim in the match HUD's role icon tooltip (client_ui/roletip, RoleVimTip: the front end's movie
 // also runs the match HUD), 2004, with its default settings (RoleVimSettingsPath: no script package; the setup's role
@@ -35,7 +36,8 @@ var collectionTagsHex string
 // HudScale), 2005, with its settings (HudScaleSettingsPath), and the class that opens the Welcome tip by itself in a
 // guided practice (client_ui/welcometip, WelcomeTip), 2006, with its settings (WelcomeTipSettingsPath), and every
 // player's power level on the scoreboard (client_ui/powerboard, PowerBoard), 2007, which reads the role-vim
-// tooltip's settings. Another class
+// tooltip's settings, and the player's item sets (client_ui/itemsets, ItemSets: read and changed over the UI channel in
+// the menu, kept in memory for the match's shop and the Loadouts screen's editor), 2008. Another class
 // of the front end's movie is one
 // more Part in More (the next free id and depth), with its tags file embedded here and the same Part in
 // re/scripts/patch_login_movie.py's SPECS["collection"].
@@ -48,10 +50,20 @@ var Collection = Spec{What: "the Collection's items", Source: "game/Data/code.sn
 		{Class: "RoleVimTip", CharID: 2004, Depth: 2004, Tags: RoleVimTags},
 		{Class: "HudScale", CharID: 2005, Depth: 2005, Tags: HudScaleTags},
 		{Class: "WelcomeTip", CharID: 2006, Depth: 2006, Tags: WelcomeTipTags},
-		{Class: "PowerBoard", CharID: 2007, Depth: 2007, Tags: PowerBoardTags}},
+		{Class: "PowerBoard", CharID: 2007, Depth: 2007, Tags: PowerBoardTags},
+		{Class: "ItemSets", CharID: 2008, Depth: 2008, Tags: ItemSetsTags}},
 	Extra: []snap.File{{Name: RoleVimSettingsPath, Data: RoleVimSettings(false)},
 		{Name: HudScaleSettingsPath, Data: HudScaleSettings()},
 		{Name: WelcomeTipSettingsPath, Data: WelcomeTipSettings()}}}
+
+// ItemSetsTags are the four tags of the class that keeps the player's item sets (client_ui/itemsets, ItemSets:
+// itemsets.* over the UI channel, a connection only for the moments of an exchange and never from a match's loading to
+// its end): DefineSprite 2008, DoABC (the class), SymbolClass 2008 -> ItemSets, PlaceObject3 of 2008 at depth 2008
+// without an instance name.
+var ItemSetsTags = mustHex(itemSetsTagsHex)
+
+//go:embed itemsets_tags.hex
+var itemSetsTagsHex string
 
 // PowerBoardTags are the four tags of the class that shows every player's power level on the match HUD's scoreboard
 // (client_ui/powerboard, PowerBoard: read through the game's GetAbilityDescription from the script package

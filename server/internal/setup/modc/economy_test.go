@@ -136,7 +136,7 @@ func TestItemsChecks(t *testing.T) {
 	}
 }
 
-// TestInterface2: a mod with either block states interface 2; interface 2 without a block is fine; 3 is refused.
+// TestInterface2: a mod with either block states interface 2 (or more); interface 2 without a block is fine; 5 is refused.
 func TestInterface2(t *testing.T) {
 	const eco, it = `"economy": {"xp": {"takedowns": 2}}`, `"items": [{"item": "Basic_Power", "price": 400}]`
 	for _, c := range []struct{ members, rule, text string }{
@@ -145,7 +145,8 @@ func TestInterface2(t *testing.T) {
 		{`"interface": 1, ` + eco, RuleNeedsInterface, `a mod with an economy block states "interface": 2`},
 		{`"interface": 1, ` + it, RuleNeedsInterface, `a mod with an items block states "interface": 2`},
 		{`"interface": null, ` + it, RuleNeedsInterface, `a mod with an items block states "interface": 2`},
-		{`"interface": 3`, RuleInterface, "interface 3: this modc builds interface 1 to 2 (a newer modc may build it)"},
+		{`"interface": 3, ` + eco, "", ""},
+		{`"interface": 5`, RuleInterface, "interface 5: this modc builds interface 1 to 4 (a newer modc may build it)"},
 	} {
 		r, _ := checkJSON(t, c.members)
 		if c.rule == "" {
@@ -157,6 +158,69 @@ func TestInterface2(t *testing.T) {
 		if r.OK || len(r.Findings) != 1 || r.Findings[0].Rule != c.rule || r.Findings[0].Message != c.text {
 			t.Errorf("%s: %v", c.members, r.Findings)
 		}
+	}
+}
+
+// TestInterface3: a mod whose xp states minions or workers states interface 3 (the error names the member and 3); one
+// with only the v1.2 members still needs only 2; the bad fixture interface3/needs-interface fails with that rule alone.
+func TestInterface3(t *testing.T) {
+	const old = `"economy": {"xp": {"majorCamps": 0.5, "otherCamps": 1.2, "takedowns": 0.4}}, "items": [{"item": "Basic_Power", "price": 400}]`
+	for _, c := range []struct{ members, text string }{
+		{`"interface": 3, "economy": {"xp": {"minions": 1.2, "workers": 0.8}}`, ""},
+		{`"interface": 3, "economy": {"xp": {"workers": 0}}`, ""},
+		{`"interface": 2, ` + old, ""},
+		{`"interface": 3, ` + old, ""},
+		{`"interface": 2, "economy": {"xp": {"minions": 1.15}}`, `economy.xp.minions needs "interface": 3`},
+		{`"interface": 2, "economy": {"xp": {"workers": 1.15, "takedowns": 0.5}}`, `economy.xp.workers needs "interface": 3`},
+		{`"interface": 1, "economy": {"xp": {"minions": 1, "workers": 1}}`, `economy.xp.minions needs "interface": 3`},
+		{`"interface": null, "economy": {"xp": {"workers": 2}}`, `economy.xp.workers needs "interface": 3`},
+	} {
+		r, _ := checkJSON(t, c.members)
+		if c.text == "" {
+			if len(r.Findings) != 0 || !r.OK {
+				t.Errorf("%s: %v", c.members, r.Findings)
+			}
+			continue
+		}
+		if r.OK || len(r.Findings) != 1 || r.Findings[0].Rule != RuleNeedsInterface || r.Findings[0].Path != "interface" ||
+			r.Findings[0].Message != c.text {
+			t.Errorf("%s: %v", c.members, r.Findings)
+		}
+	}
+	r, _ := Check(filepath.Join(modsDir, "interface3", "needs-interface", "tm_bad"))
+	if r.OK || len(r.Findings) != 1 || r.Findings[0].Rule != RuleNeedsInterface ||
+		r.Findings[0].Message != `economy.xp.minions needs "interface": 3` {
+		t.Errorf("interface3/needs-interface: %v", r.Findings)
+	}
+}
+
+// TestXPKindsChecks: minions and workers take 0 to 10 as the other factors; beyond that economy.xp at their own path;
+// the empty xp's refusal names all five members.
+func TestXPKindsChecks(t *testing.T) {
+	for _, c := range []struct{ xp, rule, path string }{
+		{`"minions": 0, "workers": 10`, "", ""},
+		{`"minions": 10, "workers": 0`, "", ""},
+		{`"minions": -0.1`, RuleEconomyXP, "economy.xp.minions"},
+		{`"minions": 10.1`, RuleEconomyXP, "economy.xp.minions"},
+		{`"workers": -1`, RuleEconomyXP, "economy.xp.workers"},
+		{`"workers": 10.5`, RuleEconomyXP, "economy.xp.workers"},
+		{`"lanes": 1`, RuleJSON, FileName},
+	} {
+		r, _ := checkJSON(t, `"interface": 3, "economy": {"xp": {`+c.xp+`}}`)
+		if c.rule == "" {
+			if len(r.Findings) != 0 {
+				t.Errorf("%s: %v", c.xp, r.Findings)
+			}
+			continue
+		}
+		if len(r.Findings) != 1 || r.Findings[0].Rule != c.rule || r.Findings[0].Path != c.path || r.OK {
+			t.Errorf("%s: %v, want one %s at %s", c.xp, r.Findings, c.rule, c.path)
+		}
+	}
+	r, _ := checkJSON(t, `"interface": 3, "economy": {"xp": {}}`)
+	const want = "xp is empty: state majorCamps, otherCamps, minions, workers or takedowns, or leave it out"
+	if len(r.Findings) != 1 || r.Findings[0].Rule != RuleEconomyEmpty || r.Findings[0].Message != want {
+		t.Errorf("empty xp: %v", r.Findings)
 	}
 }
 
@@ -175,6 +239,12 @@ func TestEconomyLines(t *testing.T) {
 		{`"economy": {"xp": {"majorCamps": 1, "otherCamps": 0, "takedowns": 1.5}}`,
 			"Experience: other jungle creatures give none, takedowns 50% more."},
 		{`"economy": {"xp": {"majorCamps": 1}}`, ""},
+		{`"interface": 3, "economy": {"xp": {"majorCamps": 0.6, "otherCamps": 1.1, "minions": 1.15, "workers": 1.15, ` +
+			`"takedowns": 0.5}}`, "Experience: major jungle creatures give 40% less, other jungle creatures 10% more, lane " +
+			"minions 15% more, well workers 15% more, takedowns 50% less."},
+		{`"interface": 3, "economy": {"xp": {"minions": 1, "workers": 0}}`, "Experience: well workers give none."},
+		{`"interface": 3, "economy": {"xp": {"minions": 1.0004, "workers": 0.99995}}`, "Experience: lane minions give 0.04% more, well workers 0.005% less."},
+		{`"interface": 3, "economy": {"xp": {"minions": 1.5}}`, "Experience: lane minions give 50% more."},
 		{`"economy": {"deathTimer": {"shorterBy": 2.5, "until": 3, "gone": 3}}`, "Death timer: 2.5 s shorter until minute 3."},
 		{`"economy": {"baseSpeed": {"bonus": 0.35, "fade": 0, "guardian": 0}}`,
 			"Base speed: you move 35% faster in your base; damage ends it."},
@@ -195,7 +265,8 @@ func TestEconomyLines(t *testing.T) {
 		all = append(all, fmt.Sprintf(`{"item": "Legendary_%s%02d", "price": 19999, "stats": {"Power": 359.1234, "HealthRegen": 179.1234}}`,
 			strings.Repeat("N", 30), i))
 	}
-	for _, l := range lines(`"economy": {"xp": {"majorCamps": 0.1234, "otherCamps": 9.8765, "takedowns": 9.8765}, "deathTimer": ` +
+	for _, l := range lines(`"interface": 3, "economy": {"xp": {"majorCamps": 0.1234, "otherCamps": 9.8765, "minions": ` +
+		`9.8765, "workers": 0.1234, "takedowns": 9.8765}, "deathTimer": ` +
 		`{"shorterBy": 119.1234, "until": 88.1234, "gone": 89.1234}, "baseSpeed": {"bonus": 1.2345, "fade": 59.1234, "guardian": ` +
 		`59.1234}, "powerLevel": {"vim": 4999}, "takedownVim": {"base": 4999, "perLevelAbove": 499, "perLevelBelow": 499, "min": ` +
 		`4998, "max": 4999, "shutdown": 199}}, "items": [` + strings.Join(all, ", ") + `]`) {

@@ -83,7 +83,7 @@ func TestIncomeGames(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.Rewards.Waypoints != 147 || acct.PC != IncomeStartPC+147 ||
-		res.Income != "147 (25.0 minutes paid, won, the first win of the day, k 1)" {
+		res.Income != "147 (25.0 minutes paid, won, the first win of the day, k 1; match 87, first win 60)" {
 		t.Errorf("first win: %d Waypoints, PC %d, %q", res.Rewards.Waypoints, acct.PC, res.Income)
 	}
 	xp := acct.XP
@@ -149,7 +149,7 @@ func TestIncomeDailyCap(t *testing.T) {
 			t.Errorf("day 1 game %d: %d Waypoints, want %d (%s)", i+1, res.Rewards.Waypoints, want, res.Income)
 		}
 	}
-	if res := play(false); res.Income != "0 (25.0 minutes paid, lost, k 1; 200 of the daily cap 200 before, 62 cut)" {
+	if res := play(false); res.Income != "0 (25.0 minutes paid, lost, k 1; match 0; 200 of the daily cap 200 before, 62 cut)" {
 		t.Errorf("at the cap: %q", res.Income)
 	}
 	now.Store(day1.Add(30 * time.Minute).Unix()) // 00:10 UTC the next day
@@ -206,7 +206,7 @@ func TestIncomeHostedFinish(t *testing.T) {
 	}
 	log := ps.log.String()
 	for _, want := range []string{
-		"account 1000000001: game 1 Waypoints: 67 (20.0 minutes paid, won, the first win of the day, k 0.5)\n",
+		"account 1000000001: game 1 Waypoints: 67 (20.0 minutes paid, won, the first win of the day, k 0.5; match 37, first win 30)\n",
 		"account 1000000001: game 1 already stored and paid (",
 	} {
 		if !strings.Contains(log, want) {

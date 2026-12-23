@@ -96,6 +96,7 @@ struct PerkPage {
   // does): the pre-game loadout C0 02's entries and the server player's loadout
   std::vector<LoadoutAttribute> attributes;
   std::vector<uint32_t> modifiers;  // the passive modifiers' ability ids (SPID: FNV-1 of the lower-cased Lua name)
+  uint32_t shaper = 0;  // M45: the shaper (its default-skin Noun) whose own page this is; 0 = every shaper's
 };
 
 // What one player may choose from (createGame's content later, D3-live step 4; gms_script's options now).
@@ -103,12 +104,16 @@ struct ShaperContent {
   std::vector<ShaperListEntry> list;                // C8 02; a human's must not be empty (the client asserts n > 0)
   std::map<uint32_t, std::vector<uint32_t>> skins;   // default-skin Noun -> its owned skins; C8 0B = the default
                                                      // skin first, then these (an absent shaper: the default only)
-  std::vector<PerkPage> pages;                       // C8 09 (B7c); none = no C8 09
+  std::vector<PerkPage> pages;                       // C8 09 (B7c), PagesFor's; none = no C8 09
   std::vector<uint32_t> wards, announcers;           // owned vanity assets; an empty list accepts any (C8 0E)
   std::map<uint32_t, uint32_t> savedSkins;           // USET SKIN_0x<catalogID>, keyed by the default-skin Noun
 
   // The C8 0B list for a shaper: the shaper (its default skin) first, then its other owned skins.
   std::vector<uint32_t> SkinsFor(uint32_t shaper) const;
+  // M45: the C8 09 list while the player has this shaper (0 or Random: none yet): the shaper's own pages, then the ones
+  // for every shaper; at most the 255 its count byte holds.
+  std::vector<uint32_t> PagesFor(uint32_t shaper) const;
+  bool HasOwnPages() const;  // M45: some page is one shaper's own, so the list depends on the shaper
 };
 
 struct ShaperSelectPlayer {
@@ -146,6 +151,10 @@ struct ShaperSelectConfig {
   // up) or this many ms after its C8 02; from phase 4 on none are sent (no skin page follows). 0 = the old behaviour:
   // at once at its C8 02 (a C8 0B there crashed a rejoining client).
   int lateSkinsHoldMs = 3000;
+  // M45: how long after a new C8 09 the client may enter phase 2. Its shaper select takes the list into the drop-down on
+  // its next frame (0x00519800), and on entering phase 2 it looks the shaper's saved loadout up there; so a lock that
+  // brings another list (Random, the phase-1 timer) holds its answer and the phase back this long. 0 = no hold.
+  int pagesHoldMs = 200;
   // BOTDRAFT (a custom game's bots pick after the humans): called once in phase 1 for the scripted players whose plan
   // says `draft`, when every connected human has locked its shaper and has said its role (preferred-role toggles or a
   // role card) or draftGraceMs passed since the last of those locks; at the phase-1 timer at the latest (after the
@@ -304,11 +313,17 @@ class ShaperSelect {
     bool uiUp = false;
     int64_t readyAt = 0;
     bool skinsHeld = false;
+    // M45 (ShaperSelectConfig::pagesHoldMs): the C8 09 list its client has and when it went out; whether phase 2 waits
+    // for the client's drop-down to take it, and whether the lock's answer is still owed then.
+    std::vector<uint32_t> pagesSent;
+    int64_t pagesAt = 0;
+    bool pagesHeld = false;
+    bool answerOwed = false;
     bool lockAtOnce = false;  // RULES3 (ShaperSelectPlayer::lockAtOnce)
     bool Acting() const { return !scripted && bound && !gone; }  // a connected human: acts for itself
     bool Receives() const { return Acting() && ready && open; }
     bool TakesPhase(int phase, bool guard) const {
-      return Receives() && !skinsHeld && (!guard || clientPhase <= phase);
+      return Receives() && !skinsHeld && !pagesHeld && (!guard || clientPhase <= phase);
     }
     bool Knows(uint8_t index) const { return knowsAll || knows.count(index) != 0; }
   };
@@ -321,6 +336,10 @@ class ShaperSelect {
   void Pick(uint8_t index, uint32_t noun, ISender& out);
   void Lock(uint8_t index, bool answer, ISender& out);
   void SendRecord(uint8_t index, ISender& out);
+  static uint32_t PagesShaper(const Player& p);
+  void SendPages(Player& p, ISender& out);
+  void AnswerLock(Player& p, ISender& out);
+  void ReleasePages(Player& p, ISender& out);
   void SendPhase(ConnId conn, bool quiet, ISender& out);
   void Enter(int phase, int64_t at, int64_t now, ISender& out);
   void Reveal(int64_t at, int64_t now, ISender& out);
@@ -340,6 +359,7 @@ class ShaperSelect {
   ShaperSelectTimers timers_;
   bool guard_ = true;  // ShaperSelectConfig::clientPhaseGuard
   int skinsHoldMs_ = 3000;  // ShaperSelectConfig::lateSkinsHoldMs
+  int pagesHoldMs_ = 200;   // ShaperSelectConfig::pagesHoldMs
   int64_t now_ = 0;         // the server ms of the latest call (Lock's skins compare against a C8 02's time)
   ShaperContent humanDefault_;
   std::map<uint8_t, Player> players_;  // by gameplay index (the order of every pass)

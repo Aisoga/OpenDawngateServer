@@ -43,6 +43,9 @@ type AdminConfig struct {
 	// form's own limit).
 	Notice    func(text, from string) (sent int, sentText string, err error)
 	NoticeMax int
+	// Warn tells an account's player who is logged into the game about a warning just given (admin_strikes.go) and
+	// returns how many connections got it; nil = nobody is told in the game.
+	Warn func(userID int64, reason string, strikes int) int
 	// Skins are the server's custom skins (SKINOWN, admin_skins.go): the accounts page grants and revokes them per
 	// account; none = no column. SkinsAllFree says every custom skin is everyone's (dgserver --skins-free all,
 	// --local-trust), which the page notes.
@@ -126,6 +129,8 @@ type adminView struct {
 	Tokens       []tokenRow
 	// the message to all players (admin_notice.go)
 	Notice *noticeView
+	// an account's strikes (admin_strikes.go)
+	Strikes *strikesView
 	// the custom skins (admin_skins.go)
 	Skins        []Skin
 	SkinsAllFree bool
@@ -189,6 +194,9 @@ func (s *Site) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /admin/accounts/delete", s.adminAction(s.adminDelete))
 	m.HandleFunc("POST /admin/accounts/publicname", s.adminAction(s.adminPublicName))
 	m.HandleFunc("POST /admin/accounts/skin", s.adminAction(s.adminSetSkin))
+	m.HandleFunc("GET /admin/accounts/strikes", s.adminPage(s.adminStrikes))
+	m.HandleFunc("POST /admin/accounts/strikes", s.adminAction(s.adminGiveStrike))
+	m.HandleFunc("POST /admin/accounts/strikes/withdraw", s.adminAction(s.adminWithdrawStrike))
 	m.HandleFunc("GET /admin/accounts/inventory", s.adminPage(s.adminInventory))
 	m.HandleFunc("POST /admin/accounts/item", s.adminAction(s.adminItem))
 	m.HandleFunc("POST /admin/accounts/waypoints", s.adminAction(s.adminWaypoints))

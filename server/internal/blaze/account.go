@@ -27,6 +27,9 @@ type Policy struct {
 	// (the page limit, the default: nothing is left to buy); 1 is the original's single first page, more to be
 	// bought in the store. Never more than the page limit.
 	StartPages uint32
+	// ShaperPages is how many perk pages of its own each shaper has, beside the shared ones (M45, dgserver
+	// --shaper-pages; shaperpages.go); 0 = none.
+	ShaperPages int
 	// SpentElsewhere is a test aid (B7c-live, dgserver --test-spent-elsewhere): right before a purchase
 	// is checked, the account's balance in the purchase's currency drops to 0, as if spent in another
 	// session after the client last fetched it. The client never sends an unaffordable purchase by

@@ -36,13 +36,13 @@ type groundState struct {
 }
 
 func (s *Server) routesGround() {
-	s.mux.HandleFunc("GET /api/textures", s.textures)
-	s.mux.HandleFunc("POST /api/texture-pictures", s.texturePictures)
-	s.mux.HandleFunc("GET /api/assets/{pkg}", s.assetList)
-	s.mux.HandleFunc("POST /api/asset/{pkg}", s.assetAdd)
-	s.mux.HandleFunc("GET /api/asset/{pkg}/{file...}", s.assetGet)
-	s.mux.HandleFunc("POST /api/bake/{pkg}", s.bake)
-	s.mux.HandleFunc("GET /bake/{pkg}/{n}/{file}", s.bakeFile)
+	s.handle("GET /api/textures", s.textures)
+	s.handle("POST /api/texture-pictures", s.texturePictures)
+	s.handle("GET /api/assets/{pkg}", s.assetList)
+	s.handle("POST /api/asset/{pkg}", s.assetAdd)
+	s.handle("GET /api/asset/{pkg}/{file...}", s.assetGet)
+	s.handle("POST /api/bake/{pkg}", s.bake)
+	s.handle("GET /bake/{pkg}/{n}/{file}", s.bakeFile)
 	s.routesGroundIO() // groundio.go: the picture out and in
 }
 

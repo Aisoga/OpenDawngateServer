@@ -162,6 +162,14 @@ var window struct {
 	revealed bool  // the window is on the screen (before: cloaked, the loading logo in its place)
 }
 
+// className is the window's class: the launcher's unless the options name another.
+func className(opt Options) string {
+	if opt.Class != "" {
+		return opt.Class
+	}
+	return "OpenDawngateLauncher"
+}
+
 // ptr is a message's pointer argument (Windows owns what it points to).
 func ptr(u uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&u)) }
 
@@ -203,6 +211,11 @@ func placement(cw, ch int) (x, y, w, h int32, scale float64) {
 
 func wndProc(hwnd uintptr, m uint32, wp, lp uintptr) uintptr {
 	w := &window
+	if w.opt.Resizable {
+		if r, done := frameProc(hwnd, m, wp, lp); done {
+			return r
+		}
+	}
 	switch m {
 	case wmNCCalcSize:
 		if wp != 0 { // the client area is the whole window: no title bar, no frame (the shadow stays)
@@ -255,6 +268,9 @@ func wndProc(hwnd uintptr, m uint32, wp, lp uintptr) uintptr {
 			procPostMessageW.Call(hwnd, wmClose, 0, 0)
 		case pageShown:
 			reveal()
+			if w.opt.Resizable {
+				tellMax() // the page hears it from now on, however the window came up
+			}
 		}
 		return 0
 	case wmTimer:
@@ -290,12 +306,39 @@ func present() {
 	w := &window
 	if w.opt.NoActivate {
 		procSetWindowPos.Call(w.hwnd, 1, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate) // HWND_BOTTOM
-		procShowWindow.Call(w.hwnd, swShowNoActivate)
+		how := uintptr(swShowNoActivate)
+		if frame.max {
+			how = swShowNA // as it is: maximised
+		}
+		procShowWindow.Call(w.hwnd, how)
 	} else {
 		procShowWindow.Call(w.hwnd, swShow)
 		procSetForegroundWindow.Call(w.hwnd)
 	}
 	procUpdateWindow.Call(w.hwnd)
+}
+
+// comeUp presents the new window. It stays off the screen until the page has drawn itself (reveal); the loading logo
+// (logo shows it) stands in its place. Without the logo (none asked for, or it can't be shown) the window is there at
+// once, in its colour, as before.
+func comeUp(logo func() bool) {
+	w := &window
+	if w.opt.Splash && cloak(w.hwnd, true) {
+		if logo() {
+			procSetTimer.Call(w.hwnd, timerReveal, revealWait, 0)
+		} else {
+			cloak(w.hwnd, false)
+			w.revealed = true
+		}
+	} else {
+		w.revealed = true
+	}
+	present()
+	frame.presented = true
+	w.emit(Event{Event: "ready", HWND: uint64(w.hwnd)})
+	if w.revealed && w.opt.Resizable {
+		w.emit(Event{Event: "revealed"}) // there already: reveal has nothing left to do
+	}
 }
 
 // reveal puts the window on the screen (once): until the page has drawn itself it is cloaked and the loading logo
@@ -312,6 +355,9 @@ func reveal() {
 		procSetForegroundWindow.Call(w.hwnd)
 	}
 	leaveSplash()
+	if w.opt.Resizable {
+		w.emit(Event{Event: "revealed"})
+	}
 }
 
 // command is one of the parent's commands (on the window's thread).
@@ -339,6 +385,8 @@ func command(c Command) {
 		}
 	case "close":
 		procPostMessageW.Call(w.hwnd, wmClose, 0, 0)
+	case "min": // the mod editor's window takes this one's place: no other window is activated
+		procShowWindow.Call(w.hwnd, swShowMinNoActive)
 	case "yield":
 		// the game is started by Start-Client, not by this process, which has the foreground: without this its
 		// window would open behind the launcher's
@@ -375,7 +423,7 @@ func run(opt Options, splash []byte, cmds <-chan Command, gone <-chan struct{}, 
 	procSetProcessDpiAwarenessContext.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 
 	inst, _, _ := procGetModuleHandleW.Call(0)
-	class, _ := syscall.UTF16PtrFromString("OpenDawngateLauncher")
+	class, _ := syscall.UTF16PtrFromString(className(opt))
 	title, _ := syscall.UTF16PtrFromString(opt.Title)
 	icon, _, _ := procLoadIconW.Call(inst, 1) // the program's icon (winres.GroupID)
 	small, _, _ := procLoadImageW.Call(inst, 1, 1, 16, 16, 0)
@@ -388,46 +436,58 @@ func run(opt Options, splash []byte, cmds <-chan Command, gone <-chan struct{}, 
 		emit(Event{Event: "failed", Text: fmt.Sprintf("the window class: %v", err)})
 		return ExitFailed
 	}
-	x, y, ww, wh, scale := placement(opt.Width, opt.Height)
 	w := &window
-	w.opt, w.cmds, w.emit, w.w, w.h = opt, pending, emit, ww, wh
+	var x, y, ww, wh int32
+	var scale float64
+	style := uintptr(wsPopup | wsCaption | wsThickFrame | wsSysMenu | wsMinimizeBox | wsClipChild)
+	var wx, wy, wcx, wcy int32 // the window's rectangle (a resizable one's borders lie outside the page)
+	if opt.Resizable {
+		b, s, maximised := framePlacement(opt)
+		x, y, ww, wh, scale = int32(b.X), int32(b.Y), int32(b.W), int32(b.H), s.Scale
+		f := borderWidth(uint32(scale*96 + 0.5))
+		wx, wy, wcx, wcy = x-f, y, ww+2*f, wh+f
+		style |= wsMaximizeBox
+		frame.normal, frame.scale, frame.max, frame.on = b, scale, maximised, s
+		if maximised {
+			style |= wsMaximize
+			x, y, ww, wh = int32(s.Work.X), int32(s.Work.Y), int32(s.Work.W), int32(s.Work.H) // the logo's middle
+		}
+		w.opt, w.cmds, w.emit = opt, pending, emit
+	} else {
+		x, y, ww, wh, scale = placement(opt.Width, opt.Height)
+		wx, wy, wcx, wcy = x, y, ww, wh
+		w.opt, w.cmds, w.emit, w.w, w.h = opt, pending, emit, ww, wh
+	}
 	// a caption and a thick frame give the window its shadow, its minimise animation and its place in the taskbar;
 	// WM_NCCALCSIZE takes both away from what is drawn
 	hwnd, _, err := procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)),
-		wsPopup|wsCaption|wsThickFrame|wsSysMenu|wsMinimizeBox|wsClipChild,
-		uintptr(x), uintptr(y), uintptr(ww), uintptr(wh), 0, 0, inst, 0)
+		style, uintptr(wx), uintptr(wy), uintptr(wcx), uintptr(wcy), 0, 0, inst, 0)
 	if hwnd == 0 {
 		emit(Event{Event: "failed", Text: fmt.Sprintf("the window: %v", err)})
 		return ExitFailed
 	}
 	w.hwnd = hwnd
 	margins := [4]int32{0, 0, 0, 1}
+	if opt.Resizable {
+		margins = [4]int32{0, 0, 1, 0} // its other borders are Windows' own
+	}
 	procDwmExtendFrameIntoClientArea.Call(hwnd, uintptr(unsafe.Pointer(&margins)))
 	dark := int32(1)
 	procDwmSetWindowAttribute.Call(hwnd, 20, uintptr(unsafe.Pointer(&dark)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
 	border := uint32(bgr(0x3a3440))
 	procDwmSetWindowAttribute.Call(hwnd, 34, uintptr(unsafe.Pointer(&border)), 4) // DWMWA_BORDER_COLOR (Windows 11)
 	procSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
-	// the window stays off the screen until the page has drawn itself (reveal); the loading logo stands in its place.
-	// Without the logo (none asked for, or it can't be shown) the window is there at once, in its colour, as before.
-	if opt.Splash && cloak(hwnd, true) {
-		if showSplash(splash, inst, x, y, ww, wh, scale, !opt.NoActivate) {
-			procSetTimer.Call(hwnd, timerReveal, revealWait, 0)
-		} else {
-			cloak(hwnd, false)
-			w.revealed = true
-		}
-	} else {
-		w.revealed = true
-	}
-	present()
-	emit(Event{Event: "ready", HWND: uint64(hwnd)})
+	comeUp(func() bool { return showSplash(splash, inst, x, y, ww, wh, scale, !opt.NoActivate) })
 
 	go func() { // the parent's commands reach the window's thread as a message; the parent's end closes the window
 		for {
 			select {
 			case <-gone:
-				procPostMessageW.Call(hwnd, wmClose, 0, 0)
+				if opt.Resizable {
+					procPostMessageW.Call(hwnd, wmAppPage, parentGone, 0)
+				} else {
+					procPostMessageW.Call(hwnd, wmClose, 0, 0)
+				}
 				return
 			case c := <-cmds:
 				pending <- c
@@ -438,8 +498,10 @@ func run(opt Options, splash []byte, cmds <-chan Command, gone <-chan struct{}, 
 
 	c := edge.NewChromium()
 	c.DataPath = opt.Data
+	// the engine's arguments: none of Edge's background traffic; the login music (the page's) may start without a click
 	c.AdditionalBrowserArgs = []string{"--disable-features=msSmartScreenProtection,msEdgeTranslate,AutofillServerCommunication",
-		"--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-pings", "--no-first-run"}
+		"--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-pings", "--no-first-run",
+		"--autoplay-policy=no-user-gesture-required"}
 	c.SetErrorCallback(func(err error) {
 		emit(Event{Event: "failed", Text: err.Error()})
 		os.Exit(ExitFailed)
@@ -457,6 +519,10 @@ func run(opt Options, splash []byte, cmds <-chan Command, gone <-chan struct{}, 
 				w.shown = true
 				procPostMessageW.Call(hwnd, wmAppPage, pageShown, 0)
 				emit(Event{Event: "shown"})
+			}
+		default:
+			if n := frameMessages[m]; n != 0 && opt.Resizable {
+				procPostMessageW.Call(hwnd, wmAppPage, n, 0)
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -578,20 +579,23 @@ func TestLobbyPublishGap(t *testing.T) {
 	}
 	ub.call(CallLobbySetReady, `{"ready":true}`)
 	final := lobbyStateLine(a.name, b.name+" 1")
-	heard := 0
+	heard, last, took := 0, "", time.Duration(0) // took: up to the last line heard, not to the end of the wait after it
 	for {
 		ua.nc.SetReadDeadline(time.Now().Add(2 * time.Second))
 		line, err := ua.read()
-		if err != nil {
-			t.Fatalf("after %d lines: %v", heard, err)
+		if errors.Is(err, os.ErrDeadlineExceeded) && last == final {
+			break // on a busy PC the first line can already hold the whole burst, and nothing follows it
 		}
-		heard++
-		if line == final && time.Since(start) >= 100*time.Millisecond {
+		if err != nil {
+			t.Fatalf("after %d lines, the last %s: %v", heard, last, err)
+		}
+		heard, last, took = heard+1, line, time.Since(start)
+		if line == final && took >= 100*time.Millisecond {
 			break
 		}
 	}
-	if max := int(time.Since(start)/(100*time.Millisecond)) + 2; heard > max {
-		t.Errorf("%d broadcasts in %v (at most %d)", heard, time.Since(start), max)
+	if max := int(took/(100*time.Millisecond)) + 2; heard > max {
+		t.Errorf("%d broadcasts in %v (at most %d)", heard, took, max)
 	}
 }
 

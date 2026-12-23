@@ -14,9 +14,9 @@
         "Q/W/E start at rank 1 and go to rank 6 (rank 2 from level 2, 3 from 3, 4 from 5, 5 from 7, 6 from 9).",
         "The ultimate ranks by itself at levels 5, 10, 15, 20.",
         "Ability points: none at levels 1, 5, 10, 15, 20, one at every other level (15 in all).",
-        "Max health +20% at level 1, classic's at level 20.",
-        "Shaper attributes: baseMovementSpeed x1.05 for alpha; basePower set to 10 for every shaper.",
-        "Ability numbers resampled to the new ranks (1 table set by the mod, 1 table kept as classic's).",
+        "Max health +20% at level 1, the normal game's at level 20.",
+        "Shapers: Movement speed +5% for Fenmore; Power 10 at level 1 for every shaper.",
+        "Ability numbers: 1 changed, 1 left as in the normal game, the others fitted to the new ranks.",
         "Played on every map."
       ]
     },
@@ -47,6 +47,21 @@
         "Power level: one level for every 120 vim of items (consumables and spells don't count).",
         "Permanent stats: with six Legendary items you can buy a basic item's stats for 240 vim, as often as you like; they last for the rest of the match and count for the power level.",
         "Changed items: Will (basic) gives 23 Magic Resistance.",
+        "Played on every map."
+      ]
+    },
+    {
+      "mod": "interface3/tm_xpkinds",
+      "lines": [
+        "Experience: major jungle creatures give 20% less, other jungle creatures 20% more, lane minions 25% more, well workers 25% less, takedowns 40% less.",
+        "Played on every map."
+      ]
+    },
+    {
+      "mod": "interface4/tm_numbers",
+      "lines": [
+        "A test mod: Viyana's shot hits harder and flies slower, Fenmore's shot has a higher Power ratio.",
+        "Ability numbers: 5 changed.",
         "Played on every map."
       ]
     }

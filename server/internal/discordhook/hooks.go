@@ -1,16 +1,15 @@
-// Package discordhook posts the server's news to Discord channels by webhook: the live queue message with an
-// optional role ping, match results and the server's own status. It is the only part of the server that talks to
+// Package discordhook posts the server's news to Discord channels by webhook: one live message with what is being played
+// (the board), match results and the server's own status. It is the only part of the server that talks to
 // Discord over the network (package discord is Start-Client's local IPC with the Discord app, and sends nothing
 // over the network).
 //
 // Nothing posts unless the operator configures a webhook URL; a URL is a secret (whoever has it can post), so it
 // never appears in a log line: Mask names it by the last digits of the webhook's id. Hook sends from its own
 // goroutine with a bounded queue, so nothing on the Blaze or match-host paths waits for Discord. Every message
-// carries allowed_mentions {"parse":[]} (plus only the configured role), and Escape makes player names inert.
+// carries allowed_mentions {"parse":[]}, so none pings anybody, and Escape makes player names inert.
 package discordhook
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -21,30 +20,28 @@ import (
 type Event string
 
 const (
-	Queue  Event = "queue"  // the live queue message (and the role ping)
+	Board  Event = "board"  // the one live message: the queue, the open lobbies, the running matches
 	Result Event = "result" // a finished match's result
 	Server Event = "server" // the server's status: online, going down, back after a crash
 )
 
-// URLs are the configured webhook URLs ("" = none): Default serves the queue and the results unless they have their
-// own; the server's status posts only to its own (operator news, opt-in).
+// URLs are the configured webhook URLs ("" = none): Default serves the results unless they have their own. The board
+// posts only to its own (other posts would push its message out of sight), and so does the server's status (operator
+// news, opt-in).
 type URLs struct {
-	Default, Queue, Result, Server string
+	Default, Board, Result, Server string
 }
 
 // For is the URL an event posts to ("" = it doesn't post).
 func (u URLs) For(e Event) string {
-	pick := func(own string) string {
-		if s := strings.TrimSpace(own); s != "" {
-			return s
+	switch e {
+	case Board:
+		return strings.TrimSpace(u.Board)
+	case Result:
+		if own := strings.TrimSpace(u.Result); own != "" {
+			return own
 		}
 		return strings.TrimSpace(u.Default)
-	}
-	switch e {
-	case Queue:
-		return pick(u.Queue)
-	case Result:
-		return pick(u.Result)
 	case Server:
 		return strings.TrimSpace(u.Server)
 	}
@@ -61,12 +58,8 @@ const (
 // Settings are the server's Discord options (dgserver --discord-..., Start-Server.ini discord_...).
 type Settings struct {
 	URLs URLs
-	// PingRole is the role id the queue message pings ("" = none), at most once per PingCooldown and only when the
-	// match is at least PingMinWait away.
-	PingRole                  string
-	PingCooldown, PingMinWait time.Duration
-	// Names shows player names (off: "a player"); QueueEdit edits one queue message live (off: a new post per change).
-	Names, QueueEdit bool
+	// Names shows player names (off: "a player").
+	Names bool
 	// ResultModes are the modes whose results are posted (ModePvP, ModeCustom, ModePractice).
 	ResultModes []string
 	// ResultStyle is how a result is posted: StyleText (an embed with a row per seat) or StyleImage (a picture of the
@@ -76,11 +69,9 @@ type Settings struct {
 	AllowLocal bool
 }
 
-// DefaultSettings are the defaults: no webhook, no ping, a 15 min cooldown, 30 s least wait, names on, the queue
-// message edited live, results of PvP and custom games.
+// DefaultSettings are the defaults: no webhook, names on, results of PvP and custom games.
 func DefaultSettings() Settings {
-	return Settings{PingCooldown: 15 * time.Minute, PingMinWait: 30 * time.Second, Names: true, QueueEdit: true,
-		ResultModes: []string{ModePvP, ModeCustom}, ResultStyle: StyleText}
+	return Settings{Names: true, ResultModes: []string{ModePvP, ModeCustom}, ResultStyle: StyleText}
 }
 
 // Result styles (Settings.ResultStyle, --discord-result-style).
@@ -138,10 +129,10 @@ func ParseModes(s string) ([]string, error) {
 	return out, nil
 }
 
-// Check validates the settings: each URL (CheckURL; the error names the setting, never the URL), the role id
-// (digits), the durations (0 or more), the result style (text, image or empty).
+// Check validates the settings: each URL (CheckURL; the error names the setting, never the URL), the result style (text,
+// image or empty).
 func (s Settings) Check() error {
-	for _, u := range []struct{ name, url string }{{"discord-webhook", s.URLs.Default}, {"discord-webhook-queue", s.URLs.Queue},
+	for _, u := range []struct{ name, url string }{{"discord-webhook", s.URLs.Default}, {"discord-webhook-board", s.URLs.Board},
 		{"discord-webhook-result", s.URLs.Result}, {"discord-webhook-server", s.URLs.Server}} {
 		if strings.TrimSpace(u.url) == "" {
 			continue
@@ -149,12 +140,6 @@ func (s Settings) Check() error {
 		if err := CheckURL(u.url, s.AllowLocal); err != nil {
 			return fmt.Errorf("%s: %v", u.name, err)
 		}
-	}
-	if r := strings.TrimSpace(s.PingRole); r != "" && (!isDigits(r) || len(r) > 20) {
-		return errors.New("discord-queue-ping: a role id is digits (Discord: Server Settings, Roles, right-click the role, Copy Role ID)")
-	}
-	if s.PingCooldown < 0 || s.PingMinWait < 0 {
-		return errors.New("discord-ping-cooldown and discord-ping-min-wait must be 0 or more")
 	}
 	if s.ResultStyle != "" && s.ResultStyle != StyleText && s.ResultStyle != StyleImage {
 		return fmt.Errorf("discord-result-style: %q: use text or image", s.ResultStyle)
@@ -188,7 +173,7 @@ func Open(s Settings, o Options) (*Hooks, error) {
 	o.AllowLocal = s.AllowLocal
 	hs := &Hooks{Settings: s, byEvent: map[Event]*Hook{}}
 	byURL := map[string]*Hook{}
-	for _, e := range []Event{Queue, Result, Server} {
+	for _, e := range []Event{Board, Result, Server} {
 		u := s.URLs.For(e)
 		if u == "" {
 			continue
@@ -235,22 +220,22 @@ func (hs *Hooks) Close(flush time.Duration) {
 	wg.Wait()
 }
 
-// Describe is the start-up log line, without any secret: per event on (and the masked webhook) or off, then the
-// queue's ping, names, the queue message's editing, the result modes and their style.
+// Describe is the start-up log line, without any secret: per event on (and the masked webhook) or off, then names, the
+// result modes and their style.
 func (hs *Hooks) Describe() string {
 	s := DefaultSettings()
 	if hs != nil {
 		s = hs.Settings
 	}
 	var parts []string
-	for _, e := range []Event{Queue, Result, Server} {
+	for _, e := range []Event{Board, Result, Server} {
 		h := hs.Hook(e)
 		if h == nil {
 			parts = append(parts, string(e)+" off")
 			continue
 		}
 		note := ""
-		if e == Server {
+		if e != Result {
 			note = ", only its own webhook"
 		}
 		parts = append(parts, fmt.Sprintf("%s on (%s%s)", e, h.Label(), note))
@@ -258,17 +243,9 @@ func (hs *Hooks) Describe() string {
 	if !hs.Any() {
 		return "discord webhooks: off (" + strings.Join(parts, ", ") + ")"
 	}
-	ping := "no role ping"
-	if s.PingRole != "" {
-		ping = fmt.Sprintf("ping role %s (at most every %s, not within %s of the start)", s.PingRole, s.PingCooldown, s.PingMinWait)
-	}
 	names := "player names"
 	if !s.Names {
 		names = `"a player" for names`
-	}
-	edit := "the queue message edited live"
-	if !s.QueueEdit {
-		edit = "a new queue post per change"
 	}
 	modes := "none"
 	if len(s.ResultModes) > 0 {
@@ -282,6 +259,6 @@ func (hs *Hooks) Describe() string {
 	if s.Style() == StyleImage {
 		style = "as image"
 	}
-	return fmt.Sprintf("discord webhooks: %s; %s; %s; %s; results of %s %s%s", strings.Join(parts, ", "), ping, names,
-		edit, modes, style, local)
+	return fmt.Sprintf("discord webhooks: %s; %s; results of %s %s, without notifications%s", strings.Join(parts, ", "), names, modes,
+		style, local)
 }

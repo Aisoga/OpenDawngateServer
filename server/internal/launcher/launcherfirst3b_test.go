@@ -252,6 +252,7 @@ func TestRunClientRepair(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sets up a synthetic copy and binds test addresses")
 	}
+	lockAddresses(t)
 	noDownloads(t)
 	dir := release(t)
 	body, err := os.ReadFile(filepath.Join(dir, archive.GameZipName))

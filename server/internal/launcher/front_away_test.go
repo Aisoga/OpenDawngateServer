@@ -109,6 +109,7 @@ func matchGateway(t *testing.T, ip string, guard *tunnel.TicketGuard, host *net.
 // login's ticket joins it, a wrong key, a port not listed, a private or loopback address from a public server and a
 // fifth session are refused, and home, idleness and the main session's end close it.
 func TestFrontAway(t *testing.T) {
+	lockAddresses(t)
 	key := make([]byte, 32)
 	key[0] = 7
 	guard := &tunnel.TicketGuard{Machine: "na1"}
@@ -317,6 +318,7 @@ const (
 // host machine's match gateway, the answers come back from the game's own port, the main server's host sees none, the
 // session's other ports stay on the main session; home brings the port back, and closing ends an open away session.
 func TestTunnelPathAway(t *testing.T) {
+	lockAddresses(t)
 	key := make([]byte, 32)
 	key[0] = 9
 	guard := &tunnel.TicketGuard{Machine: "na1"}

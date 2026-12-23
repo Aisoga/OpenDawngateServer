@@ -33,9 +33,9 @@ var anyTile = regexp.MustCompile(`(?i)^ground/tile_[0-9]+_[0-9]+[^/]*\.png$`)
 var exportFile = regexp.MustCompile(`^(tile_[0-9]+_[0-9]+|ground|minimap)\.png$`)
 
 func (s *Server) routesGroundIO() {
-	s.mux.HandleFunc("POST /api/ground-export/{pkg}", s.groundExport)
-	s.mux.HandleFunc("GET /ground-export/{pkg}/{file}", s.groundExportFile)
-	s.mux.HandleFunc("POST /api/ground-tile/{pkg}", s.groundTile)
+	s.handle("POST /api/ground-export/{pkg}", s.groundExport)
+	s.handle("GET /ground-export/{pkg}/{file}", s.groundExportFile)
+	s.handle("POST /api/ground-tile/{pkg}", s.groundTile)
 }
 
 // exportDir is the package's export folder.

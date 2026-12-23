@@ -80,7 +80,7 @@ func scrubFromServer(raw []byte, fr fire.Frame, tunnelIP net.IP) ([]byte, string
 	if len(why) == 0 {
 		return raw, ""
 	}
-	out, err := reframe(raw, tdf.Encode(st))
+	out, err := fire.WithPayload(raw, tdf.Encode(st))
 	if err != nil {
 		return raw, ""
 	}
@@ -155,16 +155,6 @@ func setField(s *tdf.Struct, label string, v any) {
 	}
 }
 
-// reframe is a frame with another payload: its header's other bits as they were.
-func reframe(raw, body []byte) ([]byte, error) {
-	if len(body) > 0xFFFF {
-		return nil, errors.New("too long")
-	}
-	out := append(append([]byte(nil), raw[:fire.HeaderLen]...), body...)
-	binary.BigEndian.PutUint16(out[0:], uint16(len(body)))
-	return out, nil
-}
-
 // clipText makes a server's text fit for one log line.
 func clipText(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -185,7 +175,7 @@ func scrubPreAuth(raw []byte) []byte {
 	if len(raw) < fire.HeaderLen {
 		return raw
 	}
-	st, err := tdf.Decode(raw[fire.HeaderLen:])
+	st, err := tdf.Decode(fire.Payload(raw))
 	if err != nil {
 		return raw
 	}
@@ -203,7 +193,7 @@ func scrubPreAuth(raw []byte) []byte {
 	if !changed {
 		return raw
 	}
-	out, err := reframe(raw, tdf.Encode(st))
+	out, err := fire.WithPayload(raw, tdf.Encode(st))
 	if err != nil {
 		return raw
 	}

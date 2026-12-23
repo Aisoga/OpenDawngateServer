@@ -133,6 +133,7 @@ func TestModPlayUpdateAndRefusal(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.98's ports")
 	}
+	lockAddresses(t)
 	player, m := madeUpCopy(t)
 	newSetup := func() *setup.Setup { return &setup.Setup{Out: &bytes.Buffer{}, Manifest: m} }
 	g, err := newSetup().ModGame(player)

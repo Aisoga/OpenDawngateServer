@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,6 +58,16 @@ var incomeKeys = []incomeKey{
 // 0 to 1; empty: dgserver's 0.02), passed like the income keys.
 const SkinDropChanceKey = "skin_drop_chance"
 
+// NewPlayerGamesKey is how many full 5v5 matches end being a new player (dgserver --new-player-games; 0: nobody is new).
+const NewPlayerGamesKey = "new_player_games"
+
+// newPlayerKeys are the new players' keys in the template's order, passed like the income keys: new_player_games, and
+// waypoints_new_player, the bonus of a full match with a new player as a multiple of the match's Waypoints.
+var newPlayerKeys = []incomeKey{
+	{key: NewPlayerGamesKey, flag: "new-player-games", whole: true},
+	{key: "waypoints_new_player", flag: "waypoints-new-player"},
+}
+
 // resetKeys are the economy reset's gift keys in the template's order (after economy_reset).
 var resetKeys = []incomeKey{
 	{key: "economy_reset_gift", flag: "economy-reset-gift", whole: true},
@@ -66,7 +77,7 @@ var resetKeys = []incomeKey{
 
 func init() {
 	serverKeys = append(serverKeys, EconomyKey, ResetKey)
-	for _, k := range append(append([]incomeKey(nil), incomeKeys...), resetKeys...) {
+	for _, k := range slices.Concat(incomeKeys, newPlayerKeys, resetKeys) {
 		serverKeys = append(serverKeys, k.key)
 	}
 	clientKeys = append(clientKeys, EconomyKey)
@@ -113,7 +124,7 @@ func checkIncomeValue(k incomeKey, v string) error {
 }
 
 // EconomyFlags are dgserver's flags for the economy keys of cfg: --economy on (unless economy = off), each income key
-// that is set as its flag, --economy-reset when economy_reset = on (only with the economy on: with it off the key is
+// that is set as its flag, the new players' keys the same way (they work with the economy off too), --economy-reset when economy_reset = on (only with the economy on: with it off the key is
 // the error), each reset gift key that is set, and --store-file=<storeFile> when storeFile isn't "". They come before
 // server_flags, which can override them. A key with a bad value is left out and its error returned (the first; Start-Server stops at it,
 // This PC notes it).
@@ -130,7 +141,7 @@ func EconomyFlags(cfg Config, storeFile string) ([]string, error) {
 		on = true
 	}
 	flags := []string{"--economy", map[bool]string{true: "on", false: "off"}[on]}
-	for _, k := range incomeKeys {
+	for _, k := range slices.Concat(incomeKeys, newPlayerKeys) {
 		v := strings.TrimSpace(cfg[k.key])
 		if v == "" {
 			continue

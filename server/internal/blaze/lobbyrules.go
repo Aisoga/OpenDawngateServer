@@ -514,15 +514,7 @@ func numberNotes(notes []rulesNote, lines []string, msg func(int, string) Client
 		notes = append(notes, make([]rulesNote, len(lines)-len(notes))...)
 	}
 	for i, text := range lines {
-		n, line := notes[i], text
-		if n.text == text {
-			n.repeats++
-			line = fmt.Sprintf("%s (%d)", text, n.repeats+1)
-		} else {
-			n = rulesNote{text: text}
-		}
-		notes[i] = n
-		msgs = append(msgs, msg(i, line))
+		msgs = append(msgs, msg(i, notes[i].number(text)))
 	}
 	return notes, msgs
 }
@@ -532,6 +524,16 @@ func numberNotes(notes []rulesNote, lines []string, msg func(int, string) Client
 type rulesNote struct {
 	text    string
 	repeats int
+}
+
+// number is text as the record's next line: numbered when the record last held the same text, which n then remembers.
+func (n *rulesNote) number(text string) string {
+	if n.text != text {
+		*n = rulesNote{text: text}
+		return text
+	}
+	n.repeats++
+	return fmt.Sprintf("%s (%d)", text, n.repeats+1)
 }
 
 // RulesNoteMessage is line i (from 0) of a match's rules: a broadcast (TAG 2) with id RulesNoteID+i, shown as a

@@ -27,10 +27,10 @@ func (s *Server) view3DReason() string {
 }
 
 func (s *Server) routes3D() {
-	s.mux.HandleFunc("GET /api/scene/{pkg}", s.scenePkg)
-	s.mux.HandleFunc("GET /api/level-scene/{level}", s.sceneLevel)
-	s.mux.HandleFunc("POST /api/ground/{pkg}", s.ground)
-	s.mux.HandleFunc("GET /3d/", s.files3D)
+	s.handle("GET /api/scene/{pkg}", s.scenePkg)
+	s.handle("GET /api/level-scene/{level}", s.sceneLevel)
+	s.handle("POST /api/ground/{pkg}", s.ground)
+	s.handle("GET /3d/", s.files3D)
 }
 
 // draftOrPackage is the package's latest draft (what the last check saw) or, before any check, the package itself.

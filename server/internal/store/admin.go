@@ -36,7 +36,8 @@ func (r Role) String() string {
 func (s *Store) CredentialsByID(userID int64) (c Credentials, found bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.db.QueryRow(`SELECT user_id, email, password, status, role FROM accounts WHERE user_id = ?`, userID).
+	err = s.db.QueryRow(`SELECT user_id, email, password, `+statusSQL("", "?")+`, role FROM accounts WHERE user_id = ?`,
+		banTime(time.Now()), userID).
 		Scan(&c.UserID, &c.Name, &c.Hash, &c.Status, &c.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Credentials{}, false, nil
@@ -44,18 +45,19 @@ func (s *Store) CredentialsByID(userID int64) (c Credentials, found bool, err er
 	return c, err == nil, err
 }
 
-// Statuses returns the status of each of these accounts (the running server's check of the logged-in accounts,
+// Statuses returns the status now (statusSQL) of each of these accounts (the running server's check of the logged-in accounts,
 // since the operator's --account-status runs in another process). An id without an account is missing from the map.
 func (s *Store) Statuses(userIDs []int64) (map[int64]Status, error) {
 	out := make(map[int64]Status, len(userIDs))
 	if len(userIDs) == 0 {
 		return out, nil
 	}
-	args := make([]any, len(userIDs))
-	for i, id := range userIDs {
-		args[i] = id
+	args := make([]any, 1, len(userIDs)+1)
+	args[0] = banTime(time.Now())
+	for _, id := range userIDs {
+		args = append(args, id)
 	}
-	q := `SELECT user_id, status FROM accounts WHERE user_id IN (?` + strings.Repeat(`, ?`, len(userIDs)-1) + `)`
+	q := `SELECT user_id, ` + statusSQL("", "?") + ` FROM accounts WHERE user_id IN (?` + strings.Repeat(`, ?`, len(userIDs)-1) + `)`
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	err := each(s.db, func(r *sql.Rows) error {
@@ -90,7 +92,8 @@ func (s *Store) Admins() ([]Credentials, error) {
 		}
 		out = append(out, c)
 		return nil
-	}, `SELECT user_id, email, status, role FROM accounts WHERE role = ? ORDER BY user_id`, int(RoleAdmin))
+	}, `SELECT user_id, email, `+statusSQL("", "?")+`, role FROM accounts WHERE role = ? ORDER BY user_id`,
+		banTime(time.Now()), int(RoleAdmin))
 	return out, err
 }
 
@@ -167,8 +170,8 @@ func summary(q querier, userID int64) (AccountSummary, error) {
 	a := AccountSummary{UserID: userID}
 	var hash, created, last string
 	var public int64
-	if err := q.QueryRow(`SELECT email, password, status, role, level, created, last_login, public_name FROM accounts
-		WHERE user_id = ?`, userID).Scan(&a.Name, &hash, &a.Status, &a.Role, &a.Level, &created, &last, &public); err != nil {
+	if err := q.QueryRow(`SELECT email, password, `+statusSQL("", "?")+`, role, level, created, last_login, public_name
+		FROM accounts WHERE user_id = ?`, banTime(time.Now()), userID).Scan(&a.Name, &hash, &a.Status, &a.Role, &a.Level, &created, &last, &public); err != nil {
 		return a, err
 	}
 	a.HideName = public == 0

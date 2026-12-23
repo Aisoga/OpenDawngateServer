@@ -135,9 +135,13 @@ type customLobby struct {
 	nextSlot  int64   // the next joiner's Blaze slot (SID)
 	// the ready check (ready.go)
 	check readyCheck
+	// M47: who hides the own sprout, who agreed to the new-player rule (newplayers.go)
+	newPlayers newPlayersLobby
 	// when lobby.state last went out to everyone, and whether a later one is waiting for its turn (publishLobby)
 	lastPublish time.Time
 	publishDue  bool
+	// what lobby.state said last of the creator's "Call players" and of who is on the way (calls.go)
+	callShown lobbyCallShown
 	// READY2b: the first start was refused for Server.TestRefuseStart
 	testRefused bool
 
@@ -503,6 +507,7 @@ func (s *Server) lobbyContent(hg *hostedGame, roster []gmshost.RosterEntry, play
 			}
 			if a, ok := s.Store.Account(hp.userID); ok {
 				ShaperContent(s.Content, s.econ(), s.ownerOf(a, rule.lackingFor(hp.p.ID)), s.ShaperSelect.FreeRotation, &roster[i])
+				s.addShaperPages(a, &roster[i])
 			}
 			break
 		}
@@ -719,7 +724,8 @@ func (s *Server) startCustomGame(r *Request, g Game, p Player) []byte {
 // from the browser, or a player of the game coming back (a reconnect, or a lobby player who had left). A new player
 // gets a team with room (0xFFFF: the smaller of teams 0 and 1), joins only before the start unless it spectates, and
 // takes the next Blaze slot. A team player who left the lobby before the start is held to the same rule after it: it
-// may come back only as a spectator (in its old slot). A practice group's player always gets team 0, the group's own:
+// may come back only as a spectator (in its old slot); so is one who left before a draft began, while the draft runs.
+// A practice group's player always gets team 0, the group's own:
 // its lobby shows only that team, and the bots fill the other (VPSLIVE: a client answering a stale invite asked for
 // TIDX 1 and played unseen against its group). The reply is JoinGameResponse, then NotifyGameSetup with the join
 // context; the others get NotifyPlayerJoining (the admin's roster manager adds the player at its
@@ -775,7 +781,18 @@ func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	// Its old team would put it on a team of the server's roster that the host doesn't have, a client that never
 	// leaves its loading screen. A spectator who joined after the start keeps its place among the spectators.
 	unseated := back && hp.removed && !hp.atStart && !hg.inGameAt.IsZero() && hp.p.Team != SpectatorTeam
-	if unseated {
+	// The same while a draft runs: its seats are the teams at its begin, and its end starts the match without another
+	// check, so a player who left before it comes back only as a spectator. Only with the new players' rule on (M47):
+	// without it the player comes back to the old team.
+	undrafted := false
+	if d := hg.custom.draft; s.NewPlayers.Games > 0 && back && d != nil && hp.p.Team != SpectatorTeam {
+		_, _, drafter := d.seatOf(me)
+		undrafted = !drafter
+	}
+	if unseated || undrafted {
+		if tidx != SpectatorTeam && undrafted {
+			return fail(ErrGameInProgress, "a draft runs: only a spectator may join")
+		}
 		if tidx != SpectatorTeam {
 			return fail(ErrGameInProgress, "started: it left the lobby before the start, so only a spectator may join")
 		}
@@ -835,6 +852,8 @@ func (s *Server) joinCustomGame(r *Request, hg *hostedGame) []byte {
 	switch {
 	case unseated:
 		what = "is back as a spectator, without a seat in the match"
+	case undrafted:
+		what = "is back as a spectator, without a seat in the draft"
 	case back:
 		what = "is back"
 	}
@@ -931,8 +950,11 @@ func (s *Server) kickFromCustomGame(r *Request, gid, pid, reason int64) {
 	}
 	hg.custom.kicked[pid] = true
 	spectatorsOnly := hg.onlySpectatorsLeftLocked(hp) // SPECLEAVE: a spectator admin kicked the last team player
-	kicked, mt, ended := hp.conn, hg.match, hg.ended
+	kicked, mt, ended, lobby := hp.conn, hg.match, hg.ended, hg.inLobbyLocked()
 	hg.mu.Unlock()
+	if lobby {
+		hg.tellLobbyLeft(pid)
+	}
 	name := removedReasonName(reason)
 	s.Log.Logf("blaze", "   game %d: player %d removed by admin %d (%s)", gid, pid, r.Conn.Session.Persona.ID, name)
 	if mt != nil && !ended {
@@ -1007,7 +1029,9 @@ func (hg *hostedGame) endLobby(why string) {
 	s := hg.s
 	hg.mu.Lock()
 	mt := hg.match
+	var lobby []int64
 	if mt == nil {
+		lobby = hg.lobbyPlacesLocked()
 		hg.ended = true
 	}
 	hg.mu.Unlock()
@@ -1016,6 +1040,7 @@ func (hg *hostedGame) endLobby(why string) {
 		mt.Abort(why)
 		return
 	}
+	hg.tellLobbyLeft(lobby...)
 	s.hosted.remove(hg.game.ID)
 	hg.push(NotifyPlayerRemovedID, "NotifyPlayerRemoved", func(hp *hostedPlayer) []byte {
 		return PlayerRemovedNotification(hg.game.ID, hp.p.ID, RemovedGameDestroyed)
@@ -1186,6 +1211,7 @@ func registerCustomGames(s *Server) {
 				hg.custom.check.Set(hp.p.ID, false) // a team change clears the state
 			}
 		}
+		hg.unreadyAskedLocked() // M47: a new player moved to a team
 		hg.mu.Unlock()
 		r.Server.Log.Logf("blaze", "   game %d: teams swapped: %d asked, %d moved %v", gid, len(moves), len(moved), moved)
 		if len(moved) > 0 { // SEC6: a moved player leaves its old team chat (matchchat.go)
@@ -1218,7 +1244,7 @@ func registerCustomGames(s *Server) {
 		if hg == nil {
 			return nil
 		}
-		hg.mu.Lock()
+		hg.lockNewPlayers()
 		start := state == GameStateInGame && !hg.custom.started
 		if state == GameStateInGame && hg.custom.started {
 			hg.mu.Unlock()
@@ -1231,7 +1257,12 @@ func registerCustomGames(s *Server) {
 			r.Fail(ErrInvalidGameStateAction)
 			return nil
 		}
-		if waiting := hg.readyWaitingLocked(); start && len(waiting) > 0 {
+		waiting := hg.readyWaitingLocked()
+		if asked := hg.askedPlayersLocked(); start && len(asked) > 0 { // M47: before a draft begins too
+			r.Server.refuseUnagreedStart(r, hg, waiting, asked) // newplayers.go; unlocks hg.mu
+			return nil
+		}
+		if start && len(waiting) > 0 {
 			r.Server.refuseUnreadyStart(r, hg, waiting, "") // READY2's backstop (ready.go); unlocks hg.mu
 			return nil
 		}
@@ -1263,6 +1294,7 @@ func registerCustomGames(s *Server) {
 			}
 			sg.Rules, sg.FillTeams = rl, fill
 			hg.custom.started = true
+			hg.keepNewPlayersLocked() // M47
 		}
 		roster := lobbyRoster(hg.players, hg.game.Attrs)
 		players := append([]*hostedPlayer(nil), hg.players...)
@@ -1346,6 +1378,7 @@ func (s *Server) autoStartCustom(hg *hostedGame) {
 		return
 	}
 	hg.custom.started = true
+	hg.keepNewPlayersLocked() // M47
 	roster := lobbyRoster(hg.players, hg.game.Attrs)
 	players := append([]*hostedPlayer(nil), hg.players...)
 	mt := hg.match

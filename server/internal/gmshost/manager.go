@@ -810,19 +810,28 @@ func (mt *Match) Features() []string {
 	return slices.Clone(mt.features)
 }
 
-// LineLimit is the longest line the match's host takes: MaxLine for a host whose hello names FeatureLongLines, else
-// (an older host, or none before the hello) LegacyMaxLine. The server sends no longer line (run's send).
+// LineLimit is the longest line the match's host takes: MaxLine for a host whose hello names FeatureShaperPages,
+// LongMaxLine for one that names FeatureLongLines, else (an older host, or none before the hello) LegacyMaxLine. The
+// server sends no longer line (run's send).
 func (mt *Match) LineLimit() int {
-	if mt.Supports(FeatureLongLines) {
+	switch {
+	case mt.Supports(FeatureShaperPages):
 		return MaxLine
+	case mt.Supports(FeatureLongLines):
+		return LongMaxLine
 	}
 	return LegacyMaxLine
 }
 
 // Fits reports whether msg's line (without its newline) is within the host's LineLimit, and its size (-1 when it
 // doesn't encode). The callers check a message the host must get, such as a custom game's startGame, before they
-// commit to it.
+// commit to it. A startGame is measured as this host gets it: without the shapers' own perk pages when it doesn't name
+// FeatureShaperPages (rosterFor).
 func (mt *Match) Fits(msg Message) (size int, ok bool) {
+	if sg, is := msg.(StartGame); is && !mt.Supports(FeatureShaperPages) {
+		sg.Roster = sharedPagesOnly(sg.Roster)
+		msg = sg
+	}
 	line, err := Encode(msg)
 	if err != nil {
 		return -1, false

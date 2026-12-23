@@ -172,7 +172,12 @@ func heldWords(held map[string]string) string {
 // list when the host can't show that client the default: its hello lacks FeatureSkinFall, or the table it gets
 // (fallbackFor) has no pairs for the skin. That is SKINGUARD's everyone rule, applied here so that a host without the
 // feature (an older dgsim.dll) is safe whatever lists the server built before it knew the host.
+//
+// M45: a host without FeatureShaperPages gets the shared perk pages only.
 func (m *Manager) rosterFor(mt *Match, roster []RosterEntry, who string) []RosterEntry {
+	if !mt.Supports(FeatureShaperPages) {
+		roster = sharedPagesOnly(roster)
+	}
 	m.mu.Lock()
 	skins := mt.Game.Skins
 	m.mu.Unlock()
@@ -411,4 +416,18 @@ func compareSkins(held map[string]string, ours []OfferedSkin, oursIs, theirsIs s
 		s += "; besides: " + words(extra)
 	}
 	return s
+}
+
+// sharedPagesOnly is the roster without the shapers' own perk pages (M45); roster itself when it has none. The entries
+// are copied: roster stays as it was.
+func sharedPagesOnly(roster []RosterEntry) []RosterEntry {
+	own := func(p PerkPage) bool { return p.Shaper != "" }
+	if !slices.ContainsFunc(roster, func(e RosterEntry) bool { return slices.ContainsFunc(e.PerkPages, own) }) {
+		return roster
+	}
+	out := slices.Clone(roster)
+	for i := range out {
+		out[i].PerkPages = slices.DeleteFunc(slices.Clone(out[i].PerkPages), own)
+	}
+	return out
 }

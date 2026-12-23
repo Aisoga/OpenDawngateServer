@@ -23,6 +23,7 @@ func guardOn(t *testing.T) {
 // outside the game it gets nothing and no stream reaches the server; on the HTTP port it gets only the pages. With the
 // copy's folder around the test binary, the same connections pass.
 func TestGameGuard(t *testing.T) {
+	lockAddresses(t)
 	guardOn(t)
 	host := frontLocal + ":" + strconv.Itoa(DefaultFrontPorts.HTTP)
 	f, logA := guardFront(t, func(f *Front) *gameGuard { return newGameGuard(t.TempDir(), f.logf) })
@@ -78,6 +79,7 @@ func TestGameGuard(t *testing.T) {
 // A person's click on a server page's Download link passes (the same site, a GET); a page of another site, or a walk away
 // from the path, doesn't.
 func TestGameGuardDownloadLink(t *testing.T) {
+	lockAddresses(t)
 	guardOn(t)
 	host := frontLocal + ":" + strconv.Itoa(DefaultFrontPorts.HTTP)
 	guardFront(t, func(f *Front) *gameGuard { return newGameGuard(t.TempDir(), f.logf) })
@@ -101,6 +103,7 @@ func TestGameGuardDownloadLink(t *testing.T) {
 
 // The system's table holds the far end of a connection, and the program's file is this one.
 func TestPeerProcess(t *testing.T) {
+	lockAddresses(t)
 	ln, err := net.Listen("tcp4", frontLocal+":0")
 	if err != nil {
 		t.Fatal(err)

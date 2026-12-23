@@ -35,16 +35,16 @@ func TestConfigFiles(t *testing.T) {
 		"pause_max": "5m", "pause_countdown": "3", "map": "SM_Map_v5", "custom_maps": "", CustomModsKey: "", "dedicated": "no", "signup": "open", "signups_per_address": "3", "log_days": "30", "web_port": "443", "web_domain": "",
 		"web_email": "", "web_proxy": "off", "web_site_dir": "", "web_pages": "on", "client_package": "off", "folder": "Dawngate-Data",
 		"zip": "", GameSourcesKey: "", "server_flags": "",
-		"discord_webhook": "", "discord_webhook_queue": "", "discord_webhook_result": "", "discord_webhook_server": "", "discord_queue_ping": "",
-		"discord_ping_cooldown": "15m", "discord_ping_min_wait": "30s", "discord_queue_edit": "on", "discord_names": "on",
+		"discord_webhook": "", "discord_webhook_board": "", "discord_webhook_result": "", "discord_webhook_server": "", "discord_names": "on",
 		"discord_result_modes": "pvp,custom", "discord_result_style": "text", "discord_invite": "community", "discord_bot_token": "", "discord_events_guild": "",
-		"discord_events_poll": "2m", "online_count": "on", "online_count_every": "30s",
+		"discord_events_poll": "2m", "online_count": "on", "online_count_every": "30s", "call_players": "on",
 		"chat_rooms": "General, Looking for group, Matchmaking:queue:open", "match_history_names": "on",
 		"match_record": "off", "rating_leaderboard": "on", "show_rating": "on",
 		"leaderboard_active_games": "3", "leaderboard_active_days": "28", ServeMapsKey: "on", "issues": "off",
 		RegionKey: "", HostMachinesKey: "", RegionNamesKey: "", "rule_presets": "", "default_rules": "", CustomSkinsKey: "on", SkinsFreeKey: "", ServeSkinsKey: "on",
 		EconomyKey: "on", "waypoints_per_minute": "", "waypoints_minutes_cap": "", "waypoints_win": "", "waypoints_first_win": "",
 		"waypoints_practice_factor": "", "waypoints_min_minutes": "", "waypoints_daily_cap": "", StartWaypointsKey: "", SkinDropChanceKey: "",
+		NewPlayerGamesKey: "0", "waypoints_new_player": "1",
 		ResetKey: "off", "economy_reset_gift": "", "economy_reset_gift_per_game": "", "economy_reset_gift_games_cap": ""}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("defaults %v", c)

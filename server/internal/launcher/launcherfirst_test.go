@@ -454,6 +454,9 @@ func TestFirstStartRefusals(t *testing.T) {
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusForbidden {
 		t.Errorf("cross-site: %v %v", resp, err)
 	}
+	if code, a := r.call("POST", "/focus", `{"extension": "mod-editor"}`); code != 200 || a["refused"] == nil {
+		t.Errorf("a second start with --mod-editor: %d %v", code, a)
+	}
 	if code, a := r.call("POST", "/focus", "{}"); code != 200 || a["launcher"] != launcherMarker {
 		t.Errorf("focus: %d %v", code, a)
 	}
@@ -619,6 +622,7 @@ func TestRunClientFirstStart(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sets up a synthetic copy and binds test addresses")
 	}
+	lockAddresses(t)
 	noDownloads(t)
 	dir := release(t)
 	body, err := os.ReadFile(filepath.Join(dir, archive.GameZipName))

@@ -63,7 +63,7 @@ func drawResult(draw func(ResultImage) ([]byte, error), img ResultImage) (png []
 // imageMessage is the image style's post: the text style's embed without its fields, its image the uploaded
 // picture.
 func imageMessage(text discordhook.Message, png []byte) discordhook.Message {
-	m := discordhook.Message{Content: text.Content, PingRoles: text.PingRoles}
+	m := discordhook.Message{Content: text.Content, Silent: text.Silent}
 	if len(text.Embeds) > 0 { // the result post has one embed
 		e := text.Embeds[0]
 		e.Fields = nil

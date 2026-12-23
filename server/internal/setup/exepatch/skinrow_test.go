@@ -11,11 +11,11 @@ func TestSkinRowSynthetic(t *testing.T) {
 		t.Fatalf("%d bytes for %d", len(skinRowNew), len(skinRowOrig))
 	}
 	orig := SyntheticExe()
-	on, summary, err := Patch(orig, modB, Options{})
+	on, summary, err := Patch(orig, modB, Options{NoAllShapers: true, NoQuietBalance: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	off, offSummary, err := Patch(orig, modB, Options{NoSkinRow: true})
+	off, offSummary, err := Patch(orig, modB, Options{NoSkinRow: true, NoAllShapers: true, NoQuietBalance: true})
 	if err != nil {
 		t.Fatal(err)
 	}

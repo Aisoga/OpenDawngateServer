@@ -3,7 +3,7 @@
 //
 // Start arms it (mods::Start, only for a mod with the block). Every hook in death.cpp, damage.cpp and match.cpp tests
 // Active() first, so any other game runs the classic code alone.
-//   - death.cpp asks CampXp, DeathTimer, and for a player kill JudgeKill (the levels once, at the killing blow) and
+//   - death.cpp asks XpFactor, DeathTimer, and for a player kill JudgeKill (the levels once, at the killing blow) and
 //     KillRule;
 //   - damage.cpp reports every hit (OnHit, also one an immune Guardian takes: the game's own combat tracker never sees
 //     those) and what a shaper took (OnDamaged);
@@ -29,8 +29,9 @@ inline bool Active() { return g_active; }
 // createGame's mod has the block (range-checked): its rules from now on.
 void Start(const gms::mods::Economy& rules);
 
-// The factor on an NPC's XP by its type (nNPCType).
-float CampXp(int npcType);
+// The factor on an NPC's XP by its type (nNPCType) and its Noun name (core/mods/economy_rules.h XpFactor; "?" or null: by
+// the type alone); counts the lane minions, workers and camp creatures for the match's stats line.
+float XpFactor(int npcType, const char* noun);
 // The death timer with the mod's seconds off; `line` gets the log's note.
 float DeathTimer(float seconds, double matchSeconds, std::string* line);
 

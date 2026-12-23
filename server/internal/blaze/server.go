@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -69,6 +70,9 @@ type Server struct {
 	// Income is the Waypoints income from games (M36, ECON4, income.go; dgserver --waypoints-*): off (Enabled false)
 	// unless the economy is on.
 	Income Income
+
+	// NewPlayers are the new-player feature's settings (M47, newplayers.go); the zero value is the feature off.
+	NewPlayers NewPlayers
 	// SkinDropChance is a game's chance of a skin in the post-game's loot at k = 1 (skindrop.go; dgserver
 	// --skin-drop-chance, default progress.DefaultSkinDropChance): 0 = off. Only with the economy and its income on.
 	SkinDropChance float64
@@ -277,9 +281,7 @@ type Server struct {
 	hosted  hostedGames  // games with a match host (C1)
 	groups  playgroups   // playgroups, e.g. a game's chat (B11)
 	mm      mmState      // matchmaking sessions and their timer (B10a)
-	// DISCORD2b: the live PvP queue message (SetDiscordQueue; nil = off)
-	discordQueue atomic.Pointer[DiscordQueue]
-	msgs         messaging // Messaging relay: online users, inboxes, rate limits (B10c)
+	msgs    messaging    // Messaging relay: online users, inboxes, rate limits (B10c)
 	// ROOMS2: the public chat rooms, their members and the view's subscribers (rooms.go)
 	rooms chatRooms
 	// G3: each persona's saved reconnect game id (BGOps::setGameID; reconnect.go)
@@ -294,6 +296,8 @@ type Server struct {
 	live liveSessions
 	// the launcher's join codes and the invites sent in a leader's name (joincodes.go)
 	joins joinCodes
+	// calls is "Call players": the listening launchers and the lobbies' calls (calls.go)
+	calls callPlayers
 	// where finished matches are posted on Discord (SetResultPosts; results.go); nil = nowhere
 	results atomic.Pointer[ResultPosts]
 	// the match items' titles by asset id for the result post's item lines (itemTitles; resultrows.go)
@@ -660,8 +664,24 @@ func (s *Server) send(c *Conn, f fire.Frame, what string) bool {
 		s.Log.Logf(who, "write error: %s: %v", logging.ErrName(err), err)
 		return false
 	}
-	s.Log.Log(who, fmt.Sprintf("-> %s, %d bytes:\n", what, len(f.Payload))+prettyPayload(f.Payload))
+	s.Log.Log(who, fmt.Sprintf("-> %s, %d bytes:\n", what, len(f.Payload))+clipLines(prettyPayload(f.Payload), maxLoggedPayload))
 	return true
+}
+
+// maxLoggedPayload is how much of one sent payload's text goes into the log: a login's reply with every shaper's perk
+// pages (perkpages.go) would be megabytes of it.
+const maxLoggedPayload = 256 << 10
+
+// clipLines is text cut after its last whole line within max bytes, with a line saying what was left out.
+func clipLines(text string, max int) string {
+	if len(text) <= max {
+		return text
+	}
+	cut := strings.LastIndexByte(text[:max], '\n')
+	if cut < 0 {
+		cut = max
+	}
+	return fmt.Sprintf("%s\n  (... %d more characters not logged)", text[:cut], len(text)-cut)
 }
 
 // Blaze framework errors (no component; the client's names in Blaze_GetFrameworkErrorName 0x00C7A160), the Fire

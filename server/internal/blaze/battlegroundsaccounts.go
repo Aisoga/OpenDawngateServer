@@ -30,8 +30,8 @@ func registerBattlegroundsAccounts(s *Server) {
 		}
 		id := r.Conn.Session.Persona.ID
 		// ECON8b: no custom skin this client can't know (clientskins.go): the owner's lacking skins are the client's
-		return CompleteAccountDataReply(r.Server.basicDataOf(acct, id), InventoryOf(acct, r.Server.Content, r.Server.econ(),
-			r.Server.ownerOf(acct, r.Server.clientLacks(r.Conn))), acct.PerkPages)
+		return r.Server.completeDataReply(acct, r.Server.basicDataOf(acct, id), InventoryOf(acct, r.Server.Content, r.Server.econ(),
+			r.Server.ownerOf(acct, r.Server.clientLacks(r.Conn))))
 	})
 	registerPerkPages(s)
 	s.Register(ComponentBattlegroundsAccounts, CmdBGAGetBasicData, "getBasicData", func(r *Request) []byte {

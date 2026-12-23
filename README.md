@@ -8,7 +8,7 @@ Play **Dawngate** again. Dawngate was a MOBA by Waystone Games and Electronic Ar
 
 ## What works
 
-- Logging in, the main menu, the collection, perk pages (loadouts), the store, your profile and match history.
+- Logging in, the main menu, the collection, perk pages (loadouts), your own item sets for the shop in a match, the store, your profile and match history.
 - **Practice matches** against bots on the full map: minion waves, towers, jungle camps, spirit wells, the parasite and the Guardians.
 - **Shaper select** with every shaper, role, skin and perk page.
 - **Matches between players:** the solo queue, parties with invites and lobby chat, and in-match chat. Bots fill the empty seats.

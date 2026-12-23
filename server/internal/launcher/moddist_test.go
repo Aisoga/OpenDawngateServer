@@ -107,6 +107,7 @@ func TestModDeliveryEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.97's ports")
 	}
+	lockAddresses(t)
 	player, m := madeUpCopy(t)
 	newSetup := func() *setup.Setup { return &setup.Setup{Out: &bytes.Buffer{}, Manifest: m} }
 	// the host copy's builds: the same made-up game files, so the same versions

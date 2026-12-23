@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "tm_xpkinds",
+  "title": "Test XP Kinds",
+  "interface": 3,
+  "economy": {
+    "xp": {
+      "majorCamps": 0.8,
+      "otherCamps": 1.2,
+      "minions": 1.25,
+      "workers": 0.75,
+      "takedowns": 0.6
+    }
+  }
+}

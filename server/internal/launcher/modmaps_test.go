@@ -74,6 +74,7 @@ func TestRealModDeliveryMaps(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.98's ports")
 	}
+	lockAddresses(t)
 	game := testgame.Dir(t)
 	newSetup := func() *setup.Setup { return &setup.Setup{Out: &bytes.Buffer{}} }
 	g, err := newSetup().ModGame(game)

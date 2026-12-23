@@ -88,14 +88,18 @@ func DeleteAccount(st *store.Store, name, password string) Result {
 }
 
 // Export is what the website's "download your data" hands the player (JSON): everything the store keeps of the
-// account except the password hash, and its claims on the issue tracker.
+// account except the password hash, with its item sets, its claims on the issue tracker and its strikes.
 type Export struct {
 	Exported time.Time     `json:"exported"`
 	Server   string        `json:"server,omitempty"`
 	Status   string        `json:"status"`
 	Account  store.Account `json:"account"`
+	// ItemSets are the account's own item sets for the shop, by shaper and slot (ITEMSETS3).
+	ItemSets []store.ItemSet `json:"itemSets,omitempty"`
 	// Claims are the account's claims on the issue tracker (each with its issue's id and title, stance, note, videos).
 	Claims []store.Claim `json:"issueClaims,omitempty"`
+	// Strikes are the account's strikes, in the order they were given.
+	Strikes []ExportedStrike `json:"strikes,omitempty"`
 }
 
 // ExportAccount returns the account's data for its player (confirmed by the password).
@@ -112,6 +116,14 @@ func ExportAccount(st *store.Store, name, password string, now time.Time) (Expor
 	if err != nil {
 		return Export{}, refuse(CodeSystem, "account %d: its issue claims not readable: %v", cred.UserID, err)
 	}
-	return Export{Exported: now.UTC(), Status: cred.Status.String(), Account: a, Claims: claims},
+	sets, err := st.ItemSets(cred.UserID)
+	if err != nil {
+		return Export{}, refuse(CodeSystem, "account %d: its item sets not readable: %v", cred.UserID, err)
+	}
+	strikes, _, err := st.Strikes(cred.UserID)
+	if err != nil {
+		return Export{}, refuse(CodeSystem, "account %d: its strikes not readable: %v", cred.UserID, err)
+	}
+	return Export{Exported: now.UTC(), Status: cred.Status.String(), Account: a, ItemSets: sets, Claims: claims, Strikes: exportStrikes(strikes)},
 		Result{Account: a, Note: fmt.Sprintf("account %d downloaded its data", cred.UserID)}
 }

@@ -142,6 +142,9 @@ type Result struct {
 	// Field names the input a refusal is about, for the website's form: FieldName, FieldDisplay,
 	// FieldPassword, FieldCode, or "" (none in particular: the mode, the address's cap, the store).
 	Field string
+	// Ban tells a CodeBanned refusal after the right password (or kept login) more (strikes.go); nil = the password wasn't
+	// checked, so nothing more than the code may be told.
+	Ban *Ban
 }
 
 // The inputs a Result.Field names.
@@ -277,7 +280,7 @@ func (p Policy) Login(st *store.Store, name, password string, from netip.Addr, n
 	case store.StatusDisabled:
 		return refuse(CodeUserInactive, "account %d is disabled", cred.UserID)
 	case store.StatusBanned:
-		return refuse(CodeBanned, "account %d is banned", cred.UserID)
+		return refuseBanned(st, cred.UserID, cred.Hash != "")
 	default:
 		return refuse(CodeDeactivated, "account %d is deleted (%s)", cred.UserID, cred.Status)
 	}
@@ -314,7 +317,7 @@ func (p Policy) loginLocal(st *store.Store, name string, now time.Time) Result {
 	case store.StatusDisabled:
 		return refuse(CodeUserInactive, "account %d is disabled", cred.UserID)
 	case store.StatusBanned:
-		return refuse(CodeBanned, "account %d is banned", cred.UserID)
+		return refuseBanned(st, cred.UserID, true)
 	default:
 		return refuse(CodeDeactivated, "account %d is deleted (%s)", cred.UserID, cred.Status)
 	}

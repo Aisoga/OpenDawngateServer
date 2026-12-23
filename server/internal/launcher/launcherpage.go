@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -12,13 +11,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"mime"
-	"net"
 	"net/http"
 	"path"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"dawngate/server/internal/tray"
 )
 
 // The launcher's page (LAUNCH1): Start-Client serves it on a loopback port of its own and
@@ -39,10 +38,6 @@ const DefaultLauncherAddr = "127.0.0.1:17880"
 
 // launcherTokenHeader carries the run's token on every /api/ call.
 const launcherTokenHeader = "X-Dawngate-Launcher"
-
-// launcherCSP is the page's Content-Security-Policy: its own files only, no inline script or style.
-const launcherCSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; frame-ancestors 'none'; " +
-	"form-action 'none'; base-uri 'none'"
 
 // launcherBodyMax bounds a call's body.
 const launcherBodyMax = 16 << 10
@@ -69,17 +64,13 @@ var launcherLater = map[string]bool{}
 
 // launcherPage is the page's HTTP handler.
 type launcherPage struct {
-	host  string // the exact Host: 127.0.0.1:<port>
-	token string
+	pageGuard
 	app   *launcherApp
 	files fs.FS
-	logf  func(format string, a ...any) // nil: none
 	// first is the first start's state while the page runs before main (launcherfirst.go; app is nil then), next the
 	// main page it was handed over to (every request goes there from then on)
 	first *firstPhase
 	next  atomic.Pointer[launcherPage]
-	// refused counts the requests the guard refused (the first ones are logged)
-	refused atomic.Int64
 }
 
 // newLauncherToken is a run's token: 32 random bytes as hex.
@@ -96,36 +87,8 @@ func newLauncherPage(host, token string, app *launcherApp, logf func(string, ...
 	if err != nil {
 		panic(err)
 	}
-	return &launcherPage{host: host, token: token, app: app, files: sub, logf: logf}
-}
-
-// URL is the page's address for the window, the token in its fragment.
-func (p *launcherPage) URL() string { return "http://" + p.host + "/#t=" + p.token }
-
-func (p *launcherPage) refuse(w http.ResponseWriter, r *http.Request, code int, why string) {
-	if n := p.refused.Add(1); n <= 20 && p.logf != nil {
-		p.logf("page: %s %s refused: %s", r.Method, cleanLine(r.URL.Path), why)
-	}
-	http.Error(w, why, code)
-}
-
-// guard is the checks every request passes ("" = allowed, else why not).
-func (p *launcherPage) guard(r *http.Request) string {
-	if r.Host != p.host {
-		return "wrong host"
-	}
-	switch r.Header.Get("Sec-Fetch-Site") {
-	case "", "same-origin", "none":
-	default:
-		return "another site"
-	}
-	if r.Header.Get("Service-Worker") != "" {
-		return "no service workers"
-	}
-	if o := r.Header.Get("Origin"); o != "" && o != "http://"+p.host {
-		return "foreign origin"
-	}
-	return ""
+	return &launcherPage{pageGuard: pageGuard{host: host, token: token, header: launcherTokenHeader, name: "page", logf: logf},
+		app: app, files: sub}
 }
 
 func (p *launcherPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -133,15 +96,7 @@ func (p *launcherPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n.ServeHTTP(w, r)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Security-Policy", launcherCSP)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Cache-Control", "no-store")
-	if why := p.guard(r); why != "" {
-		p.refuse(w, r, http.StatusForbidden, why)
+	if !p.admit(w, r) {
 		return
 	}
 	if p.serveFirst(w, r) { // the first start's state and calls (launcherfirst.go)
@@ -153,23 +108,24 @@ func (p *launcherPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.refuse(w, r, http.StatusMethodNotAllowed, "POST with a JSON body")
 			return
 		}
-		p.app.Focus()
-		launcherReply(w, http.StatusOK, map[string]any{"ok": true, "launcher": launcherMarker})
+		a := map[string]any{"ok": true, "launcher": launcherMarker}
+		if id := focusExtension(r); id == "" {
+			p.app.Focus()
+		} else if err := p.app.OpenExtension(id); err != nil {
+			p.app.Focus()
+			a["refused"] = err.Error()
+		} else {
+			a["opened"] = id
+		}
+		launcherReply(w, http.StatusOK, a)
 	case strings.HasPrefix(r.URL.Path, "/api/"):
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get(launcherTokenHeader)), []byte(p.token)) != 1 {
-			p.refuse(w, r, http.StatusForbidden, "no token")
+		if !p.hasToken(w, r) {
 			return
 		}
 		p.api(w, r)
 	default:
 		p.static(w, r)
 	}
-}
-
-// jsonBody says whether a request's body is declared as JSON.
-func jsonBody(r *http.Request) bool {
-	t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	return err == nil && t == "application/json"
 }
 
 func (p *launcherPage) static(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +169,7 @@ func launcherReply(w http.ResponseWriter, code int, v any) {
 type launcherCallError struct {
 	code int
 	msg  string
+	ban  *pageBan // the refusal is a ban: the page opens its dialog (nil: no)
 }
 
 func (e *launcherCallError) Error() string { return e.msg }
@@ -292,6 +249,12 @@ func (p *launcherPage) api(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 		Stay     bool   `json:"stay"`
 		Page     string `json:"page"`
+		On       *bool  `json:"on"`      // the music's switch (/api/music)
+		ID       string `json:"id"`      // an extension (/api/extension/open), a question (/api/answer)
+		Warning  int64  `json:"warning"` // the warning that was read (/api/warning/seen)
+		Pick     int    `json:"pick"`    // the tray icon's test hook (/api/tray)
+		Note     string `json:"note"`
+		Click    string `json:"click"`
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, launcherBodyMax+1))
 	if err != nil || len(body) > launcherBodyMax {
@@ -327,6 +290,8 @@ func (p *launcherPage) api(w http.ResponseWriter, r *http.Request) {
 		err = p.app.Login(req.Tag, req.Name, req.Password, req.Stay)
 	case "/api/logout":
 		err = p.app.Logout(req.Tag)
+	case "/api/warning/seen":
+		err = p.app.SeenWarning(req.Tag, req.Warning)
 	case "/api/link":
 		var u string
 		if u, err = p.app.Link(req.Tag, req.Page); err == nil {
@@ -341,6 +306,36 @@ func (p *launcherPage) api(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/api/play/cancel":
 		err = p.app.CancelPlay()
+	case "/api/music":
+		if req.On == nil {
+			err = callErr(http.StatusBadRequest, "Say on or off.")
+		} else {
+			err = p.app.SetMusic(*req.On)
+		}
+	case "/api/extension/open":
+		err = p.app.OpenExtension(req.ID)
+	case "/api/settings":
+		var c settingsChange
+		if json.Unmarshal(body, &c) != nil {
+			err = callErr(http.StatusBadRequest, "These aren't settings.")
+		} else {
+			err = p.app.SetSettings(c)
+		}
+	case "/api/shown":
+		p.app.Shown()
+	case "/api/answer":
+		if req.On == nil {
+			err = callErr(http.StatusBadRequest, "Say on or off.")
+		} else {
+			err = p.app.Answer(req.ID, *req.On)
+		}
+	case "/api/update/install":
+		err = p.app.InstallUpdate()
+	case "/api/tray":
+		var menu []tray.Item
+		if menu, err = p.app.TrayTest(req.Pick, req.Note, req.Click); err == nil {
+			res = map[string]any{"menu": menu}
+		}
 	default:
 		if launcherLater[r.URL.Path] {
 			launcherReply(w, http.StatusNotImplemented, map[string]any{"ok": false, "error": "Not in this version of the launcher."})
@@ -355,7 +350,11 @@ func (p *launcherPage) api(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &ce) {
 			code = ce.code
 		}
-		launcherReply(w, code, map[string]any{"ok": false, "error": cleanLine(err.Error())})
+		out := map[string]any{"ok": false, "error": cleanLine(err.Error())}
+		if b := asBan(err); b != nil {
+			out["ban"] = b
+		}
+		launcherReply(w, code, out)
 		return
 	}
 	if res == nil {
@@ -370,19 +369,9 @@ func (p *launcherPage) api(w http.ResponseWriter, r *http.Request) {
 // for it, differs for that run). A running launcher of Start-Client's own is found before (focusRunningLauncher,
 // asked only while OwnRunMutex is held).
 func serveLauncherPage(addr string, mk func(host string) *launcherPage) (*launcherPage, func(), error) {
-	host, _, err := net.SplitHostPort(addr)
+	ln, err := listenLoopback("launcher-addr", addr, DefaultLauncherAddr, 0)
 	if err != nil {
-		return nil, nil, fmt.Errorf("--launcher-addr %s: %v (an address with a port, such as %s)", addr, err, DefaultLauncherAddr)
-	}
-	if ip := net.ParseIP(host).To4(); ip == nil || !ip.IsLoopback() {
-		return nil, nil, fmt.Errorf("--launcher-addr %s: a loopback address such as %s", addr, DefaultLauncherAddr)
-	}
-	ln, err := net.Listen("tcp4", addr)
-	if err != nil {
-		ln, err = net.Listen("tcp4", net.JoinHostPort(host, "0"))
-		if err != nil {
-			return nil, nil, fmt.Errorf("the launcher's page can't be served on %s: %v", host, err)
-		}
+		return nil, nil, fmt.Errorf("the launcher's page can't be served: %v", err)
 	}
 	p := mk(ln.Addr().String())
 	hs := &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 16 << 10}
@@ -390,24 +379,46 @@ func serveLauncherPage(addr string, mk func(host string) *launcherPage) (*launch
 	return p, func() { hs.Close() }, nil
 }
 
-// focusRunningLauncher asks a launcher at addr to bring its window forward: true when one answered as Start-Client's
-// launcher (a second start then ends).
-func focusRunningLauncher(addr string) bool {
+// focusExtension is the extension a second start's POST /focus asks for ({"extension": "<id>"}; "": the launcher's
+// window alone).
+func focusExtension(r *http.Request) string {
+	var a struct {
+		Extension string `json:"extension"`
+	}
+	json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&a)
+	return a.Extension
+}
+
+// focusRunningLauncher asks a launcher at addr to bring its window forward, or to open an extension (id; "": none):
+// true when one answered as Start-Client's launcher (a second start then ends). refused says why the extension
+// didn't open ("": it did).
+func focusRunningLauncher(addr, id string) (ok bool, refused string) {
 	allowForeground() // the running launcher may then take the foreground, which this program has
+	ask := []byte("{}")
+	if id != "" {
+		ask, _ = json.Marshal(map[string]string{"extension": id})
+	}
 	c := &http.Client{Timeout: 3 * time.Second}
-	req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/focus", strings.NewReader("{}"))
+	req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/focus", bytes.NewReader(ask))
 	if err != nil {
-		return false
+		return false, ""
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.Do(req)
 	if err != nil {
-		return false
+		return false, ""
 	}
 	defer resp.Body.Close()
 	var a struct {
 		Launcher string `json:"launcher"`
+		Opened   string `json:"opened"`
+		Refused  string `json:"refused"`
 	}
-	return resp.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&a) == nil &&
-		a.Launcher == launcherMarker
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&a) != nil || a.Launcher != launcherMarker {
+		return false, ""
+	}
+	if id != "" && a.Opened != id {
+		return true, firstNonEmpty(cleanLine(a.Refused), "the running launcher is an older version: quit it, then start again.")
+	}
+	return true, ""
 }

@@ -362,6 +362,7 @@ func websiteAdmin(bz *blaze.Server) *site.AdminConfig {
 		EndMatch:     bz.EndHostedMatch,
 		Notice:       websiteNotice(bz),
 		NoticeMax:    blaze.NoticeMaxRunes,
+		Warn:         bz.SendWarning,
 		Skins:        websiteSkins(bz),
 		SkinsAllFree: bz.SkinsFree.All,
 		Economy:      websiteEconomy(bz),
@@ -375,7 +376,8 @@ func websiteEconomy(bz *blaze.Server) *site.EconomyAdmin {
 		return nil
 	}
 	return &site.EconomyAdmin{Table: bz.EconomyTable(), Content: bz.Content, Holder: bz.AccountHolder,
-		Unowned: bz.UnownedChoices, Income: describeIncome(bz.Income)}
+		Unowned: bz.UnownedChoices, Given: bz.NotifyWaypointsGiven, Refunded: bz.NotifyWaypointsRefunded,
+		Income: describeIncome(bz.Income)}
 }
 
 // websiteSkins are the server's custom skins for the admin page's Grant and Revoke (SKINOWN).

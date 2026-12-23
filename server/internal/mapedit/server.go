@@ -1,13 +1,15 @@
 // Package mapedit is the map editor's backend: a local web app that edits map packages (map.json, format 1). It
-// serves the page (a folder: a release's editor\ or a checkout of the page's repository, LoadPages) on a loopback
-// address only and reaches the map pipeline through the mapc command line alone, as a child process (Config.Mapc
+// answers the page's calls and gives it its pictures and models; the page's own files, the address and the guard of
+// every request (the Host, the origin, the token) are its caller's: internal/launcher's page server, one for both
+// editors. It reaches the map pipeline through the mapc command line alone, as a child process (Config.Mapc
 // with Config.MapcArgs: Start-Client.exe --mapc in a release): every edit is written to a draft package and checked
 // with `mapc preview --json` (the rule checks plus the derived layers as pictures), Save writes the package's
 // map.json in its own layout (unchanged values keep their bytes), Build runs `mapc build` into the output folder.
 // Test hands the saved package to the game (Config.Game, test.go); without one it is off.
 //
-// The program that serves it fills a Config (ReleaseConfig for Start-Client's editor mode; tools/mapedit for the
-// developers), calls NewServer and serves the Server, an http.Handler, on a loopback listener.
+// The program that serves it fills a Config (ReleaseConfig for Start-Client; tools/mapedit for the developers), calls
+// NewServer and gives the Server, an http.Handler, to launcher's page server, which asks WithoutToken and RawBody
+// about a request.
 package mapedit
 
 import (
@@ -19,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -46,9 +47,11 @@ type Config struct {
 	Out      string   // Build's output folder
 	Cache    string   // the 3-D view's exports (models, textures, scene lists, grounds)
 	Work     string   // scratch: drafts and their previews; empty: a temporary folder Close removes
-	Pages    string   // the page (LoadPages): a release's editor\ folder or a checkout of the page's repository
+	Pages    string   // the editor's folder (LoadPages): editor.json, web\, templates\
 	Game     Game     // Test's game (test.go); nil: Test is off
 	TestOff  string   // why Test is off without a Game (default: noGame)
+
+	Show func(dir string) error // opens a folder's window (nil: Explorer's)
 }
 
 // ReleaseConfig is the editor's Config in a release: the maps folder beside Start-Client (launcher.MapsDir), the
@@ -64,10 +67,13 @@ func ReleaseConfig(exe, mapsDir string, l setup.Layout, pages string) Config {
 type Server struct {
 	c       Config
 	mux     *http.ServeMux
+	routes  []string               // every route's pattern (Routes)
 	pages   *Pages                 // nil when pageErr says why
-	pageErr error                  // why the page isn't served (pages.go)
-	files   http.Handler           // the page's folder
+	pageErr error                  // what is wrong with the editor's folder (pages.go)
 	ownWork bool                   // Work is a temporary folder of NewServer's own
+	life    sync.RWMutex           // read-held by every request that runs, held by Close
+	closed  bool                   // Close was called: no request is taken any more
+	testing testCheck              // the Test whose map is being checked (test.go)
 	mu      sync.Mutex             // guards locks and revs
 	locks   map[string]*sync.Mutex // one per package: drafts, saves and builds don't overlap
 	revs    map[string]int
@@ -78,8 +84,8 @@ type Server struct {
 
 var pkgName = regexp.MustCompile(`^[A-Za-z0-9_]{1,80}$`)
 
-// NewServer checks the configuration and sets up the routes. The page's problems (no folder, no editor.json, a
-// page made for another API) don't fail it: PageError says why, and the page's address shows it.
+// NewServer checks the configuration and sets up the routes. The problems of the editor's folder (none given, no
+// editor.json, a page made for another API) don't fail it: PageError and the state's pageError say why.
 func NewServer(c Config) (*Server, error) {
 	if st, err := os.Stat(c.Maps); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("the maps folder %q: not a folder", c.Maps)
@@ -97,46 +103,88 @@ func NewServer(c Config) (*Server, error) {
 		s.c.Work, s.ownWork = work, true
 	}
 	s.pages, s.pageErr = LoadPages(c.Pages)
-	if s.pageErr == nil {
-		s.files = http.FileServer(http.Dir(s.pages.Web))
+	if s.c.Show == nil {
+		s.c.Show = explorer
 	}
-	s.mux.HandleFunc("GET /", s.page)
-	s.mux.HandleFunc("GET /api/state", s.state)
-	s.mux.HandleFunc("GET /api/map/{pkg}", s.getMap)
-	s.mux.HandleFunc("POST /api/check/{pkg}", s.check)
-	s.mux.HandleFunc("POST /api/save/{pkg}", s.save)
-	s.mux.HandleFunc("POST /api/new", s.newMap)
-	s.mux.HandleFunc("POST /api/build/{pkg}", s.build)
-	s.mux.HandleFunc("GET /preview/{pkg}/{rev}/{file}", s.previewFile)
+	s.handle("GET /api/state", s.state)
+	s.handle("GET /api/map/{pkg}", s.getMap)
+	s.handle("POST /api/check/{pkg}", s.check)
+	s.handle("POST /api/save/{pkg}", s.save)
+	s.handle("POST /api/new", s.newMap)
+	s.handle("POST /api/build/{pkg}", s.build)
+	s.handle("GET /preview/{pkg}/{rev}/{file}", s.previewFile)
 	s.routes3D()
 	s.routesTest()
+	s.routesShow()
 	s.routesProps()
 	s.routesGround()
 	s.routesRules() // rules.go
 	return s, nil
 }
 
-// Close removes the scratch folder NewServer made (a Config without Work). A Test's game is the caller's to end.
-func (s *Server) Close() error {
-	if s.ownWork {
-		return os.RemoveAll(s.c.Work)
-	}
-	return nil
+// handle registers a route.
+func (s *Server) handle(pattern string, h http.HandlerFunc) {
+	s.routes = append(s.routes, pattern)
+	s.mux.HandleFunc(pattern, h)
 }
 
-// ServeHTTP lets only this machine's pages in: the Host must be a loopback name (no DNS rebinding), and a POST's
-// Origin, when sent, this server.
+// Routes are the patterns of every route ("POST /api/save/{pkg}"), for a test that walks them.
+func (s *Server) Routes() []string { return append([]string(nil), s.routes...) }
+
+// openPaths are the addresses whose GETs an <img> or the 3-D view asks for, which can't send the page's token: they
+// read a file and start or change nothing.
+var openPaths = []string{"/api/asset/", "/preview/", "/3d/", "/bake/", "/ground-export/"}
+
+// WithoutToken says whether a GET of this path is answered without the page's token.
+func WithoutToken(path string) bool {
+	for _, p := range openPaths {
+		if strings.HasPrefix(path, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// RawBody says whether a POST's body isn't JSON: a picture's bytes (the route bounds them itself), or nothing.
+func RawBody(r *http.Request) bool {
+	return r.ContentLength == 0 || strings.HasPrefix(r.URL.Path, "/api/asset/") || strings.HasPrefix(r.URL.Path, "/api/ground-tile/")
+}
+
+// MaxJSON is the most bytes a call's JSON may have (a map's document).
+const MaxJSON = 8 << 20
+
+// closeWait is how long Close waits for the requests that run (an export may take minutes: it ends by itself).
+var closeWait = 2 * time.Second
+
+// Close ends the Server: a Test's check is stopped, the requests that run are waited for, and the scratch folder
+// NewServer made (a Config without Work) is removed. A Test's game is the caller's to end.
+func (s *Server) Close() error {
+	s.testing.stop()
+	idle := make(chan error, 1)
+	go func() {
+		s.life.Lock()
+		s.closed = true
+		s.life.Unlock()
+		if s.ownWork {
+			idle <- os.RemoveAll(s.c.Work)
+		} else {
+			idle <- nil
+		}
+	}()
+	select {
+	case err := <-idle:
+		return err
+	case <-time.After(closeWait):
+		return nil
+	}
+}
+
+// ServeHTTP answers a request its caller's guard let in.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	host, _, err := net.SplitHostPort(r.Host)
-	if err != nil {
-		host = r.Host
-	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		http.Error(w, "loopback only", http.StatusForbidden)
-		return
-	}
-	if o := r.Header.Get("Origin"); o != "" && r.Method != http.MethodGet && o != "http://"+r.Host {
-		http.Error(w, "foreign origin", http.StatusForbidden)
+	s.life.RLock()
+	defer s.life.RUnlock()
+	if s.closed {
+		http.Error(w, "the map editor was closed", http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -280,12 +328,20 @@ func deliveredWhy(pkg, server string) string {
 
 // mapc runs the compiler and returns its stdout (one JSON object with --json) and exit code.
 func (s *Server) mapc(timeout time.Duration, args ...string) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	return s.mapcIn(context.Background(), timeout, args...)
+}
+
+// mapcIn is mapc whose process ends with ctx.
+func (s *Server) mapcIn(ctx context.Context, timeout time.Duration, args ...string) ([]byte, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.c.Mapc, append(append([]string(nil), s.c.MapcArgs...), args...)...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
+	if err != nil && ctx.Err() != nil { // ended by the time limit or the caller: its exit code says nothing
+		return nil, -1, fmt.Errorf("mapc: %w", ctx.Err())
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return out.Bytes(), ee.ExitCode(), nil
@@ -299,7 +355,7 @@ func (s *Server) mapc(timeout time.Duration, args ...string) ([]byte, int, error
 // readDoc reads the request's document (the page's JSON.stringify of map.json) and merges it into the package's
 // file on disk: the text to check or save.
 func readDoc(r *http.Request, file []byte) ([]byte, []byte, error) {
-	doc, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	doc, err := io.ReadAll(io.LimitReader(r.Body, MaxJSON))
 	if err != nil {
 		return nil, nil, err
 	}

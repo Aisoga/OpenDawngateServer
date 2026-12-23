@@ -122,7 +122,8 @@ func deleteKeptLogin(path string) error {
 
 // keptLoginDead reports whether a server's refusal of a kept login means the token is gone for good (refused like a
 // wrong password: unknown, expired, ended; or the account's status, which ended it): the file is deleted. A busy
-// server, the store's failure or the front's own refusals leave it.
+// server, the store's failure or the front's own refusals leave it. A ban with an end leaves it too (NP7): the server
+// keeps the login, so checkKeptLogin asks this only when the ban has none.
 func keptLoginDead(code uint16) bool {
 	switch code {
 	case accounts.CodeInvalidPassword, accounts.CodeInvalidUser, accounts.CodeUserInactive, accounts.CodeBanned,
@@ -190,17 +191,29 @@ func (f *Front) CheckLoginStay(b Bookmark, name, password, label string) LoginCh
 // persona, and Kept; a refusal that means the token is gone (keptLoginDead) deletes the file (Kept false, the page asks
 // for the password); a busy or unreachable server keeps it (the page may still offer Play). Without a kept login:
 // Code 0, OK false, Kept false.
-func (f *Front) CheckKeptLogin(b Bookmark) LoginCheck {
+//
+// NP7: a ban with an end (LoginCheck.Ban) keeps the file too (Kept): the login works again after it.
+func (f *Front) CheckKeptLogin(b Bookmark) LoginCheck { return f.checkKeptLogin(b, 0) }
+
+// checkKeptLogin is CheckKeptLogin that also tells the server that the warning seen was read (0: none).
+func (f *Front) checkKeptLogin(b Bookmark, seen int64) LoginCheck {
 	k, ok := f.keptFor(b)
 	if !ok {
 		return LoginCheck{}
 	}
-	c := f.launcherCheck(b, web.LauncherLoginRequest{Name: k.Name, Token: k.Token})
+	c := f.launcherCheck(b, web.LauncherLoginRequest{Name: k.Name, Token: k.Token, SeenWarning: seen})
 	c.token = ""
 	switch {
 	case c.OK:
 		c.Kept = true
+	case c.Ban != nil && !c.Ban.Until.IsZero():
+		c.Kept = true
+		f.logf("launcher: %s refused the kept login (error %#04x): banned until %s, the login stays", b.Tag, c.Code,
+			c.Ban.Until.UTC().Format(time.RFC3339))
 	case keptLoginDead(c.Code): // the server's codes; the front's own (0x00E0-) never match
+		if now, ok := f.keptFor(b); ok && now.Token != k.Token { // logged in anew while this check ran
+			return c
+		}
 		if err := deleteKeptLogin(KeptLoginPath(f.Layout, b.Address)); err != nil {
 			f.logf("launcher: the kept login for %s: %v", b.Tag, err)
 		}

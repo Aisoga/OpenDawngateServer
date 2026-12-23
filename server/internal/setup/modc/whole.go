@@ -2,6 +2,7 @@ package modc
 
 import (
 	"errors"
+	"fmt"
 	"path"
 	"sort"
 )
@@ -21,6 +22,11 @@ var BuildRules = []Rule{
 	{RuleItemsPriceStep, "a warning: stat item prices of the game that are no multiples of the mod's vim per power level"},
 	{RuleExceptionUnused, "a warning: an exception settles nothing (a keep on a table the rule leaves, or a script no shaper starts)"},
 	{RuleExceptionUnknown, "a warning: an exception names no script of the game, or no number table of its script"},
+	{RuleNumberUnknown, "an entry of abilities.numbers names no script of the game, one no shaper starts, or no single number of its " +
+		"script (an error)"},
+	{RuleNumberRange, fmt.Sprintf("an entry of abilities.numbers has a value outside a quarter to %v times the game's (an error)", RangeFactor)},
+	{RuleNumberRefused, "an entry of abilities.numbers sets a number that can't be changed: it is 0 in the game, counts things, " +
+		"switches something, or isn't shown to do anything (an error; the reason is in the finding)"},
 	{RuleOutsideReference, "a warning: a script no shaper starts names a script with a variant (it keeps naming the base)"},
 	{RuleBuildShipped, "a record or file the build writes is the game's own, is written twice or lacks the mod's name (an error)"},
 	{RuleBuildSuffix, "a file of the game already ends in the mod's _mod_<id> (an error: rename the mod)"},
@@ -53,7 +59,8 @@ var errNoScripts = errors.New("modc: the mod has an abilities block or permanent
 // A mod with an abilities block (NeedsScripts) builds its ability scripts first (gs.Build, gs the copy's
 // OpenGameScripts). Then the variant compiler (Build) runs with ScriptVariant as its PlayerClass hook and, when there
 // are variants, their Lua package as its extra file game/Data/DG_Mod_<id>.package, so the version covers the
-// package and the manifest lists it. The scripts' findings (abilities.exception-unused, abilities.exception-unknown,
+// package and the manifest lists it. An error among the scripts' findings (an entry of abilities.numbers the game's
+// scripts refuse) builds nothing. The scripts' findings (abilities.exception-unused, abilities.exception-unknown,
 // abilities.outside-reference) follow Build's in Built.Findings. ServerData.package joins Built.Reads.
 //
 // A mod with permanent stats has its scripts' names checked against the game's (checkPermanent); their package is Build's.
@@ -73,6 +80,9 @@ func BuildMod(m *Mod, g *Game, gs *GameScripts) (built *Built, sb *ScriptBuild, 
 			return failedBuild(m, nil, Counts{}, f), nil, nil
 		}
 		return nil, nil, err
+	}
+	if Errors(sb.Findings) > 0 { // MODED2: a single number that can't be set
+		return &Built{ID: m.ID, Title: m.Title, NeedsRankGate: m.NeedsRankGate(), Findings: sb.Findings}, nil, nil
 	}
 	if err = gs.checkPermanent(m); err != nil {
 		if f, ok := asFault(err); ok {

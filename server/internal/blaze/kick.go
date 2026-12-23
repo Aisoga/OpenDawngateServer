@@ -101,6 +101,8 @@ type liveSession struct {
 	conn    *Conn
 	user    int64
 	persona int64 // 0 until loginPersona
+	// warnings is the connection's ring of warning records (NP6, warning.go; sys.mu)
+	warnings warningRing
 }
 
 // liveSessions are the logged-in connections by account.
@@ -159,6 +161,7 @@ func (s *Server) LoggedInAccounts() []int64 {
 // EndAccountSessions ends every session of the account now (see the top of this file); why goes to the log. It
 // returns how many sessions it started to end (0: not logged in, or its end already runs). It doesn't wait.
 func (s *Server) EndAccountSessions(user int64, why string) int {
+	s.endListening(user) // its launchers' listening for calls too (calls.go)
 	r := &s.live
 	r.mu.Lock()
 	var todo []*liveSession
@@ -256,6 +259,11 @@ func (s *Server) WatchAccountStatus(every time.Duration) (stop func()) {
 			case <-t.C:
 			}
 			ids := s.LoggedInAccounts()
+			for _, id := range s.listeningAccounts() { // a launcher in the tray listens without a session (calls.go)
+				if !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
+			}
 			if len(ids) == 0 {
 				continue
 			}

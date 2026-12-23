@@ -239,6 +239,8 @@ maps\                     map packages you add (a folder with map.json each; map
                           setup builds their files into the game copies at each start
 skins\                    custom skin packages you add (none ship; skins\README.txt says how)
 store.ini                 (you make it, optional) the skin economy's prices and which skins are held or free
+rules.example.txt         rules for your server: copy it to rules.txt and edit it, and players' launchers show a
+                          Rules button (the server reads a change without a restart)
 LICENSE.txt               GNU Affero General Public License v3: this project's code
 THIRD-PARTY-NOTICES.txt   RakNet 4.081 (BSD and its patent grant; with this project's patches), Go (BSD), the
                           Go modules the programs link (SQLite in Go, golang.org/x/crypto, ...: BSD and MIT)

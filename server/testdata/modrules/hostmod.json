@@ -167,6 +167,33 @@
         },
         "items": true
       }
+    },
+    {
+      "mod": "interface3/tm_xpkinds",
+      "host": {
+        "id": "tm_xpkinds",
+        "title": "Test XP Kinds",
+        "version": "",
+        "needsRankGate": false,
+        "economy": {
+          "xp": {
+            "majorCamps": 0.8,
+            "otherCamps": 1.2,
+            "minions": 1.25,
+            "workers": 0.75,
+            "takedowns": 0.6
+          }
+        }
+      }
+    },
+    {
+      "mod": "interface4/tm_numbers",
+      "host": {
+        "id": "tm_numbers",
+        "title": "Test Numbers",
+        "version": "",
+        "needsRankGate": false
+      }
     }
   ]
 }

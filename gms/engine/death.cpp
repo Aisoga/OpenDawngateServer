@@ -127,6 +127,21 @@ const char* NounName(void* o) {
   return "?";
 }
 
+// The object's Noun name copied into out (at most size - 1 characters; size > 1) under SEH, "?" when it can't be read
+// whole: what the economy's XpFactor compares, so that a bad name pointer never faults outside a __try.
+void SehNounCopy(void* o, char* out, std::size_t size) {
+  __try {
+    const char* s = NounName(o);
+    std::size_t i = 0;
+    for (; i + 1 < size && s[i]; ++i) out[i] = s[i];
+    out[i] = 0;
+    return;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+  }
+  out[0] = '?';
+  out[1] = 0;
+}
+
 // The object's noun asset id (noun +0x60; what DamageTracker_AddDamageEvent records as the source).
 std::uint32_t SehNounId(void* o) {
   __try {
@@ -1410,7 +1425,11 @@ void Rewards(void* victim, const ObjInfo& v, const ObjInfo* killer, int creditIn
     return;
   }
   const float classicXp = xp;
-  if (economy::Active() && !v.player) xp *= economy::CampXp(v.npcType);
+  if (economy::Active() && !v.player) {
+    char noun[64];
+    SehNounCopy(victim, noun, sizeof noun);
+    xp *= economy::XpFactor(v.npcType, noun);
+  }
   const Tuning& t = TuningNow();
   const int cls = VictimClass(v);
   float radius = cls == 0 ? t.radiusPlayer : cls == 2 ? t.radiusJungle : t.radiusMinion;

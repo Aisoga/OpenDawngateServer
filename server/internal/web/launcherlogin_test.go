@@ -71,7 +71,14 @@ func TestLauncherLoginPath(t *testing.T) {
 	h := &HTTP{LauncherLogin: func(q LauncherLoginRequest, from netip.Addr) LauncherLoginAnswer {
 		calls = append(calls, fmt.Sprintf("%s|%s|%s|%v|%s|%v", q.Name, q.Password, q.Token, q.Stay, q.Label, q.Logout)+
 			"|"+from.String())
+		if q.SeenWarning != 0 { // NP6
+			calls[len(calls)-1] += fmt.Sprintf("|seen %d", q.SeenWarning)
+		}
 		switch {
+		case q.Name == "banned":
+			return LauncherLoginAnswer{Code: 0x002B, Ban: &LauncherBan{Until: "2026-12-25T19:40:00Z", Reason: "Again", Strikes: 2}}
+		case q.Name == "warned" && q.SeenWarning == 0:
+			return LauncherLoginAnswer{OK: true, Persona: "Kara", Warning: &LauncherWarning{ID: 7, Reason: "Spam", Strikes: 1}}
 		case q.Logout && q.Token == token:
 			return LauncherLoginAnswer{OK: true}
 		case q.Password == secret && q.Stay:
@@ -104,6 +111,20 @@ func TestLauncherLoginPath(t *testing.T) {
 		{"a token with stay", launcherPost(`{"name":"kara","token":"` + token + `","stay":true}`), peer,
 			"400 Bad Request", "Bad Request\n", ""},
 		{"a Log out without a token", launcherPost(`{"name":"kara","password":"` + secret + `","logout":true}`), peer,
+			"400 Bad Request", "Bad Request\n", ""},
+		// NP6: a ban, a warning, and the warning seen
+		{"a ban", launcherPost(`{"name":"banned","password":"` + secret + `"}`), peer, "200 OK",
+			`{"ok":false,"code":43,"ban":{"until":"2026-12-25T19:40:00Z","reason":"Again","strikes":2}}`,
+			"banned|" + secret + "||false||false|203.0.113.9"},
+		{"a warning", launcherPost(`{"name":"warned","password":"` + secret + `"}`), peer, "200 OK",
+			`{"ok":true,"persona":"Kara","warning":{"id":7,"reason":"Spam","strikes":1}}`, "warned|" + secret + "||false||false|203.0.113.9"},
+		{"the warning seen", launcherPost(`{"name":"warned","password":"` + secret + `","seenWarning":7}`), peer, "200 OK",
+			`{"ok":true,"persona":"Kara"}`, "warned|" + secret + "||false||false|203.0.113.9|seen 7"},
+		{"the warning seen, by a kept login", launcherPost(`{"name":"warned","token":"` + token + `","seenWarning":7}`), peer, "200 OK",
+			`{"ok":true,"persona":"Kara"}`, "warned||" + token + "|false||false|203.0.113.9|seen 7"},
+		{"a Log out with a warning seen", launcherPost(`{"name":"kara","token":"` + token + `","logout":true,"seenWarning":7}`), peer,
+			"400 Bad Request", "Bad Request\n", ""},
+		{"a warning's id below 0", launcherPost(`{"name":"kara","password":"` + secret + `","seenWarning":-1}`), peer,
 			"400 Bad Request", "Bad Request\n", ""},
 		{"a plain connection", good, netip.Addr{}, "403 Forbidden", "Forbidden\n", ""},
 		{"a GET", "GET " + LauncherLoginPath + " HTTP/1.1\r\n\r\n", peer, "405 Method Not Allowed", "Method Not Allowed\n", ""},

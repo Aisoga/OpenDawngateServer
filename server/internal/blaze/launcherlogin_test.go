@@ -2,6 +2,7 @@ package blaze
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -25,8 +26,9 @@ func TestLauncherLoginCodes(t *testing.T) {
 	s := NewServer(logging.New(&logBuf), "127.0.0.1", 17502)
 	check := func(what, name, password string, want web.LauncherLoginAnswer) {
 		t.Helper()
-		if got := s.LauncherLogin(name, password, from); got != want {
-			t.Errorf("%s: %+v, want %+v", what, got, want)
+		g, _ := json.Marshal(s.LauncherLogin(name, password, from))
+		if w, _ := json.Marshal(want); string(g) != string(w) {
+			t.Errorf("%s: %s, want %s", what, g, w)
 		}
 	}
 	// open sign-up: a new name makes its account (as the game's login does), then the same password passes
@@ -46,11 +48,14 @@ func TestLauncherLoginCodes(t *testing.T) {
 	for _, st := range []struct {
 		status store.Status
 		code   uint16
-	}{{store.StatusDisabled, accounts.CodeUserInactive}, {store.StatusBanned, accounts.CodeBanned}} {
+		ban    *web.LauncherBan
+		// the player's name goes with the ban only
+		persona string
+	}{{store.StatusDisabled, accounts.CodeUserInactive, nil, ""}, {store.StatusBanned, accounts.CodeBanned, &web.LauncherBan{}, "Kara"}} {
 		if err := s.Store.SetStatus(cred.UserID, st.status); err != nil {
 			t.Fatal(err)
 		}
-		check(fmt.Sprintf("status %d", st.status), "kara", pw, web.LauncherLoginAnswer{Code: st.code})
+		check(fmt.Sprintf("status %d", st.status), "kara", pw, web.LauncherLoginAnswer{Code: st.code, Ban: st.ban, Persona: st.persona})
 	}
 	s.Store.SetStatus(cred.UserID, store.StatusActive)
 	// This PC without passwords: any password

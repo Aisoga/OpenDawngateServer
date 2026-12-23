@@ -129,8 +129,17 @@ const (
 	// game's pop-up didn't always show, and a new invite from the same sender replaces the old one.
 	JoinAnswerWait = 30 * time.Second
 	joinTries      = 3
-	// joinAfterNews is how long after the news overlay's dismissal (or a login that doesn't show it) the invite is
-	// sent; joinNewsWait how long an invite waits for the dismissal at most (then the answer watch's resends).
+	// callAnswerWait and callTries are those of a followed call: the game's pop-up goes behind its envelope after
+	// about 5 seconds unless the mouse is on it (M49's live runs), and who clicked a notification may look away while
+	// the game starts. The code itself lasts longer than all of them.
+	callAnswerWait = 12 * time.Second
+	callTries      = 5
+	// joinAfterMenu is how long after the game's first chat room join (its chat movie joins the server's open rooms
+	// once the menu stands, blaze.AutoOpenCategoryMin) an invite comes after a login that doesn't show the news
+	// overlay. M49's live runs: 0.8 s after it (4.2 s after the login) the invite only reached the mailbox, without
+	// its pop-up, 2.3 s after it the pop-up showed. A server without open rooms: JoinAfterLists.
+	joinAfterMenu = 3 * time.Second
+	// joinAfterNews is how long after the news overlay's dismissal the invite is sent; joinNewsWait how long an invite waits for the dismissal at most (then the answer watch's resends).
 	// DISCORD3b's second live runs: the first invite, sent while a new account's news overlay showed, was lost in
 	// every kind; the resend after it closed was answered.
 	joinAfterNews = 2 * time.Second
@@ -159,10 +168,11 @@ type frontJoin struct {
 	said     map[string]bool // reasons logged once
 }
 
-// pendingJoin is a friend's Join waiting for its login.
+// pendingJoin is a friend's Join waiting for its login, or a call for players the player follows (FollowCall).
 type pendingJoin struct {
 	s      joinSecret
 	tag    string // the list's server (after placeJoin)
+	by     string // a call's creator ("": from Discord)
 	at     time.Time
 	noted  string // the server a "log in there" note was written for
 	waited bool   // a "finish the match" note was written
@@ -201,11 +211,22 @@ func (f *Front) afterLists() time.Duration {
 	return JoinAfterLists
 }
 
-func (f *Front) answerWait() time.Duration {
-	if f.JoinAnswerWait > 0 {
+func (f *Front) answerWait(p *pendingJoin) time.Duration {
+	switch {
+	case f.JoinAnswerWait > 0:
 		return f.JoinAnswerWait
+	case p.by != "":
+		return callAnswerWait
 	}
 	return JoinAnswerWait
+}
+
+// maxTries is how often p's invite is sent at most.
+func (p *pendingJoin) maxTries() int {
+	if p.by != "" {
+		return callTries
+	}
+	return joinTries
 }
 
 // watchAnswer looks at a request the game sends for its answer to the server's invite (Messaging::sendMessage of
@@ -282,6 +303,34 @@ func (f *Front) DiscordJoinSecret(secret string) {
 	f.wakeJoin()
 }
 
+// FollowCall takes a call for players the player clicked (the launcher's launchercalls.go): its code is redeemed as a
+// Join's, once the game is logged in on the server tag and in the menu. The code came from that server's own answer to
+// the player's kept login, so there is no address or key to check.
+func (f *Front) FollowCall(tag, code, by string) {
+	f.logf("a call by %s on %s is followed", by, tag)
+	f.join.mu.Lock()
+	f.join.pending = &pendingJoin{s: joinSecret{Address: tag, Code: code}, tag: tag, by: by, at: f.Now()}
+	f.join.mu.Unlock()
+	f.wakeJoin()
+}
+
+// DropCall forgets a call that isn't followed after all (the game didn't start).
+func (f *Front) DropCall() {
+	f.join.mu.Lock()
+	if p := f.join.pending; p != nil && p.by != "" {
+		f.join.pending = nil
+	}
+	f.join.mu.Unlock()
+}
+
+// words is a line for the player: of the Join from Discord, or of the call.
+func (p *pendingJoin) words(discord, call string) string {
+	if p.by == "" {
+		return discord
+	}
+	return strings.ReplaceAll(call, "<by>", p.by)
+}
+
 // queueNote keeps a chat line for the game (written once it is logged in).
 func (f *Front) queueNote(text string) {
 	f.join.mu.Lock()
@@ -329,7 +378,9 @@ func (f *Front) joinLoop() {
 		case <-f.join.wake:
 		default:
 		}
-		f.joinHost()
+		if f.DiscordJoin {
+			f.joinHost()
+		}
 		f.joinGuest()
 	}
 }
@@ -549,7 +600,8 @@ func (f *Front) joinGuest() {
 		if ready && p.noted != s.b.Tag {
 			p.noted = s.b.Tag
 			f.logf("discord join: logged in on %s, the Join is for %s: a note to log out and in there", s.b.Tag, p.tag)
-			f.note(bc, fmt.Sprintf("To join from Discord, log out and log in on %s (it is selected in the server list).", firstNonEmpty(b.Name, b.Address)))
+			f.note(bc, p.words(fmt.Sprintf("To join from Discord, log out and log in on %s (it is selected in the server list).", firstNonEmpty(b.Name, b.Address)),
+				"To join <by>'s game, log in on "+firstNonEmpty(b.Name, b.Address)+"."))
 		}
 		return
 	}
@@ -557,7 +609,7 @@ func (f *Front) joinGuest() {
 		return
 	}
 	// the key the player confirmed at the login must be the one the friend's secret names: the code belongs to that server
-	if known, ok := f.trustedPin(b); !ok || !tunnel.SamePin(known, p.s.Pin) {
+	if known, ok := f.trustedPin(b); p.by == "" && (!ok || !tunnel.SamePin(known, p.s.Pin)) {
 		f.logf("discord join: the Join names the key %s, %s is trusted with another: refused", p.s.Pin.Fingerprint(), p.tag)
 		drop()
 		f.note(bc, "This Join from Discord names another key for this server than the one you trust: it wasn't used.")
@@ -570,31 +622,35 @@ func (f *Front) joinGuest() {
 		switch {
 		case answer == "I":
 			drop()
-			f.note(bc, "Your game couldn't take the invite from Discord just now. Click Join on Discord again.")
+			f.note(bc, p.words("Your game couldn't take the invite from Discord just now. Click Join on Discord again.",
+				"Your game couldn't take the invite just now. You find <by>'s game under BROWSE GAMES."))
 			return
 		case answer != "":
 			drop()
 			return
-		case f.Now().Sub(p.invitedAt) < f.answerWait():
+		case f.Now().Sub(p.invitedAt) < f.answerWait(p):
 			return
-		case p.tries >= joinTries:
+		case p.tries >= p.maxTries():
 			drop()
 			f.logf("discord join: no answer to %d invites; given up", p.tries)
-			f.note(bc, "The invite from Discord didn't show up. Click Join on Discord again.")
+			f.note(bc, p.words("The invite from Discord didn't show up. Click Join on Discord again.",
+				"You didn't answer the invite to <by>'s game. You find it under BROWSE GAMES."))
 			return
 		}
-		f.logf("discord join: no answer to the invite within %s; inviting again (%d of %d)", f.answerWait(), p.tries+1, joinTries)
+		f.logf("discord join: no answer to the invite within %s; inviting again (%d of %d)", f.answerWait(p), p.tries+1, p.maxTries())
 	}
 	if !f.Presence.inMenu() {
 		if !p.waited {
 			p.waited = true
-			f.note(bc, "Your Join from Discord follows when you are back in the menu.")
+			f.note(bc, p.words("Your Join from Discord follows when you are back in the menu.",
+				"The invite to <by>'s game follows when you are back in the menu."))
 		}
 		return
 	}
 	if bc.joinCodesMissing() {
 		drop()
-		f.note(bc, "This server can't take a Join from Discord (it runs an older version).")
+		f.note(bc, p.words("This server can't take a Join from Discord (it runs an older version).",
+			"You can't be brought into the lobby here. You find <by>'s game under BROWSE GAMES."))
 		return
 	}
 	// armed before the request: the server's invite follows its reply at once on the stream, and the game's answer
@@ -625,7 +681,8 @@ func (f *Front) joinGuest() {
 		bc.markJoinCodesMissing()
 		drop()
 		f.logf("discord join: %s has no join codes (error %#04x)", s.b.Tag, rep.Error)
-		f.note(bc, "This server can't take a Join from Discord (it runs an older version).")
+		f.note(bc, p.words("This server can't take a Join from Discord (it runs an older version).",
+			"You can't be brought into the lobby here. You find <by>'s game under BROWSE GAMES."))
 		return
 	}
 	if r, err = blaze.ParseJoinCodeRedeemReply(rep.Payload); err != nil {
@@ -642,14 +699,14 @@ func (f *Front) joinGuest() {
 		p.tries++
 		p.invitedAt, p.answerType = f.Now(), answerTypeOf(r.Kind)
 		f.join.mu.Unlock()
-		time.AfterFunc(f.answerWait()+50*time.Millisecond, f.wakeJoin)
+		time.AfterFunc(f.answerWait(p)+50*time.Millisecond, f.wakeJoin)
 		return
 	}
 	drop()
 	if p.tries > 0 && r.Reason == blaze.JoinAlreadyIn {
 		return // the game joined from an earlier invite whose answer wasn't seen
 	}
-	f.note(bc, "Join from Discord: "+joinRefusal(r.Reason))
+	f.note(bc, p.words("Join from Discord: ", "<by>'s game: ")+joinRefusal(r.Reason))
 }
 
 // joinRefusal is the chat's line for a redeem's reason.
@@ -785,6 +842,7 @@ const (
 	newsUnknown = iota
 	newsClear
 	newsSet
+	newsNever // closed at an earlier login: this one doesn't show it
 )
 
 // watchLogin follows the login on the server's frames: the persona's login (or a resumed session), the friends
@@ -801,12 +859,14 @@ func (bc *blazeConn) watchLogin(fr fire.Frame) {
 			}
 		}
 		bc.imu.Lock()
-		bc.personaAt, bc.listsAt, bc.persona, bc.news, bc.newsAt = bc.f.Now(), time.Time{}, own, newsUnknown, time.Time{}
+		bc.forgetLoginLocked()
+		bc.personaAt, bc.persona = bc.f.Now(), own
 		bc.imu.Unlock()
 		wake = joinAfterPersona
 	case fr.Type == fire.Reply && fr.Component == blaze.ComponentUserSessions && fr.Command == cmdUserSessionsResume:
 		bc.imu.Lock()
-		bc.personaAt, bc.listsAt, bc.persona, bc.news, bc.newsAt = bc.f.Now(), time.Time{}, 0, newsUnknown, time.Time{}
+		bc.forgetLoginLocked()
+		bc.personaAt, bc.persona = bc.f.Now(), 0
 		bc.imu.Unlock()
 		wake = joinAfterPersona
 	case fr.Type == fire.Reply && fr.Component == blaze.ComponentAssociationLists && fr.Command == blaze.CmdALGetLists:
@@ -839,8 +899,21 @@ func (bc *blazeConn) watchLogin(fr fire.Frame) {
 	}
 }
 
-// watchGame looks at the game's requests for the news overlay's dismissal: setUserInfoAttribute with bit 62.
+// watchGame looks at the game's requests for the news overlay's dismissal (setUserInfoAttribute with bit 62) and for
+// the login's first chat room join.
 func (bc *blazeConn) watchGame(fr fire.Frame) {
+	if fr.Type == fire.Request && fr.Component == blaze.ComponentRooms && fr.Command == blaze.CmdRoomsJoinRoom {
+		bc.imu.Lock()
+		first := !bc.personaAt.IsZero() && bc.menuAt.IsZero()
+		if first {
+			bc.menuAt = bc.f.Now()
+		}
+		bc.imu.Unlock()
+		if first {
+			time.AfterFunc(joinAfterMenu+50*time.Millisecond, bc.f.wakeJoin)
+		}
+		return
+	}
 	if fr.Type != fire.Request || fr.Component != blaze.ComponentUserSessions || fr.Command != blaze.CmdUserSessionsSetUserInfoAttribute {
 		return
 	}
@@ -864,10 +937,10 @@ func (bc *blazeConn) watchGame(fr fire.Frame) {
 // noteNewsLocked records the news overlay's state (bc.imu held) and returns when to look again (0: no change).
 func (bc *blazeConn) noteNewsLocked(seen bool) time.Duration {
 	switch {
-	case seen && bc.news != newsSet:
-		if bc.news == newsClear {
-			bc.f.logf("discord join: the game's news overlay was closed")
-		}
+	case seen && bc.news == newsUnknown:
+		bc.news = newsNever
+	case seen && bc.news == newsClear:
+		bc.f.logf("discord join: the game's news overlay was closed")
 		bc.news, bc.newsAt = newsSet, bc.f.Now()
 		return joinAfterNews
 	case !seen && bc.news == newsUnknown:
@@ -912,10 +985,16 @@ func (bc *blazeConn) seenInvite(fr fire.Frame) {
 	bc.f.logf("discord join: the server's invite (NotifyMessage, %d bytes) passed to the game", len(fr.Payload))
 }
 
+// forgetLoginLocked forgets what a login has shown so far (bc.imu held).
+func (bc *blazeConn) forgetLoginLocked() {
+	bc.listsAt, bc.menuAt, bc.news, bc.newsAt = time.Time{}, time.Time{}, newsUnknown, time.Time{}
+}
+
 // loggedOut forgets the login (the game's logout).
 func (bc *blazeConn) loggedOut() {
 	bc.imu.Lock()
-	bc.personaAt, bc.listsAt, bc.persona, bc.news, bc.newsAt = time.Time{}, time.Time{}, 0, newsUnknown, time.Time{}
+	bc.forgetLoginLocked()
+	bc.personaAt, bc.persona = time.Time{}, 0
 	bc.imu.Unlock()
 }
 
@@ -933,12 +1012,16 @@ func (bc *blazeConn) joinReady(now time.Time) bool {
 		return false
 	}
 	switch bc.news {
-	case newsSet: // the overlay closed (or never shown): a moment for the menu, after the friends lists
+	case newsSet: // the overlay closed: a moment for the menu, after the friends lists
 		return !now.Before(bc.newsAt.Add(joinAfterNews)) && (!bc.listsAt.IsZero() || !now.Before(bc.personaAt.Add(joinAfterPersona)))
 	case newsClear: // the overlay shows: an invite then is lost; wait for its dismissal, at most joinNewsWait
 		return !now.Before(bc.personaAt.Add(joinNewsWait))
+	case newsNever: // the menu comes up right away: the game's own sign that it stands
+		if !bc.menuAt.IsZero() && !now.Before(bc.menuAt.Add(joinAfterMenu)) {
+			return true
+		}
 	}
-	// not known (an older server, a resumed session): the timer
+	// not known (an older server, a resumed session), or no such sign: the timer
 	if !bc.listsAt.IsZero() && !now.Before(bc.listsAt.Add(bc.f.afterLists())) {
 		return true
 	}

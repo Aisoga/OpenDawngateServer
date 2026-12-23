@@ -56,6 +56,7 @@ type updateOptions struct {
 	setting                          string // Start-Client.ini update_check
 	root                             string // Dawngate-Data
 	page                             bool   // the launcher runs: its page offers the update (LAUNCH3), no console question
+	later                            bool   // asked again while the launcher runs (launcherready.go): also after an update
 }
 
 // offerUpdate is the update at Start-Client's start: only a numbered release (v0.6) asks, and only in a console
@@ -103,7 +104,7 @@ func offerUpdate(o IO, in *bufio.Reader, u updateOptions) (code int, ran bool, e
 // question), so the update on the page can be tested without a window.
 func findUpdate(o IO, u updateOptions) (src update.Source, r update.Release, own string, ok bool) {
 	pageTest := u.page && os.Getenv(UpdateTestEnv) != ""
-	if os.Getenv(UpdatedFromEnv) != "" || u.check || u.setupOnly || (u.nonInteractive && !pageTest) {
+	if os.Getenv(UpdatedFromEnv) != "" && !u.later || u.check || u.setupOnly || (u.nonInteractive && !pageTest) {
 		return src, r, "", false
 	}
 	ua := "OpenDawngateServer-Start-Client/" + updateOwnVersion()
@@ -139,9 +140,7 @@ func findUpdate(o IO, u updateOptions) (src update.Source, r update.Release, own
 // installUpdate installs release r after the player's yes: false when it didn't (the reason printed; Start-Client
 // goes on with this version).
 func installUpdate(o IO, u updateOptions, src update.Source, r update.Release, own string) bool {
-	running, _ := updateRunning()
-	up := update.Updater{Source: src, Dir: o.ExeDir, Work: filepath.Join(u.root, UpdateDir), Running: running,
-		Out: o.Out, Live: o.Live, Version: updateExeVersion}
+	up := updaterFor(o, u, src)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	res, ierr := up.Install(ctx, r)
 	cancel()

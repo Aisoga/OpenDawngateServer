@@ -65,6 +65,11 @@
 //   - skinrow: the Collection's details list a shaper's default skin first in its row of skins; as shipped the row leaves
 //     it out, since it needs an offer and the default's is never looked up (skinrow.go). On unless NoSkinRow; the
 //     match host's copy leaves it out.
+//   - allshapers: the Profile's Career keeps every shaper with games, not the five most played (allshapers.go: two
+//     compares). On unless NoAllShapers; it goes with our list in the client's Collection archive (EA's chart has room
+//     for five rows), and the match host's copy leaves it out.
+//   - quietbalance: the client's own "Waypoints balance has increased" is out, since the server's notifications say where
+//     Waypoints came from (quietbalance.go: one jump). On unless NoQuietBalance; the match host's copy carries it too.
 //   - monitor: the match's window goes to the monitor the game's window is on: a Borderless Window there at that
 //     monitor's size, Fullscreen too (as a borderless window) when that isn't the device's adapter's monitor, and back
 //     to windowed centred there (monitor.go). On unless NoMonitor or NoDgx; the match host's copy leaves it out.
@@ -80,6 +85,9 @@
 //     maxAbilityRank - 5, R maxUltimateRank - 3, never below 0; classic's tuning gives 0, so its pips are as shipped):
 //     a mod's rank 6 shows five pips, its R rank 4 three (rankpips.go: one site, two parts in .dgx). On unless
 //     NoRankPips or NoDgx, in the match host's copy too (inert there).
+//   - shopsets: the item shop's list of recommended items takes the player's own item sets from the class ShopSets
+//     (moviepatch's ItemShop): two of the shop's callbacks that end in a bare ret get pieces in .dgx, which has a second
+//     page with them (shopsets.go). On unless NoShopSets or NoDgx; the match host's copy leaves it out.
 //   - fpscap: the foreground's frame rate limit follows the Options menu's choice (60, 100, 120, 144, 165, 240; three
 //     booleans OptionFpsCapBit0..2, all off = 100) and holds each frame at a fixed length: the frame's call after the
 //     frame clock calls .dgx's fpscap piece, which every 32nd frame writes the choice into the app's foreground cap,
@@ -420,6 +428,15 @@ type Options struct {
 	// NoRankPips leaves the ability bar's rank pips as shipped, one per rank whatever the map's tuning (patch_client.py
 	// --rank-pips off); the match host's copy carries it too (inert: the host draws no HUD)
 	NoRankPips bool
+	// NoAllShapers leaves the Profile's Career at the five most played shapers (patch_client.py --all-shapers off); the
+	// match host's copy sets it, and so must any copy without the Collection archive's class
+	NoAllShapers bool
+	// NoShopSets leaves the shop's unused callbacks as shipped, so no class can add item sets to its list, and .dgx has
+	// one page (patch_client.py --shop-sets off); the match host's copy sets it
+	NoShopSets bool
+	// NoQuietBalance leaves the client's own "Waypoints balance has increased" in (patch_client.py --quiet-balance off);
+	// the match host's copy carries the patch too (inert: the host has no lobby)
+	NoQuietBalance bool
 }
 
 // Error is a refusal: the exe isn't the expected build, or the options don't fit the profile (patch_client.py's
@@ -535,8 +552,12 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		return nil, "", err
 	}
 	data := bytes.Clone(orig)
+	pageBytes := uint32(dgxSize2)
+	if o.NoShopSets { // the only pieces on the second page
+		pageBytes = dgxSize
+	}
 	if !o.NoDgx { // first, so the patches can address .dgx
-		if data, err = addDgxSection(orig); err != nil {
+		if data, err = addDgxSection(orig, pageBytes); err != nil {
 			return nil, "", err
 		}
 		if _, err := dgxPlace(data, "header", dgxMagic); err != nil {
@@ -1042,8 +1063,31 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		summary += fmt.Sprintf("; the ability bar's pips show a rank beyond the bar's pips as the rank minus the extra "+
 			"ranks, classic's as shipped (caves at 0x%08x and 0x%08x)", vas...)
 	}
+	// --- the shop's list of builds takes the player's item sets from a class of ours
+	shop := shopSetsPatches()
+	for _, p := range shop {
+		for _, s := range p.sites {
+			if err := expect(s.va, s.orig, p.what); err != nil {
+				return nil, "", err
+			}
+		}
+	}
+	if !o.NoDgx && !o.NoShopSets {
+		var vas []any
+		for _, p := range shop {
+			pieceVA, err := dgxPlace(data, p.name, p.code)
+			if err != nil {
+				return nil, "", err
+			}
+			for _, s := range p.sites {
+				write(s.va, s.new)
+				vas = append(vas, pieceVA)
+			}
+		}
+		summary += fmt.Sprintf("; the shop's list of builds takes added sets (pieces at 0x%08x and 0x%08x)", vas...)
+	}
 	if !o.NoDgx {
-		summary += fmt.Sprintf("; an executable section .dgx at 0x%08x (%d bytes) for later patches", dgxVA, dgxSize)
+		summary += fmt.Sprintf("; an executable section .dgx at 0x%08x (%d bytes) for later patches", dgxVA, pageBytes)
 	}
 	// --- the Profile loads the same player again when asked (its mode tabs)
 	if err := expect(profileReloadSite, profileReloadOrig, "the Profile's same-player check"); err != nil {
@@ -1074,17 +1118,37 @@ func Patch(orig, modulus []byte, o Options) ([]byte, string, error) {
 		write(skinRowSite, skinRowNew)
 		summary += "; the Collection's row of skins shows a shaper's default skin too"
 	}
+	// --- the Profile's Career keeps every shaper with games
+	for _, s := range allShapersSites {
+		if err := expect(s.va, s.orig, "the Profile's five most played shapers"); err != nil {
+			return nil, "", err
+		}
+	}
+	if !o.NoAllShapers {
+		for _, s := range allShapersSites {
+			write(s.va, s.new)
+		}
+		summary += "; the Profile's Career keeps every shaper with games, not the five most played"
+	}
+	// --- no "Waypoints balance has increased" from the client itself
+	if err := expect(quietBalanceSite, quietBalanceOrig, "the client's own Waypoints notification"); err != nil {
+		return nil, "", err
+	}
+	if !o.NoQuietBalance {
+		write(quietBalanceSite, quietBalanceNew)
+		summary += "; no Waypoints notification of the client's own (the server says where they came from)"
+	}
 	return data, summary, nil
 }
 
 // Description is what an exe carries (patch_client.py's describe, --show), by key: redirector, bind, appdata,
 // documents, raknet_loopback, ca_sha256, ca_flag, laa, preload, maptable, rating, heaplocks, numfmt, averages, fade,
 // dgx, draggrab, optiontable, profilereload, ownership, fpscap, pausekey, pausemenu, afkhold, pauseline, skinrow,
-// monitor, frontfit, rankgate, rankpips (DescriptionKeys, in --show's order).
+// monitor, frontfit, rankgate, rankpips, allshapers, shopsets, quietbalance (DescriptionKeys, in --show's order).
 type Description map[string]string
 
 // DescriptionKeys are Description's keys in patch_client.py --show's order.
-var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor", "frontfit", "rankgate", "rankpips"}
+var DescriptionKeys = []string{"redirector", "bind", "appdata", "documents", "raknet_loopback", "ca_sha256", "ca_flag", "laa", "preload", "maptable", "rating", "heaplocks", "numfmt", "averages", "fade", "dgx", "draggrab", "optiontable", "profilereload", "ownership", "fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor", "frontfit", "rankgate", "rankpips", "allshapers", "shopsets", "quietbalance"}
 
 // HostKeys are what a match host's copy must carry (setup_all.py's HOST_KEYS): its sockets are the harness's. The host
 // runs the rank caps itself, so a host copy without rankgate is patched again too; rankpips (MOD7) is inert in a host
@@ -1267,6 +1331,28 @@ func Describe(data []byte) (Description, error) {
 	out["frontfit"] = describePause(img, out["dgx"], pausePatch{name: "frontfit", code: frontFitCode(), sites: []dragGrabSite{frontFitSite()}})
 	out["rankgate"] = describeRankGate(img, out["dgx"])
 	out["rankpips"] = describeRankPips(img, out["dgx"])
+	allOn, allShipped := true, true
+	for _, s := range allShapersSites {
+		got := at(s.va, len(s.orig))
+		allOn = allOn && bytes.Equal(got, s.new)
+		allShipped = allShipped && bytes.Equal(got, s.orig)
+	}
+	switch {
+	case allOn:
+		out["allshapers"] = "on"
+	case allShipped:
+		out["allshapers"] = "as-shipped"
+	default:
+		out["allshapers"] = "unknown"
+	}
+	out["shopsets"] = describeShopSets(img, out["dgx"])
+	out["quietbalance"] = "unknown"
+	switch site := at(quietBalanceSite, len(quietBalanceOrig)); {
+	case bytes.Equal(site, quietBalanceNew):
+		out["quietbalance"] = "on"
+	case bytes.Equal(site, quietBalanceOrig):
+		out["quietbalance"] = "as-shipped"
+	}
 	return out, nil
 }
 

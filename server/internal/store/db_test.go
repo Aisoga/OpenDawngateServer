@@ -303,11 +303,18 @@ func TestSchema(t *testing.T) {
 	if _, err := r.AddLoginToken(a.UserID, make([]byte, 32), "", time.Unix(0, 0)); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, _, err := r.GiveStrike(Strike{UserID: a.UserID, Points: 1, Reason: "x"}, time.Unix(0, 0), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SaveItemSet(a.UserID, ItemSet{Shaper: "PC_Alpha", Slot: 1, Name: "s"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := r.db.Exec(`DELETE FROM accounts WHERE user_id = ?`, a.UserID); err != nil {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"personas", "items", "settings", "stats", "perk_pages", "history_shapers", "history_days",
-		"history_day_shapers", "history_day_roles", "list_members", "mode_ratings", "mode_rating_days", "ledger", "login_tokens"} {
+		"history_day_shapers", "history_day_roles", "list_members", "mode_ratings", "mode_rating_days", "ledger", "login_tokens",
+		"item_sets", "strikes"} {
 		var rows int
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&rows); err != nil || rows != 0 {
 			t.Errorf("%s: %d rows left (%v)", table, rows, err)
@@ -323,9 +330,9 @@ func TestSchema(t *testing.T) {
 		return err
 	}, `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
 	if want := []string{"accounts", "api_tokens", "audit", "counters", "history_day_roles", "history_day_shapers",
-		"history_days", "history_shapers", "invites", "issue_claims", "issue_videos", "issues", "items", "ledger", "list_members",
+		"history_days", "history_shapers", "invites", "issue_claims", "issue_videos", "issues", "item_sets", "items", "ledger", "list_members",
 		"login_tokens", "match_seats", "matches", "mode_rating_days", "mode_ratings", "perk_pages", "personas", "schema_version",
-		"server_settings", "settings", "signups", "stats"}; !slices.Equal(tables, want) {
+		"server_settings", "settings", "signups", "stats", "strikes"}; !slices.Equal(tables, want) {
 		t.Errorf("tables %q\nwant %q", tables, want)
 	}
 }

@@ -7,13 +7,17 @@
 // or the game. The two talk over the child's standard input and output, one JSON object a line:
 //
 //	parent -> child   the Options first, then Commands: focus, close, yield (a process may take the foreground),
-//	                  front (hand the foreground to a window)
+//	                  front (hand the foreground to a window), min (minimise, the foreground left alone)
 //	child  -> parent  Events: ready (the window exists, still off the screen, the loading logo in its place), shown
-//	                  (the page drew itself: the window is on the screen), failed (why), closed
+//	                  (the page drew itself: the window is on the screen), failed (why), closed; from a resizable
+//	                  window also revealed (it is on the screen) and close (what became of a close, in words)
 //
 // The page talks to the window with window.chrome.webview.postMessage: "drag" (the mouse went down on the title
-// strip: the window moves with it), "min", "close" and "shown". Nothing else passes between page and window: the
-// page's data and calls stay on its own HTTP API.
+// strip: the window moves with it), "min", "close" and "shown". A resizable window's page also says "max" (maximise
+// or restore), "size-top", "size-topleft" and "size-topright" (the mouse went down on the top edge), "close-yes" and
+// "close-no" (its answer to a close), and is told {"event":"max","on":...} and {"event":"close","final":...} through
+// its function window.appWindowEvent. Nothing else passes between page and window: the page's data and calls stay on
+// its own HTTP API.
 package appwin
 
 import (
@@ -52,11 +56,25 @@ type Options struct {
 	// Splash keeps the window off the screen until the page has drawn itself and shows the loading logo meanwhile
 	// (splash.go); without it the window is there at once, in its Background colour.
 	Splash bool `json:"splash"`
+
+	// The mod editor's window (MODED3a; frame_windows.go). Unset, the window is the launcher's: one fixed shape.
+	//
+	// Resizable: the window has a size of its own: Width and Height are its first size, MinWidth and MinHeight its
+	// smallest (96-dpi pixels of the page), and it can be resized, maximised and snapped.
+	Resizable bool `json:"resizable,omitempty"`
+	MinWidth  int  `json:"min_width,omitempty"`
+	MinHeight int  `json:"min_height,omitempty"`
+	// Place is the file the window keeps its size, place and maximised state in ("": not kept; place.go).
+	Place string `json:"place,omitempty"`
+	// AskClose: every close goes to the page first (close.go).
+	AskClose bool `json:"ask_close,omitempty"`
+	// Class is the window's class name ("": the launcher's).
+	Class string `json:"class,omitempty"`
 }
 
 // Command is a later line from the parent.
 type Command struct {
-	Cmd string `json:"cmd"` // focus, close, yield, front
+	Cmd string `json:"cmd"` // focus, close, yield, front, min
 	// PID (yield) is the process that may take the foreground from the window: the game Start-Client starts. HWND
 	// (front) is the window that gets the foreground while the launcher's window still has it.
 	PID  uint32 `json:"pid,omitempty"`
@@ -65,7 +83,7 @@ type Command struct {
 
 // Event is a line from the child.
 type Event struct {
-	Event string `json:"event"` // ready, shown, failed, closed
+	Event string `json:"event"` // ready, shown, failed, closed; a resizable window's: revealed, close
 	HWND  uint64 `json:"hwnd,omitempty"`
 	Text  string `json:"text,omitempty"`
 }

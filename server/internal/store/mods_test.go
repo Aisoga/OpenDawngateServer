@@ -27,8 +27,8 @@ func TestModRecord(t *testing.T) {
 }
 
 // MOD4 (A4): a database of schema 16 with rows migrates to 17: its matches get an empty mod (none), a new match's mod
-// reads back from every read path (Match, MatchesAfter, MatchesOf, RecentMatches, MatchesEnded); a fresh database is
-// at 17 with the column.
+// reads back from every read path (Match, MatchesAfter, MatchesOf, RecentMatches, MatchesEnded); a fresh database
+// has the column.
 func TestMigrateFromVersion16(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	db, err := sql.Open("sqlite", path)
@@ -63,7 +63,7 @@ func TestMigrateFromVersion16(t *testing.T) {
 	db.Close()
 
 	s := openT(t, path)
-	if want := fmt.Sprintf("1 accounts, schema 16 -> %d", SchemaVersion()); s.Info() != want || SchemaVersion() != 17 {
+	if want := fmt.Sprintf("1 accounts, schema 16 -> %d", SchemaVersion()); s.Info() != want || SchemaVersion() < 17 {
 		t.Errorf("info %q, want %q (schema %d)", s.Info(), want, SchemaVersion())
 	}
 	m, found, err := s.Match(1)
@@ -95,7 +95,7 @@ func TestMigrateFromVersion16(t *testing.T) {
 	s.Close()
 
 	fresh := openT(t, filepath.Join(t.TempDir(), FileName))
-	if fresh.Info() != "new database (schema 17)" {
+	if fresh.Info() != fmt.Sprintf("new database (schema %d)", SchemaVersion()) {
 		t.Errorf("a fresh database: %q", fresh.Info())
 	}
 	var n int

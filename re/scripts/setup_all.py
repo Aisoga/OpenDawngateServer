@@ -669,11 +669,13 @@ class Setup:
             return None
         return base
 
-    def step_exe(self, step, copy, modulus_file, profile, server_host, client_bind=None, exact=True, fpscap=True):
+    def step_exe(self, step, copy, modulus_file, profile, server_host, client_bind=None, exact=True, fpscap=True,
+                 allshapers=True):
         """fpscap=False for the match host's copy (FPSCAP, FPSCAP2: patch_client.py --fps-cap off, as the Go setup's
         host options: the host runs no client frame loop; PAUSE2: also --pause-key off --pause-menu off --afk-hold off,
         PAUSE2c --pause-line off, the pause's client side; COLLBASE --skin-row off; MONITORSEL --monitor off; FRONTFIT
-        --front-fit off)."""
+        --front-fit off; PROFILE4 --all-shapers off; ITEMSETS4 --shop-sets off). allshapers=False for a player copy without the Collection archive,
+        which holds our list of every shaper (EA's chart has room for five)."""
         import patch_client as pc
         exe = os.path.join(copy, *EXE.split("/"))
         base = self.base_of(step, copy, EXE)
@@ -685,7 +687,8 @@ class Setup:
             want, _summary = pc.patch_bytes(read(base), read(modulus_file), profile, None, server_host, client_bind,
                                             fpscap=fpscap, pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap,
                                             pauseline=fpscap, skinrow=fpscap, monitor=fpscap,
-                                            frontfit=fpscap)
+                                            frontfit=fpscap, allshapers=fpscap and allshapers,
+                                            shopsets=fpscap)
         except pc.PatchError as e:
             return self.report(FAILED, step, str(e))
         want_d = pc.describe(want)
@@ -719,7 +722,10 @@ class Setup:
         cmd = [exe, modulus_file, "--profile", profile, "--server-host", server_host]
         if not fpscap:
             cmd += ["--fps-cap", "off", "--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off",
-                    "--pause-line", "off", "--skin-row", "off", "--monitor", "off", "--front-fit", "off"]
+                    "--pause-line", "off", "--skin-row", "off", "--monitor", "off", "--front-fit", "off",
+                    "--shop-sets", "off"]
+        if not (fpscap and allshapers):
+            cmd += ["--all-shapers", "off"]
         if client_bind:
             cmd += ["--client-bind", client_bind]
         if self.script("patch_client.py", *cmd) or (read(exe) != want):
@@ -732,6 +738,11 @@ class Setup:
                                   afk_minutes=self.a.afk_minutes if afk else None,
                                   afk_disconnect_minutes=self.a.afk_disconnect_minutes if afk else None,
                                   dry_run=False, restore=False, afk_hits=[])
+
+    def all_shapers(self):
+        """PROFILE4: a player copy's exe keeps every shaper only where the Collection archive goes, whose class lists
+        them; that archive needs the content file (setup_lane.py's all_shapers)."""
+        return not self.a.no_content and os.path.isfile(os.path.join(self.data, "content.json"))
 
     def step_config(self, step, copy, host, exact=True):
         import patch_config as pcfg
@@ -947,9 +958,16 @@ class Setup:
     def step_item_shop(self, step, copy):
         """a client copy's added archive game/Data/zz_ItemShop.snap (patch_login_movie.py --spec itemshop: the item
         shop movie from the copy's own HUD.snap with our class for the inline refund, badges on the slots whose
-        purchase of this visit can be undone and the shop's Sell turned into Refund there; the Go setup's
-        moviepatch.ItemShop, the same bytes). Every client copy."""
+        purchase of this visit can be undone and the shop's Sell turned into Refund there, and the one for the
+        player's item sets in the shop's drop-down; the Go setup's moviepatch.ItemShop, the same bytes). Every client copy."""
         return self.step_movie(step, copy, "itemshop", "the shop's inline refund", "an older refund class")
+
+    def step_loadouts(self, step, copy):
+        """a client copy's added archive game/Data/zz_Loadouts.snap (patch_login_movie.py --spec loadouts: the Loadouts
+        screen's movie from the copy's own Battlegrounds.snap with our class for the shaper dropdown, each shaper's own
+        loadouts beside the shared ones; the Go setup's moviepatch.Loadouts, the same bytes). Every client copy."""
+        return self.step_movie(step, copy, "loadouts", "the Loadouts screen's shaper dropdown",
+                               "an older shaper dropdown class")
 
     def step_pause_line(self, step, copy):
         """a client copy's added archive game/Data/zz_PauseLine.snap (patch_login_movie.py --spec pauseline: the HUD
@@ -1337,14 +1355,16 @@ class Setup:
             self.step_certs("lan certs", self.lan_certs, self.a.lan_certs)
         client = client_copy = False
         if self.copy_there("client copy", self.client, archive, PATCHED):
-            exe = self.needs("client exe", certificates=certs) and \
-                self.step_exe("client exe", self.client, os.path.join(self.certs, "ca_modulus.bin"), "local", LOCAL)
+            shapers = self.all_shapers()
+            client_exe = self.needs("client exe", certificates=certs) and \
+                self.step_exe("client exe", self.client, os.path.join(self.certs, "ca_modulus.bin"), "local", LOCAL,
+                              allshapers=shapers)
             config = self.step_config("client config", self.client, LOCAL)
             self.step_locale("client texts", self.client, LOCAL)
             self.step_halloween("halloween", self.client)
             self.step_buff_icons("buff icons", self.client)
             self.step_role_vim("role vim tooltip", self.client, True)
-            client = bool(exe and config)
+            client = bool(client_exe and config)
             client_copy = True
         raknet = self.step_raknet()
         gms = self.step_gms(raknet)
@@ -1358,6 +1378,7 @@ class Setup:
             self.step_match_type("preferred region", self.client, LOCAL)
             self.step_party_region("party region", self.client, LOCAL)
             self.step_item_shop("shop refund", self.client)
+            self.step_loadouts("shaper loadouts", self.client)
             self.step_pause_line("paused line", self.client)
             self.step_options("drag scroll option", self.client)
         self.step_server()
@@ -1384,7 +1405,11 @@ class Setup:
             if self.a.no_content:
                 self.report(SKIP, "collection items", "--no-content: the Collection's Items need the content file")
             else:
-                self.step_collection("collection items", self.client, LOCAL)
+                there = bool(self.step_collection("collection items", self.client, LOCAL))
+                if client_exe and there != shapers and not self.check:
+                    # the content file is new (the exe was patched before it was there), or the archive failed
+                    self.step_exe("client exe", self.client, os.path.join(self.certs, "ca_modulus.bin"), "local", LOCAL,
+                                  allshapers=there)
         if self.a.probe:
             self.step_probe(raknet)
         for name in self.a.lanes:
@@ -1405,7 +1430,8 @@ class Setup:
             return self.report(FAILED, "player CA", f"{self.show(ca)} is not a 128-byte CA modulus")
         self.report(OK, "player CA", f"{self.show(ca)} (CA {hashlib.sha256(read(ca)).hexdigest()[:16]})")
         if self.copy_there("client copy", self.client, archive, PATCHED):
-            self.step_exe("client exe", self.client, ca, "lan", host, bind)
+            shapers = self.all_shapers()
+            exe = self.step_exe("client exe", self.client, ca, "lan", host, bind, allshapers=shapers)
             self.step_config("client config", self.client, host)
             self.step_locale("client texts", self.client, host)
             self.step_halloween("halloween", self.client)
@@ -1417,10 +1443,12 @@ class Setup:
             self.step_match_type("preferred region", self.client, host)
             self.step_party_region("party region", self.client, host)
             self.step_item_shop("shop refund", self.client)
+            self.step_loadouts("shaper loadouts", self.client)
             self.step_pause_line("paused line", self.client)
             self.step_options("drag scroll option", self.client)
             if os.path.isfile(os.path.join(self.data, "content.json")):
-                self.step_collection("collection items", self.client, host)
+                if not self.step_collection("collection items", self.client, host) and exe and shapers and not self.check:
+                    self.step_exe("client exe", self.client, ca, "lan", host, bind, allshapers=False)
             else:
                 self.report(SKIP, "collection items", f"no {self.show(os.path.join(self.data, 'content.json'))} on "
                                                       "this machine (Start-Client's setup makes the list from the "

@@ -214,3 +214,23 @@ func TestHistoryGroups(t *testing.T) {
 		t.Errorf("RoleHistoryOf(empty) %+v", got)
 	}
 }
+
+// Every shaper with games goes out, not only the five most played (PROFILE4: the client's exe patch keeps them all).
+func TestShaperStatsOfEveryShaper(t *testing.T) {
+	h := store.History{Shapers: map[uint32]store.GamesWon{}}
+	for id := uint32(1); id <= 40; id++ {
+		h.Shapers[id] = store.GamesWon{Games: id % 7, Wins: id % 7 / 2}
+	}
+	got := map[uint32]Row{}
+	for _, k := range ShaperStatsOf(h) {
+		got[k.ID] = k.Rows[0]
+	}
+	if len(got) != 35 { // 7, 14, ... 35 have no games
+		t.Fatalf("%d shapers, want 35", len(got))
+	}
+	for id, r := range got {
+		if want := []uint32{id % 7, id % 7 / 2}; !reflect.DeepEqual(r.Values, want) {
+			t.Errorf("shaper %d: %v, want %v", id, r.Values, want)
+		}
+	}
+}

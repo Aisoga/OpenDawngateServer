@@ -298,6 +298,7 @@ func TestStartServerRegions(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.60's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	ini := filepath.Join(dir, ServerConfigName)
 	if _, _, err := LoadOrCreate(ini, serverConfigText()); err != nil {
@@ -342,6 +343,7 @@ func TestStartServerHostMachine(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.60's and 127.0.9.61's ports")
 	}
+	lockAddresses(t)
 	orig := hostMachineControlPort
 	hostMachineControlPort = 0 // the relay on any free port of 127.0.0.1, off a server on this PC
 	t.Cleanup(func() { hostMachineControlPort = orig })

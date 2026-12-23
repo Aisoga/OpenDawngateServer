@@ -114,8 +114,7 @@ func TestEncodeGolden(t *testing.T) {
 	}{
 		{"plain", Message{Content: "Server online (version 1.2.3)"},
 			`{"content":"Server online (version 1.2.3)","allowed_mentions":{"parse":[]}}`},
-		{"ping", Message{Content: RoleMention("987654321098765432") + " Ann is queuing for PvP", PingRoles: []string{"987654321098765432", "@everyone"}},
-			`{"content":"\u003c@\u0026987654321098765432\u003e Ann is queuing for PvP","allowed_mentions":{"parse":[],"roles":["987654321098765432"]}}`},
+		{"silent", Message{Content: "@everyone", Silent: true}, `{"content":"@everyone","allowed_mentions":{"parse":[]},"flags":4096}`},
 		{"embed", Message{Embeds: []Embed{{Title: "PvP: Team 1 wins", Description: "Duration 31:05", Color: 0x2ecc71,
 			Fields:    []Field{{Name: "Team 1", Value: "Ann (Fenmore) 5/1/7\n+ 3 bots", Inline: true}, {Name: "Team 2", Value: "", Inline: true}},
 			Footer:    &Footer{Text: "OpenDawngate"},
@@ -232,20 +231,20 @@ func TestMask(t *testing.T) {
 }
 
 func TestURLsFor(t *testing.T) {
-	d, q, r, s := "D", "Q", "R", "S"
+	d, b, r, s := "D", "B", "R", "S"
 	for _, c := range []struct {
 		u                  URLs
-		queue, result, srv string
+		board, result, srv string
 	}{
 		{URLs{}, "", "", ""},
-		{URLs{Default: d}, d, d, ""}, // the server's status never takes the default
-		{URLs{Default: d, Queue: q}, q, d, ""},
-		{URLs{Default: d, Result: r, Server: s}, d, r, s},
-		{URLs{Queue: q}, q, "", ""},
+		{URLs{Default: d}, "", d, ""}, // the live message and the server's status never take the default
+		{URLs{Default: d, Board: b}, b, d, ""},
+		{URLs{Default: d, Result: r, Server: s}, "", r, s},
+		{URLs{Board: b}, b, "", ""},
 		{URLs{Server: s}, "", "", s},
 	} {
-		if c.u.For(Queue) != c.queue || c.u.For(Result) != c.result || c.u.For(Server) != c.srv {
-			t.Errorf("%+v: %q %q %q", c.u, c.u.For(Queue), c.u.For(Result), c.u.For(Server))
+		if c.u.For(Board) != c.board || c.u.For(Result) != c.result || c.u.For(Server) != c.srv {
+			t.Errorf("%+v: %q %q %q", c.u, c.u.For(Board), c.u.For(Result), c.u.For(Server))
 		}
 	}
 }
@@ -254,20 +253,18 @@ func TestOpenSharesAndDescribes(t *testing.T) {
 	a := "https://discord.com/api/webhooks/111111/" + token
 	b := "https://discord.com/api/webhooks/222222/" + token + "b"
 	s := DefaultSettings()
-	s.URLs = URLs{Default: a, Server: b}
-	s.PingRole = "333"
+	s.URLs = URLs{Default: a, Board: a, Server: b}
 	hs, err := Open(s, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer hs.Close(0)
-	if hs.Hook(Queue) == nil || hs.Hook(Queue) != hs.Hook(Result) || hs.Hook(Server) == hs.Hook(Queue) || len(hs.all) != 2 {
-		t.Errorf("hooks: %v %v %v (%d)", hs.Hook(Queue), hs.Hook(Result), hs.Hook(Server), len(hs.all))
+	if hs.Hook(Board) == nil || hs.Hook(Board) != hs.Hook(Result) || hs.Hook(Server) == hs.Hook(Board) || len(hs.all) != 2 {
+		t.Errorf("hooks: %v %v %v (%d)", hs.Hook(Board), hs.Hook(Result), hs.Hook(Server), len(hs.all))
 	}
 	d := hs.Describe()
-	want := "discord webhooks: queue on (webhook id …1111), result on (webhook id …1111), server on (webhook id …2222, " +
-		"only its own webhook); ping role 333 (at most every 15m0s, not within 30s of the start); player names; " +
-		"the queue message edited live; results of pvp,custom as text"
+	want := "discord webhooks: board on (webhook id …1111, only its own webhook), result on (webhook id …1111), " +
+		"server on (webhook id …2222, only its own webhook); player names; results of pvp,custom as text, without notifications"
 	if d != want {
 		t.Errorf("Describe:\n got %s\nwant %s", d, want)
 	}
@@ -276,10 +273,10 @@ func TestOpenSharesAndDescribes(t *testing.T) {
 	}
 
 	none, err := Open(DefaultSettings(), Options{})
-	if err != nil || none.Any() || none.Hook(Queue) != nil {
+	if err != nil || none.Any() || none.Hook(Board) != nil {
 		t.Fatalf("no URL: %v %v", none, err)
 	}
-	if got := none.Describe(); got != "discord webhooks: off (queue off, result off, server off)" {
+	if got := none.Describe(); got != "discord webhooks: off (board off, result off, server off)" {
 		t.Errorf("off: %s", got)
 	}
 	var nilHooks *Hooks
@@ -292,11 +289,6 @@ func TestOpenSharesAndDescribes(t *testing.T) {
 	bad.URLs.Result = "https://example.com/api/webhooks/1/" + token
 	if _, err := Open(bad, Options{}); err == nil || !strings.Contains(err.Error(), "discord-webhook-result") || strings.Contains(err.Error(), token) {
 		t.Errorf("bad URL: %v", err)
-	}
-	bad = DefaultSettings()
-	bad.PingRole = "@everyone"
-	if _, err := Open(bad, Options{}); err == nil {
-		t.Error("role @everyone accepted")
 	}
 	bad = DefaultSettings()
 	bad.ResultStyle = "gif"
@@ -312,7 +304,7 @@ func TestOpenSharesAndDescribes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hi.Close(0)
-	if d := hi.Describe(); !strings.HasSuffix(d, "; results of pvp,custom as image") {
+	if d := hi.Describe(); !strings.HasSuffix(d, "; results of pvp,custom as image, without notifications") {
 		t.Errorf("image: %s", d)
 	}
 }
@@ -421,6 +413,84 @@ func TestEditRepostsWhenGone(t *testing.T) {
 	}
 	if !strings.Contains(l.all(), "is gone") {
 		t.Errorf("log: %s", l.all())
+	}
+}
+
+// A message of an earlier run: its edits go on, an edit asks for no silent flag, and a new id is told.
+func TestKeep(t *testing.T) {
+	rc := newReceiver(t)
+	h, _ := New(rc.url(), Options{AllowLocal: true, sleep: (&sleeps{}).sleep})
+	var told []string
+	keep := func(id string) *Ref { return h.Keep(id, func(id string) { told = append(told, id) }) }
+	first, kept := keep(""), keep("777")
+	h.Edit(first, Message{Content: "none yet", Silent: true})
+	h.Edit(kept, Message{Content: "goes on", Silent: true})
+	h.Close(5 * time.Second)
+	rs := rc.requests()
+	if len(rs) != 2 || rs[0].Method != "POST" || rs[0].Body["flags"] != 4096.0 || rs[1].Method != "PATCH" ||
+		!strings.HasSuffix(rs[1].Path, "/messages/777") || rs[1].Body["flags"] != nil {
+		t.Errorf("requests: %+v", rs)
+	}
+	if strings.Join(told, " ") != "1001" || first.ID() != "1001" || kept.ID() != "777" || first.Failed() || kept.Failed() {
+		t.Errorf("told %v, ids %s %s", told, first.ID(), kept.ID())
+	}
+	if (*Hook)(nil).Keep("1", nil) != nil || (*Ref)(nil).Failed() {
+		t.Error("a nil hook keeps a message")
+	}
+}
+
+// Discord takes no more edits of an old message: a new one takes its place, and the old one goes.
+func TestEditReplacesAnOldMessage(t *testing.T) {
+	rc := newReceiver(t)
+	rc.answer = func(n int, r request, w http.ResponseWriter) {
+		switch r.Method {
+		case "PATCH":
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"message":"Maximum number of edits to messages older than 1 hour reached. Try again later","code":30046}`)
+		case "DELETE":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			fmt.Fprintf(w, `{"id":"%d"}`, 1000+n)
+		}
+	}
+	var l logs
+	sl := &sleeps{}
+	h, _ := New(rc.url(), Options{AllowLocal: true, Logf: l.logf, sleep: sl.sleep})
+	told := ""
+	ref := h.Keep("777", func(id string) { told = id })
+	h.Edit(ref, Message{Content: "now", Silent: true})
+	h.Close(5 * time.Second)
+	rs := rc.requests()
+	if len(rs) != 3 || rs[1].Method != "POST" || rs[1].Body["flags"] != 4096.0 || rs[2].Method != "DELETE" ||
+		!strings.HasSuffix(rs[2].Path, "/messages/777") || told != "1002" || ref.Failed() {
+		t.Errorf("requests %+v, told %q, log %s", rs, told, l.all())
+	}
+	if ds := sl.list(); len(ds) != 0 {
+		t.Errorf("it waited %v first", ds)
+	}
+}
+
+// An edit that doesn't reach Discord is marked, and the message stays the same one.
+func TestEditFailed(t *testing.T) {
+	for _, body := range []string{`{"message":"Unknown Webhook","code":10015}`, `{"message":"Invalid Webhook Token","code":50027}`} {
+		rc := newReceiver(t)
+		rc.answer = func(n int, r request, w http.ResponseWriter) {
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, body)
+		}
+		if strings.Contains(body, "50027") {
+			rc.answer = func(n int, r request, w http.ResponseWriter) {
+				w.WriteHeader(http.StatusUnauthorized)
+				io.WriteString(w, body)
+			}
+		}
+		h, _ := New(rc.url(), Options{AllowLocal: true, sleep: (&sleeps{}).sleep})
+		ref := h.Keep("777", nil)
+		h.Edit(ref, Message{Content: "x"})
+		h.Close(5 * time.Second)
+		if !ref.Failed() || ref.ID() != "777" || len(rc.requests()) != 1 {
+			t.Errorf("%s: failed %v, id %s, %d requests", body, ref.Failed(), ref.ID(), len(rc.requests()))
+		}
 	}
 }
 

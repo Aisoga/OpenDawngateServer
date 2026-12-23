@@ -45,6 +45,7 @@ type script struct {
 	main     *luac.Function
 	tables   []NumberTable // its own top-level number tables (Global == name)
 	twice    map[string]bool
+	singles  []SingleNumber // its own top-level single numbers (Global == name)
 }
 
 // The PlayerClass members that name ability scripts and their slot labels; the class of each slot: Q/W/E ("qwe",
@@ -112,7 +113,10 @@ type GameScripts struct {
 	foreign  map[string]map[string]bool   // script → why its context's rank may be another one
 	shapers  map[string][]string          // script → the shapers that reach it
 	untraced map[string]int               // script → GetRankedValue calls whose table the analysis can't name
-	uses     map[tableKey]map[string]bool // table → where its values go (any reader's; scripts_flow.go's use texts)
+	uses     map[tableKey]map[string]bool // table or number → where its values go (any reader's; scripts_flow.go's use texts)
+
+	singleReads map[tableKey]map[string]bool // single number → the scripts that read it
+	rewritten   map[tableKey]map[string]bool // single number → the scripts whose handlers set it in a match
 }
 
 // OpenGameScripts reads the scripts of the copy's ServerData.package and its PlayerClasses (game is the folder that
@@ -250,6 +254,11 @@ func (g *GameScripts) addChunk(group uint32, instance uint64, b []byte) error {
 		seen[t.Field] = true
 		sc.tables = append(sc.tables, t)
 	}
+	for _, x := range SingleNumbers(f) {
+		if x.Global == name && !seen[x.Field] {
+			sc.singles = append(sc.singles, x)
+		}
+	}
 	g.scripts[name] = sc
 	g.lower[strings.ToLower(name)] = name
 	return nil
@@ -300,11 +309,15 @@ func (g *GameScripts) readClasses(game string) error {
 // analyse runs the flow analysis over every script to its fixed point, then once more to record the events.
 func (g *GameScripts) analyse() error {
 	w := &flowWorld{scripts: map[string]*script{}, tables: map[tableKey]bool{},
-		fieldVals: map[string]map[string]vset{}, flows: map[string]*scriptFlow{}, lists: map[string]vset{}, lower: g.lower}
+		fieldVals: map[string]map[string]vset{}, flows: map[string]*scriptFlow{}, lists: map[string]vset{}, lower: g.lower,
+		singles: map[tableKey]bool{}, fieldReads: map[tableKey]bool{}}
 	for n, sc := range g.scripts {
 		w.scripts[n] = sc
 		for _, t := range sc.tables {
 			w.tables[tableKey{n, t.Field}] = true
+		}
+		for _, x := range sc.singles {
+			w.singles[tableKey{n, x.Field}] = true
 		}
 	}
 	for _, n := range g.names {
@@ -323,6 +336,7 @@ func (g *GameScripts) analyse() error {
 		}
 		w.collect = true
 		w.reads, w.calls = nil, nil
+		w.singleReads, w.rewritten = map[tableKey]map[string]bool{}, map[tableKey]map[string]bool{}
 		w.escapes, w.untraced, w.uses = map[tableKey]map[string]bool{}, map[string]int{}, map[tableKey]map[string]bool{}
 		for _, n := range g.names {
 			w.flows[n].pass()
@@ -338,6 +352,7 @@ func (g *GameScripts) analyse() error {
 		g.reads[r.table] = append(g.reads[r.table], r)
 	}
 	g.escapes, g.calls, g.untraced, g.uses = w.escapes, w.calls, w.untraced, w.uses
+	g.singleReads, g.rewritten = w.singleReads, w.rewritten
 	g.refs = map[string]map[string]bool{}
 	for _, n := range g.names {
 		for s := range stringConstants(g.scripts[n].main) {

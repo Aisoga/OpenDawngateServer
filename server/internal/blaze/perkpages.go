@@ -2,6 +2,7 @@ package blaze
 
 import (
 	"fmt"
+	"unicode/utf16"
 
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/store"
@@ -43,8 +44,9 @@ func registerPerkPages(s *Server) {
 		acct, _, ok := r.Server.Store.PersonaByID(user)
 		if !ok {
 			r.Server.Log.Logf("blaze", "   (getPerkPageData: no persona %d; no pages)", user)
+			return PerkPageDataReply(user, nil)
 		}
-		return PerkPageDataReply(user, acct.PerkPages)
+		return r.Server.pagesReply(acct, func(pages []store.PerkPage) []byte { return PerkPageDataReply(user, pages) })
 	})
 	// updatePerkPage (BGAUpdatePerkPageRequest, table 0x012E3388: PAGE BGACompletePerkPage; sender
 	// BGAComponent_SendUpdatePerkPage 0x00ACEA00 from MetagameManager_UpdatePerkPage 0x00AD16C0, which
@@ -58,8 +60,11 @@ func registerPerkPages(s *Server) {
 		}
 		var why string
 		r.update("updatePerkPage", func(a *store.Account) {
+			before := r.Server.openShaperPage(a, page.ID) // M45: a shaper's page is stored from its first save on
 			if why = checkPerkPage(page, *a, r.Server.Content); why == "" {
 				*a.Page(page.ID) = page
+			} else {
+				a.PerkPages = a.PerkPages[:before]
 			}
 		})
 		if r.Conn.Session == nil {
@@ -86,6 +91,7 @@ func registerPerkPages(s *Server) {
 		if !ok || !logged {
 			return UpdatePerkPageReply(PerkPageUpdateFailed)
 		}
+		r.Server.openShaperPage(&acct, page.ID)
 		if why := checkPerkPage(page, acct, r.Server.Content); why != "" {
 			r.Server.Log.Logf("blaze", "   (validatePerkPage: page %d invalid: %s)", page.ID, why)
 			return UpdatePerkPageReply(PerkPageUpdateFailed)
@@ -148,7 +154,7 @@ func structs(s *tdf.Struct, label string) []*tdf.Struct {
 // the original server's checks aren't in the client], from what the client itself asserts or needs
 // (R11):
 //   - the page id is one of the account's pages, and its version is at least 1 (LoadoutManager_LoadPage
-//     0x0088DAD0 asserts mSaveVersion > 0);
+//     0x0088DAD0 asserts mSaveVersion > 0), its name at most pageNameStoredMax long;
 //   - every shape is on the board (GIDX < 16) with ROT <= 3, every gem's socket exists on its shape
 //     (once the content knows sockets) and holds one gem;
 //   - with content: every shape is a PerkShape item and every gem a Gem item, and a page holds no more
@@ -163,6 +169,9 @@ func checkPerkPage(p store.PerkPage, a store.Account, c *content.Content) string
 	}
 	if p.Version < 1 {
 		return "version 0"
+	}
+	if n := len(utf16.Encode([]rune(p.Name))); n > pageNameStoredMax {
+		return fmt.Sprintf("a name of %d characters", n)
 	}
 	if len(p.Shapes) > PerkBoardCells {
 		return fmt.Sprintf("%d shapes", len(p.Shapes))
@@ -300,7 +309,8 @@ func loadoutPageItem(c *content.Content) (uint32, bool) {
 // items (the page limit unless --start-pages says less; a new account's grant has one, the item's maxOwnable), and
 // it gets a perk page per loadout-page item it owns (R11: "a new account needs a page"). So a new account starts
 // with all of them and an older one gets the missing ones at its next login, its own pages untouched. The perk
-// screen then has no page left to sell (STCK - pages = 0), and a purchase of one is refused at the limit as before. Then, if the content has the starter page's parts and no
+// screen then has no page left to sell (STCK - pages = 0), and a purchase of one is refused at the limit as before.
+// All of this is about the shared pages; a shaper's own (M45, shaperpages.go) count for none of it. Then, if the content has the starter page's parts and no
 // page was ever saved (starterDue), the first page becomes the starter page and the account owns at least the
 // items it uses; so a new account starts with it and an older one gets it once. Without content nothing happens.
 func (s *Server) ensurePages(acct store.Account) store.Account {
@@ -316,7 +326,8 @@ func (s *Server) ensurePages(acct store.Account) store.Account {
 		return 0
 	}
 	due := func(a store.Account) (pages, page bool) {
-		return owed(a) > 0 || uint32(len(a.PerkPages)) < loadoutPages(a, s.Content), haveStarter && starterDue(a.PerkPages)
+		shared := store.SharedPages(a.PerkPages)
+		return owed(a) > 0 || uint32(len(shared)) < loadoutPages(a, s.Content), haveStarter && starterDue(shared)
 	}
 	if pages, page := due(acct); !pages && !page {
 		return acct
@@ -331,11 +342,11 @@ func (s *Server) ensurePages(acct store.Account) store.Account {
 			}
 			a.Items[pageItem] += n
 		}
-		for uint32(len(a.PerkPages)) < loadoutPages(*a, s.Content) {
+		for uint32(len(store.SharedPages(a.PerkPages))) < loadoutPages(*a, s.Content) {
 			added = append(added, a.AddPage().ID)
 		}
 		if _, page := due(*a); page {
-			first := &a.PerkPages[0]
+			first := a.Page(store.SharedPages(a.PerkPages)[0].ID)
 			first.Name, first.Shapes = starter.Name, store.ClonePages([]store.PerkPage{starter})[0].Shapes
 			if a.Items == nil {
 				a.Items = map[uint32]uint32{}

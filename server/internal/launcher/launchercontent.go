@@ -20,6 +20,7 @@ import (
 	"dawngate/server/internal/logging"
 	"dawngate/server/internal/mapdist"
 	"dawngate/server/internal/moddist"
+	"dawngate/server/internal/modedit"
 	"dawngate/server/internal/pkgdist"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/mapc"
@@ -751,7 +752,7 @@ func (e *contentEngine) built(tag string, left []modc.Left, installed map[string
 		if l.ID != "" {
 			_, delivered := moddist.Delivered(ModsDir(e.exeDir), l.ID)
 			e.refused["mod:"+l.ID] = setupLeftText(l.Why)
-			if text, ok := ownCheckText(l.Why); ok && !delivered {
+			if text, ok := ownCheckText(l.Why, filepath.Join(ModsDir(e.exeDir), l.ID)); ok && !delivered {
 				e.refused["mod:"+l.ID] = text
 			}
 			lines = append(lines, cleanLine(l.ID+" not built into your game: "+l.Why))
@@ -844,18 +845,24 @@ func isCheckFailed(why string) bool {
 }
 
 // The player's own mod's sentence when it fails its check (MODFIX): its maker reads it, so it names the first
-// finding's rule and message (the maker's own content: cleaned and cut, the sentence's end kept).
+// finding's rule and message (the maker's own content: cleaned and cut, the sentence's end kept). For a mod.json that
+// can't be read the message is the JSON parser's, so the row says it as the mod editor does.
 const (
 	ownCheckHead = "Your mod has a mistake: "
 	ownCheckTail = ". modc check lists all of them."
 )
 
 // ownCheckText is the player's own mod's row sentence for a setup reason that is a failed check; ok false for any
-// other reason.
-func ownCheckText(why string) (string, bool) {
+// other reason. dir is the mod's folder.
+func ownCheckText(why, dir string) (string, bool) {
 	rule, msg, ok := modc.ParseCheckFailed(why)
 	if !ok {
 		return "", false
+	}
+	if rule == modc.RuleJSON || rule == modc.RuleFormat {
+		if text := modedit.Unreadable(dir); text != "" {
+			return capText(cleanLine("Your mod can't be read. "+text), itemWhyMax), true
+		}
 	}
 	room := itemWhyMax - len([]rune(ownCheckHead)) - len([]rune(ownCheckTail))
 	detail := capText(cleanLine(strings.TrimRight(rule+": "+msg, ". ")), room)
@@ -1135,6 +1142,8 @@ func (a *launcherApp) ContentRefresh(tag string) error {
 	if err != nil {
 		return err
 	}
+	a.refreshRules(s.Tag)
+	a.recheckBan(s)
 	return a.game.content.Refresh(s)
 }
 

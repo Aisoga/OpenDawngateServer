@@ -27,7 +27,9 @@ import (
 // password login (blaze's limitLogin keys on the address and the account, whatever the credential). It lives
 // Policy.TokenLife from its last use, and ends at the launcher's Log out (EndToken), a password change by the player or
 // the operator (ChangePassword, ResetPassword, ResetPasswordByID: store.ChangePassword), an admin's EndTokensByID, a
-// status change away from active (store.SetStatus: the admin page, --account-status) and the account's deletion.
+// status change away from active (store.SetStatus: the admin page, --account-status) and the account's deletion. A ban by
+// a strike keeps them (store.GiveStrike), so the server takes them again when it ends; the launchers up to v1.3 delete theirs
+// at the banned code (launcher's keptLoginDead), so their players type the password again all the same.
 
 // TokenPrefix starts every kept-login token. The game itself always sends TOKN empty (its login state
 // builds the LoginRequest with TOKN ""), so a TOKN with this prefix comes only from the launcher's front.
@@ -191,7 +193,7 @@ func (p Policy) LoginToken(st *store.Store, name, token string, from netip.Addr,
 	case store.StatusDisabled:
 		return refuse(CodeUserInactive, "account %d is disabled", cred.UserID)
 	case store.StatusBanned:
-		return refuse(CodeBanned, "account %d is banned", cred.UserID)
+		return refuseBanned(st, cred.UserID, true)
 	default:
 		return refuse(CodeDeactivated, "account %d is deleted (%s)", cred.UserID, cred.Status)
 	}

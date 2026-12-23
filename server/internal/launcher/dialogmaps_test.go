@@ -123,6 +123,7 @@ func TestWriteServerMapListVersion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds a port on 127.0.0.1")
 	}
+	lockAddresses(t)
 	copyDir, folder := versionCopy(t)
 	other := sha256.Sum256([]byte("another ring"))
 	versionsPage := true
@@ -173,6 +174,7 @@ func TestServerMapVersions(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.89's ports")
 	}
+	lockAddresses(t)
 	orig := blaze.PlayableLevels
 	t.Cleanup(func() { blaze.PlayableLevels = orig })
 	host := t.TempDir()

@@ -36,16 +36,19 @@ const (
 
 // WebLoadouts is the read's answer.
 type WebLoadouts struct {
-	OK        bool       `json:"ok"`
-	Format    int        `json:"format"`
-	InGame    bool       `json:"inGame"`
-	Editable  bool       `json:"editable"`
-	ReadOnly  string     `json:"readOnly"`
-	PageLimit uint32     `json:"pageLimit"`
-	Board     WebBoard   `json:"board"`
-	Pages     []WebPage  `json:"pages"`
-	Stones    []WebStone `json:"spiritstones"`
-	Sparks    []WebSpark `json:"sparks"`
+	OK        bool      `json:"ok"`
+	Format    int       `json:"format"`
+	InGame    bool      `json:"inGame"`
+	Editable  bool      `json:"editable"`
+	ReadOnly  string    `json:"readOnly"`
+	PageLimit uint32    `json:"pageLimit"`
+	Board     WebBoard  `json:"board"`
+	Pages     []WebPage `json:"pages"` // the shared pages, which every shaper can use
+	// Shapers are the shapers' own pages (M45), by the shapers' names; absent with --shaper-pages 0. One nobody saved
+	// yet is empty at version 1; savepage takes its id like any other.
+	Shapers []WebShaper `json:"shapers,omitempty"`
+	Stones  []WebStone  `json:"spiritstones"`
+	Sparks  []WebSpark  `json:"sparks"`
 	// Art is the pictures' scale and the empty sockets (LOADWEB4); nil (absent) when the server serves no loadout
 	// pictures. A stone's or Spark's own picture fields are absent where it has none.
 	Art *WebArt `json:"art,omitempty"`
@@ -74,6 +77,13 @@ type WebPage struct {
 	Shapes   []WebShape `json:"shapes"`
 	Stats    WebStats   `json:"stats"`
 	Problems []string   `json:"problems"`
+}
+
+// WebShaper is one shaper with its own pages, by slot.
+type WebShaper struct {
+	ID    uint32    `json:"id"`
+	Name  string    `json:"name"`
+	Pages []WebPage `json:"pages"`
 }
 
 // WebShape is a placed Spiritstone; WebGem a Spark in its socket.
@@ -217,8 +227,18 @@ func (s *Server) WebLoadouts(userID int64) (WebLoadouts, *WebRefusal) {
 		out.ReadOnly = ReadOnlyNoOutlines
 	}
 	out.Editable = out.ReadOnly == ""
-	for _, p := range a.PerkPages {
+	for _, p := range store.SharedPages(a.PerkPages) {
 		out.Pages = append(out.Pages, s.webPage(p, a))
+	}
+	if s.Policy.ShaperPages > 0 {
+		shapers, _ := pageShapers(s.Content)
+		for _, it := range shapers {
+			ws := WebShaper{ID: it.CatalogID, Name: pageShaperTitle(it), Pages: []WebPage{}}
+			for _, p := range s.shaperPages(a, it) {
+				ws.Pages = append(ws.Pages, s.webPage(p, a))
+			}
+			out.Shapers = append(out.Shapers, ws)
+		}
 	}
 	out.Art = s.webArt()
 	for _, p := range s.Content.Perks {
@@ -476,6 +496,12 @@ func (s *Server) SaveWebPage(userID int64, p store.PerkPage) (WebPage, *WebRefus
 			refusal = &WebRefusal{Status: 409, Text: webInGame}
 			return
 		}
+		before := s.openShaperPage(a, p.ID) // M45: a shaper's page is stored from its first save on
+		defer func() {
+			if refusal != nil {
+				a.PerkPages = a.PerkPages[:before]
+			}
+		}()
 		cur := a.Page(p.ID)
 		if cur == nil {
 			refusal = &WebRefusal{Status: 404, Text: fmt.Sprintf("You have no page %d.", p.ID), Field: "id"}

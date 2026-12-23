@@ -46,6 +46,9 @@ type EconomyAdmin struct {
 	// Unowned are the keys of the account's saved choices of shipped cosmetics the holder doesn't own (called inside the
 	// revoke's store transaction, with the holder's Items set to the account's rows as the revoke leaves them).
 	Unowned func(a store.Account, h economy.Holder) []string
+	// Given and Refunded tell a player who is online about Waypoints an admin gave or a refund paid back; called with the
+	// account and the amount once the change is stored (nil = nobody is told).
+	Given, Refunded func(user, n int64) bool
 	// Income is the Waypoints income's settings in words (the start-up line's).
 	Income string
 }
@@ -404,6 +407,9 @@ func (s *Site) adminItem(w http.ResponseWriter, r *http.Request, sess *adminSess
 		s.refuseAction(w, r, sess, v, show, status, "Not changed: "+err.Error()+".")
 		return
 	}
+	if res.Paid > 0 && res.Currency == store.CurrencyWaypoints && ec.Refunded != nil {
+		ec.Refunded(id, res.Paid)
+	}
 	if res.Paid > 0 {
 		detail += fmt.Sprintf(", %d %s back (purchase of %s), balance %d", res.Paid, res.Currency,
 			res.Purchase.Time.UTC().Format("2006-01-02 15:04"), res.Balance)
@@ -447,7 +453,7 @@ func isRefusal(err error) bool {
 
 // adminWaypoints is POST /admin/accounts/waypoints: id, amount (signed), reason (required).
 func (s *Site) adminWaypoints(w http.ResponseWriter, r *http.Request, sess *adminSession, v *view) {
-	id, _, show, ok := s.econAccount(w, r, sess, v)
+	id, ec, show, ok := s.econAccount(w, r, sess, v)
 	if !ok {
 		return
 	}
@@ -470,6 +476,9 @@ func (s *Site) adminWaypoints(w http.ResponseWriter, r *http.Request, sess *admi
 		}
 		s.refuseAction(w, r, sess, v, show, status, "Not changed: "+err.Error()+".")
 		return
+	}
+	if delta > 0 && ec.Given != nil {
+		ec.Given(id, delta)
 	}
 	s.audit(w, r, actor(sess, r), "waypoints adjust", accounts.AccountTarget(id, cred.Name),
 		fmt.Sprintf("%+d (%s), balance %d", delta, reason, after))

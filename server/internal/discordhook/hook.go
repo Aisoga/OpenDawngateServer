@@ -104,6 +104,8 @@ type Ref struct {
 	err        error
 	next       *Message // the newest edit not sent yet
 	editQueued bool
+	failed     bool            // the last post or edit didn't reach Discord
+	changed    func(id string) // Keep's: told of each new id
 }
 
 func newRef() *Ref { return &Ref{done: make(chan struct{})} }
@@ -116,6 +118,22 @@ func (r *Ref) ID() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.id
+}
+
+// Failed reports whether the last post or edit didn't reach Discord: what the message should show is worth sending again.
+func (r *Ref) Failed() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.failed
+}
+
+func (r *Ref) sent(ok bool) {
+	r.mu.Lock()
+	r.failed = !ok
+	r.mu.Unlock()
 }
 
 // Wait waits for the post's answer and returns the message id, or why there is none.
@@ -135,12 +153,16 @@ func (r *Ref) Wait(ctx context.Context) (string, error) {
 
 func (r *Ref) finish(id string, err error) {
 	r.mu.Lock()
-	r.id, r.err = id, err
+	r.id, r.err, r.failed = id, err, err != nil
+	changed := r.changed
 	r.mu.Unlock()
 	select {
 	case <-r.done:
 	default:
 		close(r.done)
+	}
+	if changed != nil && id != "" {
+		changed(id)
 	}
 }
 
@@ -206,11 +228,25 @@ func (h *Hook) Post(m Message) *Ref {
 	return ref
 }
 
+// Keep is the Ref of a message this webhook posted in an earlier run (id "": none yet; the first Edit then posts it).
+// changed is told every new id, on the sender's goroutine, so the caller can find the message again after a restart. A
+// nil hook returns nil.
+func (h *Hook) Keep(id string, changed func(id string)) *Ref {
+	if h == nil {
+		return nil
+	}
+	r := newRef()
+	r.id, r.changed = id, changed
+	close(r.done)
+	return r
+}
+
 // Edit replaces the message ref with m (PATCH .../messages/<id>), after the post and any earlier edits, since one
 // goroutine sends them in order. Edits not sent yet are coalesced: only the newest is sent. When the post failed (no
-// id) or the message is gone (deleted in Discord: 404), m is posted as a new message and ref takes its id. A nil hook
-// or ref does nothing. An edit never uploads: m's Files are dropped (only the result post has a file, and results
-// are never edited).
+// id) or the message is gone (deleted in Discord: 404), m is posted as a new message and ref takes its id. So it is when
+// Discord takes no more edits of it for now (it bounds those of a message older than an hour, by a number it doesn't
+// document): the old message is then deleted. A nil hook or ref does nothing. An edit never uploads: m's Files are
+// dropped (only the result post has a file, and results are never edited).
 func (h *Hook) Edit(ref *Ref, m Message) {
 	if h == nil || ref == nil {
 		return
@@ -226,7 +262,7 @@ func (h *Hook) Edit(ref *Ref, m Message) {
 	}
 	if err := h.enqueue(&job{kind: jobEdit, ref: ref}); err != nil {
 		ref.mu.Lock()
-		ref.editQueued, ref.next = false, nil
+		ref.editQueued, ref.next, ref.failed = false, nil, true
 		ref.mu.Unlock()
 	}
 }
@@ -315,23 +351,38 @@ func (h *Hook) do(j *job) {
 		if m == nil {
 			return
 		}
+		old := "" // a message the new one takes the place of
 		if id != "" {
-			_, err := h.send(http.MethodPatch, h.url+"/messages/"+id, *m)
-			var se *statusError
-			if err == nil || !errors.As(err, &se) || se.code != http.StatusNotFound {
-				if err != nil {
-					h.logf("discord %s: an edit failed: %v", h.label, err)
-				}
+			edit := *m
+			edit.Silent = false // no flag of an edit
+			_, err := h.send(http.MethodPatch, h.url+"/messages/"+id, edit)
+			switch {
+			case err == nil:
+				j.ref.sent(true)
+				return
+			case isGone(err):
+				h.logf("discord %s: message %s is gone (deleted in Discord?); posting it anew", h.label, id)
+			case apiCode(err) == codeTooManyEdits:
+				h.logf("discord %s: Discord takes no more edits of message %s for now; a new one takes its place", h.label, id)
+				old = id
+			default:
+				h.logf("discord %s: an edit failed: %v", h.label, err)
+				j.ref.sent(false)
 				return
 			}
-			h.logf("discord %s: message %s is gone (deleted in Discord?); posting it anew", h.label, id)
 		}
 		nid, err := h.send(http.MethodPost, h.url+"?wait=true", *m)
 		if err != nil {
 			h.logf("discord %s: a post failed: %v", h.label, err)
+			j.ref.sent(false)
 			return
 		}
 		j.ref.finish(nid, nil)
+		if old != "" {
+			if _, err := h.sendBody(http.MethodDelete, h.url+"/messages/"+old, nil, ""); err != nil && !isGone(err) {
+				h.logf("discord %s: message %s wasn't deleted: %v", h.label, old, err)
+			}
+		}
 	}
 }
 
@@ -346,10 +397,32 @@ func (h *Hook) noteDrops() {
 	}
 }
 
+// The codes of Discord's own in an error's body.
+const (
+	codeUnknownWebhook = 10015
+	codeTooManyEdits   = 30046 // "Maximum number of edits to messages older than 1 hour reached. Try again later"
+)
+
 // statusError is an HTTP answer that isn't a success.
 type statusError struct {
 	code int
+	api  int // Discord's own code (0: none)
 	body string
+}
+
+// apiCode is Discord's own code of a failed request (0: none).
+func apiCode(err error) int {
+	var se *statusError
+	if errors.As(err, &se) {
+		return se.api
+	}
+	return 0
+}
+
+// isGone reports whether the message isn't there any more; a deleted webhook isn't that.
+func isGone(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && se.code == http.StatusNotFound && se.api != codeUnknownWebhook
 }
 
 func (e *statusError) Error() string {
@@ -366,6 +439,10 @@ func (h *Hook) send(method, u string, m Message) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return h.sendBody(method, u, body, ctype)
+}
+
+func (h *Hook) sendBody(method, u string, body []byte, ctype string) (string, error) {
 	limited, failed := 0, 0
 	for {
 		if d := h.notBefore.Sub(h.now()); d > 0 {
@@ -389,6 +466,8 @@ func (h *Hook) send(method, u string, m Message) (string, error) {
 		}
 		var se *statusError
 		switch {
+		case apiCode(err) == codeTooManyEdits: // the message's own bound, not the webhook's rate
+			return "", err
 		case errors.As(err, &se) && se.code == http.StatusTooManyRequests:
 			limited++
 			h.later(retry)
@@ -433,7 +512,9 @@ func (h *Hook) request(method, u string, body []byte, ctype string) (id string, 
 	if err != nil {
 		return "", 0, errors.New("the request can't be made")
 	}
-	req.Header.Set("Content-Type", ctype)
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
 	req.Header.Set("User-Agent", h.ua)
 	resp, err := h.cl.Do(req)
 	if err != nil {
@@ -445,7 +526,13 @@ func (h *Hook) request(method, u string, body []byte, ctype string) (id string, 
 	if resp.Header.Get("X-RateLimit-Remaining") == "0" {
 		h.later(seconds(resp.Header.Get("X-RateLimit-Reset-After")))
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
+	var refused struct {
+		Code int `json:"code"`
+	}
+	if resp.StatusCode >= 400 {
+		json.Unmarshal(data, &refused)
+	}
+	if resp.StatusCode == http.StatusTooManyRequests && refused.Code != codeTooManyEdits {
 		var rl struct {
 			RetryAfter float64 `json:"retry_after"`
 		}
@@ -456,10 +543,10 @@ func (h *Hook) request(method, u string, body []byte, ctype string) (id string, 
 		if retry <= 0 {
 			retry = time.Second
 		}
-		return "", min(retry, h.maxBackoff), &statusError{code: resp.StatusCode}
+		return "", min(retry, h.maxBackoff), &statusError{code: resp.StatusCode, api: refused.Code}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return "", 0, &statusError{code: resp.StatusCode, body: shortBody(data)}
+		return "", 0, &statusError{code: resp.StatusCode, api: refused.Code, body: shortBody(data)}
 	}
 	var msg struct {
 		ID string `json:"id"`

@@ -181,6 +181,7 @@ func TestContentWordsOwnModOnly(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.99's ports")
 	}
+	lockAddresses(t)
 	gw, pin := serveContent(t, "127.0.9.99", t.TempDir())
 	r := newContentRig(t, gw, pin)
 	r.e.md, r.e.sd = nil, nil

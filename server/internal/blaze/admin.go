@@ -30,6 +30,7 @@ type HostedMatch struct {
 	// Bots are the bots on each team by the host's fill rule (botSeats, as the result post counts them) [assumed: the
 	// host reports no bots; a host whose [host] bots is set differs].
 	Bots [2]int
+	Mod  string // the title of the mod it is played with ("": none)
 }
 
 // HostedMatchPlayer is one human player of a hosted game (bots aren't on the Blaze side).
@@ -72,6 +73,9 @@ func (s *Server) HostedMatches() []HostedMatch {
 		m := HostedMatch{GameID: hg.game.ID, Name: hg.game.Name, Mode: hg.mode, Started: hg.started, State: stateName(hg.state),
 			Level: hg.s.gameLevel(hg.game), Lobby: hg.custom != nil && !hg.custom.started, InGameAt: hg.inGameAt}
 		m.Kind, _ = resultKind(hg.mode, hg.game.descriptors())
+		if hg.mod != nil {
+			m.Mod = hg.mod.Title
+		}
 		if hg.match != nil {
 			m.Host, m.Pid = hg.match.ID, hg.match.Pid()
 		}

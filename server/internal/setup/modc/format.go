@@ -26,8 +26,10 @@ import (
 const Format = 1
 
 // Interface is the modc interface version this compiler offers: a mod whose "interface" is higher needs a newer
-// modc (mod.interface). 2 added the economy and items blocks, whose mods must state it (mod.needs-interface).
-const Interface = 2
+// modc (mod.interface). 2 added the economy and items blocks, whose mods must state it (mod.needs-interface); 3 added
+// economy.xp's minions and workers, whose mods must state 3 (M41); 4 added abilities.numbers, whose mods must state 4
+// (MODED2).
+const Interface = 4
 
 // The package's own names.
 const (
@@ -214,10 +216,13 @@ func (s Selector) MarshalJSON() ([]byte, error) {
 // everyShaper tells whether the edit applies to every shaper.
 func (e Edit) everyShaper() bool { return e.Shapers == nil || e.Shapers.All }
 
-// Abilities is the abilities block: how every per-rank table follows the new rank counts, and the exceptions.
+// Abilities is the abilities block: how every per-rank table follows the new rank counts, the exceptions, and the
+// numbers a script holds once.
 type Abilities struct {
 	Resample   *string     `json:"resample,omitempty"` // "linear" (the default)
 	Exceptions []Exception `json:"exceptions,omitempty"`
+
+	Numbers []NumberChange `json:"numbers,omitempty"` // single numbers (interface 4)
 }
 
 // ResampleLinear: new rank k of R' takes the classic table at position (k-1)/(R'-1), linear between neighbours; the
@@ -230,6 +235,14 @@ type Exception struct {
 	Table  string    `json:"table"`  // the table's field, e.g. damage
 	Values []float64 `json:"values,omitempty"`
 	Keep   *bool     `json:"keep,omitempty"`
+}
+
+// NumberChange sets one number that a script holds once, not one a rank: a Power ratio, a projectile's speed
+// (numbers.go).
+type NumberChange struct {
+	Script string   `json:"script"` // as an exception's
+	Name   string   `json:"name"`   // the number's field, e.g. damageCoefficient
+	Value  *float64 `json:"value"`  // a quarter to four times classic's
 }
 
 // MaxJSONBytes is the most mod.json may hold.

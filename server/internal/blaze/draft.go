@@ -1129,6 +1129,7 @@ func (hg *hostedGame) draftDoneLocked(d *draftRun) func() {
 		what = "the draft"
 	}
 	hg.custom.started = true
+	hg.keepNewPlayersLocked() // M47
 	roster := lobbyRoster(hg.players, hg.game.Attrs)
 	players := append([]*hostedPlayer(nil), hg.players...)
 	mt := hg.match

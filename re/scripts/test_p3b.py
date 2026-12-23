@@ -41,6 +41,8 @@ references are computed with the Go setup's own ca_modulus.bin):
                  spec pvplobby, the client copy's address: its UI channel); the host copy has none
   shop refund    the client copy's game\\Data\\zz_ItemShop.snap = patch_login_movie.build(its own HUD.snap, spec
                  itemshop); the host copy has none
+  shaper loadouts  the client copy's game\\Data\\zz_Loadouts.snap = patch_login_movie.build(its own
+                 Battlegrounds.snap, spec loadouts); the host copy has none
   drag scroll option  the client copy's game\\Data\\zz_Options.snap = patch_login_movie.build(its own Options.snap,
                  spec options); the host copy has none
   paused line    the client copy's game\\Data\\zz_PauseLine.snap = patch_login_movie.build(its own HUD.snap, spec
@@ -210,7 +212,7 @@ def main(argv):
         want, _ = patch_client.patch_bytes(orig_exe, ca_mod, prof, None, srv_host, None, suffix, fpscap=fpscap,
                                            pausekey=fpscap, pausemenu=fpscap, afkhold=fpscap,
                                            pauseline=fpscap, skinrow=fpscap, monitor=fpscap,
-                                           frontfit=fpscap)
+                                           frontfit=fpscap, allshapers=fpscap, shopsets=fpscap)
         got = read(j(copy, EXE))
         r.check(got == want, f"{name} = patch_client.py {prof} {srv_host}", f"{sha(got)[:16]} vs {sha(want)[:16]}")
         print(f"{name}: {sha(got)}  ({'equal' if got == want else 'DIFFERENT'})")
@@ -239,6 +241,7 @@ def main(argv):
     r.check(os.path.isfile(j(maps, "README.txt")), "the release has maps\\README.txt")
     r.line(f"map packages in {maps}: {'yes (the lobby line ' + repr(lobby) + ')' if lobby else 'none'}")
     r.check(os.path.isfile(j(a.release, "skins", "README.txt")), "the release has skins\\README.txt (SKINDIST2)")
+    r.check(os.path.isfile(j(a.release, "rules.example.txt")), "the release has rules.example.txt (NP7)")
 
     print("client texts (PH2b)")
     added = j(client, *patch_locale.REL.split("/"))
@@ -301,6 +304,7 @@ def main(argv):
                               ("preferred region", "matchtype", "Preferred Region class"),
                               ("party region", "pvplobby", "party lobby's Preferred Region class"),
                               ("shop refund", "itemshop", "shop refund class"),
+                              ("shaper loadouts", "loadouts", "shaper dropdown class"),
                               ("drag scroll option", "options", "Options menu's drag scroll check box"),
                               ("paused line", "pauseline", "paused line class")):
         print(title)
@@ -427,6 +431,7 @@ def main(argv):
                                                       patch_login_movie.SPECS["matchtype"].rel,
                                                       patch_login_movie.SPECS["pvplobby"].rel,
                                                       patch_login_movie.SPECS["itemshop"].rel,
+                                                      patch_login_movie.SPECS["loadouts"].rel,
                                                       patch_login_movie.SPECS["options"].rel,
                                                       patch_login_movie.SPECS["pauseline"].rel,
                                                       patch_login_movie.SPECS["collection"].rel, hw_rel)):

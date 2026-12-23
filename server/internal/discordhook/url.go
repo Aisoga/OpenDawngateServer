@@ -61,6 +61,16 @@ func splitPath(p string) (id, token string, ok bool) {
 	return parts[2], token, true
 }
 
+// WebhookID is the webhook's id in its URL ("": not a webhook's address). It is no secret: the token is.
+func WebhookID(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	id, _, _ := splitPath(u.Path)
+	return id
+}
+
 func isDigits(s string) bool {
 	if s == "" {
 		return false

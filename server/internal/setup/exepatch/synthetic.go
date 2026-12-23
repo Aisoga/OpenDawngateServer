@@ -118,13 +118,17 @@ func SyntheticExe() []byte {
 		put(s.va, s.orig)
 	}
 	put(skinRowSite, skinRowOrig)
+	for _, s := range allShapersSites {
+		put(s.va, s.orig)
+	}
+	put(quietBalanceSite, quietBalanceOrig)
 	for _, s := range monitorSites() {
 		put(s.va, s.orig)
 	}
 	put(fitSite, fitOrig)
 	put(framePaceSiteVA, framePaceSiteOrig)
 	put(fpsSite, fpsSiteOrig)
-	for _, p := range append(append(pausePatches(), rankGatePatches()...), rankPipsPatches()...) {
+	for _, p := range append(append(append(pausePatches(), rankGatePatches()...), rankPipsPatches()...), shopSetsPatches()...) {
 		for _, s := range p.sites {
 			put(s.va, s.orig)
 		}

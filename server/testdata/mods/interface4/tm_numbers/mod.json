@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "tm_numbers",
+  "title": "Test Numbers",
+  "interface": 4,
+  "description": "A test mod: Viyana's shot hits harder and flies slower, Fenmore's shot has a higher Power ratio.",
+  "maps": "all",
+  "abilities": {
+    "exceptions": [
+      {
+        "script": "ability_Alpha_Q_SoulTear",
+        "table": "damage",
+        "values": [
+          70,
+          120,
+          170,
+          220,
+          270
+        ]
+      }
+    ],
+    "numbers": [
+      {
+        "script": "ability_BloodMage_Q_Atonement",
+        "name": "damageCoefficient",
+        "value": 1.2
+      },
+      {
+        "script": "ability_BloodMage_Q_Atonement",
+        "name": "projectileSpeed",
+        "value": 19
+      },
+      {
+        "script": "ability_Alpha_Q_SoulTear",
+        "name": "damageCoefficient",
+        "value": 0.8
+      },
+      {
+        "script": "modifier_Artist_Q_Shred",
+        "name": "shredCoefficient",
+        "value": -0.2
+      }
+    ]
+  }
+}

@@ -69,6 +69,7 @@ func TestServerNameIsTheClients(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds a gateway on 127.0.0.1 at a port the system picks")
 	}
+	lockAddresses(t)
 	if ips, err := net.LookupIP("localhost"); err != nil || !containsIP(ips, "127.0.0.1") {
 		t.Skipf("localhost doesn't resolve to 127.0.0.1 here: %v %v", ips, err)
 	}

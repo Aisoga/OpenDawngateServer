@@ -149,6 +149,7 @@ func TestHeadLimit(t *testing.T) {
 
 // The game gets its web content from Start-Client, whatever the server would answer, and only the pages' JSON from the server.
 func TestGameWebContentIsStartClients(t *testing.T) {
+	lockAddresses(t)
 	f, logA := guardFront(t, func(*Front) *gameGuard { return nil })
 	_ = f
 	host := "http://" + frontLocal + ":" + strconv.Itoa(DefaultFrontPorts.HTTP)
@@ -184,6 +185,7 @@ func TestGameWebContentIsStartClients(t *testing.T) {
 
 // A Join from Discord names a key, and anyone can publish one: it pins nothing, and it stays away from the player's own network.
 func TestDiscordJoinConfirmsItsKey(t *testing.T) {
+	lockAddresses(t)
 	f, _ := guardFront(t, func(*Front) *gameGuard { return nil })
 	f.DiscordJoin = true
 	var evil, real tunnel.Pin

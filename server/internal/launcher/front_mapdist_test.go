@@ -125,6 +125,7 @@ func TestFrontMapDelivery(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.93's and 127.0.9.94's ports")
 	}
+	lockAddresses(t)
 	gw, pin := serveMaps(t, "127.0.9.93")
 	copyDir := filepath.Join(t.TempDir(), "Dawngate")
 	data := filepath.Join(copyDir, "game", "Data")

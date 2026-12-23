@@ -34,8 +34,8 @@ import (
 // status 200: the page then uses its own copy of the shipped values and of the summary's wording.
 
 func (s *Server) routesRules() {
-	s.mux.HandleFunc("GET /api/tuning", s.tuning)
-	s.mux.HandleFunc("POST /api/rules/{pkg}", s.rules)
+	s.handle("GET /api/tuning", s.tuning)
+	s.handle("POST /api/rules/{pkg}", s.rules)
 }
 
 // tuningLevelName is a level name mapc may be asked about (it checks the name itself).

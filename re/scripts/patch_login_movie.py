@@ -41,9 +41,14 @@ And for the party lobby's Preferred Region (--spec pvplobby): client_ui/pvplobby
 server/internal/setup/moviepatch/pvplobby_tags.hex, the party lobby's movie UI/Scaleform/Battlegrounds/PVPLobbyUI.gfx
 from game/Data/Battlegrounds.snap, the added archive game/Data/zz_PVPLobby.snap (the same id and depth, 2000), with the
 channel file as for matchtype.
+And for the Loadouts screen's shaper dropdown (--spec loadouts): client_ui/loadouts/LoadoutShapers.as, its tags
+server/internal/setup/moviepatch/loadouts_tags.hex, the screen's movie UI/Scaleform/Battlegrounds/Perks.gfx from
+game/Data/Battlegrounds.snap, the added archive game/Data/zz_Loadouts.snap (the same id and depth, 2000). The same
+movie carries the screen's tab "Items", client_ui/loadouts/ItemSetEditor.as (itemseteditor_tags.hex, 2001).
 And for the item shop's inline refund (--spec itemshop): client_ui/itemshop/ShopRefund.as, its tags
 server/internal/setup/moviepatch/itemshop_tags.hex, the shop movie UI/Scaleform/HUD/ItemShopUI.gfx from
-game/Data/HUD.snap, the added archive game/Data/zz_ItemShop.snap (the same id and depth, 2000). The class's optional
+game/Data/HUD.snap, the added archive game/Data/zz_ItemShop.snap (the same id and depth, 2000). The same movie carries
+the player's own item sets in the shop's drop-down, client_ui/itemshop/ShopSets.as (shopsets_tags.hex, 2001). The class's optional
 settings file (HUD/dgrefund.json: a gate, a debug text box) is in the archive with no settings (REFUND_SETTINGS; a
 missing file would log a FileDepot.cpp 138 assert at every match start); a test writes its own.
 And for the Collection's Items category (--spec collection): client_ui/collection/CollectionItems.as, its tags
@@ -86,11 +91,12 @@ Usage (python -I: the game's files are untrusted input):
                                               [--host <address>]
     python -I re/scripts/patch_login_movie.py --spec pvplobby <game/Data/Battlegrounds.snap> <out zz_PVPLobby.snap>
                                               [--host <address>]
+    python -I re/scripts/patch_login_movie.py --spec loadouts <game/Data/Battlegrounds.snap> <out zz_Loadouts.snap>
     python -I re/scripts/patch_login_movie.py --spec itemshop <game/Data/HUD.snap> <out zz_ItemShop.snap>
     python -I re/scripts/patch_login_movie.py --spec collection --content <server/data/content.json> <game/Data/code.snap>
                                               <out zz_CollectionItems.snap> [--debug]   # --debug: the class's log lines
     python -I re/scripts/patch_login_movie.py --spec options <game/Data/Options.snap> <out zz_Options.snap>
-    python -I re/scripts/patch_login_movie.py [--spec matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|options] --movie <in .gfx> <out .gfx> [--tags <file>]
+    python -I re/scripts/patch_login_movie.py [--spec matchoptions|chatrooms|aftaction|matchtype|pvplobby|loadouts|itemshop|collection|options] --movie <in .gfx> <out .gfx> [--tags <file>]
 """
 import json
 import math
@@ -166,8 +172,15 @@ SPECS = {
     "pvplobby": Spec("the party lobby's Preferred Region", "game/Data/Battlegrounds.snap",
                      "game/Data/zz_PVPLobby.snap", "UI/Scaleform/Battlegrounds/PVPLobbyUI.gfx",
                      os.path.join(MOVIEPATCH, "pvplobby_tags.hex"), "PartyRegion", channel=True),
+    "loadouts": Spec("the Loadouts screen's shaper dropdown", "game/Data/Battlegrounds.snap",
+                     "game/Data/zz_Loadouts.snap", "UI/Scaleform/Battlegrounds/Perks.gfx",
+                     os.path.join(MOVIEPATCH, "loadouts_tags.hex"), "LoadoutShapers",
+                     # the screen's third tab (moviepatch.Loadouts' More)
+                     more=(Part("ItemSetEditor", 2001, 2001, os.path.join(MOVIEPATCH, "itemseteditor_tags.hex")),)),
     "itemshop": Spec("the shop's inline refund", "game/Data/HUD.snap", "game/Data/zz_ItemShop.snap",
                      "UI/Scaleform/HUD/ItemShopUI.gfx", os.path.join(MOVIEPATCH, "itemshop_tags.hex"), "ShopRefund",
+                     # the player's own item sets in the shop's drop-down (moviepatch.ItemShop's More)
+                     more=(Part("ShopSets", 2001, 2001, os.path.join(MOVIEPATCH, "shopsets_tags.hex")),),
                      extra=(("UI/Scaleform/HUD/dgrefund.json", b"dawngate-refund\t1\nend\n"),)),
     "collection": Spec("the Collection's items", "game/Data/code.snap", "game/Data/zz_CollectionItems.snap",
                        "UI/Scaleform/CDN/swf/code/UIRuntime.gfx", os.path.join(MOVIEPATCH, "collection_tags.hex"),
@@ -180,7 +193,8 @@ SPECS = {
                              Part("RoleVimTip", 2004, 2004, os.path.join(MOVIEPATCH, "roletip_tags.hex")),
                              Part("HudScale", 2005, 2005, os.path.join(MOVIEPATCH, "hudscale_tags.hex")),
                              Part("WelcomeTip", 2006, 2006, os.path.join(MOVIEPATCH, "welcometip_tags.hex")),
-                             Part("PowerBoard", 2007, 2007, os.path.join(MOVIEPATCH, "powerboard_tags.hex"))),
+                             Part("PowerBoard", 2007, 2007, os.path.join(MOVIEPATCH, "powerboard_tags.hex")),
+                             Part("ItemSets", 2008, 2008, os.path.join(MOVIEPATCH, "itemsets_tags.hex"))),
                        extra=(("UI/Scaleform/Collection/dgrolevim.json",
                                b"dawngate-rolevim\t1\npackage\t0\nend\n"),
                               ("UI/Scaleform/Collection/dghudscale.json", b"dawngate-hudscale\t1\non\t1\nend\n"),

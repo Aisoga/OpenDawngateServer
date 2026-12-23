@@ -49,10 +49,10 @@ func TestSwapLoginGolden(t *testing.T) {
 	for _, mail := range []string{"", "player@example.com"} {
 		in, _ := fire.Encode(fire.Frame{Component: 1, Command: 0x28, Type: fire.Request, ID: 2,
 			Payload: tdf.NewWriter().String("MAIL", mail).String("PASS", "").String("TOKN", "").Int("TYPE", 0).Bytes()})
-		in[9] |= 0x30
+		in[9] |= 0x40
 		exp, _ := fire.Encode(fire.Frame{Component: 1, Command: 0x28, Type: fire.Request, ID: 2,
 			Payload: tdf.NewWriter().String("MAIL", launchName).String("PASS", launchPass).String("TOKN", "").Int("TYPE", 0).Bytes()})
-		exp[9] |= 0x30
+		exp[9] |= 0x40
 		if typed, out, err := swapLogin(in, launchName, launchPass); err != nil || typed != mail || string(out) != string(exp) {
 			t.Errorf("the form with %q: %q %v\n got %x\nwant %x", mail, typed, err, out, exp)
 		}
@@ -159,6 +159,7 @@ func TestFrontLauncherMode(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.146-147's ports")
 	}
+	lockAddresses(t)
 	port, logS := serveTunnelLogged(t, launchServer, "--signup", "open")
 	l := setup.Layout{Root: t.TempDir()}
 	bm, err := LoadBookmarks(BookmarksPath(l))

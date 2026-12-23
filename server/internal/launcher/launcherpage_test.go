@@ -617,6 +617,7 @@ func TestLauncherAddTrustRemove(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds test addresses")
 	}
+	lockAddresses(t)
 	f, l, port, fp := launcherFront(t)
 	app := newLauncherApp(f, launcherGame{prepare: func(string, io.Writer) error { return nil },
 		start: func() (gameProcess, error) { return newFakeProcess(1), nil }}, "")
@@ -756,6 +757,7 @@ func TestLauncherPlayPreselects(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds test addresses")
 	}
+	lockAddresses(t)
 	f, l, port, _ := launcherFront(t)
 	b, err := f.Bookmarks.Add(Bookmark{Address: pgServer, GatewayPort: port, Name: "Alpha"})
 	if err != nil {
@@ -845,6 +847,7 @@ func TestRunClientLauncher(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sets up a synthetic copy and binds test addresses")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	var mu sync.Mutex
 	var games []*fakeProcess

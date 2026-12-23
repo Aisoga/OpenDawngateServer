@@ -53,9 +53,9 @@ const (
 // slot, counted even before the step that writes it has run, so a new copy counts as a set-up one; zz_ServerList and
 // zz_ServerPicker only in picker mode, counted always). A record never makes the setup remove one of them.
 var releaseArchives = []string{
-	"zz_AfterActionReview.snap", "zz_Chat.snap", "zz_CollectionItems.snap", "zz_ItemShop.snap", "zz_MatchOptions.snap",
-	"zz_MatchType.snap", "zz_Options.snap", "zz_PVPLobby.snap", "zz_PauseLine.snap", "zz_RoleVim.snap",
-	"zz_ServerList.snap", "zz_ServerPicker.snap", botprofiles.File, bufficons.SnapFile, halloween.File, mapmm.File,
+	"zz_AfterActionReview.snap", "zz_Chat.snap", "zz_CollectionItems.snap", "zz_ItemShop.snap", "zz_Loadouts.snap",
+	"zz_MatchOptions.snap", "zz_MatchType.snap", "zz_Options.snap", "zz_PVPLobby.snap", "zz_PauseLine.snap",
+	"zz_RoleVim.snap", "zz_ServerList.snap", "zz_ServerPicker.snap", botprofiles.File, bufficons.SnapFile, halloween.File, mapmm.File,
 }
 
 // ownArchiveRE is the form of an archive mapc builds (mapc.File: zz_<name>.snap, a name of A-Z, a-z, 0-9 and _).

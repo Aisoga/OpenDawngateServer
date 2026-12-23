@@ -25,12 +25,20 @@ type Economy struct {
 	PermanentStats *PermanentStats `json:"permanentStats,omitempty"`
 }
 
-// EconomyXP are factors on classic's experience (an absent one is 1; at least one is given).
+// EconomyXP are factors on classic's experience (an absent one is 1, classic's; at least one is given). Minions and
+// Workers need interface 3 (XPInterface).
 type EconomyXP struct {
 	MajorCamps *float64 `json:"majorCamps,omitempty"` // the major jungle creatures
 	OtherCamps *float64 `json:"otherCamps,omitempty"` // every other jungle creature
-	Takedowns  *float64 `json:"takedowns,omitempty"`  // a player kill
+	// Minions: the lane minions, the victims whose Noun name starts "Minion_" (not the striders or other lane agents).
+	Minions *float64 `json:"minions,omitempty"`
+	// Workers: the spirit wells' workers (NPC type 12, Titan_Node_Follower).
+	Workers   *float64 `json:"workers,omitempty"`
+	Takedowns *float64 `json:"takedowns,omitempty"` // a player kill
 }
+
+// xpKinds says whether the xp states minions or workers (the members of interface 3).
+func (x *EconomyXP) xpKinds() bool { return x != nil && (x.Minions != nil || x.Workers != nil) }
 
 // DeathTimer takes ShorterBy seconds off the death timer the game has (its rules' respawn included): all of it until
 // match minute Until, then linearly less, 0 from minute Gone on. The host never goes below 1 second.
@@ -94,6 +102,12 @@ func (s *PermanentStats) statEntries() []string {
 // BlocksInterface is the interface a mod with an economy or an items block must state.
 const BlocksInterface = 2
 
+// XPInterface is the interface a mod whose economy.xp states minions or workers must state.
+const XPInterface = 3
+
+// NumbersInterface is the interface a mod with abilities.numbers must state.
+const NumbersInterface = 4
+
 // The economy block's ranges (gms/core/mods/economy.h has the same).
 const (
 	MaxXPFactor     = 10.0
@@ -113,7 +127,7 @@ const (
 
 // The economy block's rules.
 const (
-	RuleNeedsInterface = "mod.needs-interface"     // an economy or items block without interface 2
+	RuleNeedsInterface = "mod.needs-interface"     // an economy or items block without interface 2, xp.minions or .workers without 3, abilities.numbers without 4
 	RuleEconomyEmpty   = "economy.empty"           // the block, or its xp, states nothing
 	RuleEconomyXP      = "economy.xp"              // a factor outside 0-10
 	RuleEconomyDeath   = "economy.death-timer"     // a member missing or out of range, the fade ends before it starts
@@ -123,11 +137,27 @@ const (
 	RulePermanent      = "economy.permanent-stats" // the price missing or out of range; a warning: no multiple of the power level's vim
 )
 
-// needsInterface: a mod with an economy or an items block states interface 2 (mod.needs-interface), so that the number
-// alone says which modc it needs.
+// needsInterface: a mod with an economy or an items block states interface 2, one whose economy.xp states minions or
+// workers interface 3, one with abilities.numbers interface 4 (mod.needs-interface), so that the number alone says which modc it needs.
 func (c *checker) needsInterface() {
 	m := c.m
-	if (m.Economy == nil && m.Items == nil) || (m.Interface != nil && *m.Interface >= BlocksInterface) {
+	have := 1
+	if m.Interface != nil {
+		have = *m.Interface
+	}
+	if m.Abilities != nil && m.Abilities.Numbers != nil && have < NumbersInterface {
+		c.errorf(RuleNeedsInterface, "interface", "abilities.numbers needs \"interface\": %d", NumbersInterface)
+		return
+	}
+	if m.Economy != nil && m.Economy.XP.xpKinds() && have < XPInterface {
+		member := "minions"
+		if m.Economy.XP.Minions == nil {
+			member = "workers"
+		}
+		c.errorf(RuleNeedsInterface, "interface", "economy.xp.%s needs \"interface\": %d", member, XPInterface)
+		return
+	}
+	if (m.Economy == nil && m.Items == nil) || have >= BlocksInterface {
 		return
 	}
 	block := "economy"
@@ -176,11 +206,14 @@ func (c *checker) economy() {
 	}
 	if x := e.XP; x != nil {
 		if *x == (EconomyXP{}) {
-			c.errorf(RuleEconomyEmpty, "economy.xp", "xp is empty: state majorCamps, otherCamps or takedowns, or leave it out")
+			c.errorf(RuleEconomyEmpty, "economy.xp", "xp is empty: state majorCamps, otherCamps, minions, workers or "+
+				"takedowns, or leave it out")
 		}
 		for _, m := range []member{
 			{"majorCamps", x.MajorCamps, 0, MaxXPFactor, "the major jungle creatures' experience factor"},
 			{"otherCamps", x.OtherCamps, 0, MaxXPFactor, "the other jungle creatures' experience factor"},
+			{"minions", x.Minions, 0, MaxXPFactor, "the lane minions' experience factor"},
+			{"workers", x.Workers, 0, MaxXPFactor, "the well workers' experience factor"},
 			{"takedowns", x.Takedowns, 0, MaxXPFactor, "the takedowns' experience factor"},
 		} {
 			if why := m.refusal(); m.v != nil && why != "" {
@@ -275,7 +308,7 @@ func (c *checker) economy() {
 
 // moreLess is a factor in words: "30% less", "50% more", "none"; "" for 1.
 func moreLess(f float64) string {
-	switch p := math.Round((f-1)*1000) / 10; {
+	switch p := math.Round((f-1)*1e6) / 1e4; {
 	case f == 0:
 		return "none"
 	case p == 0:
@@ -298,7 +331,8 @@ func economyLines(e *Economy) []string {
 		for _, f := range []struct {
 			v    *float64
 			what string
-		}{{x.MajorCamps, "major jungle creatures"}, {x.OtherCamps, "other jungle creatures"}, {x.Takedowns, "takedowns"}} {
+		}{{x.MajorCamps, "major jungle creatures"}, {x.OtherCamps, "other jungle creatures"}, {x.Minions, "lane minions"},
+			{x.Workers, "well workers"}, {x.Takedowns, "takedowns"}} {
 			if f.v == nil || moreLess(*f.v) == "" {
 				continue
 			}

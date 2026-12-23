@@ -10,6 +10,7 @@ This guide is for whoever runs the server that other people play on. It uses the
 - [Accounts](#accounts)
 - [The website and the admin page](#the-website-and-the-admin-page)
 - [Announcements](#announcements)
+- [Call players](#call-players)
 - [Chat rooms](#chat-rooms)
 - [The match history](#the-match-history)
 - [Recording matches](#recording-matches)
@@ -170,7 +171,7 @@ Your server checks it too: each player's `Start-Client.exe` names its release wh
 So when you update the server, tell your players which release it runs now, and publish it next to your key's fingerprint. To update:
 
 1. Stop the server (Ctrl+C, or close its window). This ends running matches.
-2. Back up `Dawngate-Data\data` ([Backups](#backups)). A new release may bring the accounts database up to a newer form at its first start, and an older release refuses a database in a form it doesn't know (`schema version … is newer than this dgserver's`), so going back to the old release means restoring this backup.
+2. Back up `Dawngate-Data\data` ([Backups](#backups)). A new release may bring the accounts database up to a newer form at its first start, and an older release refuses a database in a form it doesn't know (`schema version … is newer than this dgserver's`), so going back to the old release means restoring this backup. That is also the way back from a release with Loadouts per shaper to one without: the old release can't tell those Loadouts from the shared ones, and a player with about 90 or more filled ones couldn't log in. To only switch them off, stay on the new release and set `server_flags = --shaper-pages 0` in `Start-Server.ini` (they stay stored).
 3. Unpack the new release into the same folder, replacing the old files. `Start-Server.ini` and `Dawngate-Data` (accounts, keys, the match hosts' copy) stay.
 4. Start `Start-Server.exe`. The start checks the setup and brings the match hosts' copy up to date. When a release reads more from the game files than the one before, this first start builds `Dawngate-Data\data\content.json` again from your game files, which takes a few seconds; a server started with `--check` only reports it (`content … stale`) until it runs the setup.
 
@@ -243,6 +244,7 @@ The server runs a small website at `https://<server address>/` (`web_port`, 443 
 **The admin page**, `https://<server address>/admin`, is for accounts with the admin role (`--make-admin`). There you can:
 
 - search accounts, and disable, ban, reset or delete them;
+- give an account a **strike**, take one back, and see its history (below);
 - open an account's **inventory**: its skins, wards and Waypoints, grant or take back any skin or ward, refund a
   purchase, add or take Waypoints, and read its ledger (below);
 - see the **Store**: every skin and ward with its state and price, as the server read them at its start;
@@ -253,6 +255,21 @@ The server runs a small website at `https://<server address>/` (`web_port`, 443 
 - read the audit log.
 
 The admin login is limited strictly against password guessing. Sessions end after 30 idle minutes.
+
+**Strikes.** In **Accounts**, search for the player and click **Strikes**. A strike has 1 to 3 points, a reason the
+player gets to read, and the match it was about if you like. The points add up: 1 is a warning, 2 a ban for 3 days,
+3 or more a ban without an end. The page first shows what the strike will do and does it only when you confirm.
+
+- A 3-day ban ends by itself. The launcher tells a banned player the reason and until when, but only after the right
+  password. A warning shows in the game at once if the player is online, and in the launcher until they click OK.
+- *Record only* enters a strike that counts but doesn't warn or ban, for one you already dealt with.
+- Strikes don't expire. When you take one back, a ban that came from strikes is worked out again from those left.
+- A ban or a disabled account you set by hand stays as you set it, whatever strikes do.
+- Everything goes into the audit log. Deleting an account deletes its strikes.
+
+**Your rules in the launcher.** Put a `rules.txt` beside `Start-Server.exe`, and players' launchers show a *Rules* button
+for your server that opens it. Start from `rules.example.txt`; a change counts at once, without a restart. The format:
+[The rules file](reference.md#the-rules-file-rulestxt).
 
 **An account's skins and Waypoints.** In **Accounts**, search for the player and click **Inventory**. The page shows
 the account's Waypoints and Destiny and every shaper skin, ward, announcer pack and custom skin of the server, each
@@ -391,6 +408,23 @@ Welcome to our Dawngate server
 ```
 
 After your messages the status line also shows how many players are online, for example "14 players online, 3 in a match" (only in the status line and in shaper select, never in the chat). A player counts from the login on; "in a match" counts the players of the running matches, from the loading screen to the end, and a custom game once it has started. When players log in or out, the number updates at most every 30 seconds, so a burst of logins makes one update. To turn it off, set `online_count = off` in `Start-Server.ini`; `online_count_every` sets how often it may update (for example `1m`).
+
+## Call players
+
+Whoever creates a custom game can press **Call players** in its lobby. Players who may want to join then hear of it:
+
+- players whose launcher waits in the tray and is logged in to your server get a notification;
+- players in the chat room that gets the PvP queue's news (*Matchmaking*) get a line, for example "Kara is looking for players: custom game on Anshavar Pass, 4 of 10. Join it from the game browser."
+
+Players in a match, players already in the lobby, and players who blocked the creator hear nothing. The button says how many players it reaches, from 3 up. It works only while others can join: not in a private or full lobby, and not once a draft or the game has started. After a call, the same player and the same internet address wait 10 minutes for the next one. When somebody follows a call, the lobby shows "Kara is on the way".
+
+The messages name the creator, the map, the mod and the seats, but never the lobby's title, which players type freely. Launchers can listen only through the encrypted tunnel.
+
+**The PvP queue** calls by itself: when somebody starts to queue, waiting launchers show who it is, how many wait and when the match starts. That is one call for a queue, at most one every 5 minutes, and none when the match starts in under 45 seconds. Players who are in the queue or in a match, and who blocked that player, hear nothing.
+
+**Nobody is told anything they didn't ask for:** in the launcher both kinds are off until the player switches them on.
+
+To turn all of it off, set `call_players = off` in `Start-Server.ini`.
 
 ## Chat rooms
 
@@ -780,7 +814,21 @@ The numbers are keys in `Start-Server.ini`, empty for the defaults: `waypoints_p
 `waypoints_min_minutes` (10) and `waypoints_daily_cap` (0: no cap; otherwise the most Waypoints one account gets
 from games in a UTC day). The server's start-up log has a line with the numbers in force (`Waypoints from games:
 2.5 a minute up to 45 minutes, …`), and each paid game a line per player (`account 7: game 12 Waypoints: 87 (25.0
-minutes paid, won, k 1)`). Players see their balance grow in the main menu when they come back from the game.
+minutes paid, won, k 1; match 87)`). Back in the main menu, players get a message for each source: the match, the
+first win of the day, the new-player bonus.
+
+### New players
+
+With `new_player_games` in `Start-Server.ini` above 0 (`5` is a good number; `0`, the default, switches it off), an
+account that has played fewer full matches than that is **new**. A full match has ten players and no bots, and the
+player stayed to the end; matches from before you set the key count too. In a custom game's lobby everyone sees a
+sprout beside a new player's name, and the others agree not to target them on purpose before the game starts. A new
+player can hide the sprout for that lobby.
+
+A full match with a new player who showed the sprout and stayed to the end pays everyone a bonus:
+`waypoints_new_player` times the match's own Waypoints (`1`, the default, doubles them; `0` gives none). The line of
+a paid game then names it: `account 7: game 12 Waypoints: 174 (25.0 minutes paid, won, k 1; match 87, new-player
+bonus 87)`.
 
 ### Ward skins in the loot bag
 
@@ -1138,23 +1186,28 @@ discord_webhook_server = https://discord.com/api/webhooks/1234567890/AbCdEf...
 ```
 
 - **Keep the address secret.** Whoever has it can post to the channel. The server never writes it into its logs; it names a webhook only by the last digits of its id (`webhook id …7890`). If it leaks, delete the webhook in Discord and make a new one.
+
+**The live message** goes to `discord_webhook_board` only. It is one message that always shows what is being played:
+
+- how many players are online and in a match;
+- who waits in the PvP queue, and when the match starts;
+- the open custom games: the creator, the map, the mod, the seats, and whether a password is needed. A lobby's title is never shown, since players type it freely;
+- the running matches with their map and mod, the number of players and bots, and since when they run. Practice matches are only counted.
+
+The server edits this one message, at most every 10 seconds, so **it notifies nobody**, and the times count by themselves in each reader's Discord. Give it a channel of its own where nobody else can write; otherwise other messages push it up. After a restart the server goes on with the same message, and after a clean stop it says that the server is offline. If Discord allows no more edits of an old message for a while, the server posts a new one, without a notification, and deletes the old one. With `discord_names = off` it shows no names.
+
+Players who want to be told when somebody queues or calls for players switch that on in their launcher ([The tray icon and notifications](playing.md#the-tray-icon-and-notifications)). Up to version 1.3 the server posted a queue message and could ping a role for that; both are gone. A `Start-Server.ini` that still has `discord_webhook_queue`, `discord_queue_ping`, `discord_ping_cooldown`, `discord_ping_min_wait` or `discord_queue_edit` works: the server ignores those keys and says so in its log.
+
 **The server's status** goes to `discord_webhook_server` only:
 
 - *Server online (version …)* when it has started;
 - *Server going down (2 matches cut short)* when you stop it (Ctrl+C, closing its window, an update); the server waits up to 3 seconds for the post to go out;
 - *Server back online (version …): it stopped unexpectedly around …* when the last run ended otherwise (a crash, a killed process, a power cut). The time is shown in each reader's own time zone and is accurate to about a minute.
 
-**The queue message** goes to `discord_webhook_queue` (else `discord_webhook`):
+**The match results** go to `discord_webhook_result` (else `discord_webhook`): one post per finished match of the modes in `discord_result_modes` (`pvp,custom`; add `practice` for practice games). They are posted without a notification. Each shows the winner, how and when it ended, and per team a line for every player and bot: name, shaper, kills/deaths/assists, CS and vim, and under it the final items and battle spells. A player who left is marked *(left)*; bots show as *Bot*. With `discord_names = off` players show as *a player*. A match that was cut short without a winner posts nothing. `discord_result_style` chooses the look: `text` (the default) as described; `image` posts the same title and summary with a picture of the scoreboard in the game's style instead of the lines: per team every player and bot with portrait, level, name, shaper, kills/deaths/assists, CS, vim, six item icons and three battle spell icons, a player who left dimmed. The server draws it from the item icons, shaper portraits and fonts that `Start-Server.exe`'s setup copies from your own game into the data folder, beside `content.json`. **The picture shows the game's art and text in its fonts in your Discord channel**, which is why it is off by default; choose it only if you are fine with that. Without that art the server posts the text and says so in its log. Items show only when the match host reports them (a host from an older release doesn't); a host that reports no per-seat statistics at all gets its players listed and its bots counted.
 
-- The first player into an empty PvP queue posts *Name is queuing for PvP — 1/10 · starts in 1:30, bots fill the open seats*. The countdown runs in each reader's Discord by itself.
-- Joins and leaves edit that message (at most every 2 seconds); it ends as *PvP match started: 2 players + 8 bots* or *PvP queue closed*. The next player starts a new message. With `discord_queue_edit = off` every change is a new post instead.
-- **The role ping:** set `discord_queue_ping` to a role's id (in Discord: *User Settings*, *Advanced*, *Developer Mode* on; then *Server Settings*, *Roles*, right-click the role, *Copy Role ID*). The role is mentioned on a queue's first post only, at most once per `discord_ping_cooldown` (15m), and only when at least `discord_ping_min_wait` (30s) is left before the match starts. Players who want the pings take the role.
-- Custom and practice games never post here.
-
-**The match results** go to `discord_webhook_result` (else `discord_webhook`): one post per finished match of the modes in `discord_result_modes` (`pvp,custom`; add `practice` for practice games): the winner, how and when it ended, and per team a line for every player and bot: name, shaper, kills/deaths/assists, CS and vim, and under it the final items and battle spells. A player who left is marked *(left)*; bots show as *Bot*. With `discord_names = off` players show as *a player*. A match that was cut short without a winner posts nothing. `discord_result_style` chooses the look: `text` (the default) as described; `image` posts the same title and summary with a picture of the scoreboard in the game's style instead of the lines: per team every player and bot with portrait, level, name, shaper, kills/deaths/assists, CS, vim, six item icons and three battle spell icons, a player who left dimmed. The server draws it from the item icons, shaper portraits and fonts that `Start-Server.exe`'s setup copies from your own game into the data folder, beside `content.json`. **The picture shows the game's art and text in its fonts in your Discord channel**, which is why it is off by default; choose it only if you are fine with that. Without that art the server posts the text and says so in its log. Items show only when the match host reports them (a host from an older release doesn't); a host that reports no per-seat statistics at all gets its players listed and its bots counted.
-
-- **One webhook for everything, or one per kind:** `discord_webhook` serves the queue message and the match results; `discord_webhook_queue` and `discord_webhook_result` give either its own channel. The server's status posts only to `discord_webhook_server`. A public server might use two channels: `#queue`, and `#matches` for the results and the server's status.
-- **No surprise pings:** no post pings `@everyone`, `@here` or a member, and a player name such as `@everyone` shows as plain text.
+- **Which channel:** the live message posts only to `discord_webhook_board` and the server's status only to `discord_webhook_server`; the match results go to `discord_webhook_result`, or to `discord_webhook` when that is empty. A public server might use two channels: `#now-playing` for the live message, and `#matches` for the results and the server's status.
+- **No pings:** no post pings `@everyone`, `@here`, a role or a member, and a player name such as `@everyone` shows as plain text.
 - Only addresses at `discord.com` (or the older `discordapp.com`) are accepted; anything else stops the server at its start with a message that names the key.
 - The server on a player's own PC (**This PC** in `Start-Client.exe`) never posts, whatever its folder's `Start-Server.ini` says.
 

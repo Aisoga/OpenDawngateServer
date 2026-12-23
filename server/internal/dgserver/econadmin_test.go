@@ -45,6 +45,9 @@ func TestWebsiteEconomy(t *testing.T) {
 	if ec == nil || ec.Table.On() || ec.Content != c || ec.Income != "Waypoints from games: off" {
 		t.Fatalf("economy off: %+v", ec)
 	}
+	if ec.Given == nil || ec.Refunded == nil {
+		t.Error("a gift and a refund tell nobody")
+	}
 	if w := ec.Table.Ownership(ec.Holder(a), ember); w != economy.NotOwned {
 		t.Errorf("a player's custom skin: %v", w)
 	}

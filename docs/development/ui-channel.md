@@ -59,18 +59,60 @@ The areas whose state comes in the greeting, with the call that changes each:
 | `leaderboard` | `leaderboard.state` `{"board", "boards": [...]}`: the Leaderboard's tab. | `leaderboard.select` `{"board": "draft"}`: one of the state's boards. | Answered with the state, like `guided.set`. |
 | `profile` | `profile.state` `{"mode", "modes": [...]}`: the Profile's game type. | `profile.select` `{"mode": "standard"}`: one of the state's modes. | Answered with the state, like `guided.set`. |
 
+Item sets (the `itemsets` area) are not in the greeting: a class asks for them when it needs them. A player keeps up to five sets per shaper for the in-match shop and may mark one per shaper as the one the shop opens with. Shapers and items go by the game's names without their endings: `PC_ShadowAssassin`, `Basic_Life`.
+
+| Call (class → server) | What it does | Answer (server → class, all the player's connections) |
+|---|---|---|
+| `itemsets.get` `{"from": "<shaper>"}` (`from` may be left out) | Reads the player's sets. | An `itemsets.state` per shaper that has a saved set, by the shapers' names, then `itemsets.done` `{"next": "<shaper>"}`. One answer is at most 96 KiB and 40 events together; when `next` isn't `""`, call again with it as `from`. |
+| `itemsets.save` `{"shaper", "slot": 1-5, "name", "groups": [{"name", "items": [...]}]}` | Stores the set in the slot; its mark stays as it was. A set without any item clears the slot. | `itemsets.state` of the shaper |
+| `itemsets.clear` `{"shaper", "slot": 1-5}` | Deletes the set and its mark. | `itemsets.state` of the shaper |
+| `itemsets.setDefault` `{"shaper", "slot": 0-5}` | Marks this set, `0` none. | `itemsets.state` of the shaper |
+| `itemsets.recommended` `{"shaper"}` | Reads the game's recommended items. | `itemsets.recommended` `{"shaper", "groups"}`, the groups as a set's; empty for a shaper without any |
+
+`itemsets.state` is everything the player has for one shaper: `{"shaper", "marked": 0-5, "sets": [{"slot", "name", "groups": [{"name", "items"}]}]}`, the sets by slot. An item the standard shop doesn't sell (any more) is left out. Every save, clear and setDefault is answered with it, also when nothing changed or the call was refused; a refusal adds `"error": {"slot", "reason"}` with one of these reasons:
+
+| Reason | Why |
+|---|---|
+| `shaper` | Not a shaper the server lists. The answer's `shaper` repeats the call's name if it is made of letters, digits and `_` (at most 64), else it is `""`. |
+| `slot` | Not a slot. The error's `slot` is the call's, `0` if that is negative or no whole number. |
+| `name` | A name has 1 to 24 characters (UTF-16 units, spaces at the ends dropped), no control characters and none of `<`, `>`, `^`. |
+| `heading` | The same for a heading, with 1 to 18 characters. |
+| `headings` | More than 5 headings, or `groups` isn't a list. |
+| `items` | More than 16 items in the set, or `items` isn't a list. |
+| `item` | Not an item the standard shop sells. |
+| `empty` | `itemsets.setDefault` for a slot without a set. |
+| `store` | The server couldn't read or write its database. `sets` may be empty then although the player has some: keep what the class had, and ask again later. |
+
+`itemsets.get` has no answer when the database can't be read. An account full of long names in another script comes in three answers of together about 280 KiB, which is more than `ServerChannel` takes between two of its checks (below), so a class asks for at most two answers a second.
+
 `guided.state` is the first event of the greeting, so a class that has `region.state` without it knows that the server has no `guided` area: an older server, or one started with `--ftue-required`, where the original's first-time screen decides and `guided.set` is refused without an answer. The server reads the player's choice when it makes the practice game, and decides the game's first-time flag itself, whatever the client sends. The channel and the game's own connection are separate, so a class holds the click that starts a practice game until `guided.state` has answered its `guided.set`.
 
 A connection is ended for a malformed line, a line over the limit, a player's calls going over 10 a second (bursts of 20, counted over all that player's connections and across reconnects), no hello within 10 s, a name in the hello over 64 bytes, or not reading its events (64 queued). A player may hold up to 8 connections at once, so classes in different movies don't have to share one; every connection gets the player's events.
 
 The other way, `ServerChannel` ends the channel until its next `open()` for a line over 64 KiB, nesting deeper than 32 levels, a `/` outside a string (the game's JSON library skips comments, which could hide nesting), more than 200 lines or 256 KiB between two of its once-a-second checks, or a `refused`. A feature has to stay under those: one event of a few KB is fine, a stream of them isn't.
 
+### The lobby's new players
+
+With `--new-player-games` above 0, a custom game's lobby shows who is new, and the others on the two teams agree to the new-player rule before the match starts. The calls and the state belong to the `lobby` area (`server/internal/blaze/newplayers.go`):
+
+| Direction | Line | What it does |
+|---|---|---|
+| Client → server | `{"call":"lobby.enter","args":{"newPlayers":1}}` | The class has the prompt. Without `newPlayers` its player is never asked and holds up no start. |
+| Client → server | `{"call":"lobby.setNewVisible","args":{"visible":false}}` | A new player hides or shows the own mark in this lobby. Refused for anyone else, during a draft and after the start. |
+| Client → server | `{"call":"lobby.agreeNew"}` | The player agrees, for the whole lobby. Refused for someone who isn't asked, during a draft and after the start. |
+| Server → client | `lobby.state` with `"new":true` at a player | A new player on a team whose mark is visible. |
+| Server → client | `lobby.state` with `"newPlayers":{"ask":["fern"]}` | The receiver still has to agree; `ask` holds the visible new players' names. Never while a draft or a vote runs. |
+| Server → client | `lobby.state` with `"newPlayers":{"own":{"visible":true}}` | The receiver is new. |
+| Server → client | `{"event":"lobby.left","data":{}}` | The receiver's place in a lobby ended before the start (left, kicked, the lobby closed). The class forgets the names it keeps for the match's scoreboard. |
+
+What doesn't apply is left out, and with the setting at 0 all of it is. While a player is asked, `lobby.setReady` with `true` is refused, and so is the admin's start. A player whose class hasn't entered yet, or whose channel is down at that moment, holds up no start; the match's record says so. After a cancelled draft the asking goes on. A refused call gets no answer: the last `lobby.state` still holds.
+
 ## Who a connection belongs to
 
 - **Through the tunnel** (every player's path), the tunnel session says it. One Start-Client has one session and one login, and the server takes the player from the Blaze connection in the same session. The `name` in the hello is ignored, so a client can't speak for someone else. (A session with several logins exists only in the test lanes, with two clients behind one tunnel. There the name picks among that session's logins, and only those.)
 - **Directly** (`tunnel = off`, the developers' path), the name must be logged in without the tunnel from the same address, every loopback address counting as one. This path has no encryption or real identity to build on: its Blaze connection carries logins in plain text too.
 
-A connection ends when the login it came by ends, also while the same player has another login elsewhere (`uichannel.Recheck`). A player whose channel is gone counts as a client without our classes, so a lost connection can't block a lobby.
+A connection ends when the login it came by ends, also while the same player has another login elsewhere (`uichannel.Recheck`). A player whose channel is gone counts as a client without our classes, so a lost connection can't block a lobby. A player who opens another menu page keeps the channel, and so still counts in the lobby: the client takes the lobby's screen down at every page, and the class closes the channel only when the whole main menu goes, before a match.
 
 ## Security
 

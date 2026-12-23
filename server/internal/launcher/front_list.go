@@ -252,21 +252,7 @@ func (f *Front) ServerList() []byte {
 	return []byte(sb.String())
 }
 
-// PauseList stops the writes of the server list (refreshLoop's and a login's) until the function it returns, which
-// writes the list into the same copy again: the map editor's Test sets the player copy up again meanwhile. A write
-// that runs is waited for.
-func (f *Front) PauseList() (resume func() error) {
-	f.listMu.Lock()
-	copy := f.listCopy
-	f.listCopy = ""
-	f.listMu.Unlock()
-	f.writeMu.Lock()
-	f.lastList = nil // the setup may have written the archive anew: the next text is written whatever it is
-	f.writeMu.Unlock()
-	return func() error { return f.WriteServerList(copy) }
-}
-
-// EndSession closes the current tunnel session when it is to the server tag, before that server stops (the map
+// EndSession closes the current tunnel session when it is to the server tag, before that server stops (an
 // editor's Test restarts This PC's server): a session to a stopped server keeps connecting again and would carry the
 // next game's QoS probes and HTTP requests, which the front answers itself while it has no session (the game then
 // had no QoS result and its game join failed with ERR_SYSTEM). False when none was to tag.
@@ -281,13 +267,23 @@ func (f *Front) EndSession(tag string) bool {
 	}
 	f.cur = nil
 	f.mu.Unlock()
-	f.logf("session to %s (%s) closed: its server stops (the map editor's Test)", s.b.Tag, s.b.Gateway())
+	f.logf("session to %s (%s) closed: its server stops (a test), or the launcher rests", s.b.Tag, s.b.Gateway())
 	s.c.Close()
 	s.cancelAwayConnects()
 	return true
 }
 
-// SetMaps replaces the maps folder's create-dialog entries (Maps) after the folder changed (the map editor's Test).
+// RestSession closes the current tunnel session, whichever server it is to (the launcher sits in the tray after a game).
+func (f *Front) RestSession() {
+	f.mu.Lock()
+	s := f.cur
+	f.mu.Unlock()
+	if s != nil {
+		f.EndSession(s.b.Tag)
+	}
+}
+
+// SetMaps replaces the maps folder's create-dialog entries (Maps) after the folder changed (at Play).
 func (f *Front) SetMaps(maps []moviepatch.Map) {
 	f.listMu.Lock()
 	f.Maps = maps

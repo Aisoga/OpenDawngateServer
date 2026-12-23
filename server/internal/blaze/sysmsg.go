@@ -255,6 +255,8 @@ type systemMessages struct {
 	modNotes   map[*Conn][]rulesNote // MOD4: the mod's lines (ModNoteID's records), as rulesNotes
 	// pauseNotes is each connection's ring of pause records (PAUSE1, pause.go sendPauseLine)
 	pauseNotes map[*Conn]*pauseRing
+	// waypointNotes is each connection's ring of Waypoints records (M47, waypointnotes.go sendWaypointNotes)
+	waypointNotes map[*Conn]*waypointRing
 	// notices counts the admins' notices sent, noticeAt is when the last went out (SYSCHAT, notice.go SendNotice)
 	notices  int64
 	noticeAt time.Time

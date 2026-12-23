@@ -9,15 +9,25 @@
 // The state lives on the server (server/internal/blaze/ready.go), and this class only shows it. It talks to the server
 // over the UI channel (opendawngate.ServerChannel): the lobby's entry and the button are calls, and every change comes
 // back as the whole lobby in one event, which is simply drawn:
-//     lobby.enter, lobby.setReady {ready}                  -> the server
-//     lobby.state {players: [{name, ready?, rating?}], rules?,
+//     lobby.enter {newPlayers: 1}, lobby.setReady {ready}  -> the server
+//     lobby.state {players: [{name, ready?, rating?, new?}], rules?, newPlayers?,
 //                  region: {id, name, want?, wantName?, got?, why?}},
-//     lobby.startRefused {findings?}, lobby.rulesCatalog   <- the server
+//     lobby.startRefused {findings?}, lobby.rulesCatalog, lobby.left   <- the server
 // The match rules (the state's rules, the catalog, the admin's lobby.setRules) are RulesPanel's, which this class draws
 // on its overlay and whose findings hold START as an unready player does. A draft (the rules' pick "draft": the
 // server's draft.state, the calls draft.ban and draft.pick; a vote, the picks "army" and "clone": draft.vote and
 // draft.lock) is DraftBoard's, drawn on the same overlay above the rest; while it runs the guest's READY button stays
 // away.
+//
+// New players (newplayers.go) are NewPlayers': the sprout behind a new player's name, the own check box and the prompt
+// with the new-player rule. While the server asks this player to agree, a guest's READY opens the prompt and says ready
+// after it, and the host has the button "new-player rule" at START's place until the agreement. NewBoard keeps the names
+// for the match's scoreboard after the lobby has closed.
+//
+// The client takes the lobby's screen down when the player opens another menu page, though the player is still in the
+// lobby. What this class draws goes with it, but the connection stays until the menus go, which is before a match
+// begins: lobby.state then still counts for the scoreboard's names. At the screen's next show the entry is said again,
+// and the server answers with everything there is to draw.
 //
 //     region.state {regions: [{id, name}], home, selected}   <- the server, after every hello (the regions it has)
 //
@@ -53,6 +63,11 @@
 // "Rating <n>" after its wins, in the wins label's own format (EA's Label009: its font, size and grey), on the same
 // line; spectators' tiles have no wins row (EA's spectator layout), so no rating either.
 //
+// lobby.state's call ({can, wait_s, reach?}: only the creator's own state has it, and only on a server that offers it) is
+// the button "Call players" at the left of LEAVE GAME, under the spectators: a click is lobby.call, and the next
+// lobby.state says how long the next one has to wait, which the button counts down. lobby.state's coming, names of who is
+// on the way into the lobby, is a line above it that everyone sees. Without the two the lobby is as it was.
+//
 // Without the server's answer (no channel) the class shows and holds nothing.
 package {
     import flash.display.DisplayObject;
@@ -68,6 +83,7 @@ package {
     import flash.text.TextFormat;
     import flash.utils.Timer;
     import flash.utils.getDefinitionByName;
+    import flash.utils.getTimer;
 
     import opendawngate.ServerChannel;
 
@@ -78,6 +94,7 @@ package {
         // the texts (English: the game ships en-us only, and the class needs no locale line of its own)
         private static const BTN_READY:String = "ready";          // the button's own field draws small capitals
         private static const BTN_NOT_READY:String = "not ready";
+        private static const BTN_RULE:String = "new-player rule"; // the host's, at START's place until it agreed
         private static const MARK_READY:String = "READY";
         private static const MARK_NOT_READY:String = "NOT READY";
         private static const WAIT_TEXT:String = "Not all ready";
@@ -103,6 +120,19 @@ package {
         // lie further left; above START is the other team's Join button)
         private static const COUNT_WIDTH:int = 120;
         private static const COUNT_GAP:int = 10;
+        // "Call players": the button at LEAVE's height, in the spectators' column (from the window's edge to LEAVE)
+        private static const BTN_CALL:String = "call players";
+        private static const BTN_CALLED:String = "called: again in "; // + "8 min"
+        private static const CALL_PAD:int = 8;           // free on each side of it
+        private static const CALL_WIDTH:int = 230;       // START's own; less where the column is narrower
+        private static const CALL_FONT:int = 18;         // START's
+        private static const CALL_FONT_WAIT:int = 15;    // the wait's text is too wide for that; the line's too
+        private static const CALL_TICK_MS:int = 5000;    // how often the wait is looked at
+        private static const COMING_ONE:String = " is on the way";
+        private static const COMING_TWO:String = " are on the way";
+        private static const COMING_MANY:String = " players are on the way";
+        private static const COMING_LINE:int = 20;       // a line's height at the text's size
+        private static const COMING_GAP:int = 6;         // above the button
         private static const SETTLE_FRAMES:int = 12;
         private static const AVATAR_WAIT_MS:int = 3000; // an avatar that never loads doesn't keep a mark away for good
         private static const MAX_ASSERTS:int = 3;
@@ -117,6 +147,7 @@ package {
         private var settle:int = 0;
         private var waitTimer:Timer = null;
         private var channelOpened:Boolean = false;
+        private var entered:Boolean = false; // the lobby's entry was said, or the channel's hello will say it
 
         private var slots:Array = [];    // {t, s, name, owner, local}
         private var myName:String = "";
@@ -138,11 +169,20 @@ package {
         private var noticeTf:TextField = null;
         private var notice:Object = null;    // lobby.state's region: {name, wantName, why} as strings, or null
         private var regionCount:int = 0;     // region.state's regions: the server's (1 = the line stays away)
+        private var callBtn:Object = null;   // "Call players"
+        private var callState:Object = null; // lobby.state's call: {can: Boolean, reach: int}, or null
+        private var callFrom:int = 0;        // getTimer() from when on the next call is possible
+        private var callTimer:Timer = null;  // runs only while the button counts down
+        private var comingTf:TextField = null;
+        private var coming:Array = [];       // lobby.state's coming
         private var asserts:int = 0;
         private var said:Object = {};
         private var rules:RulesPanel = null; // the match rules' summary and the admin's editor (RulesPanel.as)
         private var draft:DraftBoard = null; // the draft's board (DraftBoard.as)
         private var sound:DraftSound = null; // the draft's music, turn sounds and team chat (DraftSound.as)
+        private var fresh:NewPlayers = null; // the new players' sprouts, check box and prompt (NewPlayers.as)
+        private var newBoard:NewBoard = null; // their sprouts on the match's scoreboard (NewBoard.as)
+        private var startAway:Boolean = false; // START is hidden under the host's "new-player rule"
 
         public function LobbyReady() {
             self = this;
@@ -152,6 +192,7 @@ package {
             rules.redraw = redraw;
             channel.on("hello", onChannelOpen);
             channel.on("lobby.state", onState);
+            channel.on("lobby.left", onLeft);
             channel.on("region.state", onRegionState);
             channel.on("lobby.startRefused", onStartRefused);
             channel.on("lobby.rulesCatalog", rules.setCatalog);
@@ -159,6 +200,8 @@ package {
             draft.redraw = redraw;
             sound = new DraftSound(say);
             channel.on("draft.state", onDraft);
+            fresh = new NewPlayers(channel, say);
+            newBoard = new NewBoard(this, onMenusGone);
             addEventListener(Event.ENTER_FRAME, onFirstFrame, false, 0, false);
         }
 
@@ -263,6 +306,8 @@ package {
             if (nb == null) {
                 nb = comp.nativeBridge;
             }
+            newBoard.rest();
+            entered = false;
             overlay = new Sprite();
             overlay.mouseEnabled = false;
             overlay.mouseChildren = true;
@@ -278,6 +323,12 @@ package {
             noticeTf.height = 24;
             noticeTf.visible = false;
             overlay.addChild(noticeTf);
+            comingTf = text(CALL_FONT_WAIT, SERVER_COLOR);
+            comingTf.defaultTextFormat = new TextFormat("$Body", CALL_FONT_WAIT, SERVER_COLOR, null, null, null, null, null, "center");
+            comingTf.wordWrap = true;
+            comingTf.multiline = true;
+            comingTf.visible = false;
+            overlay.addChild(comingTf);
             box.addChild(overlay);
             box.addEventListener(Event.REMOVED_FROM_STAGE, onBoxGone, false, 0, false);
             v.drawSignal.add(onDraw);
@@ -291,13 +342,19 @@ package {
             }
         }
 
-        // the lobby closed (left, or the match started): everything of ours goes, the state with it
+        // The lobby's screen went (left, another menu page opened, or the match started): everything of ours goes, the state
+        // with it. The connection stays while the menus do: the player may still be in the lobby, so its state goes on
+        // counting for the scoreboard, and the player for the ready check. NewBoard tells when a match takes the menus down.
         private function onHidden(v:Object):void {
             if (box == null) {
                 return;
             }
-            channel.close();
-            channelOpened = false;
+            try { // first: whatever fails below, the connection has to end before a match
+                newBoard.wait();
+            } catch (e1:Error) {
+                say("the wait: " + e1.message);
+                onMenusGone();
+            }
             removeEventListener(Event.ENTER_FRAME, onSettle);
             settle = 0;
             if (waitTimer != null) {
@@ -308,15 +365,25 @@ package {
             } catch (err:Error) {
             }
             box.removeEventListener(Event.REMOVED_FROM_STAGE, onBoxGone);
-            unhookCards();
+            part("the cards' end", unhookCards); // each on its own: one that fails keeps none of the others
             if (readyBtn != null) {
                 readyBtn.removeEventListener(MouseEvent.CLICK, onReadyClick);
                 readyBtn.removeEventListener(Event.ENTER_FRAME, onButtonFrame);
                 readyBtn.removeEventListener(Event.EXIT_FRAME, onButtonFrame);
             }
-            rules.detach();
-            draft.detach();
-            sound.detach();
+            if (callBtn != null) {
+                callBtn.removeEventListener(MouseEvent.CLICK, onCallClick);
+                callBtn.removeEventListener(Event.ENTER_FRAME, onCallFrame);
+                callBtn.removeEventListener(Event.EXIT_FRAME, onCallFrame);
+            }
+            if (callTimer != null) {
+                callTimer.stop();
+            }
+            part("the rules' end", rules.detach);
+            part("the draft's end", draft.detach);
+            part("the sound's end", sound.detach);
+            part("START's return", showStart);
+            part("the new players' end", fresh.detach);
             if (overlay.parent != null) {
                 overlay.parent.removeChild(overlay);
             }
@@ -326,6 +393,10 @@ package {
             countTf = null;
             noticeTf = null;
             notice = null;
+            callBtn = null;
+            callState = null;
+            comingTf = null;
+            coming = [];
             tiles = {};
             nb = null;
             slots = [];
@@ -334,6 +405,12 @@ package {
             held = false;
             waiting = false;
             cardsUp = false;
+        }
+
+        // the menus' movie went: no connection in a match
+        private function onMenusGone():void {
+            channel.close();
+            channelOpened = false;
         }
 
         // Not drawn here but from the next frame on: this runs inside the view's draw, whose end drops an invalidation made
@@ -368,9 +445,15 @@ package {
                 return;
             }
             roster();
-            if (myName != "" && !channelOpened) {
-                channelOpened = true; // once per lobby entry: it stays up (and reconnects) until the lobby closes
-                channel.open(myName);
+            if (myName != "" && !entered) { // once each time the lobby's screen shows
+                entered = true;
+                if (channelOpened && !enter()) { // open since the screen was there last, or since another lobby; or lost
+                    onMenusGone();
+                }
+                if (!channelOpened) {
+                    channelOpened = true; // it stays up (and reconnects) until the menus go
+                    channel.open(myName);
+                }
             }
             if (overlay.parent != box || box.getChildIndex(overlay) != box.numChildren - 1) {
                 box.addChild(overlay);
@@ -379,6 +462,9 @@ package {
             part("button", drawButton);
             part("tiles", drawTiles);
             part("start", drawStart);
+            part("new players", drawOwnSprout);
+            part("call", drawCall);
+            part("coming", drawComing);
             part("notice", drawNotice); // between the menu bar and the rules' summary: nothing of the others there
             part("draft", drawDraft); // before the rules: they go right below the board
             part("rules", drawRules);
@@ -621,32 +707,53 @@ package {
         // ---- the server ----
 
         private function onChannelOpen(data:Object):void {
-            channel.call("lobby.enter");
+            enter();
+        }
+
+        // takes part in the lobby; the server answers with its whole state
+        private function enter():Boolean {
+            return channel.call("lobby.enter", {newPlayers: 1});
         }
 
         // the draft's board as the server has it now (each turn, its end or cancel; a late entry's one)
         private function onDraft(data:Object):void {
+            if (box == null) {
+                return; // on another menu page: the board comes again with the next lobby.enter
+            }
             draft.setState(data);
             sound.setState(data);
-            if (box != null) {
-                redraw();
-            }
+            redraw();
         }
 
         private function onState(data:Object):void {
             var next:Object = {};
+            var newNames:Array = [];
             for each (var p:Object in data.players) {
                 next[String(p.name)] = p;
+                if (p["new"] === true) {
+                    newNames.push(String(p.name));
+                }
+            }
+            newBoard.setNames(newNames);
+            if (box == null) {
+                return; // on another menu page: the scoreboard's names alone; the rest comes with the next lobby.enter
             }
             players = next;
+            fresh.setState(data.newPlayers);
             var r:Object = data.region;
             notice = (r != null && typeof r == "object") ? {name: regionName(r.name), why: r.why != null ? String(r.why) : null,
                 wantName: r.want != null && r.want != r.id ? regionName(r.wantName) : null} : null;
+            setCall(data.call);
+            coming = data.coming is Array ? data.coming : [];
             rules.setState(data.rules); // none for a game without rules (a practice group's, no match host)
             rules.setMod(data.mod, data.modNote); // MOD7: the game's mod, or why it plays without it
-            if (box != null) {
-                redraw();
-            }
+            redraw();
+        }
+
+        // this player's place in a lobby ended before a match (left, kicked, the lobby closed): the names go. With the
+        // lobby's screen gone already or not: what is drawn goes with the screen.
+        private function onLeft(data:Object):void {
+            newBoard.setNames([]);
         }
 
         // a refused start: the server unlocked the roster (RosterLockedKey "0": the roster manager tells the view's
@@ -768,7 +875,7 @@ package {
             return t;
         }
 
-        private static function firstText(d:DisplayObject):TextField {
+        internal static function firstText(d:DisplayObject):TextField {
             if (d is TextField) {
                 return d as TextField;
             }
@@ -784,24 +891,49 @@ package {
             return null;
         }
 
-        // ---- the guest's READY button: START's own class at START's place ----
+        // ---- the guest's READY button, or the host's "new-player rule": START's own class at START's place ----
 
         private function wantButton():Boolean {
             return !isAdmin && myName != "" && (myTeam == 0 || myTeam == 1) && readyOf(myName) !== undefined &&
                 !draft.running;
         }
 
-        private function drawButton():void {
-            if (!wantButton()) {
-                if (readyBtn != null) {
-                    readyBtn.visible = false;
-                }
+        // the host has to agree to the new-player rule before START
+        private function wantRule():Boolean {
+            return isAdmin && myName != "" && (myTeam == 0 || myTeam == 1) && fresh.asked.length > 0 && !draft.running;
+        }
+
+        // the host's START again, once nothing of ours stands in its place
+        private function showStart():void {
+            if (!startAway) {
                 return;
+            }
+            startAway = false;
+            try {
+                view.startButton.visible = true;
+            } catch (err:Error) { // the view is going
+            }
+        }
+
+        private function drawButton():void {
+            var rule:Boolean = wantRule();
+            if (!rule) {
+                showStart();
+                if (!wantButton()) {
+                    if (readyBtn != null) {
+                        readyBtn.visible = false;
+                    }
+                    return;
+                }
             }
             var sb:DisplayObject = view.startButton as DisplayObject;
             if (sb == null) {
                 return;
             }
+            if (!cardsUp && rule) {
+                return;
+            }
+            startAway = rule;
             if (sb.visible) {
                 sb.visible = false; // EA's START (a guest's is never enabled) under ours
             }
@@ -842,7 +974,7 @@ package {
             if (readyBtn == null || !readyBtn.visible) {
                 return;
             }
-            var want:String = readyOf(myName) === true ? BTN_NOT_READY : BTN_READY;
+            var want:String = wantRule() ? BTN_RULE : readyOf(myName) === true ? BTN_NOT_READY : BTN_READY;
             var tf:TextField = firstText(readyBtn as DisplayObject);
             if (tf != null && tf.text != want) {
                 tf.text = want;
@@ -852,14 +984,180 @@ package {
         // The click just sets the ready state. It shows at once; the server's lobby.state then confirms it (or, had the
         // server refused, puts it back).
         private function onReadyClick(e:MouseEvent):void {
+            if (wantRule()) {
+                fresh.openPrompt(null);
+                return;
+            }
             if (!wantButton()) {
                 return;
             }
             var ready:Boolean = readyOf(myName) !== true;
+            if (ready && fresh.asked.length > 0) {
+                fresh.openPrompt(readyAfterAgreeing);
+                return;
+            }
             if (channel.call("lobby.setReady", {ready: ready})) {
                 players[myName].ready = ready;
                 redraw();
             }
+        }
+
+        // the prompt's "I agree" of a guest: the server hears it first, the ready state right after; lobby.state then shows it
+        private function readyAfterAgreeing():void {
+            if (box != null && wantButton()) {
+                channel.call("lobby.setReady", {ready: true});
+            }
+        }
+
+        // the new player's own check box; a host's is under the own column (a host who only watches has no such place, and
+        // no sprout to show)
+        private function drawOwnSprout():void {
+            var sb:DisplayObject = view.startButton as DisplayObject;
+            var on:Boolean = cardsUp && !draft.running && sb != null && (!isAdmin || myTeam == 0 || myTeam == 1);
+            fresh.drawOwn(overlay, on ? sb.getBounds(overlay) : null,
+                on && isAdmin ? view["box" + myTeam + "_0"] as DisplayObject : null, on);
+        }
+
+        // ---- the creator's "Call players", and who is on the way ----
+
+        private function setCall(c:Object):void {
+            if (c == null || typeof c != "object") {
+                callState = null;
+                return;
+            }
+            callState = {can: c.can === true, reach: int(c.reach)};
+            callFrom = getTimer() + Math.max(0, int(c.wait_s)) * 1000;
+        }
+
+        // the milliseconds until the next call is possible
+        private function callWait():int {
+            return callState == null ? 0 : Math.max(0, callFrom - getTimer());
+        }
+
+        private function wantCall():Boolean {
+            return isAdmin && callState != null && cardsUp && !draft.running;
+        }
+
+        private function canCall():Boolean {
+            return callState.can && callWait() == 0;
+        }
+
+        // the column between the window's edge and LEAVE GAME, at LEAVE's height; null while LEAVE isn't laid out
+        private function callPlace():Rectangle {
+            var lb:DisplayObject = view.cancelButton as DisplayObject;
+            var r:Rectangle = lb != null ? lb.getBounds(overlay) : null;
+            if (r == null || r.width <= 0 || r.x <= 2 * CALL_PAD) {
+                return null;
+            }
+            return new Rectangle(CALL_PAD, r.y, r.x - 2 * CALL_PAD, r.height);
+        }
+
+        private function drawCall():void {
+            var place:Rectangle = wantCall() ? callPlace() : null;
+            if (place == null) {
+                if (callBtn != null) {
+                    callBtn.visible = false;
+                }
+                if (callTimer != null) {
+                    callTimer.stop();
+                }
+                return;
+            }
+            if (callBtn == null) {
+                var cls:Class = Object(view.startButton).constructor as Class;
+                callBtn = new cls();
+                overlay.addChild(callBtn as DisplayObject);
+                callBtn.addEventListener(MouseEvent.CLICK, onCallClick, false, 0, false);
+                callBtn.addEventListener(Event.ENTER_FRAME, onCallFrame, false, 0, false); // its text, as the READY button's
+                callBtn.addEventListener(Event.EXIT_FRAME, onCallFrame, false, 0, false);
+            }
+            callBtn.visible = true;
+            var w:Number = Math.min(CALL_WIDTH, place.width);
+            callBtn.x = Math.round(place.x + (place.width - w) / 2);
+            callBtn.y = place.y;
+            try {
+                callBtn.setSize(w, place.height);
+            } catch (err:Error) {
+                callBtn.width = w;
+                callBtn.height = place.height;
+            }
+            if (Boolean(callBtn.enabled) != canCall()) {
+                callBtn.enabled = canCall();
+            }
+            if (callWait() > 0) {
+                if (callTimer == null) {
+                    callTimer = new Timer(CALL_TICK_MS);
+                    callTimer.addEventListener(TimerEvent.TIMER, onCallTick);
+                }
+                callTimer.start();
+            } else if (callTimer != null) {
+                callTimer.stop();
+            }
+            callLabel();
+        }
+
+        private function onCallTick(e:TimerEvent):void {
+            if (box != null) {
+                part("call", drawCall);
+            }
+        }
+
+        private function onCallFrame(e:Event):void {
+            callLabel();
+        }
+
+        private function callLabel():void {
+            if (callBtn == null || !callBtn.visible || callState == null) {
+                return;
+            }
+            var want:String = BTN_CALL;
+            if (callWait() > 0) {
+                want = BTN_CALLED + Math.ceil(callWait() / 60000) + " min";
+            } else if (callState.reach > 0) {
+                want += " (" + callState.reach + ")";
+            }
+            var tf:TextField = firstText(callBtn as DisplayObject);
+            if (tf == null || tf.text == want) {
+                return;
+            }
+            tf.wordWrap = false;
+            tf.text = want;
+            var f:TextFormat = tf.getTextFormat();
+            f.size = callWait() > 0 ? CALL_FONT_WAIT : CALL_FONT;
+            tf.setTextFormat(f);
+        }
+
+        // The click sends the call. The button is grey until the server's lobby.state says how it is now.
+        private function onCallClick(e:MouseEvent):void {
+            if (!wantCall() || !canCall()) {
+                return;
+            }
+            if (channel.call("lobby.call")) {
+                callState.can = false;
+                redraw();
+            }
+        }
+
+        private function drawComing():void {
+            var place:Rectangle = coming.length > 0 && cardsUp && !draft.running ? callPlace() : null;
+            comingTf.visible = place != null;
+            if (place == null) {
+                return;
+            }
+            comingTf.x = place.x;
+            comingTf.width = place.width;
+            comingTf.height = 2 * COMING_LINE + 8;
+            var s:String = coming.length + COMING_MANY;
+            if (coming.length == 1) {
+                s = String(coming[0]) + COMING_ONE;
+            } else if (coming.length == 2) {
+                s = String(coming[0]) + " and " + String(coming[1]) + COMING_TWO;
+            }
+            comingTf.text = s;
+            if (comingTf.numLines > 2) { // two long names in a narrow window
+                comingTf.text = coming.length + COMING_MANY;
+            }
+            comingTf.y = place.y - COMING_GAP - Math.min(2, comingTf.numLines) * COMING_LINE - 4;
         }
 
         // ---- the tiles: a check box and READY / NOT READY on each counted tile, the rating after the wins ----
@@ -900,6 +1198,7 @@ package {
                     var cell:DisplayObject = view["box" + key] as DisplayObject;
                     var card:Object = cell != null ? cardIn(cell) : null;
                     if (card == null) {
+                        fresh.clear(key);
                         continue;
                     }
                     var name:String = String(card.playerViewData.playerName);
@@ -909,6 +1208,11 @@ package {
                         drawTile(tile(key), cell, state === true);
                     }
                     var p:Object = players[name];
+                    if (p != null && p["new"] === true) {
+                        fresh.mark(key, overlay, card, cell);
+                    } else {
+                        fresh.clear(key);
+                    }
                     if (p != null && int(p.rating) > 0 && drawRating(tile(key), cell, String(int(p.rating)))) {
                         rated[key] = true;
                     }
@@ -1049,7 +1353,8 @@ package {
             var refused:Boolean = rules.blocked; // the rules' findings (RulesPanel says why)
             var drafting:Boolean = draft.running; // the server refuses a START while it runs anyway
             var showWait:Boolean = waiting && n < c.length;
-            countTf.visible = cardsUp && (c.length > 0 || refused || drafting) && sb != null && sb.visible;
+            countTf.visible = cardsUp && (c.length > 0 || refused || drafting) && sb != null &&
+                (sb.visible || startAway);
             if (countTf.visible) {
                 var want:String = drafting ? (draft.voting ? VOTE_TEXT : DRAFT_TEXT) : (refused ? RULES_TEXT :
                     (showWait ? WAIT_TEXT : n + "/" + c.length + " ready"));

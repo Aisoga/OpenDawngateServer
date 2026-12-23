@@ -3,7 +3,6 @@ package launcher
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,6 +100,7 @@ type firstConfig struct {
 	addr      string // the page's address (--launcher-addr)
 	urlFile   string // the test hook's file for the page's address
 	window    bool   // open the window (false: --non-interactive, a test client drives the page)
+	hidden    bool   // --tray: no window until there is something to ask or to say (launchertray.go)
 	profile   string // Edge's profile folder
 	quit      <-chan os.Signal
 	// blocked: this start can't go on (another client runs already): the page says so and Start-Client ends
@@ -164,7 +164,10 @@ type firstPhase struct {
 	c    firstConfig
 	page *launcherPage
 	stop func()
-	win  *appWindow
+
+	winMu  sync.Mutex
+	win    *appWindow    // window(); --tray's comes later, or not at all
+	closed chan struct{} // closed when it closed
 
 	mu       sync.Mutex
 	state    string
@@ -192,6 +195,28 @@ type firstPhase struct {
 
 func (f *firstPhase) logf(format string, a ...any) {
 	fmt.Fprintf(f.c.o.Out, "  launcher "+format+"\n", a...)
+}
+
+// openWindow opens the page's window unless one is open already, or this start has none.
+func (f *firstPhase) openWindow() *appWindow {
+	f.winMu.Lock()
+	defer f.winMu.Unlock()
+	if f.win == nil && f.c.window {
+		w := launcherOpenWindow(f.c.o.Out, f.page.URL(), f.c.profile)
+		f.win = w
+		go func() {
+			<-w.Closed()
+			close(f.closed)
+		}()
+	}
+	return f.win
+}
+
+// window is the page's window (nil: none now).
+func (f *firstPhase) window() *appWindow {
+	f.winMu.Lock()
+	defer f.winMu.Unlock()
+	return f.win
 }
 
 // showSource is a source as the page shows it: its address without credentials, query or fragment, cleaned.
@@ -243,7 +268,7 @@ type offeredUpdate struct {
 func launcherFirstStart(c firstConfig) firstResult {
 	f := &firstPhase{c: c, state: firstLoading, message: textStarting, folder: c.root,
 		steps:  [3]int{stepNotBegun, stepNotBegun, stepNotBegun},
-		decide: make(chan firstDecision, 1), answer: make(chan bool, 1), quit: make(chan struct{})}
+		decide: make(chan firstDecision, 1), answer: make(chan bool, 1), quit: make(chan struct{}), closed: make(chan struct{})}
 	f.sources = append([]string(nil), c.sources.list...)
 	if c.window {
 		f.profile = c.profile
@@ -265,12 +290,13 @@ func launcherFirstStart(c firstConfig) firstResult {
 			f.logf("test hook: the page's address is in %s (--%s)", c.urlFile, LauncherURLFlag)
 		}
 	}
-	var closed <-chan struct{}
-	if c.window {
-		f.win = launcherOpenWindow(c.o.Out, page.URL(), c.profile)
-		closed = f.win.Closed()
-	} else {
+	switch {
+	case !c.window:
 		f.logf("no window (--non-interactive): the page waits for its calls")
+	case c.hidden:
+		f.logf("no window yet (--%s): the tray icon follows", TrayFlag)
+	default:
+		f.openWindow()
 	}
 	end := func(why string) firstResult {
 		f.Quit(why)
@@ -285,7 +311,7 @@ func launcherFirstStart(c firstConfig) firstResult {
 			return "", true
 		case <-f.quit:
 			return f.QuitReason(), false
-		case <-closed:
+		case <-f.closed:
 			return "the window was closed", false
 		case <-c.quit:
 			return "Ctrl+C or the console closed", false
@@ -319,6 +345,7 @@ func launcherFirstStart(c firstConfig) firstResult {
 		f.setState(firstLoading, textGettingReady)
 		return firstResult{early: f}
 	}
+	f.openWindow() // --tray: there is something to ask
 	f.mu.Lock()
 	if len(gaps) > 0 {
 		f.repair = repairLine(c.root, gaps)
@@ -371,9 +398,9 @@ func launcherFirstStart(c firstConfig) firstResult {
 				f.setState(firstRestarting, "Start-Client "+f.update.Tag+" starts: this window closes and the new one opens")
 				time.Sleep(firstRestartPause) // the page sees it (it polls twice a second) and closes its window
 				stop()
-				if closed != nil {
+				if f.window() != nil {
 					select {
-					case <-closed:
+					case <-f.closed:
 					case <-time.After(5 * time.Second):
 					}
 				}
@@ -921,10 +948,7 @@ func (f *firstPhase) closeDialog() {
 }
 
 func (f *firstPhase) owner() uintptr {
-	if f.win == nil {
-		return 0
-	}
-	return f.win.windowHandle()
+	return f.window().windowHandle()
 }
 
 // Update answers the page's update offer (POST /api/update {now}).
@@ -962,9 +986,11 @@ func (f *firstPhase) QuitReason() string {
 // Focus brings the window forward (a second Start-Client's start).
 func (f *firstPhase) Focus() {
 	f.logf("a second start: the window brought forward")
-	if f.win != nil {
-		f.win.Focus()
+	if w := f.window(); w != nil {
+		w.Focus()
+		return
 	}
+	go f.openWindow() // --tray: the player started it again to see it
 }
 
 // handOver gives the page to the launcher's main state: the same address, token and window; the first start's page
@@ -984,14 +1010,14 @@ func (f *firstPhase) fatal(text string) {
 		f.state, f.message, f.errText = firstFailed, "", capText(cleanLine(text), 1200)
 	}
 	f.mu.Unlock()
-	if f.win != nil {
+	if w := f.openWindow(); w != nil {
 		select {
 		case <-f.quit:
-		case <-f.win.Closed():
+		case <-w.Closed():
 		case <-f.c.quit:
 		case <-time.After(30 * time.Minute):
 		}
-		f.win.Close()
+		w.Close()
 	}
 	f.stop()
 }
@@ -1004,9 +1030,9 @@ func (f *firstPhase) gone() bool {
 		return true
 	default:
 	}
-	if f.win != nil {
+	if w := f.window(); w != nil {
 		select {
-		case <-f.win.Closed():
+		case <-w.Closed():
 			return true
 		default:
 		}
@@ -1021,8 +1047,8 @@ func (f *firstPhase) leave() string {
 		why = "the window was closed"
 	}
 	f.Quit(why)
-	if f.win != nil {
-		f.win.Close()
+	if w := f.window(); w != nil {
+		w.Close()
 	}
 	f.stop()
 	return why
@@ -1038,8 +1064,7 @@ func (p *launcherPage) serveFirst(w http.ResponseWriter, r *http.Request) bool {
 		if !firstCalls[path] {
 			return false
 		}
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get(launcherTokenHeader)), []byte(p.token)) != 1 {
-			p.refuse(w, r, http.StatusForbidden, "no token")
+		if !p.hasToken(w, r) {
 			return true
 		}
 		launcherReply(w, http.StatusConflict, map[string]any{"ok": false, "error": "The game is set up already."})
@@ -1051,15 +1076,18 @@ func (p *launcherPage) serveFirst(w http.ResponseWriter, r *http.Request) bool {
 			p.refuse(w, r, http.StatusMethodNotAllowed, "POST with a JSON body")
 			return true
 		}
+		a := map[string]any{"ok": true, "launcher": launcherMarker}
+		if focusExtension(r) != "" {
+			a["refused"] = "The launcher isn't ready yet: open it in the launcher's window in a moment."
+		}
 		f.Focus()
-		launcherReply(w, http.StatusOK, map[string]any{"ok": true, "launcher": launcherMarker})
+		launcherReply(w, http.StatusOK, a)
 		return true
 	}
 	if !strings.HasPrefix(path, "/api/") {
 		return false
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get(launcherTokenHeader)), []byte(p.token)) != 1 {
-		p.refuse(w, r, http.StatusForbidden, "no token")
+	if !p.hasToken(w, r) {
 		return true
 	}
 	if path == "/api/state" {
@@ -1131,7 +1159,7 @@ func (p *launcherPage) serveFirst(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // launcherPageWanted says before the update's question whether this start runs the launcher (launcherSetting, and the
-// settings that turn it off: the editor, --check, --setup-only, picker = off, tunnel = off, also a Start-Server.ini's),
+// settings that turn it off: --check, --setup-only, picker = off, tunnel = off, also a Start-Server.ini's),
 // so the offer goes onto the page instead of the console.
 func launcherPageWanted(flag string, ccfg, scfg Config, nonInteractive, other bool, pickerFlag, tunnelFlag string) bool {
 	if on, err := launcherSetting(flag, ccfg, nonInteractive); err != nil || !on || other {

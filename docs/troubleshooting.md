@@ -4,8 +4,10 @@
 - [Logging in](#logging-in)
 - [Starting a match](#starting-a-match)
 - [During a match](#during-a-match)
+- [The tray icon and notifications](#the-tray-icon-and-notifications)
 - [Playing over a network](#playing-over-a-network)
 - [Making maps](#making-maps)
+- [Making mods](#making-mods)
 - [Custom skins](#custom-skins)
 - [Mods](#mods)
 - [Reporting a problem](#reporting-a-problem)
@@ -208,6 +210,26 @@ In a match the game ignores it. Leave the match from the gear menu above the min
 **Messages in the game's log**
 `%APPDATA%\DawngateData1\Application.log` contains many asserts. Most are harmless and come from the game itself, for example `GameSimulator.cpp` 7412 in every match.
 
+## The tray icon and notifications
+
+**The icon isn't there**
+Windows hides new icons behind the small arrow beside the clock. Drag it out, or switch it on in Windows' taskbar settings. Under Wine, and when the launcher's page runs in a browser, there is no icon: the launcher's window then stays open during a game, and its X ends the launcher.
+
+**No notification comes**
+- Look at the icon: a small crossed-out loudspeaker on it means that no notification is shown. A click on the icon turns them on again.
+- Open the launcher's settings (the gear). Check that the kind and the server are on: calls for players and the PvP queue are off until you switch them on. The server's line there says what is wrong with it: for example that you are not logged in with *Stay logged in on this PC*, that the server has no calls for players, or that it runs another release and you need the update.
+- Windows holds notifications back while *Focus assist* or *Do not disturb* is on, which it switches on by itself during a full-screen game. Its settings also have a switch for each program.
+- You get no notification for a map or a mod you switched off, more often than every 5 minutes, or while the game is in front. In the game's menu, look at the *Matchmaking* chat room instead.
+
+**A click on the icon doesn't open the launcher**
+One click turns the notifications off or on. A double click opens the launcher, and so does *Open OpenDawngate* in the menu of a right-click.
+
+**"... looks for players" but I couldn't join**
+The lobby filled up, started or closed before you were there. The launcher or the game's chat says which.
+
+**The launcher is still there after I closed it**
+It waits in the tray. **Quit** in the icon's menu ends it; what the X does is in the launcher's settings.
+
 ## Playing over a network
 
 **Other PCs can't reach your server**
@@ -226,31 +248,230 @@ Forward TCP and UDP 42128 and TCP 443 to the server PC, and check that `address`
 
 ## Making maps
 
-**"The map editor isn't here: the folder ... is missing"**
-The editor's zip isn't unpacked, or not beside `Start-Client.exe`. Unpack `Dawngate-Map-Editor-<version>.zip` into the folder with `Start-Client.exe`, so that the folder `editor` and `Map Editor.cmd` are next to it, and start `Map Editor.cmd` again. See [Making maps](playing.md#making-maps).
+The map editor is an extra that you install yourself: [Making maps](playing.md#making-maps).
 
-**"The map editor can't serve 127.0.0.1:17890"**
-Another program uses the editor's port, most often a map editor that is already running: look for its console window and use that one, or close it. If another program needs the port, start the editor on another one from a console in the release folder: `Start-Client.exe --editor --editor-addr 127.0.0.1:<another port>`, then open `http://127.0.0.1:<that port>/`.
+**The launcher doesn't show *Map editor***
+- Look into the folder with `Start-Client.exe`. There has to be a folder `map-editor`, and `editor.json` has to be directly in it. If it is in a folder named after the zip (`OpenDawngateMapEditor-<version>\map-editor`, what Windows' *Extract All…* suggests) or in `map-editor\map-editor`, the zip was unpacked one folder too deep: move the inner `map-editor` out, beside `Start-Client.exe`.
+- If a file is missing, delete the folder and unpack the zip again. To see which file it is, start `Start-Client.exe` from a console: a line there says *the map editor isn't shown: …* and names it.
+- The entry is in the launcher only. With `launcher = off`, `picker = off` or `tunnel = off` in `Start-Client.ini` there is no launcher, so there is no entry. `Start-Client.exe --editor` (and an earlier editor's `Map Editor.cmd`) then says *--editor opens the map editor from the launcher, and this start shows no launcher*: set the three back to `on`, `auto` and `auto`, and start it again.
 
-**The editor's page says it is made for another version**
-The console shows a WARNING, and the page names both versions: *the map editor's page (version ...) is made for editor interface ..., but this program (release ...) has interface ...*. The editor's zip doesn't fit your release. Get the editor's zip made for your release (or update both: the release with `Start-Client.exe`'s update, the editor from the *Releases* page of [the map editor's repository](https://github.com/Aisoga/OpenDawngateMapEditor)) and unpack it over the old one.
+**"Too old for this launcher: get the new version"**
+The entry is grey: your editor is older than your release. An editor up to 0.3, in the folder `editor` with a `Map Editor.cmd`, is too old in any case. Get the newest zip from the *Releases* page of [the map editor's repository](https://github.com/Aisoga/OpenDawngateMapEditor) and unpack it beside `Start-Client.exe`. You can then delete the old folder `editor` and `Map Editor.cmd`. Your maps are in the folder `maps` and stay.
 
-**"This folder's Start-Server.exe ... is running, so This PC is that server"**
-While `Start-Server.exe` runs in the same folder, This PC is that server, and the editor can't make it host your map, so the editor doesn't start (and *Test* refuses if it started meanwhile). Stop `Start-Server.exe` and start `Map Editor.cmd` again. Or, to play your map on that server, name it in its `Start-Server.ini` (`map = CM_<name>`) and start it again.
+**"Made for a newer launcher: update the launcher"**
+The entry is grey: your editor is newer than your release. Start `Start-Client.exe` again and click **Update now**.
 
-**"The map editor plays your map on This PC ... which needs the server picker"**
-Your `Start-Client.ini` sets a `server`, `picker = off` or `tunnel = off`. *Test* plays on This PC, which only the login screen's server list has: leave `server =` empty and set `picker = auto` and `tunnel = auto`.
+**"The map editor isn't here: unpack its zip beside Start-Client.exe …"**
+The folder `map-editor` was moved or deleted while the launcher was open. Unpack the zip again.
 
-**"a game from an earlier start still runs on this PC"**
-`Start-Client.exe` runs only one game at a time. Close that game, then press *Test* again.
+**Test doesn't start**
+
+| It says | What to do |
+|---|---|
+| *The map has an error: … Fix it and save, then press Test again.* | It names the first error. Map > Check lists them all |
+| *The map has no name that the game can use. …* | Give the map a name that begins with `CM_`, and save |
+| *The map couldn't be read. …* | Save the map again. If it stays, its `map.json` is damaged: put your backup in its place |
+| *The map couldn't be checked (…). Press Test again.* | Press **Test** again. If it stays, quit the launcher and start it again |
+| *Your map is being checked already. Wait a moment.* | Wait a few seconds |
+| *Log in to This PC in the launcher first, then press Test.* | In the launcher, select **This PC** and log in. It needs only a player name |
+| *The game isn't set up yet. Start it once from the launcher, then press Test again.* | Click **Play** in the launcher once |
+| *A game is running. Quit it, then press Test again.*<br>*The launcher is starting a game. Quit that game, then press Test again.* | Quit the game |
+| *A game from an earlier start still runs on this PC. Close it, then press Test again.* | Close the game that is still open. If you don't see one, end `Dawngate.exe` in the Task Manager |
+| *A test is running already. Stop it first, or quit its game.* | The mod editor's test runs, or yours is still starting. Stop it, or quit its game |
+| *The last test is still ending. Try again in a moment.*<br>*The launcher is changing its server list. Try again in a moment.* | Wait a few seconds |
+| *The launcher is quitting.* | Close the editor and start `Start-Client.exe` again |
+| *This folder's Start-Server.exe is running (pid …), so This PC is that server, and a test can't change it. …* | Close `Start-Server.exe` for the test. Or, to play your map on that server, name it in its `Start-Server.ini` (`map = CM_<name>`) and start it again |
+| *Test starts the game from the launcher: open the map editor there.*<br>*Test needs the server on this PC, which this start of the launcher doesn't have.* | Close the editor, start `Start-Client.exe` without extra options, and open the editor from the launcher |
+
+**A test stops with "… didn't work. …"**
+The line names the step (*Building your map*, *Preparing the game* or *Starting the game*) and the reason. Do what it says, then press **Test** again. *The map couldn't be built into the game: …* names what the map lacks: fix it in the editor and save. *The map was saved again while the test got ready, so press Test again.* means just that. The other reasons are the mod editor's: [Test doesn't start](#test-doesnt-start).
+
+**"This map's ground wasn't exported yet. Export it first." or "This map wasn't built yet. Build it first."**
+The folder you want to see has nothing of this map yet. *The folder … didn't open: …* names the folder: open it in the Explorer yourself.
 
 **A map doesn't build**
-- In the editor, *Test Map* checks the saved map first: a map that fails the check doesn't start, View > Messages shows its first error and Map > Check lists them all, each with the place in the map it concerns. Fix them and *Save*. `editor\docs\making-maps.md` explains every rule and what to do about it.
-- Another package in the `maps` folder that can't be built doesn't stop a *Test*: it is left out of the game, with a line in View > Messages saying why.
+- In the editor, *Test Map* checks the saved map first: a map that fails the check doesn't start, the editor says its first error and Map > Check lists them all, each with the place in the map it concerns. Fix them and *Save*. `map-editor\docs\making-maps.md` explains every rule and what to do about it.
+- Another package in the `maps` folder that can't be built doesn't stop a *Test*: it is left out of the game, with a line *the test runs without the map …* in the newest `front-<time>.log` in `Dawngate-Data\logs` saying why.
 - When you play normally, `Start-Client.exe` leaves out a package that doesn't read or breaks a rule, with a line in its window saying why. A package that reads but whose build fails stops it with *The game copy is not ready* and the package's error: fix the map in the editor, or move its folder out of `maps`, and start `Start-Client.exe` again.
 
 **A map you got from a server opens read-only**
 It came through map delivery (it has a `delivered.txt`), and that server would replace your changes at your next login there. Use File > *Save as My Own Copy*, which makes a package of your own under a new name.
+
+## Making mods
+
+The mod editor is an extra that you install yourself: [Making mods](playing.md#making-mods).
+
+**The launcher doesn't show *Mod editor***
+- Look into the folder with `Start-Client.exe`. There has to be a folder `mod-editor`, and `editor.json` has to be directly in it. If it is in a folder named after the zip (`OpenDawngateModEditor-<version>\mod-editor`, what Windows' *Extract All…* suggests) or in `mod-editor\mod-editor`, the zip was unpacked one folder too deep: move the inner `mod-editor` out, beside `Start-Client.exe`.
+- If a file is missing, delete the folder and unpack the zip again. To see which file it is, start `Start-Client.exe` from a console: a line there says *the mod editor isn't shown: …* and names it.
+- The entry is in the launcher only. With `launcher = off` or `picker = off` in `Start-Client.ini` there is no launcher, so there is no entry. `Start-Client.exe --mod-editor` then says *--mod-editor opens the mod editor from the launcher, and this start shows no launcher*.
+- Your release may be older than the mod editor. Start `Start-Client.exe` again and click **Update now** when it offers a newer version.
+
+**"Too old for this launcher: get the new version"**
+The entry is grey: your editor is older than your release. Download the newest zip of the editor and put it in the old one's place ([Updating the mod editor](playing.md#updating-the-mod-editor)). Your mods stay.
+
+**"Made for a newer launcher: update the launcher"**
+The entry is grey: your editor is newer than your release. Start `Start-Client.exe` again and click **Update now**.
+
+**"The mod editor isn't here: unpack its zip beside Start-Client.exe …"**
+The folder `mod-editor` was moved or deleted while the launcher was open. Unpack the zip again.
+
+### The editor can't read the game
+
+**"The game isn't set up on this PC yet. Click Play in the launcher once …"**
+The editor takes all numbers and pictures from your own copy of the game, and that copy isn't there yet. Go back to the launcher, choose a server and click **Play** once.
+
+**"The editor can't read the game's files. Click Play in the launcher once: it repairs them."**
+Do that. If it comes back, close the launcher, start it again and click **Play** once more.
+
+**"The part of the launcher that reads the game's files didn't start. Close the mod editor and open it again."**
+If that doesn't help, quit the launcher too and start it again.
+
+**"The mod couldn't be checked. …", "The mod can't be checked right now." or "The game's files can't be read."**
+The rest of the line says why, for example *The check stopped unexpectedly. Try it again.* or *The check took too long and was stopped. Try it again.* Change any number, and the check runs again. Saving needs the check too; until it works, the editor keeps your work. *The editor couldn't work out this mod (…* means that the check stopped at something in this mod: undo your last changes, and [report it](#reporting-a-problem) with the mod.
+
+**"The launcher doesn't answer. …"**
+The launcher was closed or hangs. Your work is kept on this PC, also when the line says *so this may not be saved*. Close the editor's window, start the launcher again if it is gone, and open the editor there. It asks *Go on where you were?* when you open the mod.
+
+### A mod can't be opened or saved
+
+**A card says what is wrong instead of what the mod does**
+The editor can't read that mod's file. This happens when the file was written or changed by hand:
+
+- *Its mod.json is cut off or has a typing mistake near line …*, *Its mod.json has a mistake near line …* or *Its mod.json has a mistake.*: repair the file in a text editor, or take your backup.
+- *Its mod.json has a word … that this version doesn't know: …* or *It is made for another version of the mod format.*: the mod was made for a newer release, so update the launcher and the editor. In a file that was written by hand it can also be a typing mistake.
+- *Its mod.json is larger than 1 MB.*: a mod can't be that large.
+- *The folder … can't be a mod's: its name needs 2 to 24 small letters, digits or _.*: give the folder such a name. The same name has to stand at `id` in its `mod.json`.
+
+**"From a server: only to look at", or "This mod came from the server …, so it can only be looked at. Make your own copy to change it."**
+The mod belongs to a server you played on. Click **Make my own copy**.
+
+**"This mod came from …, and its files can't be read right now, so nothing was changed. …"**
+Another program has a file of the mod open. Close it and try again.
+
+**"This copy brings the same maps as "…", and a game can hold them only once …"**
+The mod you copied has maps of its own, and your copy has them too. To test the copy, move the other mod's folder out of `mods` first.
+
+**"The mod's file was changed" or "This mod was changed outside the editor since you opened it."**
+Something else changed the file while you had the mod open, for example a text editor. **Keep mine** saves what you see in the editor. **Take the file's** shows what is in the file; **Undo** brings yours back. When you had changed nothing, the editor takes the new file by itself and says *The mod's file was changed outside the editor. This is the new one.* A line that ends *… and can't be read, so nothing was saved.* means that the new file is damaged: repair it, or take your backup.
+
+**"The mod's folder is gone", "This mod isn't in the mods folder any more." or "The mod's folder or a file in it is gone. Go back to your mods and look again."**
+The folder was moved or deleted outside the editor. If you had changes that weren't saved, go to *Your mods*: under *Unsaved work of mods that are gone* click **Make the mod anew**.
+
+**"Windows didn't allow it: a file of the mod is open in another program or write-protected. …"**
+Close the program that has the mod's file open, then save again. If none has, look in the properties of the file `mod.json` whether *Read-only* is ticked.
+
+**"The mod's files couldn't be read or written. Look at the free space on the disk and try it again."**
+Most often the disk is full. Make some room, then save again.
+
+**"This mod's folder holds a link to another place. …"**
+The mod's folder has a link in it, not a real file. Put the file itself there.
+
+**"This mod's folder is too large: …"** or **"This mod is too large to save: …"**
+A mod holds at most 512 files and 64 MB, and its `mod.json` at most 1 MB. Take something out.
+
+**"Give the mod a name.", "The name is too long: at most 24 characters." or "The name holds a character that can't be shown."**
+Type another name.
+
+**"There is a mod in its place now, so it wasn't brought back. …"**
+You undid a deletion, but a new mod has taken the folder's name meanwhile. The deleted one is still in the folder that the line names. *This deleted mod isn't there any more.* means that somebody took it out of `Dawngate-Data\mod-editor\deleted`.
+
+**"The mod on the disk can't be read, so nothing was saved. …", "This mod can't be copied. …" or "This mod can't be played. …"**
+The mod's file was damaged outside the editor. The rest of the line says where: see *A card says what is wrong* above.
+
+**"The mod of this unsaved work is there: open it to go on." or "There is no unsaved work of this mod any more."**
+The first: the mod's folder is back. Open the mod; the editor offers you the unsaved work. The second: it was used or thrown away already, for example in another window.
+
+The launcher says the same on the mod's row, after *Your mod can't be read.*
+
+**"This can't be saved as a mod: …"**
+Something in this mod is not what the mod format allows; the line says what. Undo your last changes and save again.
+
+**"This mod can't be copied: no name is left for its folder."**
+You have very many copies of this mod. Delete some.
+
+**"This starting point can't be read. …" or "This starting point isn't there."**
+A file of the editor is missing or damaged. Unpack the editor's zip again.
+
+**"Something went wrong in the mod editor. Try it again." and other lines that aren't here**
+Close the editor and open it from the launcher again. The same goes for *The launcher refused that. Open the mod editor from the launcher again.*, *The editor's page sent something its backend doesn't understand.* and *The editor's page changed what it may not: …*. If it comes back, unpack the editor's zip again, then [report it](#reporting-a-problem).
+
+### A number is marked red
+
+The line below the number says what is wrong. There is often a button beside it that puts it right, and **Ctrl+Z** undoes that too. In the list on the left, a **!** shows the screens where something has to be fixed.
+
+| It says | What it means |
+|---|---|
+| *At most …*, *At least …*, *Health at level 1 is at most …*, *The level is at least …* | No number beyond this one is allowed |
+| *0 isn't possible here. …* | The game can't work with a 0 here. The line has the smallest number |
+| *With this factor the value is outside what a shaper can have.* | Choose a number nearer to 100% |
+| *Some shaper would have almost no Health at one of the levels. …* | Give everybody more Health at level 1 |
+| *With so much Health at level 1, some shapers lose Health when they level up. That is allowed.* | Only a warning. The mod works |
+| *Health is changed for all shapers. Change it under All shapers, or take the rule there away first.*<br>*Health is already changed for all shapers, so it can't have a value here too.* | Health has one place: *All shapers* or the single shapers |
+| *This number can't be changed. …*<br>*The game has 0 here for every shaper, so nobody knows what another number does. It can't be changed.* | Put the normal number back |
+| *This is changed twice for the same shaper. …*<br>*This number is set twice. …*, *These numbers are set twice. …* | Only one of the two can count. Take one out |
+| *This number isn't complete.*, *These numbers aren't complete.*, *This change isn't complete, or its number is far too large.*<br>*One of the mod's numbers is far too large.* | Only in a mod that was written by hand. Type the number again, or take it out |
+| *The game has no shaper of this name.*, *The game has no stat of this name that a mod can change.*<br>*The mod sets a single number the game doesn't have.*, *The mod sets numbers the game doesn't have. They do nothing.* | Only in a mod that was written by hand. Take it out |
+| *This is set to stay as in the normal game, which it does anyway.* | Only a remark. You can take it out |
+| *This one isn't filled in: it stays as in the normal game until you type.* | Your mod gives this ability other ranks. Type the numbers for them |
+| *Your mod has too many … (at most …).* | Take some of them out |
+| *“…” in the mod's folder doesn't belong to a mod. Take it out of the folder.* | A mod's folder holds only `mod.json`, the picture `card.png` and the folders `maps` and `skins`. Keep notes and drafts elsewhere |
+| *The mod's picture, card.png, has to be a PNG of 64 to 1024 pixels on each side and 512 KB at most.* | Save the picture again in this form, or take it out of the mod's folder |
+| *The mod's own map … has a mistake. Open it in the map editor.*<br>*The mod's own skin … has a mistake.* | The map or the skin itself has to be repaired. The mod editor doesn't change them |
+| *Something in the mod's file can't be read. You find it under Advanced.*<br>*The mod's file isn't one that this version of the editor can build.* | Update the launcher and the editor. In a file that was written by hand, look for a typing mistake |
+| *Players would get … points, but there are only … ranks to buy.*<br>*At level … players would get a point they can't spend: no rank is open yet.* | In *Level by level*, give fewer points, or give them later |
+| *… is built from it and costs only ….*, *It is built from …, which costs ….* | An item can't cost less than what it is built from. Change one of the two prices |
+| *This needs power levels, and they are off.* | Vim for takedowns counts in power levels. Switch them on with the button |
+| *This PC has none of these maps, so the mod can't be played here.* | Only a warning. A server that has the maps can play it. Under *Where it's played* you can allow a map that you have |
+| *The name needs 1 to 24 letters.* | Give the mod a name, at the top |
+
+### Test doesn't start
+
+While **Test** is grey, hold the mouse over it or click it: it says why.
+
+| It says | What to do |
+|---|---|
+| *Log in to This PC in the launcher first, then press Test.* | In the launcher, select **This PC** and log in. It needs only a player name |
+| *The game isn't set up yet. Start it once from the launcher, then press Test again.* | Click **Play** in the launcher once |
+| *A game is running. Quit it, then press Test again.*<br>*The launcher is starting a game. Quit that game, then press Test again.* | Quit the game |
+| *A game from an earlier start still runs on this PC. Close it, then press Test again.* | Close the game that is still open. If you don't see one, end `Dawngate.exe` in the Task Manager |
+| *A test is running already. Stop it first, or quit its game.* | Stop the test, or quit its game |
+| *The last test is still ending. Try again in a moment.*<br>*The launcher is changing its server list. Try again in a moment.* | Wait a few seconds |
+| *The launcher is quitting.* | Close the editor and start `Start-Client.exe` again |
+| *This folder's Start-Server is running (pid …), so This PC is that server, and a test can't change it. …* | Close `Start-Server.exe` for the test |
+| *Test starts the game from the launcher: open the mod editor there.*<br>*Test needs the server on this PC, which this start of the launcher doesn't have.* | Close the editor, start `Start-Client.exe` without extra options, and open the editor from the launcher |
+| *One thing has to be fixed before this can be played.*<br>*… things have to be fixed before this can be played.* | The editor shows you the first one. Fix it, then press **Test** again |
+| *This mod's match rules don't work on any map it names, so it can't be tested. Look at its match rules.* | Change the match rules, or allow another map under *Where it's played* |
+| *None of the maps this mod names is on this PC, so it can't be tested. Look at where it's played.* | Allow a map that you have |
+| *This mod can only be played on its own maps, and Test can't start those. Play it in a custom game instead.* | Play it in a custom game |
+| *Start at a level from 1 to 20.*<br>*Start with 0 to 20000 vim, without decimals.* | Type such a number |
+
+**A test stops with "… didn't work. …"**
+The line names the step (*Building your mod*, *Preparing the game* or *Starting the game*) and the reason. Do what it says, then press **Test** again. These need more than that:
+
+- *The folder of the last test can't be emptied: …*: a program still has a file of it open. Close that program. Restarting the PC helps too.
+- *The mod couldn't be copied for the test. Look at the free space on the disk.* or *Your results and loadouts on This PC couldn't be copied for the test: …*: make some room on the disk.
+- *The server of your last test hasn't ended yet. Wait a minute and try it again; …*: if waiting doesn't help, quit the launcher and start it again.
+- *Your mod has a mistake: …*, *The mod wasn't built into the game.* or *The game and the match host built the mod differently.*: open the mod in the editor and look for a **!** on the left. If there is none, quit the launcher, start it again and test once more; if it stays, [report it](#reporting-a-problem) with the mod.
+- *The mod clashes with one of your custom skins. Take that skin out of the skins folder for the test.*: move that skin's folder out of `skins`, and back after the test.
+- *This PC is this folder's Start-Server now, which can't play the test. Close it, then press Test again.*: `Start-Server.exe` was started meanwhile. Close it.
+
+**"The launcher doesn't answer. This goes on when it does."**
+Wait a moment. If the launcher is gone, click **Close** and start it again. The next **Play** puts everything back as it was.
+
+### Upload makes no zip
+
+**Upload** packs your mod into a file; it sends nothing by itself. While it is grey, hold the mouse over it: it says why.
+
+| It says | What to do |
+|---|---|
+| *Nothing is changed yet* | The mod plays like the normal game. Change something first |
+| *One thing has to be fixed before you can upload this.*<br>*… things have to be fixed before you can upload this.* | The editor shows you the first one. Fix it, then press **Upload** again |
+| *The map needs the picture …, but a server can't send it under this name: …* | Give the picture file a simple name, and write the same name in the map |
+| *This mod is too large for a server: …* | The line names what is too large. Make it smaller, or take it out |
+| *Left out, because a server doesn't send such files: …* | The zip is made and works. These files stay with you |
+| *The zip isn't there any more. Press Upload again.* | It was moved or deleted. Make it anew |
+| *Explorer couldn't be opened. The zip is in the folder ….* | Open that folder yourself |
 
 ## Custom skins
 

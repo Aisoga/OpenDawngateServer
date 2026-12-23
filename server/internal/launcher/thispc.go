@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,11 +14,13 @@ import (
 	"time"
 
 	"dawngate/server/internal/accounts"
+	"dawngate/server/internal/blaze"
 	"dawngate/server/internal/dgserver"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/archive"
 	"dawngate/server/internal/setup/hostcopy"
 	"dawngate/server/internal/setup/skinset"
+	"dawngate/server/internal/store"
 	"dawngate/server/internal/tunnel"
 )
 
@@ -97,21 +100,19 @@ type thisPC struct {
 	logf    func(format string, a ...any)      // the front's log (may be nil)
 	changed func()                             // the list should be written again (the front's wantList)
 	check   bool                               // write nothing (Start-Client --check)
-	// skipFailedMaps (the map editor) leaves a maps-folder package whose build fails out of the host copy instead of
-	// failing This PC (setup.Setup.SkipFailedMaps)
-	skipFailedMaps bool
 	// skinsDir and skins: the skins folder and the set the last setup built into the host copy (dgserver --skins)
 	skinsDir string
 	skins    skinset.Set
 
 	mu        sync.Mutex
-	testMap   string // the map editor's Test: the map every game of the next start hosts (SetMap)
-	state     string // "", thisPCSetup, thisPCStarting, thisPCRunning, thisPCFailed
-	pct       int    // the setup's progress (-1: none yet)
+	test      *serverTest // an editor's Test: what the next start plays (SetTest; nil: none)
+	state     string      // "", thisPCSetup, thisPCStarting, thisPCRunning, thisPCFailed
+	pct       int         // the setup's progress (-1: none yet)
 	failure   string
 	done      chan struct{} // closed when the current start has ended (running or failed)
 	stop      chan struct{} // closing it stops the server
 	exited    chan struct{} // closed when dgserver.Run has returned
+	leaving   chan struct{} // exited of a server that was told to stop and hasn't ended yet (nil: none)
 	lock      *setup.RunLockHandle
 	other     setup.RunLock // the folder's server in another program (otherHeld)
 	otherHeld bool
@@ -227,6 +228,139 @@ func (p *thisPC) pin(address, pinHex string) {
 	}
 }
 
+// serverTest is an editor's Test as This PC's server plays it (modtest.go).
+type serverTest struct {
+	id, title string
+	mods      string // the folder that holds only this mod, for the host copy, the server and the player copy ("": a map's test, isMap)
+	level     string // the map every game of the test is played on
+	data      string // where the server's copy of the data folder goes
+	player    string // the login name the test is played with
+	password  string // and its password as the launcher holds it ("": none, or a kept login)
+	stopped   func() bool
+	copied    bool   // data is there (thisPC.start)
+	version   string // the host copy's build of the mod or the map ("": not built yet)
+}
+
+// testServer is what a Test needs of This PC (*thisPC; the tests' fakes).
+type testServer interface {
+	SetTest(t *serverTest)
+	stopServer(why string) error
+	folderServer() (setup.RunLock, bool)
+	ensureTest(t *serverTest, wait time.Duration) (Bookmark, error)
+	status() (string, int)
+	whyFailed() string
+}
+
+// SetTest gives This PC's own server an editor's Test from its next start on (nil: none, as without a Test). The
+// caller stops the running server first, or after it.
+func (p *thisPC) SetTest(t *serverTest) {
+	p.mu.Lock()
+	p.test = t
+	p.mu.Unlock()
+}
+
+// testing is the Test that This PC plays now (nil: none, and for no This PC).
+func (p *thisPC) testing() *serverTest {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.test
+}
+
+// whyFailed is why the last start failed ("" when it didn't).
+func (p *thisPC) whyFailed() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.failure
+}
+
+// copyServerData copies the files of This PC's data folder that its server reads (accounts.db with its journal,
+// content.json, the lobby presets) for a Test, whose server then writes only the copy. The caller holds the folder's run
+// lock, so no server has the database open. The subfolders are the website's; the database's backups aren't read.
+var copyServerData = func(from, to string) error {
+	if err := os.RemoveAll(to); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(to, 0o755); err != nil {
+		return err
+	}
+	ents, err := os.ReadDir(from)
+	if errors.Is(err, os.ErrNotExist) { // no game was played on This PC yet
+		return nil
+	} else if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		name := e.Name()
+		if !e.Type().IsRegular() || strings.HasPrefix(name, store.FileName) && name != store.FileName && name != store.FileName+"-wal" {
+			continue
+		}
+		if err := copyPlainFile(filepath.Join(from, name), filepath.Join(to, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// guidedOffIn switches the Guided experience off for every account in a Test's copy of the data folder: whoever tries a
+// mod wants the normal game at once, no tip that pauses it and no softer bots. The Practice tab's box can still be ticked
+// in the test (blaze.SettingGuided, written into the copy too); the player's own setting is never touched. A new
+// player's account is made only when the game logs in (a server without passwords, or one with open sign-up), so the
+// player's is made here, by the login's own code and with what the game will log in with.
+func (p *thisPC) guidedOffIn(data, player, password string) error {
+	s, err := store.Open(filepath.Join(data, store.FileName))
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	policy := accounts.Policy{LocalTrust: p.localTrust}
+	if !p.localTrust {
+		if policy.Mode, err = accounts.ParseMode(p.signupMode()); err != nil {
+			policy.Mode = accounts.Closed // this folder's Start-Server runs: not a server of ours
+		}
+	}
+	if _, known, err := s.Credentials(accounts.NormalizeName(player)); err == nil && !known && player != "" {
+		policy.Login(s, player, password, netip.Addr{}, time.Now()) // a refusal is the game's to get
+	}
+	n, err := s.Count()
+	if err != nil {
+		return err
+	}
+	all, err := s.FindAccounts("", n)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, 0, n)
+	for _, a := range all {
+		ids = append(ids, a.UserID)
+	}
+	return s.UpdateMany(ids, func(a *store.Account) {
+		if a.Settings == nil {
+			a.Settings = map[string]string{}
+		}
+		a.Settings[blaze.SettingGuided] = "off"
+	}, "", "", time.Now())
+}
+
+func copyPlainFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
 // signupMode is This PC's sign-up mode for the list while nothing answers there (the probe tells it once something
 // does): local without passwords (Start-Client's own server with localTrust), else the mode of this folder's
 // Start-Server.ini (signup; open without one).
@@ -257,6 +391,9 @@ func (p *thisPC) status() (string, int) {
 		}
 		return thisPCStarting, 0
 	}
+	if p.leaving != nil {
+		return thisPCLocal, 0
+	}
 	switch p.state {
 	case thisPCRunning:
 		return "", 0
@@ -274,12 +411,29 @@ func (p *thisPC) status() (string, int) {
 // own, started now when it isn't running (its setup first, when needed). It waits up to wait and returns the list's
 // entry to connect to, or the login's refusal: FrontErrThisPCStarting while a setup or start goes on, FrontErrThisPCFailed
 // when it failed (a later login tries again).
-func (p *thisPC) Ensure(wait time.Duration) (Bookmark, error) {
+func (p *thisPC) Ensure(wait time.Duration) (Bookmark, error) { return p.ensure(nil, wait) }
+
+// ensureTest is Ensure for the Test t of SetTest: it starts nothing any more once t has ended (another Test, or none).
+// Otherwise its wait, which is longer than the Test may be, would start the player's own server after it.
+func (p *thisPC) ensureTest(t *serverTest, wait time.Duration) (Bookmark, error) {
+	return p.ensure(t, wait)
+}
+
+var errTestStopped = errors.New("the test was stopped")
+
+// ensureWoke is called when a wait for a start is over (the tests' delay).
+var ensureWoke = func() {}
+
+func (p *thisPC) ensure(t *serverTest, wait time.Duration) (Bookmark, error) {
 	deadline := time.Now().Add(wait)
 	tried := false
 	for {
 		p.refresh()
 		p.mu.Lock()
+		if t != nil && p.test != t {
+			p.mu.Unlock()
+			return Bookmark{}, errTestStopped
+		}
 		if p.otherHeld {
 			o := p.other
 			p.mu.Unlock()
@@ -296,6 +450,15 @@ func (p *thisPC) Ensure(wait time.Duration) (Bookmark, error) {
 			}
 			time.Sleep(250 * time.Millisecond)
 			continue
+		}
+		if gone := p.leaving; gone != nil { // told to stop: the next one starts when it has ended
+			p.mu.Unlock()
+			select {
+			case <-gone:
+				continue
+			case <-time.After(max(time.Until(deadline), stopWait)):
+				return Bookmark{}, frontErr(FrontErrThisPCFailed, "%s", errServerStays)
+			}
 		}
 		switch p.state {
 		case thisPCRunning:
@@ -317,7 +480,7 @@ func (p *thisPC) Ensure(wait time.Duration) (Bookmark, error) {
 			tried = true
 			p.state, p.pct, p.failure = thisPCSetup, -1, ""
 			p.done = make(chan struct{})
-			go p.start(p.done)
+			go p.start(p.done, p.test)
 		}
 		done := p.done
 		p.mu.Unlock()
@@ -326,11 +489,12 @@ func (p *thisPC) Ensure(wait time.Duration) (Bookmark, error) {
 		if left <= 0 {
 			left = time.Millisecond
 		}
-		t := time.NewTimer(left)
+		timer := time.NewTimer(left)
 		select {
 		case <-done:
-			t.Stop()
-		case <-t.C:
+			timer.Stop()
+			ensureWoke()
+		case <-timer.C:
 			st, pct := p.status()
 			what := "starting"
 			if st == thisPCSetup {
@@ -343,8 +507,8 @@ func (p *thisPC) Ensure(wait time.Duration) (Bookmark, error) {
 }
 
 // start sets up and starts Start-Client's own server for This PC (in its own goroutine); done is closed when it
-// answers or failed.
-func (p *thisPC) start(done chan struct{}) {
+// answers or failed. test is the Test it is for (nil: none).
+func (p *thisPC) start(done chan struct{}, test *serverTest) {
 	finish := func(state, failure string) {
 		p.mu.Lock()
 		p.state, p.failure = state, failure
@@ -381,6 +545,18 @@ func (p *thisPC) start(done chan struct{}) {
 		return
 	}
 	t0 := time.Now()
+	if test != nil && !test.copied { // before anything else is changed: the test plays with a copy of the accounts
+		if err := copyServerData(p.l.Data(), test.data); err != nil {
+			p.say("the copy of %s for the test: %v", p.l.Data(), err)
+			fail(errTestData)
+			return
+		}
+		if err := p.guidedOffIn(test.data, test.player, test.password); err != nil { // no reason to end the test: a server that can't open it says so
+			p.say("Guided experience stays as it is for the test: %v", err)
+		}
+		test.copied = true
+		p.say("the test's server plays with a copy of %s (%s)", p.l.Data(), time.Since(t0).Round(time.Millisecond))
+	}
 	first := ""
 	if _, err := os.Stat(filepath.Join(p.l.HostCopy(), "game", "Dawngate.exe")); err != nil {
 		first = "; its first start sets up the match host (about half a minute, 1.5 GB):"
@@ -393,9 +569,12 @@ func (p *thisPC) start(done chan struct{}) {
 	}
 	s := &setup.Setup{Layout: p.l, Out: p.out, Live: p.live, FindZip: p.findZip, Manifest: manifest, Progress: p.progress,
 		HostFiles: hostcopy.Files{FS: os.DirFS(p.hostDir), DLL: "dgsim.dll", Lua: "lua"}, Maps: p.mapsDir(),
-		SkipFailedMaps: p.skipFailedMaps}
+		SkipFailedMaps: test != nil && test.isMap()}
 	if dir := p.mapsDir(); dir != "" {
 		s.Mods = ServerModsDir(filepath.Dir(dir)) // MOD6: the mods folder beside the programs, as its maps folder
+	}
+	if test != nil && !test.isMap() {
+		s.Mods = test.mods
 	}
 	skinsDir := ""
 	if p.hostDir != "" { // the player's set (the player copy's): with local trust its player owns every skin of it
@@ -417,10 +596,37 @@ func (p *thisPC) start(done chan struct{}) {
 		fail(fmt.Sprintf("the setup is not complete:\n%s\n%s", lines(s.Bad()), setupAdvice(s.Bad(), p.l.Root)))
 		return
 	}
+	if test != nil {
+		v, why := p.testBuilt(test, s, "host", p.l.HostCopy())
+		if why != "" {
+			fail(why)
+			return
+		}
+		// the content its server reads is the one this setup checked or made: at a first use there was none to copy, and
+		// after an update an old one
+		to := filepath.Join(test.data, filepath.Base(p.l.Content()))
+		err := os.Remove(to)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			err = copyPlainFile(p.l.Content(), to)
+		}
+		if err != nil {
+			p.say("the copy of %s for the test: %v", p.l.Content(), err)
+			fail(errTestData)
+			return
+		}
+		p.mu.Lock()
+		test.version = v
+		p.mu.Unlock()
+	}
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
 		fail("Start-Client is closing")
+		return
+	}
+	if p.test != test { // its mod is in the host copy: that is no server for the player
+		p.mu.Unlock()
+		fail(errTestStopped.Error())
 		return
 	}
 	p.state = thisPCStarting
@@ -429,7 +635,7 @@ func (p *thisPC) start(done chan struct{}) {
 	p.mu.Unlock()
 	p.notify()
 	started, failed := make(chan dgserver.Info, 1), make(chan error, 1)
-	flags := p.flags()
+	flags := p.flagsFor(test)
 	go func() {
 		defer close(exited)
 		code := p.run(flags, dgserver.Hooks{Stop: stop, Quiet: true,
@@ -442,6 +648,9 @@ func (p *thisPC) start(done chan struct{}) {
 		p.stop = nil
 		p.mu.Unlock()
 		lock.Release()
+		p.mu.Lock()
+		p.leaving = nil // now the next one can take the lock
+		p.mu.Unlock()
 		if wasRunning {
 			p.say("the server stopped (exit code %d)", code)
 			p.notify()
@@ -484,8 +693,10 @@ func (p *thisPC) progress(step, phase string, pct int) {
 
 // flags are dgserver's for This PC: Start-Server's for the folder (ServerFlags, the game options of this folder's
 // Start-Server.ini when there is one), the tunnel without plain listeners on ThisPCAddress, its match hosts there,
-// no website.
-func (p *thisPC) flags() []string {
+// no website. flagsFor: for a Test (nil: none).
+func (p *thisPC) flags() []string { return p.flagsFor(p.testing()) }
+
+func (p *thisPC) flagsFor(t *serverTest) []string {
 	ini := p.serverIni
 	if ini == nil {
 		ini = Config{}
@@ -522,18 +733,22 @@ func (p *thisPC) flags() []string {
 		f = append(f, "--local-trust")
 	}
 	f = append(f, "--bind", p.address, "--public-host", p.address, "--gms-control-bind", p.address, "--web-port", "0",
-		"--tunnel", "on", "--gateway-port", strconv.Itoa(p.gwPort), "--plain", "off", "--gms-bind", HostsAddress(p.address))
-	p.mu.Lock()
-	m := p.testMap
-	p.mu.Unlock()
-	if m != "" {
-		// the map editor's Test: every game hosts the map (practice too); a custom game may still pick the folder's
-		// own custom maps by their tags. After server_flags, so these win.
-		custom := m
+		"--tunnel", "on", "--gateway-port", strconv.Itoa(p.gwPort), "--plain", "off", "--gms-bind", HostsAddress(p.address),
+		"--call-players", "off") // nobody but this PC's player is on it
+	switch {
+	case t != nil && t.isMap():
+		// the map editor's Test, after server_flags, so these win: every game hosts the map (practice too), a custom game
+		// may still pick the folder's own custom maps by their tags; on a copy of the data folder
+		custom := t.level
 		if c := strings.TrimSpace(ini["custom_maps"]); c != "" && !strings.EqualFold(c, "none") {
 			custom += "," + c
 		}
-		f = append(f, "--map="+m, "--custom-maps="+custom)
+		f = append(f, "--map="+t.level, "--custom-maps="+custom, "--data="+t.data)
+	case t != nil:
+		// the mod editor's Test, after server_flags too: only this mod, on its map, on a copy of the data folder; and no
+		// rating board is reset for the test's version of the mod
+		f = append(f, "--mods="+t.mods, "--test-mod="+t.id, "--custom-mods=none", "--reset-mod-rating=", "--map="+t.level,
+			"--custom-maps=none", "--data="+t.data)
 	}
 	return append(f, noDiscordFlags()...) // This PC never posts to Discord, whatever server_flags say
 }
@@ -569,16 +784,8 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// SetMap names the map every game of This PC's own server hosts from its next start on (the map editor's Test,
-// with Restart); "" the folder's own.
-func (p *thisPC) SetMap(name string) {
-	p.mu.Lock()
-	p.testMap = name
-	p.mu.Unlock()
-}
-
 // folderServer reads the folder's run lock again: the Start-Server of this folder, while one runs (then This PC is
-// that one, which Restart can't change).
+// that one, which a Test can't change).
 func (p *thisPC) folderServer() (setup.RunLock, bool) {
 	p.refresh()
 	p.mu.Lock()
@@ -586,11 +793,19 @@ func (p *thisPC) folderServer() (setup.RunLock, bool) {
 	return p.other, p.otherHeld
 }
 
-// Restart stops Start-Client's own server for This PC, as Close does but for good only until the next login: a
-// start that goes on is waited for first, then the server (and its match hosts) end and the folder's run lock is
-// freed. The next Ensure (the next login to This PC) sets the host copy up again and starts it with fresh flags (a
-// map of SetMap). A failed start is forgotten, so the next login tries again.
-func (p *thisPC) Restart() {
+// stopWait is how long a server that was told to stop is waited for.
+var stopWait = 20 * time.Second
+
+// errServerStays: a server that was told to stop is still there, so This PC can't start another one.
+var errServerStays = errors.New("The server of your last test hasn't ended yet. Wait a minute and try it again; if that " +
+	"doesn't help, quit the launcher and start it again.")
+
+// stopServer stops Start-Client's own server for This PC (why: the log's words), as Close does but for good only until
+// the next login: a start that goes on is waited for first, then the server (and its match hosts) end and the folder's
+// run lock is freed. The next Ensure (the next login to This PC) sets the host copy up again and starts it with fresh
+// flags (SetTest's). A failed start is forgotten, so the next login tries again. An error: the server is still there after stopWait. This PC then
+// never answers with it again: a login or Play waits for its end, and is refused (errServerStays) while it stays.
+func (p *thisPC) stopServer(why string) error {
 	p.mu.Lock()
 	done := p.done
 	busy := p.state == thisPCSetup || p.state == thisPCStarting
@@ -599,22 +814,42 @@ func (p *thisPC) Restart() {
 		<-done
 	}
 	p.mu.Lock()
-	stop, exited := p.stop, p.exited
+	stop := p.stop
+	if stop != nil {
+		p.leaving = p.exited
+	}
 	p.stop = nil
 	if p.state == thisPCFailed {
 		p.state, p.failure = "", ""
 	}
 	p.mu.Unlock()
 	if stop != nil {
-		p.say("stopping the server for the map editor's Test (it starts again at the next login)")
+		p.say("stopping the server for %s (it starts again at the next login)", why)
 		close(stop)
-		select {
-		case <-exited:
-		case <-time.After(20 * time.Second):
-			p.say("note: the server didn't stop within 20 s")
-		}
 	}
+	err := p.gone()
 	p.notify()
+	return err
+}
+
+// gone waits for a server that was told to stop (nil: there is none any more).
+func (p *thisPC) gone() error {
+	if p == nil {
+		return nil
+	}
+	p.mu.Lock()
+	leaving := p.leaving
+	p.mu.Unlock()
+	if leaving == nil {
+		return nil
+	}
+	select {
+	case <-leaving:
+		return nil
+	case <-time.After(stopWait):
+		p.say("note: the server didn't stop within %s", stopWait)
+		return errServerStays
+	}
 }
 
 // Close stops Start-Client's own server (and its match hosts) and frees the folder's run lock.
@@ -624,7 +859,7 @@ func (p *thisPC) Close() {
 	}
 	p.mu.Lock()
 	p.closed = true
-	stop, exited := p.stop, p.exited
+	stop, exited, leaving := p.stop, p.exited, p.leaving
 	p.stop = nil
 	p.mu.Unlock()
 	if stop != nil {
@@ -632,6 +867,11 @@ func (p *thisPC) Close() {
 		select {
 		case <-exited:
 		case <-time.After(20 * time.Second):
+		}
+	} else if leaving != nil { // told to stop before: it had its time
+		select {
+		case <-leaving:
+		case <-time.After(5 * time.Second):
 		}
 	}
 	p.mu.Lock()

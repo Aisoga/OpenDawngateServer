@@ -1,11 +1,12 @@
 package gamecontent
 
-// The launcher's pictures (LAUNCH6a): Start-Client takes the page's backdrops and the shapers'
-// portraits from the player's own copy into its own folder (Dawngate-Data\launcher\art), re-encoded for the page: the
-// front end's main menu picture as the main page's backdrop, the custom game lobby's as the Starting screen's, each
-// shaper's portrait at LauncherPortraitSize. Never committed or shipped: the page has its plain look without them (the
-// first start, a copy that can't be read). art.json, written last, says what the folder holds and which copy it was
-// made from; a folder without it is not used.
+// The launcher's pictures (LAUNCH6a) and its music (LOGINMUSIC): Start-Client takes the page's backdrops, the
+// shapers' portraits and the login screen's music from the player's own copy into its own folder
+// (Dawngate-Data\launcher\art), re-encoded for the page: the front end's main menu picture as the main page's
+// backdrop, the custom game lobby's as the Starting screen's, each shaper's portrait at LauncherPortraitSize, the login
+// music as Ogg Vorbis (wwvorbis). Never committed or shipped: the page has its plain look and no music without them
+// (the first start, a copy that can't be read). art.json, written last, says what the folder holds and which copy it
+// was made from; a folder without it is not used.
 
 import (
 	"bytes"
@@ -26,6 +27,7 @@ import (
 	"dawngate/server/internal/content"
 	"dawngate/server/internal/setup/dds"
 	"dawngate/server/internal/setup/depot"
+	"dawngate/server/internal/setup/wwvorbis"
 )
 
 // The launcher's art: the textures of build 854 it is made from and its files' names.
@@ -37,18 +39,25 @@ const (
 	// art.snap), the quieter rock: the Starting screen's.
 	LauncherStartingTexture = "UI/Scaleform/CDN/swf/art/CustomGameLobby_Source_I1.dds"
 
+	// LauncherMusicMedia is the login screen's music (Frontend_Music.bnk's event Play_Music_Login, its playlist's one
+	// segment's one track: a stereo Wwise Vorbis WEM of 164.9 s, streamed from audio.snap): the launcher's music.
+	LauncherMusicMedia = "Audio_Wwise/943882028.ogg"
+
 	LauncherArtManifest = "art.json"
 	LauncherBackdrop    = "backdrop.jpg"
 	LauncherStarting    = "starting.jpg"
 	LauncherPortraits   = "portraits" // <PlayerClass>.png
+	LauncherMusic       = "login_music.ogg"
 	// LauncherPortraitSize is a portrait's largest side (the game's 256 x 256 halved once: sharp at 52 px on a screen
 	// scaled 200 %).
 	LauncherPortraitSize = 128
-	// LauncherArtFormat is art.json's format: a change of what is extracted or how makes every folder stale.
-	LauncherArtFormat = 1
+	// LauncherArtFormat is art.json's format: a change of what is extracted or how makes every folder stale (2: the
+	// login music).
+	LauncherArtFormat = 2
 
 	launcherJPEGQuality = 85
-	launcherTextureMax  = 4096 // a texture's largest side read for the launcher
+	launcherTextureMax  = 4096     // a texture's largest side read for the launcher
+	launcherMusicMax    = 32 << 20 // the music's WEM read for the launcher
 )
 
 // LauncherClassRE is what a portrait's class may be (its file name without .png).
@@ -73,6 +82,7 @@ type LauncherArtInfo struct {
 	Stamp     string             `json:"stamp"` // LauncherArtStamp of the copy it was made from
 	Backdrop  bool               `json:"backdrop"`
 	Starting  bool               `json:"starting"`
+	Music     bool               `json:"music"` // LauncherMusic
 	Portraits []LauncherPortrait `json:"portraits"`
 }
 
@@ -176,6 +186,9 @@ func LauncherArtCurrent(gameDir, dir string) bool {
 	if a.Starting {
 		files = append(files, LauncherStarting)
 	}
+	if a.Music {
+		files = append(files, LauncherMusic)
+	}
 	for _, p := range a.Portraits {
 		files = append(files, filepath.Join(LauncherPortraits, p.Class+".png"))
 	}
@@ -188,9 +201,10 @@ func LauncherArtCurrent(gameDir, dir string) bool {
 }
 
 // WriteLauncherArt makes the launcher's art in dir from the copy at gameDir (any form DataDir takes): the shapers'
-// portraits from its content (Build), the two backdrops. art.json is removed first and written last, so a run that
-// fails or is stopped (stop closed) leaves a folder the page doesn't use. A missing backdrop texture or portrait is
-// left out (the page keeps its plain look for it); no picture at all is an error.
+// portraits from its content (Build), the two backdrops, the login music. art.json is removed first and written last,
+// so a run that fails or is stopped (stop closed) leaves a folder the page doesn't use. A missing backdrop texture,
+// portrait or music is left out (the page keeps its plain look for it, or stays silent); none of them at all is an
+// error.
 func WriteLauncherArt(gameDir, dir string, stop <-chan struct{}) (*LauncherArtInfo, error) {
 	stamp, err := LauncherArtStamp(gameDir)
 	if err != nil {
@@ -246,6 +260,18 @@ func writeLauncherArt(data string, shapers []content.Shaper, stamp, dir string, 
 		}
 		*bg.set = true
 	}
+	if stopped() {
+		return nil, errLauncherArtStopped
+	}
+	if b, err := launcherMusic(d); err != nil {
+		last = err
+		os.Remove(filepath.Join(dir, LauncherMusic))
+	} else if err := writeFile(filepath.Join(dir, LauncherMusic), b); err != nil {
+		last = err
+		os.Remove(filepath.Join(dir, LauncherMusic))
+	} else {
+		a.Music = true
+	}
 	for _, s := range shapers {
 		if stopped() {
 			return nil, errLauncherArtStopped
@@ -263,9 +289,9 @@ func writeLauncherArt(data string, shapers []content.Shaper, stamp, dir string, 
 		}
 		a.Portraits = append(a.Portraits, LauncherPortrait{Class: s.Name, Title: s.Title, Keys: portraitKeys(s)})
 	}
-	if !a.Backdrop && !a.Starting && len(a.Portraits) == 0 {
+	if !a.Backdrop && !a.Starting && !a.Music && len(a.Portraits) == 0 {
 		if last == nil {
-			last = errors.New("none of its pictures is in the copy")
+			last = errors.New("none of its pictures and no music is in the copy")
 		}
 		return nil, fmt.Errorf("gamecontent: the launcher's art: %w", last)
 	}
@@ -302,6 +328,25 @@ func portraitKeys(s content.Shaper) []string {
 		add(parts[1])
 	}
 	return keys
+}
+
+// launcherMusic is the login music as Ogg Vorbis.
+func launcherMusic(d *depot.Depot) ([]byte, error) {
+	if !d.Has(LauncherMusicMedia) {
+		return nil, fmt.Errorf("gamecontent: no %s", LauncherMusicMedia)
+	}
+	raw, err := d.Read(LauncherMusicMedia)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %s: %w", LauncherMusicMedia, err)
+	}
+	if len(raw) > launcherMusicMax {
+		return nil, fmt.Errorf("gamecontent: %s: %d bytes", LauncherMusicMedia, len(raw))
+	}
+	b, err := wwvorbis.ToOgg(raw)
+	if err != nil {
+		return nil, fmt.Errorf("gamecontent: %s: %w", LauncherMusicMedia, err)
+	}
+	return b, nil
 }
 
 // textureJPEG is an archive's texture as a JPEG (its transparent part laid on the page's background colour).

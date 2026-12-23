@@ -63,7 +63,7 @@ func TestModBoardStore(t *testing.T) {
 	s.Close()
 
 	s = openT(t, path)
-	if want := "3 accounts, schema 17"; s.Info() != want || SchemaVersion() != 17 {
+	if want := fmt.Sprintf("3 accounts, schema %d", SchemaVersion()); s.Info() != want {
 		t.Errorf("info %q, want %q (schema %d): a mod's board needs no migration", s.Info(), want, SchemaVersion())
 	}
 	a, _ := s.Account(ids[0])

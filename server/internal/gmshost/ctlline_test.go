@@ -28,7 +28,8 @@ func bigStart(size int) StartGame {
 var customGame = CreateGame{GameID: 7, Level: "SM_Map_v5", Mode: ModeCustom, Seed: 1,
 	Roster: []RosterEntry{{User: 2000000001, Name: "admin", Index: 0, Team: 1}}}
 
-// CTLLINE: the server never sends a line over the host's limit (LegacyMaxLine without FeatureLongLines, else MaxLine),
+// CTLLINE: the server never sends a line over the host's limit (LegacyMaxLine without FeatureLongLines, LongMaxLine
+// without FeatureShaperPages, else MaxLine),
 // logs both sizes instead, and logs a sent line by its start and size; Fits tells the callers beforehand.
 func TestSendLineLimit(t *testing.T) {
 	for _, tc := range []struct {
@@ -40,7 +41,9 @@ func TestSendLineLimit(t *testing.T) {
 		{"older host, 70 KB", nil, 70 << 10, false},
 		{"older host, 50 KB", nil, 50 << 10, true},
 		{"longlines, 200 KB", []string{FeatureLongLines}, 200 << 10, true},
-		{"longlines, over 1 MiB", []string{FeatureLongLines}, MaxLine + 4096, false},
+		{"longlines, over 1 MiB", []string{FeatureLongLines}, LongMaxLine + 4096, false},
+		{"shaperpages, over 1 MiB", []string{FeatureLongLines, FeatureShaperPages}, LongMaxLine + 4096, true},
+		{"shaperpages, over 4 MiB", []string{FeatureLongLines, FeatureShaperPages}, MaxLine + 4096, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := make(chan Message, 4)

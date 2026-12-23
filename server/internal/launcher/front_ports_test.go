@@ -33,6 +33,7 @@ func portsGateway(t *testing.T, set func(*tunnel.Gateway)) *tunnel.Gateway {
 // A server names TCP ports of other programs, and match host ports: the front listens on the UDP ones only. Its own fixed
 // TCP ports come from Start, which is what the game is told.
 func TestFrontIgnoresServerTCPPorts(t *testing.T) {
+	lockAddresses(t)
 	g := portsGateway(t, func(g *tunnel.Gateway) {
 		g.Listener(5432)
 		g.Listener(6379)
@@ -66,6 +67,7 @@ func TestFrontIgnoresServerTCPPorts(t *testing.T) {
 // Start-Client's one tunnel (picker = off) has no port mapping, so a server with a TCP port outside the game's is refused,
 // saying what works instead. TestStartClientTunnel has the case that passes: a server with the game's ports.
 func TestStartTunnelRefusesOtherTCPPorts(t *testing.T) {
+	lockAddresses(t)
 	g := portsGateway(t, func(g *tunnel.Gateway) { g.Listener(20041) })
 	var out bytes.Buffer
 	_, _, err := startTunnel(IO{Out: &out, ExeDir: t.TempDir()}, setup.Layout{Root: t.TempDir()}, g.Addr(), g.Identity.Pin, frontLocal, nil, false)

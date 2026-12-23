@@ -48,8 +48,13 @@ func TestDiscordFlags(t *testing.T) {
 			t.Errorf("key %s: in the template %v, known %v", k, ok, slices.Contains(serverKeys, k))
 		}
 	}
+	for _, k := range discordOldKeys {
+		if _, ok := cfg[k]; ok || !slices.Contains(serverKeys, k) {
+			t.Errorf("the old key %s: in the template %v, known %v", k, ok, slices.Contains(serverKeys, k))
+		}
+	}
 	f := DiscordFlags(cfg)
-	want := "--discord-ping-cooldown=15m --discord-ping-min-wait=30s --discord-names=on --discord-queue-edit=on --discord-result-modes=pvp,custom --discord-result-style=text --discord-invite=community --discord-events-poll=2m"
+	want := "--discord-names=on --discord-result-modes=pvp,custom --discord-result-style=text --discord-invite=community --discord-events-poll=2m"
 	if got := strings.Join(f, " "); got != want {
 		t.Errorf("the template's flags:\n got %s\nwant %s", got, want)
 	}
@@ -57,10 +62,12 @@ func TestDiscordFlags(t *testing.T) {
 		t.Errorf("dgserver refuses the template's Discord flags (exit %d)", code)
 	}
 	cfg["discord_webhook_server"] = " https://discord.com/api/webhooks/1/t "
-	cfg["discord_queue_ping"] = "123"
+	cfg["discord_webhook_board"] = "https://discord.com/api/webhooks/2/t"
+	cfg["discord_queue_ping"] = "123" // a file of an earlier release
 	cfg["discord_result_style"] = "image"
 	f = DiscordFlags(cfg)
 	if !slices.Contains(f, "--discord-webhook-server=https://discord.com/api/webhooks/1/t") || !slices.Contains(f, "--discord-queue-ping=123") ||
+		!slices.Contains(f, "--discord-webhook-board=https://discord.com/api/webhooks/2/t") ||
 		!slices.Contains(f, "--discord-result-style=image") {
 		t.Errorf("flags %v", f)
 	}
@@ -111,6 +118,33 @@ func TestOnlineCountFlags(t *testing.T) {
 		t.Errorf("online_count = maybe: exit %d", code)
 	}
 	if f := OnlineCountFlags(Config{"address": "127.0.0.1"}); len(f) != 0 {
+		t.Errorf("an older file: %v", f)
+	}
+}
+
+// Start-Server.ini's call_players key: in the template, on, and known, passed as --call-players, which dgserver accepts
+// (and refuses a bad value); none from a file without it (dgserver's default, on).
+func TestCallPlayersKey(t *testing.T) {
+	cfg, _, err := LoadOrCreate(filepath.Join(t.TempDir(), ServerConfigName), ServerConfigText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(serverKeys, "call_players") {
+		t.Error("call_players isn't a known key")
+	}
+	f := CallPlayersFlags(cfg)
+	if got := strings.Join(f, " "); got != "--call-players=on" {
+		t.Errorf("the template's flag: %s", got)
+	}
+	for _, c := range []struct {
+		flags []string
+		code  int
+	}{{f, 0}, {[]string{"--call-players=off"}, 0}, {[]string{"--call-players=maybe"}, 2}} {
+		if code := dgserver.Run(append(c.flags, "--print-ports"), dgserver.Hooks{}); code != c.code {
+			t.Errorf("%v: exit %d, want %d", c.flags, code, c.code)
+		}
+	}
+	if f := CallPlayersFlags(Config{"address": "127.0.0.1"}); len(f) != 0 {
 		t.Errorf("an older file: %v", f)
 	}
 }

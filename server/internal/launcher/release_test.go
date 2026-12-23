@@ -87,6 +87,7 @@ func TestFrontRelease(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.81 and 127.0.9.84's ports")
 	}
+	lockAddresses(t)
 	const rel = "v9.8.7"
 	_, tlsCfg, err := tunnelCertSet(setup.Layout{Root: t.TempDir()}, verLocal, false)
 	if err != nil {

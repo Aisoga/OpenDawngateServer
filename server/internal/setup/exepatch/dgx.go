@@ -7,7 +7,7 @@ import (
 
 // The section .dgx: room for code and data that no longer fit .text's slack (patch_client.py's add_dgx_section,
 // dgx_piece and dgx_place). A sixth section, appended: its header in the free slot after the fifth, VirtualAddress
-// dgxVA - ImageBase (the untouched exe's SizeOfImage), dgxSize bytes virtual and raw, its raw data after the file's
+// dgxVA - ImageBase (the untouched exe's SizeOfImage), one page (dgxSize) or two (dgxSize2) virtual and raw, its raw data after the file's
 // end aligned to 0x200 (EA's certificate before it stays, unused), SizeOfImage and SizeOfCode raised, the security
 // directory zeroed (the certificate has been invalid since the first patch and no longer ends the file), the PE
 // checksum left stale as by every other patch (the loader checks it only for drivers). Code, execute and read, as
@@ -16,6 +16,7 @@ const (
 	dgxName            = ".dgx"
 	dgxVA              = 0x01C84000 // the untouched SizeOfImage: .rsrc (0x01C01000, 0x82338 bytes) ends in the page before
 	dgxSize            = 0x1000     // one page; it may grow by whole pages, no piece ever moves
+	dgxSize2           = 0x2000     // with shopsets, whose pieces are on the second page (dgxPage2)
 	dgxCharacteristics = 0x60000020 // IMAGE_SCN_CNT_CODE | MEM_EXECUTE | MEM_READ
 	securityDir        = 4          // IMAGE_DIRECTORY_ENTRY_SECURITY
 )
@@ -53,9 +54,17 @@ var dgxLayout = []dgxPiece{
 	{"rankpips_tail", 0xFE0, 0x020}, // rankPipsTailCode (29 bytes: the ability bar's pips, the tail; MOD7)
 }
 
+// dgxPage2 is patch_client.py's DGX_PAGE2: the second page, there only with shopsets, so an exe without it keeps the
+// bytes it had before. What is free after these (from 0x1340 on) is for later patches.
+var dgxPage2 = []dgxPiece{
+	{"shopnoun", 0x1000, 0x040}, // shopNounCode (51 bytes: the played shaper's Noun)
+	{"shopsets", 0x1040, 0x280}, // shopSetsCode (557 bytes: builds, headings, characters and items for the shop's list)
+	{"shopname", 0x12C0, 0x080}, // shopNameCode (127 bytes: the Noun's name for the shop's class)
+}
+
 // dgxPieceAt returns a piece's VA and room.
 func dgxPieceAt(name string) (uint32, uint32, error) {
-	for _, p := range dgxLayout {
+	for _, p := range append(dgxLayout[:len(dgxLayout):len(dgxLayout)], dgxPage2...) {
 		if p.name == name {
 			return dgxVA + p.offset, p.room, nil
 		}
@@ -63,8 +72,9 @@ func dgxPieceAt(name string) (uint32, uint32, error) {
 	return 0, 0, errorf("no piece %s in .dgx's layout", pyRepr(name))
 }
 
-// addDgxSection returns orig's bytes with the empty section .dgx appended (patch_client.py's add_dgx_section).
-func addDgxSection(orig []byte) ([]byte, error) {
+// addDgxSection returns orig's bytes with the empty section .dgx of size bytes appended (patch_client.py's
+// add_dgx_section).
+func addDgxSection(orig []byte, size uint32) ([]byte, error) {
 	img, err := parsePE(orig)
 	if err != nil {
 		return nil, err
@@ -107,16 +117,16 @@ func addDgxSection(orig []byte) ([]byte, error) {
 	put(secDir, 0)
 	put(secDir+4, 0)
 	raw := (len(data) + 0x1FF) &^ 0x1FF
-	data = append(data, make([]byte, raw-len(data)+dgxSize)...)
+	data = append(data, make([]byte, raw-len(data)+int(size))...)
 	copy(data[slot:slot+8], dgxName)
-	put(slot+8, dgxSize)          // VirtualSize
+	put(slot+8, size)             // VirtualSize
 	put(slot+12, dgxVA-ImageBase) // VirtualAddress
-	put(slot+16, dgxSize)         // SizeOfRawData
+	put(slot+16, size)            // SizeOfRawData
 	put(slot+20, uint32(raw))     // PointerToRawData (relocations, line numbers: none)
 	put(slot+36, dgxCharacteristics)
 	binary.LittleEndian.PutUint16(data[fh+2:], uint16(len(img.sections)+1)) // NumberOfSections
-	put(opt+56, sizeOfImage+dgxSize)                                        // SizeOfImage
-	put(opt+4, u32(opt+4)+dgxSize)                                          // SizeOfCode
+	put(opt+56, sizeOfImage+size)                                           // SizeOfImage
+	put(opt+4, u32(opt+4)+size)                                             // SizeOfCode
 	return data, nil
 }
 
@@ -146,7 +156,7 @@ func dgxPlace(data []byte, piece string, b []byte) (uint32, error) {
 		return 0, errorf("%s needs the section .dgx (NoDgx unset)", piece)
 	}
 	at := int(sec.rawPtr) + int(va-dgxVA)
-	if at+len(b) > len(data) {
+	if va-dgxVA+uint32(len(b)) > sec.rawSize || at+len(b) > len(data) {
 		return 0, errorf(".dgx's %s piece is beyond the end of the file", piece)
 	}
 	if !bytes.Equal(data[at:at+len(b)], make([]byte, len(b))) {
@@ -162,7 +172,7 @@ func describeDgx(img *peImage) string {
 		if s.name != dgxName {
 			continue
 		}
-		if s.va == dgxVA-ImageBase && s.vsize == dgxSize && s.rawSize == dgxSize && s.characteristics == dgxCharacteristics {
+		if s.va == dgxVA-ImageBase && s.vsize == s.rawSize && (s.rawSize == dgxSize || s.rawSize == dgxSize2) && s.characteristics == dgxCharacteristics {
 			if magic, err := img.bytesAt(dgxVA, len(dgxMagic)); err == nil && bytes.Equal(magic, dgxMagic) {
 				return "on"
 			}

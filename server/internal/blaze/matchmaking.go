@@ -150,10 +150,10 @@ type mmState struct {
 	mu    sync.Mutex
 	ids   int64 // matchmaking session ids (MSID), from 1
 	timer *time.Timer
-	// DISCORD2b: discordMu orders the queue message's updates (discordqueue.go); forming counts the ticks that
+	// newsMu orders the queue's news (queuenews.go); forming counts the ticks that
 	// formed matches and haven't shown them yet
-	discordMu sync.Mutex
-	forming   int
+	newsMu  sync.Mutex
+	forming int
 }
 
 func (m *mmState) next() int64 {
@@ -235,7 +235,7 @@ func registerMatchmaking(s *Server) {
 		}
 		r.After(func() {
 			r.Server.matchmakingFailed(t, MatchmakingCanceled, "canceled")
-			r.Server.discordQueueSync(nil, false)
+			r.Server.queueNews(nil, false)
 		})
 		return nil
 	})
@@ -326,7 +326,7 @@ func unionAddress(req *tdf.Struct, label string) (ext, in Addr) {
 func (s *Server) endMatchmaking(id, result int64, why string) {
 	if t, ok := s.MM.Remove(id); ok {
 		s.matchmakingFailed(t, result, why)
-		s.discordQueueSync(nil, false)
+		s.queueNews(nil, false)
 	}
 }
 
@@ -340,16 +340,16 @@ func (s *Server) matchmakingFailed(t *matchmaker.Ticket, result int64, why strin
 }
 
 // mmTick forms what the queue allows now, ends timed-out sessions and arms the timer for the next
-// deadline (no timer while the queue is empty). Then the Discord queue message shows the queue (DISCORD2b: every
-// join comes through here, and every deadline).
+// deadline (no timer while the queue is empty). Then the queue's news (every join comes through
+// here, and every deadline).
 func (s *Server) mmTick() {
-	s.mm.discordMu.Lock()
+	s.mm.newsMu.Lock()
 	matches, expired := s.MM.Tick()
 	formed := len(matches) > 0
 	if formed {
 		s.mm.forming++
 	}
-	s.mm.discordMu.Unlock()
+	s.mm.newsMu.Unlock()
 	for _, t := range expired {
 		s.matchmakingFailed(t, MatchmakingTimedOut, "timed out")
 	}
@@ -359,7 +359,7 @@ func (s *Server) mmTick() {
 			started = append(started, ms)
 		}
 	}
-	s.discordQueueSync(started, formed)
+	s.queueNews(started, formed)
 	next := s.MM.NextDeadline()
 	s.mm.mu.Lock()
 	defer s.mm.mu.Unlock()
@@ -375,7 +375,7 @@ func (s *Server) mmTick() {
 // startMatch makes the game of a formed match and announces it to its players: PROS in team order (team
 // index = TIDX), the anchor session's owner SUCCESS_CREATED_GAME, the other owners
 // SUCCESS_JOINED_NEW_GAME, party members the indirect context with their leader's session and result. It returns
-// the match's humans, bots and empty seats for the Discord queue message, ok false when no host could take it.
+// the match's humans, bots and empty seats for the queue's news, ok false when no host could take it.
 func (s *Server) startMatch(m matchmaker.Match) (MatchStarted, bool) {
 	tickets := m.Tickets()
 	g := tickets[0].Data.(*mmSession).game

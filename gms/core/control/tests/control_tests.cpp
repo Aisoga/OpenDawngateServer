@@ -1342,7 +1342,7 @@ static void TestHostControlMapRules2(const std::string& examplesPath) {
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !startLine.empty() && finishLines.size() == 2);
   const std::vector<std::string> feats =
-      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent");  // WINBIND-B's host
+      FeaturesWithout(HostFeatures(), "longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");  // WINBIND-B's host
   CHECK(feats.size() == 4 && feats[0] == kFeatureRules && feats[1] == kFeatureRules2 && feats[2] == kFeatureMapRules &&
         feats[3] == kFeatureMapRules2);
   CHECK_STR(std::string(kFeatureMapRules2), "maprules2");
@@ -1433,11 +1433,11 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
       createLine = l;
   }
   CHECK(!helloLine.empty() && !updateLine.empty() && !createLine.empty());
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall,pause,mods,modeconomy,moditems,modpermanent");  // CTLLINE's host
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");  // CTLLINE's host
   CHECK(feats.size() == 6 && feats[4] == kFeatureLongLines && feats[5] == kFeatureStartAck);
   CHECK_STR(std::string(kFeatureLongLines), "longlines");
   CHECK_STR(std::string(kFeatureStartAck), "startack");
-  CHECK_EQ(kMaxLine, size_t{1024 * 1024});
+  CHECK_EQ(kMaxLine, size_t{4 * 1024 * 1024});  // M45 (1 MiB before)
   Hello h{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats};
   CHECK_STR(Encode(h), helloLine + "\n");
   Message m;
@@ -1537,7 +1537,7 @@ static void TestHostControlLongLines(const std::string& examplesPath) {
 // before MAPRULES4 (the shared example with rules and rules2 only), byte for byte; blanks, unknown and repeated names.
 static void TestFeaturesWithout(const std::string& examplesPath) {
   const std::vector<std::string> all = HostFeatures();
-  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent");
+  const std::vector<std::string> older = FeaturesWithout(all, "maprules,maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");
   CHECK(older.size() == 2 && older[0] == kFeatureRules && older[1] == kFeatureRules2);
   std::string helloLine;
   for (const std::string& l : ReadExamples(examplesPath))
@@ -1550,24 +1550,24 @@ static void TestFeaturesWithout(const std::string& examplesPath) {
   CHECK(FeaturesWithout(all, "") == all);
   CHECK(FeaturesWithout(all, "nothing,") == all);
   const std::vector<std::string> one =
-      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall , pause,mods,modeconomy,moditems,modpermanent");
+      FeaturesWithout(all, " rules2 , maprules,maprules ,maprules2,longlines, startack,skinfall , pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");
   CHECK(one.size() == 1 && one[0] == kFeatureRules);
-  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent").empty());
+  CHECK(FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages").empty());
   // WINBIND-B: features_off=maprules2,longlines,startack,skinfall is a host from before WINBIND-B (MAPRULES4's hello)
-  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent");
+  const std::vector<std::string> mr4 = FeaturesWithout(all, "maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");
   CHECK(mr4.size() == 3 && mr4[2] == kFeatureMapRules);
   // CTLLINE: features_off=longlines,startack,skinfall is a host from before CTLLINE (WINBIND-B's hello)
-  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent");
+  const std::vector<std::string> wb = FeaturesWithout(all, "longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");
   CHECK(wb.size() == 4 && wb[3] == kFeatureMapRules2);
   // SKINFALL2: features_off=skinfall is a host from before SKINFALL2 (CTLLINE's hello)
-  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall,pause,mods,modeconomy,moditems,modpermanent");
+  const std::vector<std::string> ctl = FeaturesWithout(all, "skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");
   CHECK(ctl.size() == 6 && ctl[5] == kFeatureStartAck);
   // PAUSE1: features_off=pause is a host from before PAUSE1 (SKINFALL2's hello)
-  const std::vector<std::string> sf = FeaturesWithout(all, "pause,mods,modeconomy,moditems,modpermanent");
+  const std::vector<std::string> sf = FeaturesWithout(all, "pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");
   CHECK(sf.size() == 7 && sf[6] == kFeatureSkinFall);
   // no features at all: the hello leaves the field out, as a host from before RULES1
   Hello none{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1",
-             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent")};
+             FeaturesWithout(all, "rules,rules2,maprules,maprules2,longlines,startack,skinfall,pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages")};
   CHECK(Encode(none).find("features") == std::string::npos);
 }
 
@@ -1586,7 +1586,7 @@ static void TestHostControlSkinFall(const std::string& examplesPath) {
       verdictLine = l;
   }
   CHECK(!helloLine.empty() && !createLine.empty() && !verdictLine.empty());
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "pause,mods,modeconomy,moditems,modpermanent");  // SKINFALL2's host
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "pause,mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");  // SKINFALL2's host
   CHECK(feats.size() == 7 && feats[6] == kFeatureSkinFall);
   CHECK_STR(std::string(kFeatureSkinFall), "skinfall");
   Message m;
@@ -1655,7 +1655,7 @@ static void TestHostControlPause(const std::string& examplesPath) {
     if (l.find("\"t\":\"pauseEvent\"") != std::string::npos) eventLines.push_back(l);
   }
   CHECK(!helloLine.empty() && !createLine.empty() && eventLines.size() >= 3);
-  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "mods,modeconomy,moditems,modpermanent");  // PAUSE1's host
+  const std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "mods,modeconomy,moditems,modpermanent,modxpkinds,shaperpages");  // PAUSE1's host
   CHECK(feats.size() == 8 && feats[7] == kFeaturePause);
   CHECK_STR(std::string(kFeaturePause), "pause");
   Message m;
@@ -1711,7 +1711,7 @@ static void TestHostControlMod(const std::string& examplesPath) {
   CHECK(!helloLine.empty() && !createLine.empty());
   CHECK_STR(std::string(kFeatureMods), "mods");
   CHECK_STR(std::string(kFeatureRankGate), "rankgate");
-  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "modeconomy,moditems,modpermanent");  // MOD5b's host
+  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "modeconomy,moditems,modpermanent,modxpkinds,shaperpages");  // MOD5b's host
   CHECK(feats.size() == 9 && feats[8] == kFeatureMods);
   feats.push_back(kFeatureRankGate);  // host/control.cpp adds it for an exe with the patch
   CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
@@ -1795,7 +1795,7 @@ static void TestHostModVectors(const std::string& path) {
   const Json* cases = doc.IsObject() ? doc.Find("cases") : nullptr;
   CHECK(cases && cases->IsArray() && cases->Items().size() >= 3);
   if (!cases || !cases->IsArray()) return;
-  int levelled = 0, economies = 0;
+  int levelled = 0, economies = 0, xpKinds = 0;
   for (const Json& c : cases->Items()) {
     const Json* host = c.Find("host");
     CHECK(host && host->IsObject());
@@ -1812,6 +1812,13 @@ static void TestHostModVectors(const std::string& path) {
       gms::mods::Economy e;
       CHECK_STR(gms::mods::EconomyFromWire(*g.mod->economy, &e), "");
       CHECK(Encode(g).find("\"economy\":" + WriteJson(*host->Find("economy"))) != std::string::npos);
+      if (g.mod->id == "tm_xpkinds") {  // XPR1's interface-3 fixture: both members arrive
+        ++xpKinds;
+        const auto& x = g.mod->economy->xp;
+        CHECK(x && x->minions == 1.25 && x->workers == 0.75);
+        CHECK(e.minionXp == 1.25 && e.workerXp == 0.75 && e.majorCampXp == 0.8 && e.otherCampXp == 1.2 &&
+              e.takedownXp == 0.6);
+      }
     }
     if (!g.mod || !g.mod->levelling) continue;
     ++levelled;
@@ -1833,6 +1840,7 @@ static void TestHostModVectors(const std::string& path) {
     CHECK_EQ(pts + l.startQ + l.startW + l.startE, 3 * l.maxAbilityRank);
   }
   CHECK(levelled >= 1 && economies >= 1);
+  CHECK_EQ(xpKinds, 1);
 }
 
 // A mod's items on the wire: this build's host names "moditems" after "modeconomy"; mod.items is written after economy and
@@ -1848,7 +1856,7 @@ static void TestHostControlModItems(const std::string& examplesPath) {
       createLine = l;
   }
   CHECK(!helloLine.empty() && !createLine.empty());
-  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "modpermanent");  // UC3's host
+  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "modpermanent,modxpkinds,shaperpages");  // UC3's host
   CHECK(feats.size() == 11 && feats[10] == kFeatureModItems);
   feats.push_back(kFeatureRankGate);
   CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
@@ -1876,11 +1884,13 @@ static void TestHostControlModItems(const std::string& examplesPath) {
 static void TestHostControlModPermanent(const std::string& examplesPath) {
   std::string helloLine, createLine;
   for (const std::string& l : ReadExamples(examplesPath)) {
-    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"modpermanent\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"modpermanent\"") != std::string::npos &&
+        l.find("\"modxpkinds\"") == std::string::npos)
+      helloLine = l;
     if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"permanentStats\"") != std::string::npos) createLine = l;
   }
   CHECK(!helloLine.empty() && !createLine.empty());
-  std::vector<std::string> feats = HostFeatures();
+  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "modxpkinds,shaperpages");  // UC5's host
   CHECK(feats.size() == 12 && feats[11] == kFeatureModPermanent);
   feats.push_back(kFeatureRankGate);
   CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
@@ -1895,8 +1905,9 @@ static void TestHostControlModPermanent(const std::string& examplesPath) {
   gms::mods::Economy e;
   CHECK_STR(gms::mods::EconomyFromWire(w, &e), "");
   CHECK(e.permanentPrice == 240 && e.vimPerLevel == 120);
-  CHECK_STR(gms::mods::EconomyText(e), "xp major camps x1, other camps x1, takedowns x1; death timer classic; base speed classic; "
-                                       "power level 120 vim; takedown vim classic; permanent stats 240 vim a purchase");
+  CHECK_STR(gms::mods::EconomyText(e),
+            "xp major camps x1, other camps x1, minions x1, workers x1, takedowns x1; death timer classic; base speed "
+            "classic; power level 120 vim; takedown vim classic; permanent stats 240 vim a purchase");
   for (const std::int64_t price : {std::int64_t{0}, std::int64_t{20001}, std::int64_t{1} << 40}) {
     w.permanentStats->price = price;
     CHECK_STR(gms::mods::EconomyFromWire(w, &e), "permanentStats.price outside 1-20000");
@@ -1927,11 +1938,12 @@ static void TestHostControlModEconomy(const std::string& examplesPath) {
         l.find("\"moditems\"") == std::string::npos && l.find("\"modpermanent\"") == std::string::npos)
       helloLine = l;
     if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"economy\":") != std::string::npos &&
-        l.find("\"items\":true") == std::string::npos && l.find("\"permanentStats\"") == std::string::npos)
+        l.find("\"items\":true") == std::string::npos && l.find("\"permanentStats\"") == std::string::npos &&
+        l.find("\"minions\"") == std::string::npos)
       createLine = l;
   }
   CHECK(!helloLine.empty() && !createLine.empty());
-  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "moditems,modpermanent");  // UC2's host
+  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "moditems,modpermanent,modxpkinds,shaperpages");  // UC2's host
   CHECK(feats.size() == 10 && feats[9] == kFeatureModEconomy);
   feats.push_back(kFeatureRankGate);
   CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
@@ -1951,7 +1963,7 @@ static void TestHostControlModEconomy(const std::string& examplesPath) {
   CHECK(e.vimPerLevel == 150 && e.takedownVim && e.vimBase == 240 && e.vimPerLevelAbove == 12 && e.vimPerLevelBelow == 6);
   CHECK(e.vimMin == 90 && e.vimMax == 480 && e.shutdownLevels == 9);
   CHECK_STR(gms::mods::EconomyText(e),
-            "xp major camps x0.7, other camps x0.9, takedowns x0.4; death timer -6 s until minute 4, gone at 15; base speed "
+            "xp major camps x0.7, other camps x0.9, minions x1, workers x1, takedowns x0.4; death timer -6 s until minute 4, gone at 15; base speed "
             "+60% fading over 5 s, Guardian fighting for 3 s; power level 150 vim; takedown vim 240, +12 / -6 a level, within "
             "90-480, shutdown from 9 levels");
   // parts left out: classic's rules; unknown members ignored
@@ -1961,8 +1973,9 @@ static void TestHostControlModEconomy(const std::string& examplesPath) {
   CHECK(Decode(economy("{\"xp\":{\"takedowns\":0,\"later\":[1]},\"later\":{\"x\":1},\"powerLevel\":null}"), m, &err));
   CHECK_STR(Encode(m).substr(Encode(m).find("\"economy\"")), "\"economy\":{\"xp\":{\"takedowns\":0}},\"level\":\"\"}}\n");
   CHECK_STR(gms::mods::EconomyFromWire(*std::get<CreateGame>(m).mod->economy, &e), "");
-  CHECK_STR(gms::mods::EconomyText(e), "xp major camps x1, other camps x1, takedowns x0; death timer classic; base speed classic; "
-                                       "power level none; takedown vim classic");
+  CHECK_STR(gms::mods::EconomyText(e),
+            "xp major camps x1, other camps x1, minions x1, workers x1, takedowns x0; death timer classic; base speed "
+            "classic; power level none; takedown vim classic");
   CHECK(Decode("{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"economy\":null}}", m, &err) &&
         !std::get<CreateGame>(m).mod->economy);
   // the wrong type: refused with its name
@@ -2009,6 +2022,104 @@ static void TestHostControlModEconomy(const std::string& examplesPath) {
   CHECK_STR(refused([](E& w) { w.takedownVim->max.reset(); }), "takedownVim.max is missing");
   CHECK_STR(refused([](E& w) { w.takedownVim->shutdown = 0; }), "takedownVim.shutdown outside 1-200");
   CHECK_STR(refused([](E& w) { w.powerLevel.reset(); }), "takedownVim without powerLevel");
+}
+
+// M45: the shapers' own perk pages on the wire: this build's host names "shaperpages" last; the shared example's page
+// with a shaper round-trips, a shared page writes none.
+static void TestHostControlShaperPages(const std::string& examplesPath) {
+  std::string helloLine, createLine;
+  for (const std::string& l : ReadExamples(examplesPath)) {
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"shaperpages\"") != std::string::npos) helloLine = l;
+    if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"shaper\":\"") != std::string::npos) createLine = l;
+  }
+  CHECK(!helloLine.empty() && !createLine.empty());
+  CHECK_STR(std::string(kFeatureShaperPages), "shaperpages");
+  std::vector<std::string> feats = HostFeatures();
+  CHECK(feats.size() == 14 && feats[13] == kFeatureShaperPages);
+  feats.push_back(kFeatureRankGate);
+  CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
+  Message m;
+  std::string err;
+  CHECK(Decode(createLine, m, &err));
+  CHECK_STR(Encode(m), createLine + "\n");
+  const std::vector<RosterEntry::PerkPage>& pages = std::get<CreateGame>(m).roster.at(0).perkPages;
+  CHECK(pages.size() == 2 && pages[0].shaper == "alpha.Noun" && pages[1].shaper.empty());
+}
+
+// M41 (XPR2): the lane minions' and the well workers' experience factors on the wire: this build's host names
+// "modxpkinds" last (after "modpermanent"); the shared example's mod.economy.xp with minions and workers round-trips
+// (written between otherCamps and takedowns, as modc.EconomyXP); each is range-checked like the other factors; a block
+// without them keeps 1 (classic's).
+static void TestHostControlModXpKinds(const std::string& examplesPath) {
+  std::string helloLine, createLine;
+  for (const std::string& l : ReadExamples(examplesPath)) {
+    if (l.find("\"t\":\"hello\"") != std::string::npos && l.find("\"modxpkinds\"") != std::string::npos &&
+        l.find("\"shaperpages\"") == std::string::npos)
+      helloLine = l;
+    if (l.find("\"t\":\"createGame\"") != std::string::npos && l.find("\"minions\"") != std::string::npos) createLine = l;
+  }
+  CHECK(!helloLine.empty() && !createLine.empty());
+  CHECK_STR(std::string(kFeatureModXpKinds), "modxpkinds");
+  std::vector<std::string> feats = FeaturesWithout(HostFeatures(), "shaperpages");  // M41's host
+  CHECK(feats.size() == 13 && feats[12] == kFeatureModXpKinds && feats[11] == kFeatureModPermanent);
+  feats.push_back(kFeatureRankGate);
+  CHECK_STR(Encode(Hello{1, "00112233445566778899aabbccddeeff", 4242, "dgsim c1", feats}), helloLine + "\n");
+  Message m;
+  std::string err;
+  CHECK(Decode(createLine, m, &err));
+  CHECK_STR(Encode(m), createLine + "\n");
+  const CreateGame c = std::get<CreateGame>(m);
+  CHECK(c.mod && c.mod->economy && c.mod->economy->xp);
+  if (!c.mod || !c.mod->economy || !c.mod->economy->xp) return;
+  const CreateGame::ModEconomy good = *c.mod->economy;
+  CHECK(good.xp->minions == 1.25 && good.xp->workers == 0.75);
+  gms::mods::Economy e;
+  CHECK_STR(gms::mods::EconomyFromWire(good, &e), "");
+  CHECK(e.majorCampXp == 0.8 && e.otherCampXp == 1.2 && e.minionXp == 1.25 && e.workerXp == 0.75 && e.takedownXp == 0.6);
+  CHECK_STR(gms::mods::EconomyText(e),
+            "xp major camps x0.8, other camps x1.2, minions x1.25, workers x0.75, takedowns x0.6; death timer classic; "
+            "base speed classic; power level none; takedown vim classic");
+  // a round trip of both members alone, in modc's order
+  CreateGame::ModEconomy both;
+  both.xp.emplace();
+  both.xp->minions = 1.15;
+  both.xp->workers = 0;
+  CreateGame g;
+  g.mod.emplace();
+  g.mod->id = "a1";
+  g.mod->economy = both;
+  const std::string line = Encode(g);
+  CHECK(line.find("\"economy\":{\"xp\":{\"minions\":1.15,\"workers\":0}}") != std::string::npos);
+  CHECK(Decode(line.substr(0, line.size() - 1), m, &err));
+  const CreateGame back = std::get<CreateGame>(m);
+  CHECK(back.mod && back.mod->economy && back.mod->economy->xp && back.mod->economy->xp->minions == 1.15 &&
+        back.mod->economy->xp->workers == 0.0 && !back.mod->economy->xp->majorCamps && !back.mod->economy->xp->takedowns);
+  CHECK_STR(Encode(back), line);
+  CHECK_STR(gms::mods::EconomyFromWire(both, &e), "");
+  CHECK(e.minionXp == 1.15 && e.workerXp == 0 && e.majorCampXp == 1 && e.otherCampXp == 1 && e.takedownXp == 1);
+  // the wrong type and the ranges: each refusal names its member, *out untouched
+  CHECK(!Decode("{\"t\":\"createGame\",\"mod\":{\"id\":\"a1\",\"economy\":{\"xp\":{\"workers\":\"1\"}}}}", m, &err));
+  CHECK(err.find("mod.economy.xp: field \"workers\": want a number") != std::string::npos);
+  const auto refused = [&](void (*change)(CreateGame::ModEconomy&)) {
+    CreateGame::ModEconomy w = good;
+    change(w);
+    gms::mods::Economy out;
+    const std::string why = gms::mods::EconomyFromWire(w, &out);
+    CHECK(out.minionXp == 1 && out.workerXp == 1 && out.majorCampXp == 1);
+    return why;
+  };
+  using E = CreateGame::ModEconomy;
+  CHECK_STR(refused([](E& w) { w.xp->minions = 10.5; }), "xp.minions outside 0-10");
+  CHECK_STR(refused([](E& w) { w.xp->minions = -0.1; }), "xp.minions outside 0-10");
+  CHECK_STR(refused([](E& w) { w.xp->workers = 11; }), "xp.workers outside 0-10");
+  CHECK_STR(refused([](E& w) { w.xp->workers = -1; }), "xp.workers outside 0-10");
+  // a block without them: 1, classic's experience
+  E old = good;
+  old.xp->minions.reset();
+  old.xp->workers.reset();
+  CHECK_STR(gms::mods::EconomyFromWire(old, &e), "");
+  CHECK(e.minionXp == 1 && e.workerXp == 1 && e.majorCampXp == 0.8);
+  CHECK(Encode(CreateGame{}).find("minions") == std::string::npos);
 }
 
 // MODFIX2 R1: createGame.mod.levelling's numbers as the decoder passes them (int64) are range-checked before they are
@@ -2091,6 +2202,8 @@ int main(int argc, char** argv) {
   TestHostControlModEconomy(examples);
   TestHostControlModItems(examples);
   TestHostControlModPermanent(examples);
+  TestHostControlModXpKinds(examples);  // M41 (XPR2)
+  TestHostControlShaperPages(examples);  // M45
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

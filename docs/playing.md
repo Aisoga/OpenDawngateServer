@@ -5,6 +5,7 @@ This guide covers installing the game, playing your first match, and playing wit
 - [What you need](#what-you-need)
 - [Installing](#installing)
 - [The launcher](#the-launcher)
+  - [The tray icon and notifications](#the-tray-icon-and-notifications)
 - [Your first match](#your-first-match)
   - [Guided experience](#guided-experience)
 - [Controls](#controls)
@@ -14,6 +15,7 @@ This guide covers installing the game, playing your first match, and playing wit
   - [The project's public server](#the-projects-public-server)
 - [Custom skins](#custom-skins)
 - [Making maps](#making-maps)
+- [Making mods](#making-mods)
 - [Known limitations](#known-limitations)
 - [Stopping and logs](#stopping-and-logs)
 
@@ -45,7 +47,7 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 
 `Start-Client.exe` opens the launcher, a window of its own: first its logo, then the window. While it says *Getting the game ready* it checks your game copy, which takes a second or two. After an update, or when your maps or skins changed, it builds them anew once; that can take half a minute, and the window shows each step.
 
-- **Left: your servers.** Select the one to play on. **Add a server** takes an address; **Remove** (top right) takes the selected server out of the list. **This PC** is the server on your own PC and is always there.
+- **Left: your servers.** Select the one to play on. **Add a server** takes an address; **Remove** (top right) takes the selected server out of the list. **This PC** is the server on your own PC and is always there. With the mod editor installed, **Mod editor** stands below the servers ([Making mods](#making-mods)).
 - **Right: the selected server**, with its state (*Online*, *Not reachable*, *Other version*, ...), how many match host servers it has and in which regions, and its key.
 - **Maps and skins:** what this server adds to your game, each with a switch. Everything starts switched on. What you switch off is never downloaded and stays out of your game. Each server has its own switches.
 - **Mods:** a server's mods, each with its title, its description in one line, its picture when it has one, and a switch. A mod changes the game on top of a map; a custom game's creator picks it beside the map. Your PC builds a mod from your own game files, so the download is small and nothing of the game travels; a mod holds no program, only settings (and maps of its own). A row says whether the mod is *Installed*, to *Download*, *Building…* or *Not available*, with the reason in plain words ([troubleshooting.md](troubleshooting.md#mods)); what a mod changes in detail is in the lobby (below). Only what is built can be played: a game with a mod you switched off, or that could not be built, is closed to you, and the game tells you why. A mod you made or copied into the `mods` folder beside `Start-Client.exe` shows as *Your own*, with a switch too; the launcher never replaces it. When Play can't build it because it breaks a rule of the mod format, its row says *Your mod has a mistake:* with the first one. A mod can bring its own maps. Those maps come and go with the mod, and you play on them only with it: in the CREATE GAME dialog, pick the mod first, and its maps appear in the map list.
@@ -53,13 +55,41 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 
 **Log in** asks for your account on the selected server. On a server with open sign-up, a new name and a password make the account right there; **Create an account** opens the server's sign-up page in your browser, and **Forgot password** its page for that. With **Stay logged in on this PC** ticked you don't type the password again: the login is kept for 30 days from its last use (a server's operator can change that), and it ends when you click **Log out** (in the launcher or in the game) or change your password. Quitting the game does not end it. What is kept is not your password; it is encrypted for your Windows user and works only for that server. This PC needs no account, only a player name (**Change name** changes it).
 
-**Play** downloads what is switched on and missing, gets your game copy ready for that server and starts the game, already logged in. When the game ends, the launcher comes back and you are still logged in: **Play** starts the next game without typing. If you log out inside the game, the game closes and you are back in the launcher, logged out, where you can pick another server or account.
+**Play** downloads what is switched on and missing, gets your game copy ready for that server and starts the game, already logged in. The launcher's window closes once you are in the game's menu, and the launcher waits in the tray. When the game ends, the window comes back and you are still logged in: **Play** starts the next game without typing. If you log out inside the game, the game closes and you are back in the launcher, logged out, where you can pick another server or account.
 
 **A new server's key.** The first time you select a server you added, the button says **Review key**. It shows the server's fingerprint, 16 hex digits such as `25edc74b8876bbbc`: compare it with the one the server's operator gives you, and click **Trust this key** only if they match. From then on every connection checks it.
 
-**Closing the window** ends `Start-Client.exe`; while a game runs, it ends when that game does. Starting `Start-Client.exe` again while it runs brings its window forward.
+**The music.** While the launcher shows, it plays the game's login music, taken from your own game files; it fades out when the game starts and comes back when the game ends. The speaker at the top right, beside the window's buttons, turns it off and on, and the launcher remembers that.
+
+**Closing the window.** The first time you click the X, the launcher asks whether to keep running in the tray or to quit, and which notifications you want, and remembers the answer; you can change it in the settings (the gear at the top right). While a game runs, the X closes only the window. Starting `Start-Client.exe` again while it runs brings its window back.
 
 **Without the launcher:** `launcher = off` in `Start-Client.ini` (or `Start-Client.exe --launcher off`) starts the game at once, and you pick the server and log in on the game's own login screen, as before version 1.1 ([The server list](#the-server-list)). The map editor's *Test* always works that way.
+
+### The tray icon and notifications
+
+While `Start-Client.exe` runs, its icon is in the tray, beside the clock. Windows may hide it behind the small arrow there; drag it out to always see it.
+
+- **A click turns all notifications off, the next one on again.** While they are off or paused, the icon shows a small crossed-out loudspeaker.
+- **A double click** opens the launcher.
+- **A right-click** shows the menu:
+
+  - **Play on ...**: starts the game on the selected server, or **Close the game** while one runs.
+  - **Notifications**: on or off, as a click on the icon does.
+  - **Pause notifications**: for an hour or until tomorrow (6 in the morning).
+  - **Settings** and **Quit**. Quitting closes a running game too, since the game's connection goes through the launcher.
+  - **Update to ...**, once a newer release is there. It is already downloaded then, and installed when you click.
+
+There are three kinds of notifications. **The first two are off until you switch them on**, at the question of the first X or in the settings:
+
+- **Players wanted for a custom game.** Somebody in a custom game's lobby clicked **Call players** (see *Custom games* under [Playing with other people](#playing-with-other-people)). **Click the notification to join:** the launcher gets the map and mod if they are missing, starts the game and logs you in, and the game shows you the invite at the bottom right; click **YES**. It goes away after a few seconds and comes again a little later. When the game runs already, the invite comes at once, or the launcher asks before it restarts the game for another server, map or mod. If the lobby is full, started or gone by then, it says so. You never get this for a map or mod you switched off.
+- **Somebody waits in the PvP queue.** It says who, how many wait and when the match starts. **Click it** and the launcher starts the game and logs you in; then press **PLAY** and queue. When the match has started by then, it says so.
+- **Your match is starting**, while the game is behind other windows. Click it to go to the game.
+
+The first two come from every server where you ticked *Stay logged in on this PC*, together at most one every 5 minutes, and never during a match.
+
+**The settings** (the gear) have a switch for each kind, one for each server, one for the sound and one for all notifications. They also decide what the X does and whether the launcher starts with Windows, which is off until you switch it on; it then starts in the tray, without a window. A server is asked only for what is switched on. Windows itself can hold notifications back too (*Focus assist* or *Do not disturb*).
+
+While it waits in the tray, the launcher gets the last server's new maps, skins and mods ahead, so that the next **Play** is quick.
 
 ## Your first match
 
@@ -68,7 +98,7 @@ You don't need `Start-Server.exe` to play. It is for running a server that other
 3. **PLAY, then PRACTICE, then PRACTICE DAWNGATE.** The server starts a match for you ("Creating game, please wait."). Under the two practice buttons is the check box **Guided experience (solo)**, ticked for a new account: your first practice match then shows gameplay tips, stands still while you read one, and has the enemy bots go easier on you ([Guided experience](#guided-experience) below). Untick it if you'd rather play a normal practice match.
 4. **Shaper select:**
    - **Select your Shaper:** click a shaper card, then **Choose <name>** at the bottom right. The **?** card at the end of the list picks a random shaper. To say which role you want, tick it under **Preferred Roles** before you choose, or click its role card on the next page. The bots wait for you (their rows show *BOT 1*, *BOT 2* and so on, still selecting), then pick shapers and roles around yours: no bot teammate takes your shaper or your role. The enemy team's picks stay hidden until the reveal.
-   - **Loadout and role:** pick a perk page under *Choose your Loadout* and a role card (Gladiator, Tactician, Hunter or Predator), then click **Finalize your selections!**
+   - **Loadout and role:** pick a loadout under *Choose your Loadout* (your shaper's own loadouts come first, then the shared ones) and a role card (Gladiator, Tactician, Hunter or Predator), then click **Finalize your selections!**
    - **Skin:** click one of your shaper's skins, and a ward or announcer pack if you like. This phase ends by itself after 15 seconds.
 
    If you don't pick in time, the game picks for you. The game remembers your skin and perk page for each shaper, and your ward and announcer pack for the next match. The ward you pick is the one you place in the match. You pick among the skins and wards you own (The Lantern always) and every announcer pack; others are bought in the Collection ([The main menu](#the-main-menu)).
@@ -156,6 +186,14 @@ The match runs as in the original game. The server uses the game's own data and 
 
 **The shop (P).** You can buy and sell items while you stand in your base or while you are dead. To buy, click an item, then **Purchase**. Selling pays half the price back.
 
+**Recommended items and your own item sets.** The row at the top of the shop shows your shaper's recommended items under their headings. The list above the row says *Recommended Items*. It stays grey until you have made an item set for this shaper on the **Loadouts** screen (see *Item sets* under [The main menu](#the-main-menu)). Without one, the shop is the one it always was. With one or more:
+
+- The list has *Recommended Items* first, then your sets by their numbers. Pick one, and the row shows its headings and items. You buy from the row as before: click an item and then **Purchase**, or double-click or right-click it.
+- The shop opens with the set you marked with the star, or with *Recommended Items* when none is marked. What you pick in the list stays for the rest of the match.
+- An item the match doesn't have, because of its map or its mod, is left out. A heading or a set with no item left is left out too.
+- When the headings are too wide for the shop, the widest ones are shortened and end in *...*.
+- In a custom game with an item pool (such as *Lightning items only*) your set still shows the items the rules don't allow, as the rest of the shop does. You can't buy them: the chat says *That item is not allowed in this match.*
+
 **Taking a purchase back.** Until you leave your base, you can take back what you bought there.
 - In the shop, an item you can take back wears a small vim flame at the bottom left of its icon. Click the item: the shop's **Sell** becomes **Refund**, with the full price under the coin, and its tooltip says *Refunds for*. Click **Refund**.
 - You get back everything you paid.
@@ -233,13 +271,21 @@ The two pages come from the server you are playing on, so they show the matches 
   - Click a game for its statistics, in tabs: **Overview** (both teams' scoreboard, with each player's items), **Items** (each player's items at the end and the purchases), **Damage** (dealt by type and by target, taken, and by source: basic attacks, each ability, items, battle spells, Spiritstones), **Healing**, **Vim & XP** (by source, and each role's bonuses), **Crowd control** (caused and endured, by kind), **Vision & objectives** (wards, wells, structures) and **Timeline** (the gold lead, each player's gold, experience, creeps and level by minute, and the kills and objectives in order). Hover an item's icon for its tooltip, as in the game's shop: its cost, stats, passives and active. A statistic the server didn't record for a match says *Not recorded for this match*: older matches, and matches from a server without the detailed statistics, show only the scoreboard.
   - *< Recent games* goes back to the list, *Home* (at the top right) back to the home page; the Dawngate logo doesn't leave this page. Players' names show unless the server's operator turned them off; then you see your own name, and only your own list or everyone's games without names.
 - **Collection:** your shapers, skins and so on. A shaper's details show all its skins in a row, the default one first. You buy Spiritstones (perk shapes) and Sparks (gems) here with Destiny. Its category **Items** (near the bottom of the menu) shows the match items, to plan a build before a match. It has check boxes: *Basic*, *Advanced*, *Legendary* and *Consumables* choose the kinds shown (none of them checked shows all four), and the item shop's filters below them (Power, Haste, Armor and so on) grey the items without every checked filter; unchecking the last box brings back the Collection's welcome page. Each item is a card like the Collection's others, six to a row, cheapest first, with its icon, name, kind and group (Offense, Defense or Utility); point at a card to see its price in vim (the item shop's vim flame and the number). Click a card for the item's details: its stats, its passive and active effects as the shop describes them, and its route, the items it builds from and into, drawn as in the item shop; click one of them to open it in turn, and click outside the panel or its close button to close it. While items are shown, the search field greys every item that doesn't match what you type (its name, kind, group, stats or passive names), and *Sort by* sorts them by kind and cost, name or cost. The category **Spells** below *Items* shows the battle spells on tall cards, like the Spiritstones: *All spells*, *Utility*, *Offense* and *Defense*, each spell's icon as large as in the Spell Book; point at a card to see that it is a spell and its group, click it for its description and cooldown. The search and *Sort by* work for spells too; the item filters don't apply to them. Greyed items stay in their place and still open their details. The Collection's own *Filters* category applies only to your collection. Picking one of the Collection's own options (such as *Shapers*) shows your collection again.
-- **Loadouts:** your perk pages. Drag a Spiritstone onto the grid, then fill its sockets with Sparks from the *Sparks* tab, and click **Save**.
+- **Loadouts:** your perk pages. Drag a Spiritstone onto the grid, then fill its sockets with Sparks from the *Sparks* tab, and click **Save**. The list above the board says whose loadouts the numbers 1 to 10 are: **All shapers** has the ten you can use with every shaper, and each shaper has ten more that only that shaper can use. In shaper select a shaper's own loadouts are listed once they have a Spiritstone on them. (A server can turn the shapers' own loadouts off; the list isn't there then.)
   - A page only counts in a match when every socket of its Spiritstone holds a matching Spark.
   - Your first page, **Starter**, comes filled: the Blue Spiritstone of Vigor on the left half of the grid, the Green Spiritstone of Bravery at the top right and two Red Spiritstones of Fervor sharing the bottom-right square, with a Spark in every socket (Health +108, Power +9, Haste +4, Armor +4). Every account owns these Spiritstones and Sparks, also on a server where new accounts start with only the basics. Change or clear the page as you like; once you have saved a page, the server leaves your pages alone. An account from before this page existed gets it at its next login, but only if it has never saved a page.
   - You have all 10 pages from the start: the tabs **1** to **10** beside the page's name. Pages 2 to 10 are empty until you fill them; an account from before this gets the missing pages at its next login and keeps its own. (On a server whose operator set fewer, a **+** after the tabs buys another page, up to 10.)
   - Six Spiritstones that were never in the live game (Vanguard, Savant, Piledriver, Colossus, Spellweaver, Marauder) aren't offered, and a few unfinished or duplicate skins and two ward skins can't be picked. If one of your pages used such a Spiritstone, it leaves the page at your next login; its Sparks go back to your collection.
+- **Item sets:** your own lists of items for the shop in a match, up to five for each shaper. They are on the **Loadouts** screen, in the tab **Items** beside *Spiritstones* and *Sparks*.
+  - Pick the shaper in the list above the set, and one of the five sets with the tabs **1** to **5**. A tab you haven't used shows a copy of the shaper's recommended items to start from. Nothing is stored before you click **Save**.
+  - The list on the left holds the shop's items with their prices. Drag an item onto a heading, or double-click it to add it to the heading you used last. **Filters** opens the shop's filters: they grey the items without every checked one.
+  - In the set, drag an item to another place to move it. Right-click it, or drag it out of the set, to remove it.
+  - Click a heading to rename it. **Add heading** adds one; right-click an empty heading to remove it. The set's own name is in the field above it.
+  - A set holds up to 16 items under up to 5 headings, and the same item may be in it more than once. A name has up to 24 characters, a heading up to 18. The number of items stands below the set, and what they cost together on the right, under the details of the item you clicked last.
+  - The star **Opens in the shop** marks the set the shop opens with, one for each shaper. Save the set first; a click on the star then counts at once, and a second click takes the mark away.
+  - **Save** stores the set. **Clear** takes all items out; saving a set without items deletes it. **Undo** and **Redo** go back and forth through your changes. When you go to another set or shaper with unsaved changes, the game asks whether to save them.
 - **Leaderboard:** the server's top 200 players by skill rating, among those with at least 10 rated games who played at least 3 rated games in the last 28 days (the server's operator can change the numbers). Rated games of every type count for those 3, on every tab. If you stop playing for a while you drop off the list, keeping your rating, and you are back once you have played 3 rated games within 28 days again. A game is rated when it is a PvP game (queued alone or as a group) or a custom game, it ended with a winner, and both teams had the same number of human players, at least one each; bots filling the other seats don't count, so a 2 v 2 of players with bots is rated, a 2 v 3 isn't, and a game of players against bots only isn't either. Practice games (alone or with a group) are never rated. A game on a map with its own kill race or time limit, or with a win condition chosen in the lobby, is never rated either and doesn't count for the wins (a map that only changes balance values, such as gold or the death timer, is rated as usual); it still shows in Recent games, with the map's rules as a small tag on its row. Every player starts at 1500; a win against a stronger team gains more than one against a weaker team, and a new player's rating moves faster than a settled one's. If you leave a match early, you keep your team's result. The games column shows your rated games and wins, and the **Rating** column at the right each player's rating (empty for a player with fewer than 10 rated games; no such column on a server that shows no ratings). Your profile counts every finished game but custom games set to *Unrated*. The arrows show how a rank changed since the start of the day (UTC). Each game type has its own rating and its own tab, directly above the table: **Standard** (PvP games and custom games with the standard rules), **Draft** (custom games with the Draft rules) and **Custom** (custom games with any other rules); a rated game changes only its type's rating, and the 10 rated games count per tab. On a server whose mods have rated games, a fourth tab, **Mods**, shows the board of one mod at a time (a custom game with a mod is rated only on its mod's board); with two or more mods, the arrows beside the mod's title step through them. Point at the small (i) beside the title, or click it, to read which games the shown tab ranks. The Leaderboard opens on Standard after each login; your profile box always shows your Standard rating. A server can also rank by wins instead (the operator's choice): then every PvP and custom game counts, whatever the teams, and the screen's text still describes the rating.
-- **Profile:** your career, recent history and all-time statistics, or another player's (search for a name). A row of tabs above the panels picks the games they count: **Practice** (practice matches, alone or as a group), **Standard** (PvP games and custom games with the standard rules), **Draft** (custom games with the Draft rules), **Custom** (custom games with any other rules) and **All Modes**, which the Profile shows after each login. Every finished game counts, rated or not, also a custom game its creator set to *Unrated* (games played before this was changed were added). A game you leave before its end (you close the game, lose the connection or leave the match) counts as a loss for you, even if your team wins later, when the match ends by a surrender or the Guardian's death or has run at least 15 minutes. A practice match or a custom game against bots ends when you leave it: after 15 minutes it counts as a loss too, with no rewards and no account XP (in the statistics; the server usually doesn't learn which shaper you played in it, so career and recent history leave it out); before that it counts nowhere. A game all its players leave within about a minute of each other (say to restart after a crash) counts for nobody. Leaving before the match itself begins (in the lobby, while loading or in shaper select) counts nowhere, and a match you only watch never counts. A rated game's skill rating still follows your team's result. The type tabs count the games the server has kept in its match history; All Modes counts every game since your account began, so on a server that is older than its match history it can show more games than the four types together.
+- **Profile:** your career, recent history and all-time statistics, or another player's (search for a name). *Career* lists every shaper with its games, wins, losses and win rate: scroll with the mouse wheel or the bar, and sort with **Most played** and **Win rate** (the pure percentage, so a shaper with one game that was won stands at the top). A row of tabs above the panels picks the games they count: **Practice** (practice matches, alone or as a group), **Standard** (PvP games and custom games with the standard rules), **Draft** (custom games with the Draft rules), **Custom** (custom games with any other rules) and **All Modes**, which the Profile shows after each login. Every finished game counts, rated or not, also a custom game its creator set to *Unrated* (games played before this was changed were added). A game you leave before its end (you close the game, lose the connection or leave the match) counts as a loss for you, even if your team wins later, when the match ends by a surrender or the Guardian's death or has run at least 15 minutes. A practice match or a custom game against bots ends when you leave it: after 15 minutes it counts as a loss too, with no rewards and no account XP (in the statistics; the server usually doesn't learn which shaper you played in it, so career and recent history leave it out); before that it counts nowhere. A game all its players leave within about a minute of each other (say to restart after a crash) counts for nobody. Leaving before the match itself begins (in the lobby, while loading or in shaper select) counts nowhere, and a match you only watch never counts. A rated game's skill rating still follows your team's result. The type tabs count the games the server has kept in its match history; All Modes counts every game since your account began, so on a server that is older than its match history it can show more games than the four types together.
 - **Wins** show on the trophy at the top right.
 - **Your rating** shows in the profile box at the top right, above your name ("Rating 1532"), once you have 10 rated games (the same number the Leaderboard needs). Before that the box shows none, and a server may choose to show no ratings at all. It updates when you come back to the main menu after a rated game. In a custom game's lobby each player on the Mortal or Spirit team shows their rating the same way, after their wins ("Rating 1532"; spectators show no wins and no rating): the rating of the lobby's game type, which changes when the creator changes the rules.
 
@@ -284,6 +330,7 @@ Everyone on a server needs their own account. The ways to play together:
     - **Spectators** see the bans and picks as they happen, but no roles, selections or team messages.
     - **If a player leaves:** if a player on a team leaves in any phase, the draft is cancelled (the board says why) and the lobby opens again.
     - **After the draft:** the game starts by itself after the last pick (or the trade phase). Shaper select opens with your drafted shaper already locked in and your draft role already chosen (you can still change it); you pick your loadout and skin as usual.
+  - **Call players:** the lobby's creator has this button at the bottom left. It tells players who are waiting for a game: with a notification when their launcher is in the tray, with a line in the *Matchmaking* chat room when they are in the game's menu. The number on it says how many it reaches, from 3 players up. When somebody follows, everyone in the lobby sees "Kara is on the way". It works while others can join (not in a private or full lobby) and once every 10 minutes. The message names you, the map, the mod and the seats, not the lobby's title. A server can have it switched off.
   - If the creator leaves the lobby, the game closes for everyone.
   - **Fill open seats with bots**, a check box in the CREATE GAME dialog (under the password field), has bots take every seat no player holds when the game starts. The browser and the lobby then show the game as **[Bots] <name>**. The box starts unticked each time the dialog opens. A name too long for the markers the dialog adds is shortened: to 25 characters with the box ticked; when the dialog has a map list (below), to 27 without the box and 21 with it.
   - Without the check box, empty seats stay empty unless the server's operator has bots fill them in every custom game.
@@ -349,7 +396,7 @@ is deleted with your account. Once the evidence is clear, a guess is confirmed, 
 
 #### The server list
 
-This is the list on the game's own login screen. You see it when you play without the launcher (`launcher = off`) or test a map from the map editor; the servers and their trusted keys are the same as in the launcher. **SERVER** above the login panel shows the server you are about to log in to: click it to open the list (**SELECT A SERVER**), click a server, then **DONE**, and log in. The first login to a new server stops with *New server key: check the fingerprint shown in the list, then log in again to trust it.*: compare the key, and only if it matches, press **LOGIN** again.
+This is the list on the game's own login screen. You see it when you play without the launcher (`launcher = off`); the servers and their trusted keys are the same as in the launcher. **SERVER** above the login panel shows the server you are about to log in to: click it to open the list (**SELECT A SERVER**), click a server, then **DONE**, and log in. The first login to a new server stops with *New server key: check the fingerprint shown in the list, then log in again to trust it.*: compare the key, and only if it matches, press **LOGIN** again.
 
 Each row shows a server's name, its address, its sign-up ([Signing up](#signing-up)) and its status. The status is checked again every few seconds while the login screen is open, so a server that goes down or comes back shows without a restart.
 
@@ -449,19 +496,22 @@ A server may offer **custom skins**: new looks for some shapers, made by the peo
 
 ## Making maps
 
-The map editor makes new maps for the game. It is a page in your web browser that `Start-Client.exe` serves on your own PC: you draw the map from above, see it in 3-D, and play it against bots on **This PC**, without a server of your own. A map is a **map package**, a folder with a `map.json` (the map as text) and, if you paint the ground with your own pictures, a `ground` folder of PNGs; it holds nothing of the game, since every player's game builds the map's files from its own copy.
+The map editor makes new maps for the game. It is a window that the launcher opens: you draw the map from above, see it in 3-D, and play it against bots on **This PC**, without a server of your own. A map is a **map package**, a folder with a `map.json` (the map as text) and, if you paint the ground with your own pictures, a `ground` folder of PNGs; it holds nothing of the game, since every player's game builds the map's files from its own copy.
 
-### Installing the editor
+### Installing the map editor
 
-1. Install the release and start `Start-Client.exe` once, so that it makes your copy of the game ([Installing](#installing)). Then close the game.
-2. Download the editor's zip, `Dawngate-Map-Editor-<version>.zip`, from the *Releases* page of [the map editor's repository](https://github.com/Aisoga/OpenDawngateMapEditor).
-3. Unpack it **into the release folder**, the folder with `Start-Client.exe`. It adds the folder `editor` (the editor's page, its templates and its guide) and `Map Editor.cmd`.
+1. Install the release, start `Start-Client.exe` and let it install the game ([Installing](#installing)). Click **Play** on **This PC** once, to be sure that the game runs.
+2. Download the editor's zip, `OpenDawngateMapEditor-<version>.zip`, from the *Releases* page of [the map editor's repository](https://github.com/Aisoga/OpenDawngateMapEditor).
+3. Unpack it **into the folder with `Start-Client.exe`**: open the zip and drag its folder `map-editor` there. (Windows' *Extract All…* suggests a new folder named after the zip; remove that last part of the path.) There is no program in it.
+4. The launcher now shows **Map editor** under your servers, on the left. If it was open already, the entry comes by itself after some seconds.
 
-To update the editor, unpack its new zip the same way and let it replace the old files. Your maps aren't in `editor`, so they stay. The editor's page must fit your release: when it doesn't, the page says so and names both versions ([troubleshooting.md](troubleshooting.md#making-maps)).
+**To update it,** close the editor, delete the folder `map-editor` and unpack the new zip in its place. Your maps are in `maps`, so they stay. The editor must fit your release: when it doesn't, the launcher says so ([troubleshooting.md](troubleshooting.md#making-maps)).
+
+**From an older version** (0.3.0 and before), delete its folder `editor` and `Map Editor.cmd` as well. Your maps stay.
 
 ### Making a map
 
-1. Double-click **`Map Editor.cmd`**. A console window opens and says `Map editor: http://127.0.0.1:17890/`, and your browser opens the editor; if it doesn't, type that address into the browser. Only your own PC can reach the page. **Closing the console window quits the editor** (and the game, if a test runs); closing the browser tab doesn't, so open the address again to come back.
+1. Click **Map editor** in the launcher.
 2. **File > New Map from Template...** (Ctrl+N) starts from a map that already plays. Pick a template:
    - **CM_Ring** (*Test Ring*): two lanes round a ring, one well a side, a few bushes: the smallest complete map;
    - **CM_Grove** (*Test Grove*): two lanes with jungle camps, the buff camps and the parasite, bushes and the bots' ward spots;
@@ -470,26 +520,95 @@ To update the editor, unpack its new zip the same way and let it replace the old
 
    Then give the map a **name** (letters, digits and `_`, for example `CM_Lagoon`: the package folder's name), a **display name** of at most 13 characters (what the game's dialogs and the lobby show), a **tag** (lower-case letters and digits) and a **prefix** for the game browser (for example `[Lagoon] `).
 3. Edit it. The editor checks the map after every change and marks what the game wouldn't take.
-4. **File > Save Map** (Ctrl+S) writes the package into `maps\<name>\` beside `Start-Client.exe`. Back that folder up.
+4. **File > Save Map** (Ctrl+S) writes the package into `maps\<name>\` beside `Start-Client.exe`. Back that folder up. Closing the editor asks when something isn't saved. If the launcher itself ends meanwhile, the unsaved changes are kept, and the editor offers them when you open that map again.
 
-The editor is laid out like the Warcraft III World Editor: menus, a toolbar, the minimap, one main view (2-D or 3-D, Tab) and the palettes Terrain, Doodads, Units and Lanes (T, D, U, L) docked on the right; Help > Keys and Mouse (`F1`) lists every key. Its own guide, `editor\README.md`, walks through every tool; `editor\docs\making-maps.md` explains what a map needs and every rule the check applies.
+The editor is laid out like the Warcraft III World Editor: menus, a toolbar, the minimap, one main view (2-D or 3-D, Tab) and the palettes Terrain, Doodads, Units and Lanes (T, D, U, L) docked on the right; Help > Keys and Mouse (`F1`) lists every key. Its own guide, `map-editor\README.md`, walks through every tool; `map-editor\docs\making-maps.md` explains what a map needs and every rule the check applies.
 
 ### Testing a map
 
-Press **Test Map** (`Ctrl+F9`, the green toolbar button). The editor checks the saved map, closes the game if it runs, builds the map into your game and starts the game with **This PC** selected and your map set. View > Messages shows each step, and the status bar the current one.
+Press **Test Map** (`Ctrl+F9`, the green toolbar button). It plays the map as it is saved: with unsaved changes it asks, and **Save and test** goes on. The editor checks the map, builds it into your game and starts the game on **This PC** with your map. The status bar at the bottom shows each step; the first test takes longer, because it also sets up the server's copy of the game.
 
-1. Log in with any name: This PC checks no password. The login starts the server on your PC with your map; the first time it also sets up the server's copy of the game, which takes about half a minute.
-2. PLAY, then PRACTICE, then PRACTICE DAWNGATE: the practice match is played on your map, five against five with bots.
+You are logged in. Choose PLAY, then PRACTICE, then PRACTICE DAWNGATE: the practice match is played on your map, five against five with bots.
 
-While the game runs, the button says **Test Again**: after an edit, save and press it, and it closes the game and starts it again with the new version (the game loads its maps only when it starts). File > **Stop the Test** closes the game. A map that fails the check doesn't start: Messages shows its first error, and Map > Check lists them all. Another package in the `maps` folder that can't be built is left out of the game, with a line in Messages saying why; only the map you test must build.
+While the game runs, the button says **Test Again**: it closes the game and starts it anew on the saved version (the game loads its maps only when it starts). **Stop** beside it closes the game. When a test fails, the Messages window opens and says why. A map that fails the check doesn't start: Map > Check lists everything that is wrong. Another package in the `maps` folder that can't be built is left out of the game; only the map you test must build.
 
-*Test* doesn't run while `Start-Server.exe` runs in the same folder, because This PC is then that server, and the editor doesn't start while it runs: stop it, or name your map in its `Start-Server.ini` (`map = CM_<name>`) and play there.
+When *Test Map* is grey, the reason is on the button: hold the mouse over it. Usually the game or a server is running already.
 
 ### Sharing a map
 
 Give your package folder (`maps\<name>\`, with its `ground` folder if it has one) to the operator of a server, for example as a zip. They copy it into their server's `maps` folder and name it in their `Start-Server.ini` ([Maps from the maps folder](hosting.md#maps-from-the-maps-folder)). Their server then hands the map to every player who logs in (*New maps* under [Playing with other people](#playing-with-other-people)), so you don't need to send it to the players.
 
 A map you got from a server this way has a `delivered.txt` in its folder and opens **read-only** in the editor: the server would replace your changes at your next login there. **File > Save as My Own Copy** makes a package of your own from it, under a new name, which you can edit and share like any other.
+
+## Making mods
+
+A **mod** changes the rules of a custom game: the shapers, their abilities, the items, how fast you level up. The normal game stays as it is. With the **mod editor** you make one yourself: you type new numbers into boxes, read what players will read, and try it in the game on your own PC. It is a window that the launcher opens.
+
+### Installing the mod editor
+
+1. Install the release, start `Start-Client.exe` and let it install the game ([Installing](#installing)). Click **Play** on **This PC** once, to be sure that the game runs.
+2. Download the editor's zip, `OpenDawngateModEditor-<version>.zip`, from the *Releases* page of [the mod editor's repository](https://github.com/Aisoga/OpenDawngateModEditor).
+3. Unpack it **into the folder with `Start-Client.exe`**: open the zip and drag its folder `mod-editor` there. (Windows' *Extract All…* suggests a new folder named after the zip; remove that last part of the path.) There is no program in it.
+
+The launcher now shows **Mod editor** on the left, under your servers. If the launcher was open already, the entry comes by itself after some seconds. Without the folder there is no entry, and the launcher is as before.
+
+### Your first mod
+
+1. Click **Mod editor**. The editor opens in its own window. The launcher's window goes to the taskbar and comes back when you close the editor.
+2. Click **New mod**, give it a name, and choose what to start from:
+   - **Empty:** everything as in the normal game. You change what you like.
+   - **Quick Games:** more vim at the start and more experience.
+   - **Early Ranks:** the ranks of Q, W and E open one level earlier.
+   - **Ultimate Five:** the ultimate has five ranks and ranks up by itself every four levels.
+
+   Then click **Create**.
+3. Click a shaper, then one of its abilities. Every number has a box, one for each rank. Type another number: the text on the right shows at once what players will read. **−10%** and **+10%** change all ranks together. **More numbers** has the rest, such as distances.
+4. Click **Save**.
+
+A number you changed is coloured. The arrow at the end of its row puts the normal numbers back. **Ctrl+Z** undoes your last change, **Ctrl+Y** brings it back. When a number can't work, the editor says so below it, often with a button that repairs it.
+
+The other screens are on the left: **Items**, **Levelling**, **Experience and vim**, **Match rules**, **Where it's played** and **Changes**. **All shapers**, at the top of *Shapers*, changes everybody's health or speed at once. **Advanced** shows the mod's file, only to read.
+
+You can't lose much: the editor keeps your unsaved work, also after a crash, and asks *Go on where you were?* the next time you open that mod. A mod you delete can be brought back with **Undo** right after.
+
+### Testing a mod
+
+1. In the launcher, log in to **This PC** once. It needs only a player name.
+2. In the editor, click **Test**. You can choose the level and the vim to start with; that counts only for this test. Click **Save and start**.
+3. The game starts, and you are logged in. Choose Play, then Practice. The practice match is played with your mod.
+4. Quit the game, or click **Stop the test** in the editor. The editor comes back, and you can change the next number.
+
+The first test takes longer, because the match host is set up: about half a minute, and 1.5 GB on the disk. A test doesn't change your results or your loadouts. After it, **Play** starts the normal game again, with your own mods and settings.
+
+A test is a practice match. To play your mod in a custom game on This PC, see [Trying a mod on your own PC](development/mod-packages.md#trying-a-mod-on-your-own-pc).
+
+### Giving a mod to others
+
+1. In the editor, click **Upload** at the top. It saves your mod and packs it into one file, a zip. It sends nothing by itself.
+2. Click **Show the file** and give the zip to somebody who runs a server.
+3. They unpack it into the `mods` folder of their server and allow it for custom games ([hosting.md](hosting.md#mods)). Everybody who plays there gets it from the launcher; you don't send it to the players.
+
+When you change the mod later, click **Upload** again and give them the new zip too. Until their server has it, your game and the server hold two different versions, and you can't join its games with that mod.
+
+**A mod you got from a server** is under *From servers you played on*. You can **Look** at it. To change it, click **Make my own copy**: the copy is yours and has its own name.
+
+### Where the files are
+
+| Folder, beside `Start-Client.exe` | What is in it |
+|---|---|
+| `mods\` | Your mods, a folder each. **Copy this folder to keep a backup.** The mods you got from servers are here too |
+| `mod-editor\` | The editor itself. None of your work is in it |
+| `Dawngate-Data\mod-editor\to-send\` | The zips that **Upload** made, one for each mod |
+| `Dawngate-Data\mod-editor\deleted\` | The mods you deleted in the editor. Nothing here is ever removed by itself |
+| `Dawngate-Data\mod-editor\drafts\` | Your unsaved work |
+
+### Updating the mod editor
+
+Close the editor, delete the folder `mod-editor`, and unpack the new zip in its place. Your mods stay. If Windows says that the folder is in use, close the launcher too. The editor has to fit your release: when it doesn't, its entry in the launcher is grey and says which of the two needs the update.
+
+To remove the editor, delete the folder `mod-editor`.
+
+If something doesn't work, see [troubleshooting.md](troubleshooting.md#making-mods).
 
 ## Known limitations
 
@@ -499,7 +618,7 @@ A map you got from a server this way has a `delivered.txt` in its folder and ope
 
 ## Stopping and logs
 
-- **To stop:** close the game in the main menu, then the launcher. In a match the game window's close button doesn't work, so leave the match first (the launcher's **Close game** ends the game at any time). The server on your PC ends with the launcher; without the launcher, `Start-Client.exe` ends with the game. If you run `Start-Server.exe`, press Ctrl+C in its window, or close it.
+- **To stop:** close the game in the main menu, then the launcher (**Quit** in the tray icon's menu, when its window only closes to the tray). In a match the game window's close button doesn't work, so leave the match first (the launcher's **Close game** ends the game at any time). The server on your PC ends with the launcher; without the launcher, `Start-Client.exe` ends with the game. If you run `Start-Server.exe`, press Ctrl+C in its window, or close it.
 - **The game's own log** is `%APPDATA%\DawngateData1\Application.log`.
 - **The server's logs** are in `Dawngate-Data\logs`, with one folder per match under `hosts`. `Start-Client.exe`'s own log is `front-<time>.log` there.
 
@@ -517,7 +636,7 @@ Set both games to a window or a borderless window: a game in full-screen mode ca
 
 ## Uninstalling
 
-The programs install nothing into Windows. To remove everything:
+The programs install nothing into Windows. If you switched on *Start with Windows* in the launcher's settings, switch it off first. To remove everything:
 
 1. Close the game and `Start-Server.exe`.
 2. Delete the folder you unpacked the release into. That removes the programs, your settings (`Start-Client.ini`, `Start-Server.ini`) and `Dawngate-Data`: both game copies, the server's accounts, certificates and logs, and your server list. Keep `Dawngate.zip` if you want to play again later; it is never changed. If `folder` in an `.ini` pointed elsewhere, delete that folder too.

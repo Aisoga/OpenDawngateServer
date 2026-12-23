@@ -73,14 +73,28 @@ func TestOwnModCheckReason(t *testing.T) {
 	// cleaned and cut: the sentence ends as always and fits the row
 	long := fmt.Sprintf("left out: mod tm_bad (%s): 2 rule(s) fail, first: mod.text: the title\x1b[31m %s.", dir,
 		strings.Repeat("is far too long ", 40))
-	got, ok := ownCheckText(long)
+	got, ok := ownCheckText(long, "")
 	if !ok || !strings.HasPrefix(got, "Your mod has a mistake: mod.text: the title?[31m is far too long") ||
 		!strings.HasSuffix(got, ". modc check lists all of them.") || len([]rune(got)) < itemWhyMax-20 ||
 		len([]rune(got)) > itemWhyMax || strings.ContainsRune(got, 0x1b) {
 		t.Errorf("a long reason: %q (%d runes)", got, len([]rune(got)))
 	}
-	if _, ok := ownCheckText("its build fails 1 rule(s), first: error build.maps (maps): the mod may be played on no map"); ok {
+	if _, ok := ownCheckText("its build fails 1 rule(s), first: error build.maps (maps): the mod may be played on no map", ""); ok {
 		t.Error("a build's reason read as a failed check")
+	}
+
+	// a mod.json that can't be read: the mod editor's sentence, not the parser's words (MODED7)
+	for text, want := range map[string]string{
+		"{\"format\": 1,\n\"id\": \"tm_bad\",\n\"title\" \"B\"}": "Your mod can't be read. Its mod.json is cut off or has a typing mistake near line 3.",
+		`{"format": 1, "id": "tm_bad", "title": 5}`:              "Your mod can't be read. Its mod.json has a mistake near line 1: a text belongs there.",
+		`{"format": 2, "id": "tm_bad", "title": "B"}`:            "Your mod can't be read. It is made for another version of the mod format.",
+	} {
+		os.WriteFile(filepath.Join(dir, "tm_bad", modc.FileName), []byte(text), 0o644)
+		_, errs := modc.ReadFolder(dir)
+		e.built("srv", []modc.Left{{ID: "tm_bad", Why: "left out: " + errs[0].Error()}}, nil)
+		if got := itemByName(buildMods(true, nil, dir, copyDir, choice, e.refused), "tm_bad"); got.State != itemRefused || got.Why != want {
+			t.Errorf("%s: %+v\nwant %q", text, got, want)
+		}
 	}
 
 	// a later Play that builds it clears the reason

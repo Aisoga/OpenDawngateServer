@@ -82,6 +82,7 @@ func TestStartServerBehindProxy(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.1's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	cfg := filepath.Join(dir, ServerConfigName)
 	if code, out := run(t, RunServer, dir, "--check", "--non-interactive"); code != 1 {

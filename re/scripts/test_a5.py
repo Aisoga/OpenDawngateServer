@@ -93,12 +93,20 @@ MONITOR_OUTPUT_SHA256 = "8f4c99e4d832d24673194547dfaf074d12d772e53363f5672391b16
 FRONTFIT_OUTPUT_SHA256 = "36d27c3b0539e296c3f931f29e656b8985a7f4d3ee92b659bfa2cdd37e2926a3"
 # MOD5a: FRONTFIT_OUTPUT with the two rankgate pieces in .dgx and their two sites (the rank caps)
 RANKGATE_OUTPUT_SHA256 = "0b6c42e29364f1f86283a96f7828c8c6eed8d995588e29fd3d3535545ba19fe3"
-# MOD7 (MOD7PIPS: the cave that restores every register): the default output, RANKGATE_OUTPUT with the rankpips
+# MOD7 (MOD7PIPS: the cave that restores every register): RANKGATE_OUTPUT with the rankpips
 # piece's two parts in .dgx and its site (the bar's pips)
-LOCAL_OUTPUT_SHA256 = "0d3e2999bd975a625b2d92df81eefa5bf8ade0973a9d2b0dfa4cebb5f4213629"
+RANKPIPS_OUTPUT_SHA256 = "0d3e2999bd975a625b2d92df81eefa5bf8ade0973a9d2b0dfa4cebb5f4213629"
+# PROFILE4: RANKPIPS_OUTPUT with the two compares of the Profile's most played shapers
+ALLSHAPERS_OUTPUT_SHA256 = "da0f5d70304a9dff7f81318878133570c7e92aa1fb66a4bbdb7169afa0b65b4d"
+# ITEMSETS4: ALLSHAPERS_OUTPUT with .dgx's second page (the shop's three pieces) and the two entries
+# of the shop's handler table that reach them
+SHOPSETS_OUTPUT_SHA256 = "350cd05186577277d4ac17f31fa0822a1cbb4a9e2630c328f414b81404084dcc"
+# NP5: the default output, SHOPSETS_OUTPUT plus the jump over the client's own Waypoints notification
+LOCAL_OUTPUT_SHA256 = "11738c90edceb1c449a19390a5e069956c25a9589a6e0ec822bf561589c75a4e"
 NO_PAUSE = ["--pause-key", "off", "--pause-menu", "off", "--afk-hold", "off", "--pause-line", "off",
             "--skin-row", "off", "--monitor", "off", "--front-fit", "off",
-            "--rank-gate", "off", "--rank-pips", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL, FRONTFIT, MOD5a, MOD7
+            "--rank-gate", "off", "--rank-pips", "off",
+            "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off"]  # PAUSE2, PAUSE2c, COLLBASE, MONITORSEL, FRONTFIT, MOD5a, MOD7, PROFILE4, ITEMSETS4, NP5
 RATING_SUMMARY = MAPTABLE_SUMMARY + "; the profile box shows the rating the server sends (rating cave at 0x011ab170)"
 EXE = None  # set in __main__
 
@@ -147,34 +155,37 @@ class PatchClientTest(unittest.TestCase):
         cls.off = staticmethod(lambda va: pe.get_offset_from_rva(va - pc.IMAGE_BASE))
         cls.vsize_at = pe.sections[0].get_file_offset() + 8
         cls.local, cls.local_summary = pc.patch_bytes(cls.orig, MODULUS)
-        cls.a4, cls.a4_summary = pc.patch_bytes(cls.orig, MODULUS, laa=False, preload=False, maptable=False,
+        cls.a4, cls.a4_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, laa=False, preload=False, maptable=False,
                                                 rating=False, heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.q3b, cls.q3b_summary = pc.patch_bytes(cls.orig, MODULUS, preload=False, maptable=False, rating=False,
+        cls.q3b, cls.q3b_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, preload=False, maptable=False, rating=False,
                                                   heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.sndbank, cls.sndbank_summary = pc.patch_bytes(cls.orig, MODULUS, maptable=False, rating=False,
+        cls.sndbank, cls.sndbank_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, maptable=False, rating=False,
                                                           heaplocks=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.maptable, cls.maptable_summary = pc.patch_bytes(cls.orig, MODULUS, rating=False, heaplocks=False,
+        cls.maptable, cls.maptable_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, rating=False, heaplocks=False,
                                                             numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.rating, cls.rating_summary = pc.patch_bytes(cls.orig, MODULUS, heaplocks=False, numfmt=False, averages=False,
+        cls.rating, cls.rating_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, heaplocks=False, numfmt=False, averages=False,
                                                         fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.heaplocks, cls.heaplocks_summary = pc.patch_bytes(cls.orig, MODULUS, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, dgx=False, profilereload=False, ownership=False, skinrow=False)
-        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, draggrab=False, profilereload=False, ownership=False, skinrow=False,
+        cls.heaplocks, cls.heaplocks_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, numfmt=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.numfmt, cls.numfmt_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, averages=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.averages, cls.averages_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, fade=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.fade, cls.fade_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, dgx=False, profilereload=False, ownership=False, skinrow=False)
+        cls.dgx, cls.dgx_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, draggrab=False, profilereload=False, ownership=False, skinrow=False,
                                                   fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
-        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, profilereload=False, ownership=False, skinrow=False,
+        cls.draggrab, cls.draggrab_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, profilereload=False, ownership=False, skinrow=False,
                                                             fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
-        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
-        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
-        cls.fpscap, cls.fpscap_summary = pc.patch_bytes(cls.orig, MODULUS, pausekey=False, pausemenu=False,
+        cls.profilereload, cls.profilereload_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, ownership=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.ownership, cls.ownership_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, skinrow=False, fpscap=False, pausekey=False, pausemenu=False, afkhold=False, pauseline=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.fpscap, cls.fpscap_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, pausekey=False, pausemenu=False,
                                                         afkhold=False, pauseline=False, skinrow=False, monitor=False, frontfit=False,
                                                         rankgate=False, rankpips=False)
-        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, skinrow=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
-        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, monitor=False, frontfit=False, rankgate=False, rankpips=False)
-        cls.monitor, cls.monitor_summary = pc.patch_bytes(cls.orig, MODULUS, frontfit=False, rankgate=False, rankpips=False)
-        cls.frontfit, cls.frontfit_summary = pc.patch_bytes(cls.orig, MODULUS, rankgate=False, rankpips=False)
-        cls.rankgate, cls.rankgate_summary = pc.patch_bytes(cls.orig, MODULUS, rankpips=False)
+        cls.pause, cls.pause_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, skinrow=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.skinrow, cls.skinrow_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, monitor=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.monitor, cls.monitor_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, frontfit=False, rankgate=False, rankpips=False)
+        cls.frontfit, cls.frontfit_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, rankgate=False, rankpips=False)
+        cls.rankgate, cls.rankgate_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False, rankpips=False)
+        cls.rankpips, cls.rankpips_summary = pc.patch_bytes(cls.orig, MODULUS, allshapers=False, shopsets=False, quietbalance=False)
+        cls.allshapers, cls.allshapers_summary = pc.patch_bytes(cls.orig, MODULUS, shopsets=False, quietbalance=False)
+        cls.shopsets, cls.shopsets_summary = pc.patch_bytes(cls.orig, MODULUS, quietbalance=False)
 
     def at(self, data, va, n):
         return data[self.off(va):self.off(va) + n]
@@ -403,25 +414,71 @@ class PatchClientTest(unittest.TestCase):
             "; ability ranks open at the levels a map's LevelUpTuning asks for, classic's as shipped (caves at "
             "0x01c84fc0 and 0x01c84f80)", ""), self.frontfit_summary)
 
-    def test_local_default_is_rank_gate_output_plus_rank_pips(self):
+    def test_rank_pips_output_is_rank_gate_output_plus_rank_pips(self):
         # MOD7: the pips' site and the rankpips piece's two parts in .dgx; nothing else changes
-        self.assertEqual(sha256(self.local), LOCAL_OUTPUT_SHA256)
+        self.assertEqual(sha256(self.rankpips), RANKPIPS_OUTPUT_SHA256)
         spans = []
         for name, code, sites, _what in pc.rank_pips_patches():
             piece = 0x0110A800 + pc.dgx_piece(name)[0] - pc.DGX_VA
-            self.assertEqual(self.local[piece:piece + len(code)], code)
+            self.assertEqual(self.rankpips[piece:piece + len(code)], code)
             spans.append((piece, len(code)))
             for va, orig, new in sites:
                 self.assertEqual(self.at(self.orig, va, len(orig)), orig)
-                self.assertEqual(self.at(self.local, va, len(new)), new)
+                self.assertEqual(self.at(self.rankpips, va, len(new)), new)
                 spans.append((self.off(va), len(new)))
-        for start, end in diff_ranges(self.rankgate, self.local):
+        for start, end in diff_ranges(self.rankgate, self.rankpips):
             self.assertTrue(any(s <= start and end <= s + n for s, n in spans), hex(start))
-        self.assertEqual([pc.describe(d)["rankpips"] for d in (self.orig, self.rankgate, self.local)],
+        self.assertEqual([pc.describe(d)["rankpips"] for d in (self.orig, self.rankgate, self.rankpips)],
                          ["as-shipped", "as-shipped", "on"])
-        self.assertEqual(self.local_summary.replace(
+        self.assertEqual(self.rankpips_summary.replace(
             "; the ability bar's pips show a rank beyond the bar's pips as the rank minus the extra ranks, classic's "
             "as shipped (caves at 0x01c84f50 and 0x01c84fe0)", ""), self.rankgate_summary)
+
+    def test_shop_sets_output_is_all_shapers_output_plus_shop_sets(self):
+        # ITEMSETS4: .dgx's second page and the shop's two handler entries
+        self.assertEqual(sha256(self.shopsets), SHOPSETS_OUTPUT_SHA256)
+        self.assertEqual(len(self.shopsets), len(self.allshapers) + 0x1000)
+        self.assertEqual([pc.describe(d)["shopsets"] for d in (self.orig, self.allshapers, self.shopsets)],
+                         ["as-shipped", "as-shipped", "on"])
+        self.assertEqual(self.shopsets_summary.replace("; the shop's list of builds takes added sets (pieces at 0x01c85040 "
+                                                    "and 0x01c852c0)", "").replace("(8192 bytes)", "(4096 bytes)"),
+                         self.allshapers_summary)
+
+    def test_local_default_is_shop_sets_output_plus_quiet_balance(self):
+        # NP5: two bytes, the jbe over the client's own Waypoints notification made a jmp; nothing else changes
+        self.assertEqual(sha256(self.local), LOCAL_OUTPUT_SHA256)
+        site = pc.QUIET_BALANCE_SITE
+        self.assertEqual(diff_ranges(self.shopsets, self.local), [(self.off(site) + 2, self.off(site) + 4)])
+        self.assertEqual((self.at(self.orig, site, 8), self.at(self.local, site, 8)),
+                         (pc.QUIET_BALANCE_ORIG, pc.QUIET_BALANCE_NEW))
+        self.assertEqual([pc.describe(d)["quietbalance"] for d in (self.orig, self.shopsets, self.local)],
+                         ["as-shipped", "as-shipped", "on"])
+        half = bytearray(self.local)
+        half[self.off(site) + 2] = 0x0F
+        self.assertEqual(pc.describe(bytes(half))["quietbalance"], "unknown")
+        self.assertEqual(self.local_summary, self.shopsets_summary + "; no Waypoints notification of the client's own "
+                         "(the server says where they came from)")
+        wrong = bytearray(self.orig)
+        wrong[self.off(site) + 3] = 0x87
+        for quiet in (True, False):  # another exe is refused whether the patch is on or off
+            with self.assertRaisesRegex(pc.PatchError, "the client's own Waypoints notification at 0x00547267"):
+                pc.patch_bytes(bytes(wrong), MODULUS, quietbalance=quiet)
+
+    def test_all_shapers_output_is_rank_pips_output_plus_all_shapers(self):
+        # PROFILE4: two bytes, the 5 of the two compares in StatsManager_OnShaperStatsResult; nothing else changes
+        self.assertEqual(sha256(self.allshapers), ALLSHAPERS_OUTPUT_SHA256)
+        self.assertEqual(diff_ranges(self.rankpips, self.allshapers),
+                         [(self.off(va) + 2, self.off(va) + 3) for va, _orig, _new in pc.ALL_SHAPERS_SITES])
+        for va, orig, new in pc.ALL_SHAPERS_SITES:
+            self.assertEqual((self.at(self.orig, va, 5), self.at(self.allshapers, va, 5)), (orig, new))
+            self.assertEqual((orig[2], new[2]), (5, 127))  # sign-extended, compared unsigned (jae, jbe): 127 the most
+        self.assertEqual([pc.describe(d)["allshapers"] for d in (self.orig, self.rankpips, self.allshapers)],
+                         ["as-shipped", "as-shipped", "on"])
+        half = bytearray(self.allshapers)
+        half[self.off(pc.ALL_SHAPERS_SITES[1][0]) + 2] = 5
+        self.assertEqual(pc.describe(bytes(half))["allshapers"], "unknown")
+        self.assertEqual(self.allshapers_summary, self.rankpips_summary + "; the Profile's Career keeps every shaper with "
+                         "games, not the five most played")
 
     def test_front_fit_output_is_monitor_output_plus_front_fit(self):
         # FRONTFIT: the chooser's exit and the frontfit piece in .dgx; nothing else changes
@@ -660,6 +717,8 @@ class PatchClientTest(unittest.TestCase):
         changed |= {(self.off(pc.PROFILE_RELOAD_SITE), 2)}  # since PROFILE2 the Profile's reload
         changed |= {(self.off(va), len(n)) for va, _o, n, _w in pc.ownership_sites()}  # since ECONC1 the ownership
         changed |= {(self.off(pc.SKIN_ROW_SITE), len(pc.SKIN_ROW_NEW))}  # since COLLBASE the Collection's row of skins
+        changed |= {(self.off(va), len(new)) for va, _orig, new in pc.ALL_SHAPERS_SITES}  # since PROFILE4
+        changed |= {(self.off(pc.QUIET_BALANCE_SITE), len(pc.QUIET_BALANCE_NEW))}  # since NP5
         changed |= {(self.off(va), len(n)) for va, _o, n in pc.monitor_sites()}  # since MONITORSEL the monitor's sites
         changed |= {(self.off(pc.FIT_SITE), len(pc.FIT_ORIG))}  # since FRONTFIT the chooser's exit
         for start, end in diff_ranges(self.orig, lan):
@@ -742,13 +801,19 @@ class PatchClientTest(unittest.TestCase):
                 f.write(MODULUS)
             pc.main(["patch_client.py", exe, mod])
             self.assertEqual(sha256(read(exe)), LOCAL_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--rank-pips", "off"])
+            pc.main(["patch_client.py", exe, mod, "--quiet-balance", "off"])
+            self.assertEqual(sha256(read(exe)), SHOPSETS_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--shop-sets", "off", "--quiet-balance", "off"])
+            self.assertEqual(sha256(read(exe)), ALLSHAPERS_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off"])
+            self.assertEqual(sha256(read(exe)), RANKPIPS_OUTPUT_SHA256)
+            pc.main(["patch_client.py", exe, mod, "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--rank-pips", "off"])
             self.assertEqual(sha256(read(exe)), RANKGATE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--rank-gate", "off", "--rank-pips", "off"])
+            pc.main(["patch_client.py", exe, mod, "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--rank-gate", "off", "--rank-pips", "off"])
             self.assertEqual(sha256(read(exe)), FRONTFIT_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--front-fit", "off", "--rank-gate", "off", "--rank-pips", "off"])
+            pc.main(["patch_client.py", exe, mod, "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--front-fit", "off", "--rank-gate", "off", "--rank-pips", "off"])
             self.assertEqual(sha256(read(exe)), MONITOR_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--monitor", "off", "--front-fit", "off", "--rank-gate", "off", "--rank-pips", "off"])
+            pc.main(["patch_client.py", exe, mod, "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--monitor", "off", "--front-fit", "off", "--rank-gate", "off", "--rank-pips", "off"])
             self.assertEqual(sha256(read(exe)), SKINROW_OUTPUT_SHA256)
             pc.main(["patch_client.py", exe, mod] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), FPSCAP_OUTPUT_SHA256)
@@ -761,26 +826,26 @@ class PatchClientTest(unittest.TestCase):
             pc.main(["patch_client.py", exe, mod, "--fps-cap", "off", "--ownership", "off", "--profile-reload", "off", "--drag-grab", "off"] + NO_PAUSE)
             self.assertEqual(sha256(read(exe)), DGX_OUTPUT_SHA256)
             with self.assertRaises(SystemExit):  # the drag grab lives in .dgx
-                pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off"])
+                pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--drag-grab", "on"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off"])
             self.assertEqual(sha256(read(exe)), FADE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off"])
             self.assertEqual(sha256(read(exe)), AVERAGES_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off"])
             self.assertEqual(sha256(read(exe)), NUMFMT_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off"])
             self.assertEqual(sha256(read(exe)), HEAPLOCKS_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off"])
             self.assertEqual(sha256(read(exe)), RATING_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--rating", "off"])
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--rating", "off"])
             self.assertEqual(sha256(read(exe)), MAPTABLE_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--maptable", "off",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--maptable", "off",
                      "--rating", "off"])
             self.assertEqual(sha256(read(exe)), SNDBANK_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--preload", "off",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--preload", "off",
                      "--maptable", "off", "--rating", "off"])
             self.assertEqual(sha256(read(exe)), Q3B_OUTPUT_SHA256)
-            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--laa", "off", "--preload",
+            pc.main(["patch_client.py", exe, mod, "--ownership", "off", "--all-shapers", "off", "--shop-sets", "off", "--quiet-balance", "off", "--skin-row", "off", "--profile-reload", "off", "--dgx", "off", "--fade", "off", "--averages", "off", "--number-format", "off", "--heap-locks", "off", "--laa", "off", "--preload",
                      "off", "--maptable", "off",
                      "--rating", "off"])
             self.assertEqual(sha256(read(exe)), A4_OUTPUT_SHA256)

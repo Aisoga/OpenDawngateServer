@@ -21,7 +21,8 @@
 // UI/Scaleform/Battlegrounds/PVPLobbyUI.gfx from game\Data\Battlegrounds.snap into game\Data\zz_PVPLobby.snap, with
 // the channel file as for MatchType.
 // So does the item shop's inline refund (client_ui/itemshop, itemshop_tags.hex): UI/Scaleform/HUD/ItemShopUI.gfx from
-// game\Data\HUD.snap into game\Data\zz_ItemShop.snap.
+// game\Data\HUD.snap into game\Data\zz_ItemShop.snap, and with it the player's own item sets in the shop's drop-down
+// (shopsets_tags.hex, one more Part).
 // So does the Collection's Items category (client_ui/collection, collection_tags.hex; collection.go):
 // UI/Scaleform/CDN/swf/code/UIRuntime.gfx from game\Data\code.snap into game\Data\zz_CollectionItems.snap, with the
 // item list (ItemsPath, ItemList).
@@ -126,6 +127,13 @@ var ItemShopTags = mustHex(itemShopTagsHex)
 //go:embed itemshop_tags.hex
 var itemShopTagsHex string
 
+// ShopSetsTags are the four tags of the player's own item sets in the shop (client_ui/itemshop, ShopSets): DefineSprite
+// 2001, DoABC (the class), SymbolClass 2001 -> ShopSets, PlaceObject3 of 2001 at depth 2001 without an instance name.
+var ShopSetsTags = mustHex(shopSetsTagsHex)
+
+//go:embed shopsets_tags.hex
+var shopSetsTagsHex string
+
 // Spec is one added class: the archive in a copy its movie comes from (Source), the added archive (Rel), the movie's
 // path in both, the class's tags, its name, character id and root depth.
 type Spec struct {
@@ -223,10 +231,13 @@ var (
 		Class: "PartyRegion", CharID: 2000, Depth: 2000, Tags: PVPLobbyTags, Channel: true}
 	// ItemShop is the item shop's inline refund: a badge on each slot whose purchase of this visit to the base can
 	// be undone, and the shop's Sell turned into Refund for the full price there (every player copy; the server's
-	// rule, the texts in localepatch.HUDLines).
+	// rule, the texts in localepatch.HUDLines). The same movie carries the class that puts the player's own item sets
+	// into the shop's drop-down "Recommended Items" (ShopSets; it needs the exe patch shopsets and does nothing
+	// without it).
 	ItemShop = Spec{What: "the shop's inline refund", Source: "game/Data/HUD.snap",
 		Rel: "game/Data/zz_ItemShop.snap", MoviePath: "UI/Scaleform/HUD/ItemShopUI.gfx",
 		Class: "ShopRefund", CharID: 2000, Depth: 2000, Tags: ItemShopTags,
+		More:  []Part{{Class: "ShopSets", CharID: 2001, Depth: 2001, Tags: ShopSetsTags}},
 		Extra: []snap.File{{Name: RefundSettingsPath, Data: RefundSettings}}}
 )
 

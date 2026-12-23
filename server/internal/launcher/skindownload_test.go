@@ -25,6 +25,7 @@ func TestFrontSkinDownloadsOff(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.50's and 127.0.9.52's ports")
 	}
+	lockAddresses(t)
 	port, srvLogs := serveTunnelLogged(t, frontServerA)
 	l := setup.Layout{Root: t.TempDir()}
 	bm, err := LoadBookmarks(BookmarksPath(l))

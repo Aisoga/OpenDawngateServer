@@ -79,10 +79,14 @@ const (
 )
 
 // MaxLine is the longest control line (bytes, without the newline) between the server and a host whose hello names
-// FeatureLongLines, and the longest line the server reads from a peer that has proved who it is. A custom game's
+// FeatureShaperPages, and the longest line the server reads from a peer that has proved who it is. Ten players with
+// every page of every shaper filled come to about 3 MB (M45; blaze's TestFullLobbyShaperPagesFit).
+const MaxLine = 4 << 20
+
+// LongMaxLine is the longest line a host with FeatureLongLines but without FeatureShaperPages takes. A custom game's
 // startGame carries every player's collection, 5 to 8 KB each with real content: ten players came to about 66 KB,
 // over the 64 KiB an older host takes, and the host dropped it without a word.
-const MaxLine = 1 << 20
+const LongMaxLine = 1 << 20
 
 // LegacyMaxLine is the longest line a host without FeatureLongLines takes: it skips a longer one without a word, so
 // the server never sends it one (Match.LineLimit).
@@ -93,8 +97,13 @@ const LegacyMaxLine = 64 << 10
 // the peer has passed.
 const PreAuthMaxLine = 16 << 10
 
-// FeatureLongLines is the host feature for lines up to MaxLine (else LegacyMaxLine).
+// FeatureLongLines is the host feature for lines up to LongMaxLine (else LegacyMaxLine).
 const FeatureLongLines = "longlines"
+
+// FeatureShaperPages is the host feature for the shapers' own perk pages (M45, PerkPage.Shaper) and for lines up to
+// MaxLine. A host without it gets the shared pages only (rosterFor): it would offer every page with every shaper, more
+// than C8 09's count byte holds.
+const FeatureShaperPages = "shaperpages"
 
 // FeatureStartAck is the host feature for the start's confirmation: once the host has taken startGame its
 // reportGMSUpdate carries Started, and one goes out at once. The server ends a game whose start such a host doesn't
@@ -186,6 +195,9 @@ type PerkPage struct {
 	Version    uint32          `json:"version"`              // SUMM.VERS: mLoadoutVersion
 	Attributes []PerkAttribute `json:"attributes,omitempty"` // C0 02's entries, ordered by attribute, then op
 	Modifiers  []string        `json:"modifiers,omitempty"`  // the passive modifiers' Lua names, sorted
+	// Shaper is the shaper whose own page this is (its default skin's asset, as ShaperOffer.Noun; M45): only that
+	// shaper lists it. "" = a shared page, for every shaper. Only for a host that names FeatureShaperPages.
+	Shaper string `json:"shaper,omitempty"`
 }
 
 // PerkAttribute is one summed stat of a perk page: AssetData cPerkAttributeData as C0 02 carries it.

@@ -47,6 +47,10 @@ func TestVersionOrder(t *testing.T) {
 		{"v1.3", "v1.2", false},
 		{"v1.3", "v1.3", false},
 		{"v1.1.1", "v1.3", true},
+		{"v1.3", "v1.4", true},
+		{"v1.4", "v1.3", false},
+		{"v1.4", "v1.4", false},
+		{"v1.2", "v1.4", true},
 		{"dev-0123456789", "v0.6", false},
 		{"dev-0123456789+dirty", "v9.9", false},
 		{"dev", "v0.6", false},
@@ -413,5 +417,54 @@ func TestInstall(t *testing.T) {
 	f.Close()
 	if _, err := u.Install(context.Background(), r); err == nil || !strings.Contains(err.Error(), "download") {
 		t.Errorf("no server: %v", err)
+	}
+}
+
+// A zip fetched ahead is what Install takes; one that was cut or changed since, or whose SHA-256 the release doesn't
+// name, is downloaded again.
+func TestFetchAhead(t *testing.T) {
+	f := updatetest.NewFakeGitHub()
+	defer f.Close()
+	f.Tag, f.ZipBytes = "v0.6", release("v0.6").Zip(nil)
+	src, _ := update.Loopback(f.URL, "test")
+	for _, c := range []struct {
+		what   string
+		digest bool
+		change func(zip string)
+		again  bool // Install downloads it itself
+	}{
+		{"as fetched", true, func(string) {}, false},
+		{"changed since", true, func(zip string) {
+			b, _ := os.ReadFile(zip)
+			b[len(b)/2] ^= 1
+			os.WriteFile(zip, b, 0o644)
+		}, true},
+		{"no SHA-256", false, func(string) {}, true},
+	} {
+		f.Digest = ""
+		if c.digest {
+			sum := sha256.Sum256(f.ZipBytes)
+			f.Digest = "sha256:" + hex.EncodeToString(sum[:])
+		}
+		dir := player(t, release("v0.5"))
+		u := update.Updater{Source: src, Dir: dir, Work: filepath.Join(dir, "Dawngate-Data", "update"), Out: io.Discard}
+		r, err := src.Latest(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := u.Fetch(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		if read(t, dir, "Start-Client.exe") != "client v0.5" {
+			t.Fatalf("%s: Fetch installed it", c.what)
+		}
+		c.change(u.Zip(r))
+		n := f.Count()
+		if _, err := u.Install(context.Background(), r); err != nil {
+			t.Fatalf("%s: %v", c.what, err)
+		}
+		if got := f.Count() - n; (got > 0) != c.again || read(t, dir, "Start-Client.exe") != "client v0.6" {
+			t.Errorf("%s: Install asked %d times, want a download: %v", c.what, got, c.again)
+		}
 	}
 }

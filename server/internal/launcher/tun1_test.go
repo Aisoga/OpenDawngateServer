@@ -43,6 +43,7 @@ func TestSamePCServerAndFront(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.0.7's and 127.0.7.10's ports")
 	}
+	lockAddresses(t)
 	hosts := HostsAddress(samePC)
 	dir := filepath.Join(t.TempDir(), "certs")
 	if _, err := certs.Make(dir, samePC); err != nil {

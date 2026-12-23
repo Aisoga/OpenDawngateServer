@@ -991,6 +991,7 @@ class ServerMatch final : public gms::IMatch, public gms::check::IWorld {
     // [host] shaper_skins_hold_ms (3000): a late client's skins (a returning player's, a late C8 02's) wait for its
     // shaper select UI, and none go from phase 4 on (a C8 0B before the movie loaded crashed a rejoining client:
     // ShaperSelect_RefreshSkins 0x0051E0A5); 0 = before (at once at its C8 02)
+    config->pagesHoldMs = HostOptionInt("shaper_pages_hold_ms", 200);  // M45
     config->lateSkinsHoldMs = HostOptionInt("shaper_skins_hold_ms", 3000);
     if (config->lateSkinsHoldMs <= 0)
       gms::Logf("%s match: shaper select: [host] shaper_skins_hold_ms=0: a late client's skins at once, as before",

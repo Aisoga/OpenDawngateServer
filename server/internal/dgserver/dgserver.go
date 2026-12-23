@@ -82,6 +82,7 @@ type config struct {
 	dataDir, contentPath string
 	policy               blaze.Policy
 	income               blaze.Income        // ECON4: the Waypoints income from games (--waypoints-*; on with the economy)
+	newPlayers           blaze.NewPlayers    // M47: --new-player-games, --waypoints-new-player, --test-full-match (newplayers.go)
 	reset                blaze.EconomyReset  // ECON7: the reset of the accounts made before the economy (--economy-reset*)
 	skinDropChance       float64             // LOOTSKIN: a game's chance of a skin in the post-game's loot (--skin-drop-chance)
 	mm                   matchmaker.Config   // B10a: the PvP matchmaker's rules
@@ -129,6 +130,7 @@ type config struct {
 	skinsFree            string              // SKINOWN: the custom skins everyone owns (--skins-free <name>,...|all)
 	economy              bool                // ECON1: the skin economy (--economy on|off; off by default)
 	storeFile            string              // ECON1: the operator's store.ini (--store-file; "" = none)
+	rulesFile            string              // NP7: the operator's rules.txt (--rules-file; "" = none)
 	// SKINGUARD (skinguard.go): the clients without the tunnel that hold the host copy's skins (--trust-skins), a
 	// direct client's skins (--client-skins, a test aid)
 	skinTrust   blaze.MapTrust
@@ -167,6 +169,9 @@ type config struct {
 	// time between two pushes of a changed count (--online-count-every)
 	onlineCount      bool
 	onlineCountEvery time.Duration
+	// "Call players": the button in a custom game's lobby and the launchers' listening for it (--call-players, on by
+	// default)
+	callPlayers bool
 	// ROOMS2: the public chat rooms of the Social panel's Rooms tab (--chat-rooms; set: the flags were read)
 	chatRooms    []blaze.ChatRoom
 	chatRoomsSet bool
@@ -210,7 +215,8 @@ type config struct {
 	// quiet writes the log to its file only, not to the console (Hooks.Quiet: Start-Client's server for This PC)
 	quiet bool
 	// the Discord webhooks (secrets: never logged) and the posts' options (--discord-...)
-	discord discordhook.Settings
+	discord     discordhook.Settings
+	discordNote string // for who still has the old queue message set up ("": nothing to say)
 	// the community's Discord events on the website (events.go; the bot token is a secret: never logged)
 	events discordevents.Settings
 
@@ -594,6 +600,8 @@ type instance struct {
 	ui        *uichannel.Server // the game UI's own channel
 	// ONLINECOUNT: stops the players-online count (nil with --online-count off)
 	stopCount func()
+	// ends the launchers' waiting requests of "Call players" (nil with --call-players off)
+	stopCalls func()
 	// the served CA modulus's fingerprint (--serve-ca; "" without)
 	caFingerprint string
 	// the account store, closed after the listeners
@@ -611,6 +619,7 @@ type instance struct {
 	stopStatus func()
 	// the Discord webhooks (--discord-webhook...; no hook and no goroutine without a URL)
 	discord *discordhook.Hooks
+	board   *discordBoard // the live message (--discord-webhook-board; nil without)
 	// the Discord events' poller (--discord-bot-token with --discord-events-guild and a website; nil without)
 	events *discordevents.Poller
 	// matches counts the running games with a match host (the "going down" post)
@@ -790,6 +799,8 @@ func start(cfg config) (*instance, error) {
 	bz.MM = matchmaker.New(cfg.mm)
 	bz.SkinDropChance = cfg.skinDropChance
 	in.matches = func() int { return len(bz.HostedMatches()) }
+	newPlayers, newPlayerLines := newPlayersOf(cfg.newPlayers, in.limits != nil) // M47: newplayers.go
+	bz.NewPlayers = newPlayers
 	bz.MMRefuse = cfg.mmRefuse
 	bz.TestLoginErrors = cfg.testLoginErrors
 	bz.Accounts = cfg.accounts
@@ -905,7 +916,15 @@ func start(cfg config) (*instance, error) {
 		httpSrv.Home = testHomeFile(cfg.testHomeJSON, httpSrv.Home)
 		log.Logf("stub", "TEST: home.json answered from %s, read at every request (--test-home-json, a test aid)", cfg.testHomeJSON)
 	}
+	callsNote := "\"Call players\": off"
+	if cfg.callPlayers {
+		in.stopCalls = bz.StartCallPlayers()
+		httpSrv.LauncherListen, httpSrv.LauncherComing = bz.LauncherListen, bz.LauncherComing
+		callsNote = "\"Call players\" in custom games' lobbies: on (the launchers listen through the tunnel)"
+	}
+	log.Log("stub", callsNote)
 	httpSrv.LauncherLogin = bz.LauncherCheck                        // M38: the launcher's login check, through the tunnel only
+	httpSrv.LauncherRules = launcherRules(cfg.rulesFile, log)       // NP7: the server's rules (rulesfile.go)
 	httpSrv.ItemIcons = itemIconsWeb(bz.Content, cfg.contentFile()) // the history page's item icons (itemicons.go)
 	log.Logf("stub", "%s", itemIconsNote(httpSrv.ItemIcons, bz.Content))
 	cfg.web.loadoutArt = loadoutArtSite(bz.Content, cfg.contentFile()) // LOADWEB4: the loadout editor's pictures (loadoutart.go)
@@ -1074,11 +1093,14 @@ func start(cfg config) (*instance, error) {
 	if p.SpentElsewhere {
 		testNote = "; TEST: every purchase finds its balance spent elsewhere (--test-spent-elsewhere)"
 	}
-	log.Logf("stub", "%s; %s; new accounts: %s owned, EC %d, PC %d; FTUE done for all: %v; perk pages: %d%s%s", accounts, contentInfo,
-		p.Owned, p.StartEC, p.StartPC, p.FTUEDone, p.PerkPages, startPagesNote(p), testNote)
+	log.Logf("stub", "%s; %s; new accounts: %s owned, EC %d, PC %d; FTUE done for all: %v; perk pages: %d%s%s%s", accounts, contentInfo,
+		p.Owned, p.StartEC, p.StartPC, p.FTUEDone, p.PerkPages, startPagesNote(p), blaze.ShaperPagesNote(bz.Content, p.ShaperPages), testNote)
 	if cfg.income.Enabled { // ECON4 (income.go)
 		log.Logf("stub", "%s", describeIncome(cfg.income))
 		log.Logf("stub", "%s", describeSkinDrops(cfg.skinDropChance, cfg.income.PracticeFactor))
+	}
+	for _, line := range newPlayerLines { // M47 (newplayers.go)
+		log.Logf("stub", "%s", line)
 	}
 	if cfg.economy { // ECON7 (reset.go): the switch's state and the gift
 		log.Logf("stub", "economy reset: %s", cfg.reset.Describe())
@@ -1153,6 +1175,9 @@ func start(cfg config) (*instance, error) {
 		return nil, err
 	}
 	log.Log("stub", in.discord.Describe())
+	if cfg.discordNote != "" {
+		log.Log("stub", cfg.discordNote)
+	}
 	log.Log("stub", "discord events: "+eventsNote)
 	in.events.Start()
 	var draw func(blaze.ResultImage) ([]byte, error)
@@ -1163,7 +1188,7 @@ func start(cfg config) (*instance, error) {
 		}
 	}
 	bz.SetResultPosts(blaze.ResultPosts{Hook: in.discord.Hook(discordhook.Result), Settings: cfg.discord, Image: draw})
-	bz.SetDiscordQueue(blaze.NewDiscordQueue(in.discord.Hook(discordhook.Queue), cfg.discord)) // DISCORD2b
+	in.board = startBoard(cfg.dataDir, in.discord.Hook(discordhook.Board), cfg.discord, boardSourceOf(bz), log)
 	return in, nil
 }
 
@@ -1386,6 +1411,9 @@ func (in *instance) close() {
 	if in.stopCount != nil {
 		in.stopCount()
 	}
+	if in.stopCalls != nil { // before the gateway: a waiting launcher gets its answer
+		in.stopCalls()
+	}
 	if in.gateway != nil {
 		in.gateway.Close()
 	}
@@ -1404,6 +1432,7 @@ func (in *instance) close() {
 	if in.stopStatus != nil {
 		in.stopStatus()
 	}
+	in.board.end(false)
 	in.discord.Close(0) // the "going down" post had its flush before (Run)
 	in.events.Close()
 	if in.hosts != nil {
@@ -1493,6 +1522,10 @@ func Run(args []string, h Hooks) int {
 	fs.Float64Var(&cfg.income.FirstWin, "waypoints-first-win", cfg.income.FirstWin, "Waypoints the first win of the UTC day adds")
 	fs.Float64Var(&cfg.income.PracticeFactor, "waypoints-practice-factor", cfg.income.PracticeFactor, "the factor of a game's Waypoints without players on both teams, or in a practice, bots, unrated or rules game (0 to 1)")
 	fs.Float64Var(&cfg.income.MinMinutes, "waypoints-min-minutes", cfg.income.MinMinutes, "a game shorter than this many minutes pays no Waypoints")
+	cfg.newPlayers = blaze.DefaultNewPlayers()
+	fs.IntVar(&cfg.newPlayers.Games, "new-player-games", cfg.newPlayers.Games, "an account with fewer full 5v5 matches (ten humans, no bots, played to the end) than this is new: the custom game lobby shows it, and the others agree to the new-player rule before the start (0 = off)")
+	fs.Float64Var(&cfg.newPlayers.Bonus, "waypoints-new-player", cfg.newPlayers.Bonus, "the bonus of a full 5v5 with a new player, as a multiple of the match's own Waypoints (0 = none; with --new-player-games and the economy on)")
+	fs.IntVar(&cfg.newPlayers.TestFullMatch, "test-full-match", 0, "test aid: a match with at least this many humans counts as a full 5v5 for --new-player-games, bots allowed (0 = off); refused with the limits on (a public address)")
 	dailyCap := fs.Uint("waypoints-daily-cap", 0, "the most Waypoints an account gets from games per UTC day (0 = no cap)")
 	fs.Float64Var(&cfg.skinDropChance, "skin-drop-chance", blaze.DefaultSkinDropChance, "a finished game's chance (0 to 1, 0 = off) of a ward skin the player doesn't own in the post-game's loot, with the economy on; times the practice factor in a practice, bots, unrated or rules game")
 	cfg.reset = blaze.DefaultEconomyReset()
@@ -1502,6 +1535,7 @@ func Run(args []string, h Hooks) int {
 	resetGamesCap := fs.Uint("economy-reset-gift-games-cap", blaze.DefaultResetGamesCap, "the most the reset's per-game gift pays (with --economy-reset)")
 	perkPages := fs.Uint("perk-pages", uint(cfg.policy.PerkPages), "the most perk pages an account can have (the loadout page's STCK; B7c)")
 	startPages := fs.Uint("start-pages", uint(cfg.policy.StartPages), "the perk pages every account has without buying one, given at login (ALLPAGES); 0 = all of them (--perk-pages), 1 = the original's single first page with more to buy in the store")
+	shaperPages := fs.Int("shaper-pages", blaze.DefaultShaperPages, "the perk pages each shaper has of its own, beside the shared ones (M45); 0 = none")
 	fs.BoolVar(&cfg.policy.SpentElsewhere, "test-spent-elsewhere", false, "test aid (B7c-live): every purchase finds its currency's balance spent elsewhere (set to 0) and is refused for insufficient funds")
 	cfg.mm = blaze.DefaultMatchmaking()
 	fs.IntVar(&cfg.mm.TeamSize, "mm-team-size", cfg.mm.TeamSize, "PvP matchmaking: players per team (1 = 1v1 ... 5 = 5v5)")
@@ -1562,6 +1596,7 @@ func Run(args []string, h Hooks) int {
 	fs.StringVar(&cfg.skinsFree, "skins-free", "", `the custom skins every account owns: their names, comma-separated, or "all" (default: none; admins and the accounts granted one on the admin page own it; --local-trust makes every skin the player's)`)
 	economyFlag := fs.String("economy", "off", `the skin economy: on (shaper skins and ward skins are bought with Waypoints, custom skins held unless the store file prices them or --skins-free names them; announcer packs and shapers stay free) or off (every skin, ward and announcer is everyone's, the store's fixed prices)`)
 	fs.StringVar(&cfg.storeFile, "store-file", "", `the operator's store file (store.ini): prices and states of single skins and wards, the type prices and the custom skins' default; a name it can't set stops the start, a custom skin that isn't loaded is only a note ("" = none: the first prices, shaper skin 750 and ward 400 Waypoints)`)
+	fs.StringVar(&cfg.rulesFile, "rules-file", "", `the server's rules (rules.txt), which the launcher shows: UTF-8, at most 16 KB, "# Heading" lines, paragraphs with an empty line between them, **bold**; read again when it changes, and a file that is missing or can't be used means no rules ("" = none)`)
 	fs.BoolVar(&cfg.shaperSelect.On, "shaper-select", false, "match hosts run shaper select with each player's shapers, skins, wards and announcers from its account (D3-live)")
 	freeRotation := fs.String("free-rotation", "", `shaper select: shapers in the free rotation, comma-separated ("gunman,PC_Otter,Fenmore")`)
 	shaperTimers := fs.String("shaper-timers", "", "shaper select: <pick ms>,<role/perk ms>,<skin ms>,<reveal ms> (default: the host's; practice 300000,300000,15500,16)")
@@ -1582,6 +1617,7 @@ func Run(args []string, h Hooks) int {
 	matchRecord := fs.String("match-record", "off", `record every match on the match hosts: on or off (a file per match beside the host's dgsim.log: the seats, every command, every player's state five times a second, the events; at most 64 MB a match)`)
 	historyNames := fs.String("match-history-names", "on", `the match history (the home page's recent games) shows the players' names: on, or off (only each player's own name; a player sees only their own games' list and everyone's games without names)`)
 	onlineCount := fs.String("online-count", "on", `the main menu's marquee and shaper select show how many players are online ("2 players online, 1 in a match"): on or off`)
+	callPlayers := fs.String("call-players", "on", `the creator of a custom game can call players from its lobby: launchers in the tray whose player logged in here and players in the Matchmaking room hear of it, one call every 10 minutes: on or off`)
 	fs.DurationVar(&cfg.onlineCountEvery, "online-count-every", blaze.DefaultOnlineCountEvery, "the players-online count: the least time between two updates sent to the players (logins and logouts in a burst send one update)")
 	signup := fs.String("signup", "open", "sign-up mode: open (a new login name makes an account at its first login, with the password typed), invite (new accounts only with an invite code: --make-invite; the website), closed (only the operator: --create-account)")
 	tokenDays := fs.Int("login-token-days", accounts.DefaultTokenDays, "how many days a kept login (the launcher's \"Stay logged in\") lives after its last use; 0 = no kept logins (none issued, every one refused)")
@@ -1674,6 +1710,16 @@ func Run(args []string, h Hooks) int {
 		return 2
 	}
 	cfg.policy.StartPages = uint32(*startPages)
+	if *shaperPages < 0 || *shaperPages > blaze.MaxShaperPages || uint(*shaperPages)+*perkPages > 255 {
+		fmt.Fprintf(os.Stderr, "dgserver: --shaper-pages must be 0 (none) to %d, and --perk-pages and --shaper-pages together at most 255\n", blaze.MaxShaperPages)
+		return 2
+	}
+	if *shaperPages > 0 && *startPages > 0 && *startPages < *perkPages {
+		fmt.Fprintf(os.Stderr, "dgserver: --start-pages %d sells the other perk pages in the game, and the game hides that button once a player has "+
+			"loadouts per shaper: leave --start-pages out (every page from the start), or turn those off with --shaper-pages 0\n", *startPages)
+		return 2
+	}
+	cfg.policy.ShaperPages = *shaperPages
 	cfg.income.DailyCap = uint32(min(*dailyCap, math.MaxUint32))
 	if notes, err := addFolderMaps(cfg.mapsDir); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver: --maps:", err)
@@ -1804,6 +1850,11 @@ func Run(args []string, h Hooks) int {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
 	}
+	var callsErr error
+	if cfg.callPlayers, callsErr = discordhook.ParseOnOff(*callPlayers); callsErr != nil {
+		fmt.Fprintf(os.Stderr, "dgserver: --call-players: %v\n", callsErr)
+		return 2
+	}
 	if err := applyOnlineCount(&cfg, *onlineCount); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
@@ -1834,6 +1885,10 @@ func Run(args []string, h Hooks) int {
 	cfg.economy = economyOn
 	cfg.income.Enabled = economyOn // ECON4: the Waypoints income comes with the economy (and the start balance of 100)
 	if err := applyIncomeFlags(&cfg, set); err != nil {
+		fmt.Fprintln(os.Stderr, "dgserver:", err)
+		return 2
+	}
+	if err := checkNewPlayerFlags(cfg.newPlayers); err != nil { // M47 (newplayers.go)
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
 	}
@@ -1935,7 +1990,7 @@ func Run(args []string, h Hooks) int {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
 		return 2
 	} else {
-		cfg.discord = d
+		cfg.discord, cfg.discordNote = d, discordOpts.oldNote()
 	}
 	if ev, err := eventsOpts.settings(cfg.discord.AllowLocal); err != nil {
 		fmt.Fprintln(os.Stderr, "dgserver:", err)
@@ -2022,6 +2077,7 @@ func Run(args []string, h Hooks) int {
 	}
 	status.online()
 	waitForStop(*seconds, h.Stop)
+	in.board.end(true) // status.down sends it
 	status.down(in.discord, in.matches(), discordFlush)
 	in.stop()
 	return 0

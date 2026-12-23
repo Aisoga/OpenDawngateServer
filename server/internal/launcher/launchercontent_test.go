@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -301,6 +302,7 @@ func TestContentEnginePlay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.230's ports")
 	}
+	lockAddresses(t)
 	gw, pin := serveContent(t, ctServerAddr, t.TempDir())
 	r := newContentRig(t, gw, pin)
 	pc := r.waitReady(t)
@@ -408,13 +410,16 @@ func TestContentEnginePlay(t *testing.T) {
 		}
 	}
 
-	// Cancel while Play's downloads run (pressed while the first package is checked)
+	// Cancel while Play's downloads run (pressed once, while the first package is checked; two can be at the same time)
 	r4 := newContentRig(t, gw, pin)
+	var press sync.Once
 	r4.e.md.Verify = func(copy string) mapdist.Verifier {
 		return func(m *mapc.Map, o []mapc.Other) ([32]byte, error) {
-			if err := r4.e.Cancel(); err != nil {
-				t.Errorf("Cancel: %v", err)
-			}
+			press.Do(func() {
+				if err := r4.e.Cancel(); err != nil {
+					t.Errorf("Cancel: %v", err)
+				}
+			})
 			return hostVersion(copy)(m, o)
 		}
 	}

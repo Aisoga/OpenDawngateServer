@@ -221,18 +221,20 @@ func (s *Server) RecentResults() []RecentResult {
 	return out
 }
 
-// CustomLobby is one custom game the game browser lists, without its players' names.
+// CustomLobby is one custom game the game browser lists.
 type CustomLobby struct {
 	GameID int64
 	// Title is the game's name as its creator typed it, without the server's prefixes ("[Pass] ", "[Bots] ") and tags.
 	Title      string
 	Level      string
-	Bots       bool // bots fill the open seats when it starts (the creator's checkbox, or dgserver --custom-bots)
-	Private    bool // the browser's padlock: joining needs the password
-	Started    bool // its admin started it (the browser still lists it)
-	Players    int  // the humans on its two teams
-	Spectators int  // the others in it (Blaze team 2, SpectatorTeam)
-	Seats      int  // the two teams' seats (TCAP × 2; the spectator team's don't count)
+	Bots       bool   // bots fill the open seats when it starts (the creator's checkbox, or dgserver --custom-bots)
+	Private    bool   // the browser's padlock: joining needs the password
+	Started    bool   // its admin started it (the browser still lists it)
+	Players    int    // the humans on its two teams
+	Spectators int    // the others in it (Blaze team 2, SpectatorTeam)
+	Mod        string // the title of the mod it is played with ("": none)
+	Creator    string // its creator's name; the home page and the website show no names
+	Seats      int    // the two teams' seats (TCAP × 2; the spectator team's don't count)
 }
 
 // CustomLobbies are the custom games the game browser lists (listedGames), by game id.
@@ -254,6 +256,14 @@ func (s *Server) CustomLobbies() []CustomLobby {
 			hg.mu.Lock()
 			c.Bots = c.Bots || hg.fillTeams > 0
 			c.Started = c.Started || hg.custom.started
+			if hg.mod != nil {
+				c.Mod = hg.mod.Title
+			}
+			if len(hg.custom.admins) > 0 {
+				if hp := hg.playerLocked(hg.custom.admins[0]); hp != nil {
+					c.Creator = hp.p.Name
+				}
+			}
 			hg.mu.Unlock()
 		}
 		for _, p := range lg.Players {

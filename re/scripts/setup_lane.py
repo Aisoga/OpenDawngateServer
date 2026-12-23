@@ -23,8 +23,10 @@ clients (below). Lane X (b = 2, c = 3, d = 4, g = 5) has:
               (game/Data/zz_MatchType.snap: the play screen's Preferred Region with the lane's UI channel; the same
               copies), and patch_login_movie.py --spec pvplobby --host 127.0.0.N (game/Data/zz_PVPLobby.snap: the
               party lobby's Preferred Region with the lane's UI channel; the same copies), and
+              patch_login_movie.py --spec loadouts
+              (game/Data/zz_Loadouts.snap: the Loadouts screen's shaper dropdown; the same copies), and
               patch_login_movie.py --spec itemshop
-              (game/Data/zz_ItemShop.snap: the item shop's inline refund; the same copies), and
+              (game/Data/zz_ItemShop.snap: the item shop's inline refund and the player's item sets; the same copies), and
               patch_login_movie.py --spec options
               (game/Data/zz_Options.snap: the Options menu's drag scroll check box; the same copies), and
               patch_login_movie.py --spec collection --content <main checkout's server/data/content.json>
@@ -187,6 +189,17 @@ def refuse_pristine(path):
         sys.exit(f"refusing to write into a pristine extracted build: {path}")
 
 
+def all_shapers():
+    """PROFILE4: what the client copies' exe says of allshapers: "on" where collection_step() installs the archive with our
+    list of every shaper, "as-shipped" without the content file (no archive: EA's chart has room for five rows)."""
+    return "on" if os.path.isfile(content_file()) else "as-shipped"
+
+
+def all_shapers_args():
+    """patch_client.py's arguments for all_shapers()."""
+    return [] if all_shapers() == "on" else ["--all-shapers", "off"]
+
+
 def expected_exe(lane, root):
     """What patch_client.py --show must print for the lane's client copy."""
     cfg = LANES[lane]
@@ -197,7 +210,9 @@ def expected_exe(lane, root):
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
             "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
-            "rankgate": "on", "rankpips": "on"}  # MOD5aFIX, MOD7: a lane patched before them is not current
+            "rankgate": "on", "rankpips": "on",  # MOD5aFIX, MOD7: a lane patched before them is not current
+            "allshapers": all_shapers(),  # PROFILE4
+            "shopsets": "on", "quietbalance": "on"}  # ITEMSETS4, NP5
     if os.path.exists(ca):
         with open(ca, "rb") as f:
             want["ca_sha256"] = hashlib.sha256(f.read()).hexdigest()[:16]
@@ -215,14 +230,15 @@ def exe_state(exe, lane, root, keys=None, host=False):
     carries everything but the frame rate limit (FPSCAP, FPSCAP2: patch_client.py --fps-cap off, as the Go
     setup's host options; the host runs no client frame loop) and the pause's client side (PAUSE2: --pause-key off
     --pause-menu off --afk-hold off; PAUSE2c: --pause-line off; COLLBASE: --skin-row off; MONITORSEL: --monitor off;
-    FRONTFIT: --front-fit off)."""
+    FRONTFIT: --front-fit off; PROFILE4: --all-shapers off; ITEMSETS4: --shop-sets off)."""
     if not os.path.exists(exe) or not os.path.exists(exe + ".orig"):
         return ["not patched (no .orig)"]
     with open(exe, "rb") as f:
         got = patch_client.describe(f.read())
     want = expected_exe(lane, root)
     if host:
-        for k in ("fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor", "frontfit"):
+        for k in ("fpscap", "pausekey", "pausemenu", "afkhold", "pauseline", "skinrow", "monitor", "frontfit",
+                  "allshapers", "shopsets"):
             want[k] = "as-shipped"
     return [f"{k}={got.get(k)} (want {v})" for k, v in want.items()
             if got.get(k) != v and (keys is None or k in keys)]
@@ -402,8 +418,14 @@ def party_region_step(data_dir, address, check_only, missing):
     movie_step(data_dir, check_only, missing, "pvplobby", address)
 
 
+def loadouts_step(data_dir, check_only, missing):
+    """a client copy's added Loadouts movie with the shaper dropdown (patch_login_movie.py --spec loadouts:
+    game/Data/zz_Loadouts.snap), byte for byte what it makes from the copy's own Battlegrounds.snap."""
+    movie_step(data_dir, check_only, missing, "loadouts")
+
+
 def item_shop_step(data_dir, check_only, missing):
-    """a client copy's added item shop movie with the inline refund (patch_login_movie.py --spec itemshop:
+    """a client copy's added item shop movie with the inline refund and the player's item sets (patch_login_movie.py --spec itemshop:
     game/Data/zz_ItemShop.snap), byte for byte what it makes from the copy's own HUD.snap."""
     movie_step(data_dir, check_only, missing, "itemshop")
 
@@ -546,7 +568,7 @@ def setup(lane, dll, with_host, check_only, root=None):
         elif diff:
             cmd = [py, "-I", os.path.join(HERE, "patch_client.py"), exe, os.path.join(certs, "ca_modulus.bin"),
                    cfg["address"]]
-            run(cmd + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
+            run(cmd + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []) + all_shapers_args())
             if exe_state(exe, lane, root):
                 sys.exit(f"{exe} is still not patched for lane {lane}: {exe_state(exe, lane, root)}")
         if not config_patched(data_dir, cfg["address"]):
@@ -564,6 +586,7 @@ def setup(lane, dll, with_host, check_only, root=None):
         match_type_step(data_dir, cfg["address"], check_only, missing)
         party_region_step(data_dir, cfg["address"], check_only, missing)
         item_shop_step(data_dir, check_only, missing)
+        loadouts_step(data_dir, check_only, missing)
         pause_line_step(data_dir, check_only, missing)
         options_step(data_dir, check_only, missing)
         collection_step(data_dir, cfg["address"], check_only, missing)
@@ -591,7 +614,7 @@ def setup(lane, dll, with_host, check_only, root=None):
                 run([py, "-I", os.path.join(HERE, "patch_client.py"), hexe, os.path.join(certs, "ca_modulus.bin"),
                      cfg["address"], "--fps-cap", "off", "--pause-key", "off", "--pause-menu", "off",
                      "--afk-hold", "off", "--pause-line", "off", "--skin-row", "off", "--monitor", "off",
-                     "--front-fit", "off"] + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
+                     "--front-fit", "off", "--all-shapers", "off", "--shop-sets", "off"] + (["--data-suffix", cfg["suffix"]] if cfg["suffix"] else []))
                 if exe_state(hexe, lane, root, host_keys, host=True):
                     sys.exit(f"{hexe} is still not patched for lane {lane}: {exe_state(hexe, lane, root, host_keys, host=True)}")
             if not config_patched(os.path.join(host, "game", "Data"), cfg["address"]):
@@ -637,7 +660,9 @@ def expected_extra(name, root):
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
             "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
-            "rankgate": "on", "rankpips": "on"}  # MOD5aFIX, MOD7
+            "rankgate": "on", "rankpips": "on",  # MOD5aFIX, MOD7
+            "allshapers": all_shapers(),  # PROFILE4
+            "shopsets": "on", "quietbalance": "on"}  # ITEMSETS4, NP5
     sha = ca_sha(os.path.join(root, *lane["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -653,7 +678,9 @@ def expected_lan(address, root):
             "optiontable": "on",
             "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
             "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
-            "rankgate": "on", "rankpips": "on"}  # MOD5aFIX, MOD7
+            "rankgate": "on", "rankpips": "on",  # MOD5aFIX, MOD7
+            "allshapers": all_shapers(),  # PROFILE4
+            "shopsets": "on", "quietbalance": "on"}  # ITEMSETS4, NP5
     sha = ca_sha(os.path.join(root, *LAN["certs"].split("/")))
     if sha:
         want["ca_sha256"] = sha
@@ -734,7 +761,7 @@ def setup_extra(name, check_only, root=None):
             missing.append(f"{exe}: {'; '.join(diff)}")
         elif diff:
             run([py, "-I", os.path.join(HERE, "patch_client.py"), exe, os.path.join(certs, "ca_modulus.bin"),
-                 lane["address"], "--client-bind", cfg["bind"], "--data-suffix", cfg["suffix"]])
+                 lane["address"], "--client-bind", cfg["bind"], "--data-suffix", cfg["suffix"]] + all_shapers_args())
             if describe_state(exe, expected_extra(name, root)):
                 sys.exit(f"{exe} is still not patched: {describe_state(exe, expected_extra(name, root))}")
         data_dir = os.path.join(client, "game", "Data")
@@ -753,6 +780,7 @@ def setup_extra(name, check_only, root=None):
         match_type_step(data_dir, lane["address"], check_only, missing)
         party_region_step(data_dir, lane["address"], check_only, missing)
         item_shop_step(data_dir, check_only, missing)
+        loadouts_step(data_dir, check_only, missing)
         pause_line_step(data_dir, check_only, missing)
         options_step(data_dir, check_only, missing)
         collection_step(data_dir, lane["address"], check_only, missing)
@@ -800,7 +828,7 @@ def setup_lan(address, check_only, new_certs=False, root=None):
         elif diff:
             run([py, "-I", os.path.join(HERE, "patch_client.py"), exe, os.path.join(certs, "ca_modulus.bin"),
                  "--profile", "lan", "--server-host", address, "--client-bind", address,
-                 "--data-suffix", LAN["suffix"]])
+                 "--data-suffix", LAN["suffix"]] + all_shapers_args())
             if describe_state(exe, expected_lan(address, root)):
                 sys.exit(f"{exe} is still not patched: {describe_state(exe, expected_lan(address, root))}")
         data_dir = os.path.join(client, "game", "Data")
@@ -819,6 +847,7 @@ def setup_lan(address, check_only, new_certs=False, root=None):
         match_type_step(data_dir, address, check_only, missing)
         party_region_step(data_dir, address, check_only, missing)
         item_shop_step(data_dir, check_only, missing)
+        loadouts_step(data_dir, check_only, missing)
         pause_line_step(data_dir, check_only, missing)
         options_step(data_dir, check_only, missing)
         collection_step(data_dir, address, check_only, missing)

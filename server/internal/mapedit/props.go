@@ -24,8 +24,8 @@ type propsState struct {
 }
 
 func (s *Server) routesProps() {
-	s.mux.HandleFunc("GET /api/nouns", s.nounsList)
-	s.mux.HandleFunc("POST /api/models", s.nounModels)
+	s.handle("GET /api/nouns", s.nounsList)
+	s.handle("POST /api/models", s.nounModels)
 }
 
 // nounKey is a noun's name without ".Noun", lower case.

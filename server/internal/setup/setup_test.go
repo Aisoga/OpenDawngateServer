@@ -110,7 +110,8 @@ func TestServerSetupAndRerun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _, err := exepatch.Patch(exepatch.SyntheticExe(), modulus, exepatch.Options{ServerHost: Local})
+	// (every shaper kept only with the Collection archive, which Client installs: PROFILE4)
+	want, _, err := exepatch.Patch(exepatch.SyntheticExe(), modulus, exepatch.Options{ServerHost: Local, NoAllShapers: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +194,28 @@ func TestServerSetupAndRerun(t *testing.T) {
 		t.Fatalf("rerun: %v", err)
 	}
 	expect(t, s2, every(OK))
+
+	// PROFILE4: Client adds the exe's piece and the archive with its class; Server then leaves both, and takes the piece
+	// out of a copy that lost the archive
+	allShapers := func() string {
+		b, _ := os.ReadFile(filepath.Join(s.ClientCopy(), "game", "Dawngate.exe"))
+		d, _ := exepatch.Describe(b)
+		return d["allshapers"]
+	}
+	if err := again(s).Client(Local, modulus); err != nil || allShapers() != "on" {
+		t.Fatalf("Client on the server's player copy: %v, allshapers %s", err, allShapers())
+	}
+	s3 := again(s)
+	if err := s3.Server(ServerOptions{Address: Local}); err != nil || allShapers() != "on" {
+		t.Fatalf("Server after Client: %v, allshapers %s", err, allShapers())
+	}
+	expect(t, s3, map[string]Status{"client exe": OK})
+	if err := os.Remove(filepath.Join(s.ClientCopy(), filepath.FromSlash(moviepatch.Collection.Rel))); err != nil {
+		t.Fatal(err)
+	}
+	if err := again(s).Server(ServerOptions{Address: Local}); err != nil || allShapers() != "as-shipped" {
+		t.Fatalf("Server without the archive: %v, allshapers %s", err, allShapers())
+	}
 }
 
 // A package that can't be written (held open by a running game, say) leaves the player copy's old settings: never
@@ -351,7 +374,7 @@ func TestClientForAnotherServer(t *testing.T) {
 	expect(t, s, map[string]Status{"client copy": Done, "client exe": Done, "client config": Done, "client texts": Done,
 		"bot check box": Done, "chat rooms": Done, "after action review": Done, "shop refund": Done, "halloween": Done,
 		"buff icons": Skipped, "collection items": Done, "preferred region": Done, "party region": Done,
-		"drag scroll option": Done, "role vim tooltip": Done})
+		"drag scroll option": Done, "role vim tooltip": Done, "shaper loadouts": Done})
 	aar := moviepatch.AfterAction
 	aar.WebHost = "192.168.1.20" // the review's pages come from the copy's server
 	mt := moviepatch.MatchType
@@ -359,7 +382,7 @@ func TestClientForAnotherServer(t *testing.T) {
 	pl := moviepatch.PVPLobby
 	pl.WebHost = "192.168.1.20" // so is the party lobby's
 	for _, sp := range []moviepatch.Spec{moviepatch.MatchOptions, moviepatch.ChatRooms, aar, mt, pl, moviepatch.ItemShop,
-		moviepatch.Options} {
+		moviepatch.Loadouts, moviepatch.Options} {
 		src, _ := os.ReadFile(filepath.Join(s.ClientCopy(), filepath.FromSlash(sp.Source)))
 		want, err := sp.Build(src)
 		if b, err2 := os.ReadFile(filepath.Join(s.ClientCopy(), filepath.FromSlash(sp.Rel))); err != nil ||
@@ -387,7 +410,8 @@ func TestClientForAnotherServer(t *testing.T) {
 	if d["redirector"] != "192.168.1.20" || d["bind"] != "as-shipped" || d["ca_sha256"] != certs.Fingerprint(set.CAModulus) ||
 		d["heaplocks"] != "on" || d["numfmt"] != "on" || d["averages"] != "on" || d["fade"] != "on" ||
 		d["profilereload"] != "on" || d["ownership"] != "on" || d["fpscap"] != "on" ||
-		d["pausekey"] != "on" || d["pausemenu"] != "on" || d["afkhold"] != "on" || d["pauseline"] != "on" || d["skinrow"] != "on" {
+		d["pausekey"] != "on" || d["pausemenu"] != "on" || d["afkhold"] != "on" || d["pauseline"] != "on" || d["skinrow"] != "on" ||
+		d["allshapers"] != "on" {
 		t.Errorf("client exe %v", d)
 	}
 	cfg, _ := os.ReadFile(filepath.Join(s.ClientCopy(), "game", "Data", "Config_Ship.package"))

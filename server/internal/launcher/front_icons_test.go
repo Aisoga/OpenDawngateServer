@@ -89,6 +89,7 @@ const webRoot = "/battlegrounds_live/live/www/client/1"
 // MITEMS4: on the released path (Start-Client's front, the tunnel's gateway) the history page's item icons are the
 // server's pictures, re-encoded by the front: before, the front answered them itself with 404 and the page drew letters.
 func TestItemIconsThroughFront(t *testing.T) {
+	lockAddresses(t)
 	f, logA := guardFront(t, func(*Front) *gameGuard { return nil }, "--content", iconServerContent(t))
 	icon := webRoot + "/common/itemicons/Basic_Time.png"
 	r, b := frontGet(t, http.MethodGet, icon, nil)
@@ -132,6 +133,7 @@ func TestItemIconsThroughFront(t *testing.T) {
 // Start-Client's own copy, their JSON from the server, the item icons from the server through the front. A file a page
 // starts asking for later fails here until this test knows where it comes from.
 func TestHistoryPagesFilesThroughFront(t *testing.T) {
+	lockAddresses(t)
 	_, logA := guardFront(t, func(*Front) *gameGuard { return nil }, "--content", iconServerContent(t))
 	asked := map[string]bool{}
 	files := regexp.MustCompile(`"([a-z_]+\.(?:json|html))[?"]`)

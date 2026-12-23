@@ -30,16 +30,17 @@ func ScriptPackageName(id string) string { return ScriptPackagePrefix + id + Scr
 // ScriptBuild is a mod's ability scripts: the variants, the package that holds them, and what the rule did to
 // every number table of the scripts a shaper reaches.
 type ScriptBuild struct {
-	Mod           string     `json:"mod"`
-	AbilityRanks  int        `json:"abilityRanks"`
-	UltimateRanks int        `json:"ultimateRanks"`
-	Resample      string     `json:"resample,omitempty"`
-	PackageName   string     `json:"package,omitempty"`
-	Package       []byte     `json:"-"`
-	Variants      []Variant  `json:"variants"`
-	Tables        []Decision `json:"tables"`   // every table changed, set or kept by an exception, or undecided
-	Findings      []Finding  `json:"findings"` // exceptions unused or unknown, references from outside
-	Totals        Totals     `json:"totals"`
+	Mod           string      `json:"mod"`
+	AbilityRanks  int         `json:"abilityRanks"`
+	UltimateRanks int         `json:"ultimateRanks"`
+	Resample      string      `json:"resample,omitempty"`
+	PackageName   string      `json:"package,omitempty"`
+	Package       []byte      `json:"-"`
+	Variants      []Variant   `json:"variants"`
+	Tables        []Decision  `json:"tables"`            // every table changed, set or kept by an exception, or undecided
+	Findings      []Finding   `json:"findings"`          // exceptions unused or unknown, references from outside, numbers that can't be set (errors)
+	Numbers       []NumberSet `json:"numbers,omitempty"` // the single numbers the mod sets
+	Totals        Totals      `json:"totals"`
 
 	byBase map[string]string // lower-cased base → variant
 }
@@ -48,18 +49,19 @@ type ScriptBuild struct {
 type Variant struct {
 	Base    string   `json:"base"`
 	Name    string   `json:"name"`
-	Key     string   `json:"key"`            // the FNV-1 of the lower-cased name: the package instance, a PlayerClass's key
-	Changed []string `json:"changed"`        // its tables that change (empty: it only names other variants)
-	Renamed []string `json:"renamed"`        // the other variants it names
-	Shapers []string `json:"shapers"`        // the shapers that reach the base
-	Slot    string   `json:"slot,omitempty"` // the slots whose rank reaches it
+	Key     string   `json:"key"`               // the FNV-1 of the lower-cased name: the package instance, a PlayerClass's key
+	Changed []string `json:"changed"`           // its tables that change (none, and no Numbers: it only names other variants)
+	Numbers []string `json:"numbers,omitempty"` // its single numbers that change
+	Renamed []string `json:"renamed"`           // the other variants it names
+	Shapers []string `json:"shapers"`           // the shapers that reach the base
+	Slot    string   `json:"slot,omitempty"`    // the slots whose rank reaches it
 }
 
 // Totals count what the build did.
 type Totals struct {
 	ScriptsInScope    int            `json:"scriptsInScope"`    // the scripts a PlayerClass reaches
 	Variants          int            `json:"variants"`          // scripts with a variant
-	VariantsChanged   int            `json:"variantsChanged"`   // ... whose own tables change
+	VariantsChanged   int            `json:"variantsChanged"`   // ... whose own tables or single numbers change
 	VariantsReferring int            `json:"variantsReferring"` // ... that only name other variants
 	Tables            int            `json:"tables"`            // number tables of the scripts in scope
 	OneEntry          int            `json:"oneEntry"`          // one-entry tables (untouched)
@@ -75,6 +77,7 @@ type Totals struct {
 	ExceptionsApplied int            `json:"exceptionsApplied"` // exceptions that set or keep a table
 	ExceptionsUnused  int            `json:"exceptionsUnused"`
 	ExceptionsUnknown int            `json:"exceptionsUnknown"`
+	NumbersSet        int            `json:"numbersSet,omitempty"` // single numbers the mod sets
 	OutsideReferences int            `json:"outsideReferences"`
 	UntracedReads     int            `json:"untracedReads"` // GetRankedValue calls in scope whose table can't be named
 }
@@ -89,7 +92,8 @@ func (b *ScriptBuild) ScriptVariant(base string) (string, bool) {
 	return v, ok
 }
 
-// Build makes a mod's script variants: nothing without an abilities block. An error is a variant the build
+// Build makes a mod's script variants: nothing without an abilities block, and nothing when an entry of
+// abilities.numbers can't be set (errors among Findings). An error is a variant the build
 // can't write or check (a name the game holds, a chunk that doesn't load back); one the mod's content causes is a
 // content fault (MODFIX2: BuildMod makes it the mod's finding).
 func (g *GameScripts) Build(m *Mod) (*ScriptBuild, error) {
@@ -200,9 +204,17 @@ func (g *GameScripts) Build(m *Mod) (*ScriptBuild, error) {
 					g.decide(g.scripts[name], tableOf(g.scripts[name], e.Table), qwe, ult).Reason)})
 		}
 	}
+	numbers := g.setNumbers(m.Abilities.Numbers, b)
+	if Errors(b.Findings) > 0 {
+		sortFindings(b.Findings)
+		return b, nil
+	}
 	// the variants: the changed scripts, then every script in scope that names one, to a fixed point
 	inV := map[string]bool{}
 	for n := range changed {
+		inV[n] = true
+	}
+	for n := range numbers {
 		inV[n] = true
 	}
 	for grew := true; grew; {
@@ -246,30 +258,27 @@ func (g *GameScripts) Build(m *Mod) (*ScriptBuild, error) {
 		v := Variant{Base: n, Name: VariantName(n, m.ID), Shapers: g.shapers[n], Slot: strings.Join(keys(g.slots[n]), "+"),
 			Changed: []string{}, Renamed: []string{}}
 		v.Key = fmt.Sprintf("%08X", ScriptKey(v.Name))
-		chunk, renamed, err := g.variantChunk(sc, v.Name, m.ID, b.byBase, changed[n])
+		chunk, renamed, err := g.variantChunk(sc, v.Name, m.ID, b.byBase, changed[n], numbers[n])
 		if err != nil {
 			return nil, fault(RuleBuildFailed, err) // MODFIX2: what the mod's numbers make of the chunk
 		}
 		for _, d := range changed[n] {
 			v.Changed = append(v.Changed, d.Table)
 		}
+		for _, x := range numbers[n] {
+			v.Numbers = append(v.Numbers, x.Name)
+		}
 		v.Renamed = renamed
 		b.Variants = append(b.Variants, v)
 		entries = append(entries, dbpf.NewEntry{Type: ScriptType, Group: sc.group, Instance: uint64(ScriptKey(v.Name)),
 			Data: chunk})
-		if b.Totals.Variants++; len(changed[n]) > 0 {
+		if b.Totals.Variants++; len(changed[n])+len(numbers[n]) > 0 {
 			b.Totals.VariantsChanged++
 		} else {
 			b.Totals.VariantsReferring++
 		}
 	}
-	sort.Slice(b.Findings, func(i, j int) bool {
-		x, y := b.Findings[i], b.Findings[j]
-		if x.Rule != y.Rule {
-			return x.Rule < y.Rule
-		}
-		return x.Path < y.Path
-	})
+	sortFindings(b.Findings)
 	if len(entries) == 0 {
 		return b, nil
 	}
@@ -288,6 +297,15 @@ func (g *GameScripts) Build(m *Mod) (*ScriptBuild, error) {
 		return nil, fmt.Errorf("%s: %v", b.PackageName, err)
 	}
 	return b, nil
+}
+
+func sortFindings(fs []Finding) {
+	sort.Slice(fs, func(i, j int) bool {
+		if fs[i].Rule != fs[j].Rule {
+			return fs[i].Rule < fs[j].Rule
+		}
+		return fs[i].Path < fs[j].Path
+	})
 }
 
 // applyException settles d by the mod's exception e.
@@ -335,9 +353,10 @@ func sameNumbers(a, b []float64) bool {
 }
 
 // variantChunk rewrites sc's chunk into its variant: every string constant naming a script with a variant (in
-// any case, nUtil.SPID hashes the lower-cased text) gets the variant suffix, and the changed tables get their new
-// numbers. The result must parse and register under the variant's name.
-func (g *GameScripts) variantChunk(sc *script, variant, id string, byBase map[string]string, tables []Decision) ([]byte, []string, error) {
+// any case, nUtil.SPID hashes the lower-cased text) gets the variant suffix, the mod's single numbers are set and
+// the changed tables get their new numbers. The result must parse and register under the variant's name.
+func (g *GameScripts) variantChunk(sc *script, variant, id string, byBase map[string]string, tables []Decision,
+	numbers []NumberSet) ([]byte, []string, error) {
 	f, err := luac.Parse(sc.chunk)
 	if err != nil {
 		return nil, nil, err
@@ -358,6 +377,11 @@ func (g *GameScripts) variantChunk(sc *script, variant, id string, byBase map[st
 	if RenameStrings(f, names) == 0 {
 		return nil, nil, fmt.Errorf("%s: no constant names it", sc.name)
 	}
+	for _, x := range numbers { // before the tables: a SETTABLE names one of the first 256 constants only, a LOADK any
+		if _, err := SetNumber(f, variant, x.Name, x.New); err != nil {
+			return nil, nil, err
+		}
+	}
 	for _, d := range tables {
 		if _, err := SetNumberTable(f, variant, d.Table, d.New); err != nil {
 			return nil, nil, err
@@ -373,6 +397,11 @@ func (g *GameScripts) variantChunk(sc *script, variant, id string, byBase map[st
 	}
 	if s.Name != variant {
 		return nil, nil, fmt.Errorf("%s: the variant registers %q", variant, s.Name)
+	}
+	for _, x := range numbers { // a last look: the script itself, run, holds the number under its name
+		if v, ok := s.Field(x.Name).(float64); !ok || v != float64(float32(x.New)) {
+			return nil, nil, fmt.Errorf("%s: %s is %v when the variant runs, not %v", variant, x.Name, s.Field(x.Name), x.New)
+		}
 	}
 	return out, renamed, nil
 }

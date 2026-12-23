@@ -15,6 +15,9 @@
 // asks for the four groups and draws what comes back, as when the screen opens. A load the screen didn't take (one
 // was running) is asked for again, three times at most.
 //
+// The Career panel's list of every shaper (PROFILE4) is ShaperList's, driven from here while the screen shows; it needs
+// no channel.
+//
 // The screen's Statistics panel (MyOverallStatsView) makes its five boxes anew at every load and numbers each box's
 // place in its reveal sequence from a counter it never resets, so each load of the same screen showed them 0.375 s
 // later than the one before (0.05 s + 0.075 s per place: after ten tab clicks about 4 s). The class gives each new box
@@ -85,6 +88,7 @@ package {
         private var attachedAt:int = 0;
         private var why:String = "";                    // why the row isn't placed (place())
         private var statsRoot:Object = null;            // the Statistics panel's box of boxes, hooked while attached
+        private var shapers:ShaperList = null;          // the Career panel's list
 
         public function ProfileModes() {
             self = this;
@@ -93,6 +97,7 @@ package {
             addEventListener(Event.ENTER_FRAME, onFrame, false, 0, false);
             channel.on("profile.state", onState);
             tabs = new GameTabs("ProfileModes", onTab);
+            shapers = new ShaperList(note);
         }
 
         private function onFrame(e:Event):void {
@@ -111,6 +116,7 @@ package {
                         detach(); // a new screen
                         return;
                     }
+                    shapers.step(view, box);
                     if (tick % SEARCH_EVERY == 0 && (!placed || where() != placedAt)) {
                         place(); // first, or the panels moved (the window's size)
                         if (!placed && tick - attachedAt > 300) {
@@ -312,6 +318,7 @@ package {
             reloadAt = -1;
             placed = false;
             tabs.drop();
+            shapers.drop();
             channel.close();
             if (box != null) {
                 box.removeEventListener(Event.REMOVED_FROM_STAGE, onBoxGone);

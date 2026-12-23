@@ -44,7 +44,7 @@ func TestItemShopTags(t *testing.T) {
 	// the same splice as the picker's; refused twice; the archive holds the movie only
 	m := synth()
 	withOurs := sp
-	withOurs.Tags = []byte("OURTAGS")
+	withOurs.Tags, withOurs.More = []byte("OURTAGS"), nil
 	a, err1 := withOurs.PatchMovie(m)
 	b, err2 := PatchMovie(m, []byte("OURTAGS"))
 	if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
@@ -74,6 +74,28 @@ func TestItemShopTags(t *testing.T) {
 	}
 }
 
+// The shop movie's second class, the player's item sets.
+func TestShopSetsTags(t *testing.T) {
+	p := ItemShop.More[0]
+	if len(ItemShop.More) != 1 || p.Class != "ShopSets" || p.CharID != 2001 || p.Depth != 2001 ||
+		!bytes.Equal(p.Tags, ShopSetsTags) {
+		t.Fatalf("the second Part: %s %d/%d", p.Class, p.CharID, p.Depth)
+	}
+	abc := partABC(t, p, "shopsets")
+	for _, s := range []string{"ItemSets", "MaxisItemShop.OnSearchSubmit", "MaxisItemShop.OnResultClicked",
+		"MaxisItemShop.OnBuildSelected", "Global.IsPlayerSpectating", "mcBuildSelect"} {
+		if !bytes.Contains(abc, []byte(s)) {
+			t.Errorf("the class's ABC lacks %q", s)
+		}
+	}
+	// no connection of its own, no file, no line in the game's log
+	for _, s := range []string{"Socket", "ServerChannel", "dgchannel.json", "ChatManager", "URLLoader", "Assert", "trace"} {
+		if bytes.Contains(abc, []byte(s)) {
+			t.Errorf("the class's ABC holds %q", s)
+		}
+	}
+}
+
 // The player's own HUD.snap of build 854 (skipped without the game files).
 func TestBuildItemShop854(t *testing.T) {
 	raw, err := os.ReadFile(testgame.Data(t, "HUD.snap"))
@@ -94,7 +116,7 @@ func TestBuildItemShop854(t *testing.T) {
 	}
 	s, err := scan(inflate(t, movie[8:]))
 	if err != nil || !s.names["ShopRefund"] || !s.names["ShopVim"] || !s.names["maxis.Hud.ItemShopUI"] ||
-		!s.ids[250] || !s.ids[2000] || !s.depths[2000] {
+		!s.ids[250] || !s.ids[2000] || !s.depths[2000] || !s.names["ShopSets"] || !s.ids[2001] || !s.depths[2001] {
 		t.Errorf("the patched movie: %v; %v", err, s.names)
 	}
 	again, _ := ItemShop.Build(raw)

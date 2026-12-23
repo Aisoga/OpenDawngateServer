@@ -72,7 +72,8 @@ func (s *Store) HiddenPersonas() (map[int64]bool, error) {
 //   - the personal data goes: the login name (the account keeps "#deleted-u<user id>", so the name is free again),
 //     the password hash, the kept logins (LAUNCH5), the display names (DeletedName; their lookup keys "#deleted-p<persona id>", and PersonaByName
 //     never finds a deleted account), the client's settings, the user-info bits, the friends, recent-players and
-//     blocked lists, the inventory, the perk pages and the ledger (ECON3: what it bought and earned);
+//     blocked lists, the inventory, the perk pages, the item sets (ITEMSETS3), the ledger (ECON3: what it bought and
+//     earned) and the strikes (NP6) with the end of a ban;
 //   - the status becomes StatusDeleted (a login of the old name is then an unknown name), the role RolePlayer;
 //   - the match history stays without the name: the account's row with its level and XP, its stats and its history
 //     by shaper, role and day (the profile's panels), keyed by the anonymous user id;
@@ -90,7 +91,8 @@ func (s *Store) DeleteAccount(userID int64) error {
 	}
 	defer tx.Rollback()
 	key := deletedKey("u", userID)
-	res, err := tx.Exec(`UPDATE accounts SET email = ?, email_key = ?, password = '', status = ?, user_info = 0, role = ?
+	res, err := tx.Exec(`UPDATE accounts SET email = ?, email_key = ?, password = '', status = ?, user_info = 0, role = ?,
+		ban_until = '', ban_strike = 0
 		WHERE user_id = ?`, key, key, int(StatusDeleted), int(RolePlayer), userID)
 	if err != nil {
 		return err
@@ -130,7 +132,7 @@ func (s *Store) DeleteAccount(userID int64) error {
 	if err := deleteClaimsOf(tx, userID, time.Now()); err != nil {
 		return fmt.Errorf("issue claims: %v", err)
 	}
-	for _, table := range []string{"settings", "list_members", "items", "perk_pages", "ledger"} {
+	for _, table := range []string{"settings", "list_members", "items", "perk_pages", "ledger", "item_sets", "strikes"} {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE user_id = ?`, userID); err != nil {
 			return fmt.Errorf("%s: %v", table, err)
 		}

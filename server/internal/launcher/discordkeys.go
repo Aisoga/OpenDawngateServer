@@ -1,13 +1,20 @@
 package launcher
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // discordKeys are Start-Server.ini's Discord keys, each dgserver's flag of the same name (discord_webhook →
 // --discord-webhook).
-var discordKeys = []string{"discord_webhook", "discord_webhook_queue", "discord_webhook_result", "discord_webhook_server",
-	"discord_queue_ping", "discord_ping_cooldown", "discord_ping_min_wait", "discord_names", "discord_queue_edit",
-	"discord_result_modes", "discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild",
+var discordKeys = []string{"discord_webhook", "discord_webhook_board", "discord_webhook_result", "discord_webhook_server",
+	"discord_names", "discord_result_modes", "discord_result_style", "discord_invite", "discord_bot_token", "discord_events_guild",
 	"discord_events_poll"}
+
+// discordOldKeys are the keys of the queue message and its role ping, which a file of an earlier release may still have:
+// dgserver takes them, changes nothing and says so in its log.
+var discordOldKeys = []string{"discord_webhook_queue", "discord_queue_ping", "discord_ping_cooldown", "discord_ping_min_wait",
+	"discord_queue_edit"}
 
 // onlineCountKeys are Start-Server.ini's keys of the players-online count in the main menu's marquee, each dgserver's
 // flag of the same name (online_count → --online-count).
@@ -16,12 +23,18 @@ var onlineCountKeys = []string{"online_count", "online_count_every"}
 // DiscordFlags are dgserver's flags for the Discord keys that are set (an empty key keeps dgserver's default; every
 // webhook is off by default). They come before server_flags. dgserver checks the values; its error names the flag,
 // never the URL, and its log names a webhook only by the last digits of its id.
-func DiscordFlags(cfg Config) []string { return keyFlags(cfg, discordKeys) }
+func DiscordFlags(cfg Config) []string {
+	return keyFlags(cfg, slices.Concat(discordKeys, discordOldKeys))
+}
 
 // OnlineCountFlags are dgserver's flags for the players-online count's keys that are set (an empty or missing key, as
 // in a file from an earlier release, keeps dgserver's default: on, 30s). They come before server_flags; dgserver
 // checks the values.
 func OnlineCountFlags(cfg Config) []string { return keyFlags(cfg, onlineCountKeys) }
+
+// CallPlayersFlags is dgserver's --call-players for the call_players key when it is set (an empty or missing key, as in
+// a file from an earlier release, keeps dgserver's default: on).
+func CallPlayersFlags(cfg Config) []string { return keyFlags(cfg, []string{"call_players"}) }
 
 // ChatRoomsFlags is dgserver's --chat-rooms for the chat_rooms key when it is set (an empty or missing key, as in a
 // file from an earlier release, keeps dgserver's default rooms). It comes before server_flags; dgserver checks it.

@@ -1,6 +1,6 @@
 # Mod packages (format 1)
 
-A **mod** changes how a custom game plays: its rules, how abilities rank up, the shapers' health and other numbers, the ability tables that follow the new ranks, and the maps it is played on. A custom game's creator picks at most one mod beside the map. A mod is a **mod package**: a folder with a `mod.json`. This page is the format's reference for people who make mods and for tools that write them. Operators offer mods as described in [hosting.md](../hosting.md#mods), players play them as described in [playing.md](../playing.md#playing-with-other-people).
+A **mod** changes how a custom game plays: its rules, how abilities rank up, the shapers' health and other numbers, the ability tables that follow the new ranks, and the maps it is played on. A custom game's creator picks at most one mod beside the map. A mod is a **mod package**: a folder with a `mod.json`. This page is the format's reference for people who write mods by hand and for tools that write them. The mod editor writes this format for you ([Making mods](../playing.md#making-mods)). Operators offer mods as described in [hosting.md](../hosting.md#mods), players play them as described in [playing.md](../playing.md#playing-with-other-people).
 
 - [The idea](#the-idea)
 - [How a mod works](#how-a-mod-works)
@@ -64,7 +64,7 @@ One JSON object, UTF-8. An unknown member, a member given twice, a wrong type or
 | `id` | text | the folder's name: `a`-`z`, `0`-`9` and `_`, 2 to 24 characters; not holding `_mod_` and not starting `mod_` | required | `"quick_games"` |
 | `title` | text | 1 to 24 characters, no control characters, no space at either end | required | `"Quick Games"` |
 | `description` | text | at most 200 characters, no control characters | none | `"Short games: more gold and experience, faster respawns."` |
-| `interface` | number | 1 or 2 (the interfaces this compiler builds); `2` is required with an `economy` or an `items` block | `1` | `2` |
+| `interface` | number | 1 to 4 (the interfaces this compiler builds); at least `2` with an `economy` or an `items` block, `3` with `economy.xp.minions` or `economy.xp.workers`, `4` with `abilities.numbers` | `1` | `2` |
 | `maps` | text or list | `"all"`, `"own"`, or a list of map tags and map names | `"all"` | `["sm", "mm"]` |
 | `rules` | object | [The rules block](#the-rules-block) | none | `{"xp": {"speed": 1.5}}` |
 | `levelling.abilityRanks` | number | 1 to 8 | `5` | `6` |
@@ -85,8 +85,13 @@ One JSON object, UTF-8. An unknown member, a member given twice, a wrong type or
 | `abilities.exceptions[].table` | text | a table's name in that script: letters, digits and `_`, at most 96 | required | `"damage"` |
 | `abilities.exceptions[].values` | list of numbers | 1 to 8 numbers, one a rank | one of `values` and `keep` | `[45, 60, 75, 90, 110]` |
 | `abilities.exceptions[].keep` | `true` | `true` | one of `values` and `keep` | `true` |
+| `abilities.numbers[].script` | text | as an exception's | required | `"ability_Alpha_Q_SoulTear"` |
+| `abilities.numbers[].name` | text | a single number's name in that script: letters, digits and `_`, at most 96 | required | `"damageCoefficient"` |
+| `abilities.numbers[].value` | number | a quarter to four times the normal game's ([Single numbers](#single-numbers)), never 0 | required | `0.8` |
 | `economy.xp.majorCamps` | number | 0 to 10 | `1` | `0.8` |
 | `economy.xp.otherCamps` | number | 0 to 10 | `1` | `1.1` |
+| `economy.xp.minions` | number | 0 to 10 | `1` | `1.2` |
+| `economy.xp.workers` | number | 0 to 10 | `1` | `0.9` |
 | `economy.xp.takedowns` | number | 0 to 10 | `1` | `0.6` |
 | `economy.deathTimer.shorterBy` | number | 1 to 120 seconds | required in `deathTimer` | `4` |
 | `economy.deathTimer.until` | number | 0 to 90, a match minute | required in `deathTimer` | `3` |
@@ -231,9 +236,9 @@ The ultimate has five ranks and ranks up by itself every four levels.
 Q/W/E go to rank 5 (rank 1 from level 1, 2 from 2, 3 from 4, 4 from 6, 5 from 8).
 The ultimate ranks by itself at levels 4, 8, 12, 16, 20.
 Ability points: none at levels 4, 8, 12, 16, 20, one at every other level (15 in all).
-Max health +10% at level 1, classic's at level 11.
-Shaper attributes: baseMovementSpeed x1.05 for every shaper; basePower set to 5 for alpha, golem.
-Ability numbers resampled to the new ranks (1 table set by the mod, 1 table kept as classic's).
+Max health +10% at level 1, the normal game's at level 11.
+Shapers: Movement speed +5% for every shaper; Power 5 at level 1 for Fenmore and Faris.
+Ability numbers: 1 changed, 1 left as in the normal game, the others fitted to the new ranks.
 Played on every map.
 ```
 
@@ -263,6 +268,8 @@ The rank line names, for each rank, the first level at which a player can take i
 With the example's 1.1 and `sameAt` 11, a shaper with 450 base health and 67 a level gets 495 at level 1 and 62.5 a level: 1,120 at level 11 as in the normal game, and less than the normal game's above it (1,682.5 instead of 1,723 at level 20). With the default `sameAt` 20 the curves meet at level 20. The check warns when a shaper with the game's largest base health (540) and smallest growth (65 a level) would lose health a level.
 
 **Edits** change one attribute of the shapers named, by `set` (a value) or `scale` (a factor), exactly one of the two. `shapers` is `"all"` (the default) or a list of names. **A shaper's name** is its game-internal class name in lower case, the last prefix in [the skin format's table of shapers](skin-packages.md#the-shapers): `alpha` is Fenmore, `golem` Faris, `shadowassassin` Kindra. A name the game doesn't have keeps the mod out of the build (`shapers.unknown`). One attribute is edited once per shaper; `baseHealth` and `healthPerLevel` can't be edited beside a `health` block (`shapers.conflict`).
+
+In the text players read, the edits are listed one by one, with the names and the units the game shows. When that list would take more than two lines, it becomes one line naming the attributes in plain words and how many shapers they change (attributes stand together only when they change for the same shapers), for example *Shapers: armor and health regen changed for every shaper, magic resistance for 17 shapers.* If players should see every number, put a link to a page that lists them in the description.
 
 **The ranges.** A value a working shaper can't have (no health, a negative speed) could stop the game, so every attribute has a range (`shapers.range`). The reference is the game's own records: the lowest and highest value among the 37 shapers, widened by a factor of 4. An attribute a shaper needs above 0 (`baseHealth`, `healthPerLevel`, `baseMovementSpeed`, `deathTimeBeforeFadeOut`) may go from a quarter of the lowest to four times the highest; another one from 0 (or four times a negative lowest) to four times the highest. Where every shaper has 0 but other characters of the game don't, their highest value is the reference. A `set` must lie in the range; a `scale` must keep every shaper's value in it (the factor times the lowest and the highest). The `health` block must leave every shaper at least 110 maximum health at every level 1 to 20 (with the game's extremes of base health and growth).
 
@@ -305,7 +312,7 @@ Examples, each from `modc report` on the game's files: the ultimate's tables fro
 | Petrus' Q cooldown, `ability_Artificer_Q_Demi.cooldown` | 9/8/7/6/5 | 7 | 9/8.3/7.7/7/6.3/5.7/5 (whole numbers would repeat a rank) |
 | Marah's totems, `ability_Druid_W_Totem.maxTotems` | 2/3/4/5/6 | 7 | 2/3/3/4/5/5/6 (a count stays whole) |
 
-A table the compiler can't place safely (read with another ability's rank, a stack count, a constant rank, a length other than five or three, ...) is **undecided**: it keeps the normal game's entries, and a rank past its end reads its last entry. `modc report` lists every undecided table with the exception to paste for it. With the rank counts unchanged nothing is resampled (the check warns when an `abilities` block is given anyway); with changed rank counts and no `abilities` block, every table keeps the normal game's entries (a warning too).
+A table the compiler can't place safely (read with another ability's rank, a stack count, a constant rank, a length other than five or three, ...) is **undecided**: it keeps the normal game's entries, and a rank past its end reads its last entry. `modc report` lists every undecided table with the exception to paste for it. With the rank counts unchanged nothing is resampled (the check warns when an `abilities` block is given that sets nothing); with changed rank counts and no `abilities` block, every table keeps the normal game's entries (a warning too).
 
 **Exceptions** settle one table of one script by hand:
 
@@ -323,13 +330,67 @@ In the worked example, the wolves' damage takes 45/60/75/90/110 instead of the r
     damageArrowDamage 10/15/20/25/30  kept (undecided: the constant 1 in modifier_Savage_Passive; the context's rankUpRank (no handler of the script sets it) in modifier_Savage_Passive)
 ```
 
+### Single numbers
+
+Many of an ability's numbers are the same at every rank, and its script holds them once: how much of the shaper's Power is added to the damage, how fast a projectile flies, how long a cast takes. `abilities.numbers` sets them. It needs `"interface": 4` (`mod.needs-interface`), and it works with the normal rank counts as well as with new ones:
+
+```json
+{
+  "format": 1,
+  "id": "slow_heavy_shots",
+  "title": "Slow Heavy Shots",
+  "interface": 4,
+  "abilities": {
+    "exceptions": [
+      {"script": "ability_Alpha_Q_SoulTear", "table": "damage", "values": [70, 120, 170, 220, 270]}
+    ],
+    "numbers": [
+      {"script": "ability_BloodMage_Q_Atonement", "name": "damageCoefficient", "value": 1.2},
+      {"script": "ability_BloodMage_Q_Atonement", "name": "projectileSpeed", "value": 19},
+      {"script": "ability_Alpha_Q_SoulTear", "name": "damageCoefficient", "value": 0.8}
+    ]
+  }
+}
+```
+
+Viyana's Q now adds 1.2 times her Power instead of 0.6 times and flies half as fast; Fenmore's Q has its damage for each rank from an exception and its Power ratio from a single number. Players read *Ability numbers: 1 table and 3 single numbers set by the mod.* The report's lines for the numbers, each with the range it may have and what the game does with it:
+
+```
+Single numbers set by the mod (3):
+Alpha
+  ability_Alpha_Q_SoulTear -> ability_Alpha_Q_SoulTear_mod_slow_heavy_shots
+    damageCoefficient 0.65 -> 0.8  (0.1625 to 2.6; ratio: damage's Power ratio)
+BloodMage
+  ability_BloodMage_Q_Atonement -> ability_BloodMage_Q_Atonement_mod_slow_heavy_shots
+    damageCoefficient 0.6 -> 1.2  (0.15 to 2.4; ratio: damage's Power ratio)
+    projectileSpeed 38 -> 19  (9.5 to 152; speed: the shot's speed and that of the healing orbs it sets free)
+```
+
+- **A table or a single number?** A number for each rank (`damage` 65/115/165/215/265) is a table, and an exception sets it. So is a table with one entry. A number the script holds once is set here. The compiler says which it is when a mod uses the wrong one (`abilities.number-table`).
+- **The range** is a quarter to four times the normal game's number, both ends allowed. A negative number stays negative, by the same factors (-0.125: from -0.5 to -0.03125).
+- **Not every number can be changed.** The compiler refuses one that the normal game has at 0, one that counts things (shots, ticks, stacks), one that switches something, one that only a tooltip uses, and one it can't show the use of. A refused number, a script or a number the game doesn't have, and a value outside the range are errors of the build: the mod is left out, and the finding says why.
+- **A name isn't a promise.** The number does what the script does with it, and the report says what that is. Two abilities can use the same name differently: `ability_Alpha_Q_SoulTear.projectileSpeed` is the speed of the orb that flies back to Fenmore, not of his shot, and `radius` is often only the circle drawn while aiming.
+- **The tooltip** follows where it is made from the same number. Where the normal game keeps a second copy of the number for the text, only the ability changes.
+
+About 1,300 numbers can be changed. A few, with the normal game's value:
+
+| Number | Normal | What it is |
+|---|---|---|
+| `ability_Alpha_Q_SoulTear.damageCoefficient` | 0.65 | Fenmore's Q: the share of Power added to the damage |
+| `ability_Alpha_Q_SoulTear.hasteCoefficient` | 0.6 | Fenmore's Q: how much Haste shortens its cooldown |
+| `ability_Savage_R_StunArrow.projectileSpeed` | 45 | Kensu's ultimate: how fast the arrow flies, in metres a second |
+| `ability_Savage_R_StunArrow.maxFearDuration` | 2 | Kensu's ultimate: the longest fear, in seconds |
+| `ability_Survivor_W_Dash.speed` | 75 | Freia's W: how fast she dashes, in metres a second |
+| `ability_Survivor_W_Dash.timeToRelease` | 0.3 | Freia's W: how long the cast holds her, in seconds |
+| `modifier_Survivor_W_Sprint.moveSpeedAmount` | 0.6 | Freia's W: how much faster she runs (0.6 is +60%) |
+
 ## Economy
 
-The `economy` block changes what fights and the jungle give, and how fast a fallen player is back. It needs `"interface": 2` (`mod.needs-interface`). Each of its six members can be left out: the normal game's rule then stays. A block or an `xp` that states nothing is an error (`economy.empty`). Inside `deathTimer`, `baseSpeed`, `powerLevel`, `takedownVim` and `permanentStats` every member is required, because the normal game has no value for them; only `permanentStats.stats` can be left out.
+The `economy` block changes what fights and the jungle give, and how fast a fallen player is back. It needs `"interface": 2`, and `"interface": 3` when its `xp` states `minions` or `workers` (`mod.needs-interface`). Each of its six members can be left out: the normal game's rule then stays. A block or an `xp` that states nothing is an error (`economy.empty`). Inside `deathTimer`, `baseSpeed`, `powerLevel`, `takedownVim` and `permanentStats` every member is required, because the normal game has no value for them; only `permanentStats.stats` can be left out.
 
-The match host alone plays these rules, so the block changes no record of the game; only `permanentStats` adds records and scripts of its own. A match host of an older build doesn't know it: the server then refuses to start the game (*This game's match host is an older build that can't play the mod …*).
+The match host alone plays these rules, so the block changes no record of the game; only `permanentStats` adds records and scripts of its own. A match host of an older build doesn't know it: the server then refuses to start the game (*This game's match host is an older build that can't play the mod …*). The same goes for `xp`'s `minions` and `workers`, which need a newer match host than the rest of the block.
 
-**`xp`** holds factors on the normal game's experience: `majorCamps` for the major jungle creatures (the large one of a camp with a buff, and the large Gold Pig), `otherCamps` for every other jungle creature, `takedowns` for a player kill, whoever gets a share of it. Lane minions, the parasite, bindings and the Guardian keep the normal game's experience. On MM_Map_v3 the large camp creatures keep it too, because the game counts them as lane units there. 0.8 is 20% less, 1.5 is 50% more, 0 is none.
+**`xp`** holds factors on the normal game's experience: `majorCamps` for the major jungle creatures (the large one of a camp with a buff, and the large Gold Pig), `otherCamps` for every other jungle creature, `minions` for the lane minions (the units whose name starts with `Minion_`; not the striders or the other lane agents), `workers` for the spirit wells' workers, `takedowns` for a player kill, whoever gets a share of it. A lane minion's factor counts for all of its experience, the share of the players near it and the last hit's alike. The striders and the other lane agents, the parasite, bindings and the Guardian keep the normal game's experience. On MM_Map_v3 the large camp creatures keep it too, because the game counts them as lane units there. 0.8 is 20% less, 1.5 is 50% more, 0 is none.
 
 **`deathTimer`** makes early deaths shorter. `shorterBy` seconds come off the death timer the game then has, after the rules' [`respawn`](#the-rules-block) (the mod's or the map's). The full amount applies until match minute `until`; then it falls linearly to 0 at minute `gone`, and from there the timer is unchanged. With `until` equal to `gone` it stops at once at that minute. A death timer never goes below 1 second.
 
@@ -428,19 +489,33 @@ Played on every map.
 
 ## The compiler, modc
 
-`modc` is part of the source code (`server/tools/modc`); the release doesn't include it. Run it from the checkout's `server` folder with Go ([building.md](building.md)):
+`modc` is the compiler's command line (`server/internal/modctool`). Run it from the checkout's `server` folder with Go ([building.md](building.md)), or from the release as `Start-Client.exe --modc <command> ...`, which runs the same code. `Start-Client.exe` is a windowed program: from a prompt, send its output to a file or a pipe.
 
 ```
 go run ./tools/modc check    [--json] <mod folder>
 go run ./tools/modc describe [--json] <mod folder>
 go run ./tools/modc rules    [--json]
 go run ./tools/modc report   [--json] <mod folder> --copy <game copy>
+go run ./tools/modc version  [--json]
+go run ./tools/modc catalog  --json --copy <game copy>
+go run ./tools/modc catalog  [--json] --art <folder> --copy <game copy>
+go run ./tools/modc inspect  --json --copy <game copy> <mod folder>
+go run ./tools/modc tooltip  --json --copy <game copy> <mod folder> <script>...
+go run ./tools/modc serve    --copy <game copy>
 ```
 
 - `check` runs every rule that needs no game files and prints the findings, then `mod <id>: ok (<n> warning(s))` or `mod <id>: <n> error(s)`. Exit codes: 0 no error, 1 an error, 2 wrong arguments.
 - `describe` prints the title and the lines players read; with `--json` also the block the match host gets. It refuses a mod with an error.
 - `rules` prints the table of the rules and of the build's findings below.
 - `report` builds the mod's ability tables from a game copy (the folder that holds `game\Data`, for example the `Dawngate` folder of an untouched copy of the game) and prints every table that changes, is set or kept, the undecided ones with the exceptions to paste, the findings and the totals. It writes nothing.
+
+The other commands are for programs that edit mods. Each only reads the game copy, and each prints JSON:
+
+- `version` prints the release, the mod format, the highest `interface` this compiler builds, and `api`, the number of this command line's JSON. `api` goes up when a member is removed or changes its meaning; ignore members you don't know.
+- `catalog` lists everything a mod can change: each shaper with its attributes (value, lowest and highest) and abilities, each ability's rank count, number tables and single numbers with a label, unit and the normal game's values (`part` says what a technical number belongs to; label and part are unique within an ability), for a single number also its range or, in `locked`, why it can't be changed, for a table that counts something (activations, stacks) the smallest sensible count in `wholeFrom`, the stat items, and the limits of the other blocks. The same copy gives the same bytes. With `--art` it writes the portraits and icons as PNG files instead; a file that is already right isn't written again.
+- `inspect` prints the findings of the check and the build, the levelling per level, the lines players read, the mod's version and every table that differs, each beside the normal game's. A mod with errors is answered too, without the blocks that have them (`left` names those); only when nothing but the ability points is wrong, `levelling` still shows the mod's own levels, marked `"refused": true`. The version needs a copy that the setup made; `whyNoVersion` says why it is empty. Exit codes: 0 no error, 1 an error in the mod, 2 wrong arguments or a copy that can't be read.
+- `tooltip` prints abilities' texts with the mod's numbers at every rank, and the normal game's. Each text also comes in pieces (`parts`, in order): a piece that is a number read from one field has its `script` and `field`, together the catalog's `<script>.<table>` or `<script>.<name>`; a calculated number has neither.
+- `serve` opens the copy once, then answers one JSON request a line on its input with one JSON line on its output, until the input ends. Opening takes about two seconds, an answer a fraction of one. Start it after the copy's first setup, or `version` stays empty. A request is `{"id": 1, "cmd": "inspect", "mod": "<mod folder>"}`; `cmd` is `version`, `catalog`, `inspect` or `tooltip` (with `"scripts": ["<script>"]`). The answer is `{"id": 1, "ok": true, "result": ...}` or `{"id": 1, "ok": false, "error": "..."}`.
 
 A finding reads `<severity> <rule> (<place>): <message>`. Output of a real run on a test package:
 
@@ -476,7 +551,7 @@ Totals: 116 scripts with variants (59 with changed tables, 57 naming variants) o
 
 A *reference from outside* (`abilities.outside-reference`, a warning) is a script no shaper uses, such as a bot's decision or an item's effect, that names an ability with a variant: it keeps naming the normal ability.
 
-Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or `Start-Client.exe`): its setup checks every mod there and says in its window why one is left out ([troubleshooting.md](../troubleshooting.md#mods)).
+Without a command line, put the mod into the `mods` folder and start `Start-Server.exe` (or `Start-Client.exe`): its setup checks every mod there and says in its window why one is left out ([troubleshooting.md](../troubleshooting.md#mods)).
 
 ## The rules
 
@@ -488,12 +563,12 @@ Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or 
 | `mod.format` | `format` is 1 |
 | `mod.id` | `id` is the folder's name: `a`-`z`, `0`-`9` and `_`, 2 to 24 characters, without `_mod_` and not starting `mod_` |
 | `mod.text` | `title` 1 to 24 characters, `description` at most 200, no control characters |
-| `mod.interface` | `interface`, when given, is 1 or 2 |
-| `mod.needs-interface` | a mod with an `economy` or an `items` block states `interface` 2 |
+| `mod.interface` | `interface`, when given, is 1 to 4 |
+| `mod.needs-interface` | a mod with an `economy` or an `items` block states `interface` 2 or more, one whose `economy.xp` states `minions` or `workers` `interface` 3, one with `abilities.numbers` `interface` 4 |
 | `mod.files` | the folder holds only `mod.json`, `card.png`, `maps\<Name>\` (with a `map.json`) and `skins\<name>\`, and no link (a symbolic link or a junction): nothing is read through one |
 | `mod.card` | `card.png` is a PNG of at most 512 KB, 64 to 1024 pixels a side |
 | `mod.skins` | every skin in `skins\` passes the skin compiler's own checks |
-| `mod.limit` | at most 16 maps and 16 skins, 512 files and folders and 64 MB in the folder, 1024 exceptions, 1024 edits, 64 listed maps, 128 items: measured before anything else is read |
+| `mod.limit` | at most 16 maps and 16 skins, 512 files and folders and 64 MB in the folder, 1024 exceptions, 1024 single numbers, 1024 edits, 64 listed maps, 128 items: measured before anything else is read |
 | `mod.number` | every number in `mod.json` is finite and fits the game's number size (about 3.4 × 10^38 either way) |
 | `maps.mode` | `maps` is `"all"`, `"own"` (the mod brings maps) or a list that isn't empty |
 | `maps.name` | a listed map is a tag (`a`-`z`, `0`-`9`) or a map name (letters, digits, `_`), at most 80 characters, listed once |
@@ -509,10 +584,13 @@ Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or 
 | `shapers.edit` | an edit has exactly one of `set` (-100000 to 100000) and `scale` (0 to 100); `shapers` is `"all"` or a list of names |
 | `shapers.conflict` | an attribute is edited once per shaper; `baseHealth` and `healthPerLevel` not beside `health` |
 | `shapers.range` | a value stays in its attribute's [range](#shapers); the `health` block leaves every shaper at least 110 maximum health at every level |
-| `abilities.resample` | `resample` is `"linear"`; a warning when the rank counts are the normal ones (nothing to resample), or when they change without an `abilities` block |
+| `abilities.resample` | `resample` is `"linear"`; a warning when the rank counts are the normal ones and the block sets nothing (nothing to resample), or when they change without an `abilities` block |
 | `abilities.exception` | an exception names a script and a table and has `values` (1 to 8) or `keep: true`, not both; a table once |
+| `abilities.number` | an entry of `abilities.numbers` names a script and a number and has a value, which isn't 0 |
+| `abilities.number-twice` | a script's single number is set once |
+| `abilities.number-table` | a number for each rank is set by an exception, not by `abilities.numbers`, and never by both (the build finds it too) |
 | `economy.empty` | the `economy` block and its `xp`, when given, state something |
-| `economy.xp` | the three factors are 0 to 10 |
+| `economy.xp` | the five factors are 0 to 10 |
 | `economy.death-timer` | `deathTimer` has its three members, each in its range, and `gone` isn't before `until` |
 | `economy.base-speed` | `baseSpeed` has its three members, each in its range |
 | `economy.power-level` | `powerLevel.vim` is 50 to 5000 |
@@ -535,6 +613,9 @@ Without Go, put the mod into the `mods` folder and start `Start-Server.exe` (or 
 | `items.price-step` (warning) | stat items whose prices the mod leaves alone cost no multiple of its `powerLevel.vim` |
 | `abilities.exception-unused` (warning) | an exception settles nothing: a `keep` on a table the rule leaves alone, or a script no shaper uses |
 | `abilities.exception-unknown` (warning) | an exception names no script of the game, or no number table of its script |
+| `abilities.number-unknown` (error) | an entry of `abilities.numbers` names no script of the game, one no shaper uses, or a number its script doesn't have |
+| `abilities.number-range` (error) | an entry of `abilities.numbers` has a value outside a quarter to four times the normal game's; the finding says the range |
+| `abilities.number-refused` (error) | an entry of `abilities.numbers` sets a number that [can't be changed](#single-numbers); the finding says why |
 | `abilities.outside-reference` (warning) | a script no shaper uses names an ability with a variant; it keeps naming the normal one |
 | `build.shipped`, `build.suffix` (errors) | a record or file the build would write is already the game's, or a name of the game already ends in the mod's `_mod_<id>`: rename the mod |
 | `build.bundled` (error) | a map in `maps\` has the name of a map the server or another mod already has |
@@ -560,6 +641,7 @@ When two mods clash, the one whose id sorts later is left out, and the launcher'
 | `card.png` | 512 KB, 64 to 1024 pixels a side |
 | Ranks | 8 for Q, W and E, 8 for the ultimate; 3 points at one level |
 | Exceptions | 1024 in a mod, 8 values each; a script's and a table's name 96 characters |
+| Single numbers | 1024 in a mod |
 | Edits | 1024 in a mod |
 | Changed items | 128 in a mod |
 | The folder | 16 maps, 16 skins, 512 files and folders, 64 MB in all; a map list of 64 |
@@ -596,7 +678,7 @@ A player's `Start-Client.exe` keeps a mod it downloads only when its own build g
 
 1. Put the mod's folder into `mods` beside `Start-Client.exe` (`mods\my_mod\mod.json`).
 2. Make a `Start-Server.ini` in the same folder with the line `custom_mods = my_mod` (or `all`). This PC reads it.
-3. Start `Start-Client.exe`, select **This PC** and click **Play**: the *Mods* group shows your mod as *Your own*, and Play builds it into your game. A mod that breaks a rule isn't built: its row says *Your mod has a mistake: <rule>: <message>. modc check lists all of them.* with the first rule it breaks, and `Start-Client.exe`'s output has a `[skipped] client mods` line with the same rule (`modc check` lists them all).
+3. Start `Start-Client.exe`, select **This PC** and click **Play**: the *Mods* group shows your mod as *Your own*, and Play builds it into your game. A mod that breaks a rule isn't built: its row says *Your mod has a mistake: <rule>: <message>. modc check lists all of them.* with the first rule it breaks (for a `mod.json` that can't be read *Your mod can't be read.* and where the mistake is), and `Start-Client.exe`'s output has a `[skipped] client mods` line with the same rule (`modc check` lists them all).
 4. In the game, CUSTOM, CREATE GAME: pick your mod in the *Mod:* list. The lobby shows "Mod: <title>", and the match's chat prints its text.
 
 After a change to the mod, close the game and click **Play** again: the game reads its records only at its start.
@@ -607,4 +689,4 @@ Each mod has its own rating and its own board on the Leaderboard (`mod:<id>`, un
 
 ## The test packages
 
-`server/testdata/mods` holds small made-up mods: `tm_ranks` (levelling, health, edits and exceptions), `tm_rules` (rules only), `tm_maps` (a map of its own, `"maps": "own"`, and a skin package that isn't built), `interface2/tm_economy` (the economy and the items blocks), `permanent/tm_permanent` (permanent stats), and `bad/<rule>/tm_bad`, which fails that rule.
+`server/testdata/mods` holds small made-up mods: `tm_ranks` (levelling, health, edits and exceptions), `tm_rules` (rules only), `tm_maps` (a map of its own, `"maps": "own"`, and a skin package that isn't built), `interface2/tm_economy` (the economy and the items blocks), `permanent/tm_permanent` (permanent stats), `interface3/tm_xpkinds` (the lane minions' and the well workers' experience, interface 3), `interface3/needs-interface/tm_bad` (`minions` with interface 2), `interface4/tm_numbers` (an ability's single numbers, interface 4), `interface4/needs-interface/tm_bad` (`numbers` with interface 3), and `bad/<rule>/tm_bad`, which fails that rule.

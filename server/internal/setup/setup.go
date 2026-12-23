@@ -43,6 +43,7 @@ import (
 	"dawngate/server/internal/setup/certs"
 	"dawngate/server/internal/setup/exepatch"
 	"dawngate/server/internal/setup/hostcopy"
+	"dawngate/server/internal/setup/moviepatch"
 	"dawngate/server/internal/setup/skinset"
 )
 
@@ -328,12 +329,12 @@ func ClientOptions(server string) (exepatch.Options, error) {
 // loop (core-only), so it gets neither the Options menu's frame rate limit nor the fixed frame length.
 // NoPauseKey, NoPauseMenu, NoAFKHold, NoPauseLine: the pause's client side (the Pause key, the menu's action, the AFK
 // hold, the HUD's paused line) is a player's, as are NoSkinRow's Collection, NoMonitor's match window and NoFrontFit's
-// front end window; the host's exe stays as it was. The drag grab and the Options menu's
+// front end window, NoAllShapers' Profile and NoShopSets' shop; the host's exe stays as it was. The drag grab and the Options menu's
 // gameplay table (with the frame rate limit's and the HUD scale's options) stay in, as in every copy: inert in a host,
 // which never opens the Options menu; the HUD scale itself is the client's movie class, no exe piece.
 var hostOptions = exepatch.Options{Profile: exepatch.ProfileLocal, ServerHost: Local, NoFpsCap: true,
 	NoPauseKey: true, NoPauseMenu: true, NoAFKHold: true, NoPauseLine: true, NoSkinRow: true, NoMonitor: true,
-	NoFrontFit: true}
+	NoFrontFit: true, NoAllShapers: true, NoShopSets: true}
 
 // ServerOptions are Server's.
 type ServerOptions struct {
@@ -351,6 +352,18 @@ type ServerOptions struct {
 	NoContentNote string
 }
 
+// hasAllShapers says that a player copy has the exe's allshapers piece and the archive with the class that lists every
+// shaper. Client installs both; Server installs no Collection archive, so it leaves the piece as the copy has it:
+// without the class the game's own chart, which has room for five, would run out of its panel.
+func (s *Setup) hasAllShapers(copy string) bool {
+	b, err := os.ReadFile(filepath.Join(copy, "game", "Dawngate.exe"))
+	if err != nil || !isFile(filepath.Join(copy, filepath.FromSlash(moviepatch.Collection.Rel))) {
+		return false
+	}
+	d, err := exepatch.Describe(b)
+	return err == nil && d["allshapers"] == "on"
+}
+
 // Server sets up (or checks) everything Start-Server.exe runs: the certificates for the address, the player copy for
 // it (not with o.NoClient), the match-host copy with dgsim.dll, and the content file, in setup_all.py's order. It
 // returns ErrIncomplete when a step is left undone (Bad lists them).
@@ -360,6 +373,7 @@ func (s *Setup) Server(o ServerOptions) error {
 		s.report(Failed, "address", err.Error())
 		return s.result()
 	}
+	opts.NoAllShapers = !s.hasAllShapers(s.ClientCopy())
 	copies := []string{s.ClientCopy(), s.HostCopy()}
 	if o.NoClient {
 		copies = copies[1:]
@@ -484,6 +498,7 @@ func (s *Setup) Client(server string, ca []byte) (err error) {
 		s.stepMatchType("preferred region", s.ClientCopy(), server)
 		s.stepPVPLobby("party region", s.ClientCopy(), server)
 		s.stepItemShop("shop refund", s.ClientCopy())
+		s.stepLoadouts("shaper loadouts", s.ClientCopy())
 		s.stepPauseLine("paused line", s.ClientCopy())
 		s.stepCollection("collection items", s.ClientCopy(), server)
 		s.stepOptions("drag scroll option", s.ClientCopy())

@@ -16,9 +16,9 @@ import (
 //   - Only a host whose hello names FeatureMods gets it: gameFor leaves it out for any other (logged), and dgserver
 //     refuses such a host's custom game START (blaze: a finding). A mod that needs rankgate needs a host whose hello
 //     names FeatureRankGate too (dgserver's finding; the host's own check is MOD5's). A mod with an economy block needs
-//     one that names FeatureModEconomy, a mod with an items block one that names FeatureModItems, one whose economy block
-//     sells permanent stats one that names FeatureModPermanent: for any other the whole mod is left out, never only the
-//     block.
+//     one that names FeatureModEconomy, one whose economy.xp states minions or workers one that names FeatureModXPKinds
+//     too, a mod with an items block one that names FeatureModItems, one whose economy block sells permanent stats one
+//     that names FeatureModPermanent: for any other the whole mod is left out, never only the block.
 //   - A host machine names its host copy's mods with their versions in agentAuth (AgentAuth.Mods, AgentLink.Mods; at
 //     most MaxOfferedMods, each id once; a bad list refuses the registration, as a bad skin list does). The manager
 //     keeps them per machine (SetMachineMods) and never places a modded game on a machine whose copy lacks the mod in
@@ -37,6 +37,10 @@ const FeatureRankGate = "rankgate"
 // speed, the power level and takedown vim).
 const FeatureModEconomy = "modeconomy"
 
+// FeatureModXPKinds is the host feature for economy.xp's minions and workers (modc.EconomyXP, interface 3: the lane
+// minions' and the well workers' experience factors), which a host without it would ignore (M41).
+const FeatureModXPKinds = "modxpkinds"
+
 // FeatureModItems is the host feature for createGame's Mod.Items: the host plays the mod's own items and refuses the
 // game when its copy lacks any of them.
 const FeatureModItems = "moditems"
@@ -45,8 +49,8 @@ const FeatureModItems = "moditems"
 const FeatureModPermanent = "modpermanent"
 
 // MissingModFeature is the first feature a host lacks that playing the mod needs ("": none): FeatureMods, and
-// FeatureModEconomy for a mod with an economy block, FeatureModItems for one with an items block, FeatureModPermanent for
-// one that sells permanent stats.
+// FeatureModEconomy for a mod with an economy block, FeatureModXPKinds for one whose economy.xp states minions or
+// workers, FeatureModItems for one with an items block, FeatureModPermanent for one that sells permanent stats.
 func MissingModFeature(h *modc.HostMod, supports func(feature string) bool) string {
 	switch {
 	case h == nil:
@@ -54,6 +58,9 @@ func MissingModFeature(h *modc.HostMod, supports func(feature string) bool) stri
 		return FeatureMods
 	case h.Economy != nil && !supports(FeatureModEconomy):
 		return FeatureModEconomy
+	case h.Economy != nil && h.Economy.XP != nil && (h.Economy.XP.Minions != nil || h.Economy.XP.Workers != nil) &&
+		!supports(FeatureModXPKinds):
+		return FeatureModXPKinds
 	case h.Items && !supports(FeatureModItems):
 		return FeatureModItems
 	case h.Economy != nil && h.Economy.PermanentStats != nil && !supports(FeatureModPermanent):

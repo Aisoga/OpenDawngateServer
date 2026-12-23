@@ -205,12 +205,12 @@ func TestRuleTableCoversFindings(t *testing.T) {
 
 // TestUsageNamesEveryCommand (MODFIX R2): modc's usage text names each command tools/modc runs, report included.
 func TestUsageNamesEveryCommand(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "..", "tools", "modc", "main.go"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "modctool", "modctool.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(src, []byte(`args[0] == "report"`)) {
-		t.Fatal("tools/modc no longer runs report itself: check this test")
+	if !bytes.Contains(src, []byte(`case "report":`)) {
+		t.Fatal("modctool no longer runs report: check this test")
 	}
 	for _, cmd := range []string{"check", "describe", "rules", "report"} {
 		if !strings.Contains(Usage, "\n  modc "+cmd+" ") {

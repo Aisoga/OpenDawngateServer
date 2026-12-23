@@ -136,6 +136,7 @@ func TestForwardStripsWhatAPageShouldNotHave(t *testing.T) {
 // A session's UDP ports leave with it: a server the player tried doesn't keep its listeners on this PC, the next server's
 // open, and the game's own QoS port stays.
 func TestFrontClosesAServersUDPPorts(t *testing.T) {
+	lockAddresses(t)
 	ip := net.ParseIP(frontLocal).To4()
 	f := &Front{Log: logging.New(io.Discard), TunnelIP: ip, Ports: DefaultFrontPorts, done: make(chan struct{}),
 		tcpLns: map[int]net.Listener{}, udpLns: map[int]*net.UDPConn{}, conns: map[net.Conn]struct{}{}}

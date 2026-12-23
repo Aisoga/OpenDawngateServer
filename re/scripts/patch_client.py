@@ -110,6 +110,14 @@ Patches (each checks the original bytes first):
            search native for the shown name reloads nothing. The jnz becomes a jmp (75 08 -> EB 08): the same player
            loads again, which the Profile's mode tabs (client_ui/profile/ProfileModes.as) use after the server changed
            the mode its numbers are answered in; a second click on Profile reloads it too.
+  allshapers Since PROFILE4, in every profile (--all-shapers off leaves it out): the Profile's Career lists every shaper
+           with games, not the five most played. The server sends them all; StatsManager_OnShaperStatsResult (0x00AA5B80)
+           keeps a list sorted by games and cuts it at five: an entry that would come last isn't added to a full list
+           (cmp ecx, 5; jae at 0x00AA5D8E), and one put in before pushes the last out (cmp ecx, 5; jbe at 0x00AA5DDD).
+           Both compare with 127 instead (the most a signed byte holds; the game has fewer shapers). The list's copy
+           (0x00AA3BD0) and the profile builder (0x004EF6A0) take any length. EA's own chart draws five rows, so the
+           patch goes only with our list that replaces it (client_ui/profile/ShaperList.as, in the archive
+           zz_CollectionItems.snap); the match host's copy leaves it out.
   rating   Since RATINGSHOW1, in every profile (--rating off leaves it out): the main menu's profile box has EA's field
            mcProfile.m_glickoText (MainMenuUI.gfx; shown when SetExtendedData's second argument isn't null), and both
            C++ callers (MainMenuUI_OnUserExtendedDataChanged 0x004DE0D0, MainMenuUI_BindExtFunctions 0x004DFFC0) pass
@@ -204,6 +212,12 @@ Patches (each checks the original bytes first):
            child dgPauseLine (getChildByName) and calls its Show(code) (our class client_ui/pauseline/PauseLine.as in
            zz_PauseLine.snap; a movie without it answers null and nothing happens). The match host's copy leaves it
            out. The assembly is pause_line_code()'s docstring.
+  quietbalance Since NP5, in every profile (--quiet-balance off leaves it out): the client no longer says "Waypoints
+           balance has increased" by itself; the server names every source of Waypoints in notifications of its own.
+           LobbyState_HandleMessage (0x00546A40) shows it for the message 0x3D0A90A2 when the old balance isn't 0 and is
+           below the new one: cmp eax, ecx; jbe 0x00547364 (the function's end). The jbe at 0x00547269 becomes nop; jmp
+           to the same place (0F 86 -> 90 E9, its displacement as it was). The message itself, the top bar's and the
+           store's balance stay: they are drawn from the message before it (0x989321AA) and the stored values.
   ownership Since ECONC1 (--ownership off leaves it out): shaper skins and wards are owned by the inventory again, as in
            build 754 (854's hotfix made everything but perks and gems owned). The 11 inlined guards after
            Collection_GetCollectionItemFromAsset become a type-mask test (mov edx, 0x2E; bt edx, eax; jc/jnc), so skins,
@@ -256,6 +270,13 @@ Patches (each checks the original bytes first):
            pushed is rank - offset, never below 0. Classic's tuning (5, 3) gives offset 0: its pips as shipped. A
            mod's (6, 4): rank 6 shows five pips, R rank 4 three. The match host's copy carries it too (inert). The
            assembly is rank_pips_code()'s and rank_pips_tail_code()'s docstrings.
+  shopsets Since ITEMSETS4, with .dgx (--shop-sets off leaves it out; --dgx off too): the class in the match shop's
+           movie (client_ui/itemshop/ShopSets.as) can add builds to the shop's list "Recommended Items" and read the played shaper's Noun name. Two entries of the
+           shop's callback table that point to a bare ret, OnResultClicked (0x013E1198) and OnSearchSubmit
+           (0x013E1190), point to .dgx's shopsets (0x01C85040) and shopname (0x01C852C0) pieces; shopnoun (0x01C85000)
+           is their helper. With it .dgx has 0x2000 bytes (SizeOfImage 0x01886000; without it 0x1000): the second page
+           holds the three. Without the class nothing calls them. The match host's copy is patched without it. What they
+           do: shop_sets_code()'s and shop_name_code()'s docstrings.
 
 Profiles (roadmap A5, docs/RUNNING_THE_CLIENT.md "Playing across machines (A5)"):
   local    (default) everything above; redirector host 127.0.0.1 (or a loopback address given as [host]
@@ -448,6 +469,17 @@ NUMFMT_1E15_VALUE = bytes.fromhex("00003426f56b0c43")
 PROFILE_RELOAD_SITE = 0x004EE25B
 PROFILE_RELOAD_ORIG = bytes.fromhex("7508")  # jnz 0x004EE265: the low dword differs, so set it
 PROFILE_RELOAD_NEW = bytes.fromhex("eb08")   # jmp 0x004EE265: always
+# PROFILE4: StatsManager_OnShaperStatsResult (0x00AA5B80) keeps the five most played shapers of the ShaperStats group; the
+# two compares of its list's length with 5 (each with the jump after it) compare with 127
+ALL_SHAPERS_SITES = (
+    (0x00AA5D8E, bytes.fromhex("83f905736e"), bytes.fromhex("83f97f736e")),  # cmp ecx,5; jae: a full list takes no last
+    (0x00AA5DDD, bytes.fromhex("83f905761f"), bytes.fromhex("83f97f761f")),  # cmp ecx,5; jbe: else the last one goes
+)
+# NP5: LobbyState_HandleMessage (0x00546A40), the balance message 0x3D0A90A2: "Waypoints balance has increased" is shown
+# only when the new balance is above the old one; the jump past it becomes unconditional
+QUIET_BALANCE_SITE = 0x00547267
+QUIET_BALANCE_ORIG = bytes.fromhex("3bc1" "0f86f5000000")  # cmp eax, ecx; jbe 0x00547364: the function's end
+QUIET_BALANCE_NEW = bytes.fromhex("3bc1" "90" "e9f5000000")  # cmp eax, ecx; nop; jmp 0x00547364
 # ECONC1: skins and wards owned by the inventory again (build 754's check, which 854's hotfix made "always owned").
 # Each of the 11 inlined guards "type 2 or 3 asks the inventory, else owned" (right after
 # Collection_GetCollectionItemFromAsset 0x008784F0, eax = the item's collection type) becomes a bit test of the type in
@@ -818,12 +850,20 @@ DGX_LAYOUT = (
     ("rankgate_qwe", 0xFC0, 0x020),  # MOD5a: rank_gate_q_code() (Q/W/E's rank cap; 21 bytes; room 0x40 until MOD7)
     ("rankpips_tail", 0xFE0, 0x020),  # MOD7: rank_pips_tail_code() (the ability bar's pips, the tail; 29 bytes)
 )
+# The second page, there only with the shopsets patch (ITEMSETS4), so an exe without it keeps the bytes it had before;
+# exepatch's dgxPage2 is the same table. The room from 0x1800 on is another package's (M47).
+DGX_SIZE_SHOPSETS = 0x2000
+DGX_PAGE2 = (
+    ("shopnoun", 0x1000, 0x040),   # shop_noun_code() (the played shaper's Noun)
+    ("shopsets", 0x1040, 0x280),   # shop_sets_code() (OnResultClicked: builds, headings, characters, items)
+    ("shopname", 0x12C0, 0x080),   # shop_name_code() (OnSearchSubmit: the Noun's name; the member's name at +0x78)
+)
 SECURITY_DIR = 4                   # IMAGE_DIRECTORY_ENTRY_SECURITY: EA's Authenticode certificate, at the file's end
 
 
 def dgx_piece(name):
     """(VA, room) of a piece of .dgx's layout."""
-    for piece, offset, room in DGX_LAYOUT:
+    for piece, offset, room in DGX_LAYOUT + DGX_PAGE2:
         if piece == name:
             return DGX_VA + offset, room
     raise PatchError(f"no piece {name!r} in .dgx's layout")
@@ -848,11 +888,11 @@ def _pe_fields(data):
     return fh, opt, secs
 
 
-def add_dgx_section(orig):
+def add_dgx_section(orig, size=DGX_SIZE):
     """The exe's bytes with the empty section .dgx appended (the patches place its pieces): a sixth section header
     in the free slot after the fifth, VirtualAddress DGX_VA - ImageBase (the untouched SizeOfImage), its raw data
     after the file's end aligned to the file alignment (0x200), so EA's certificate stays where it is, unused;
-    SizeOfImage and SizeOfCode raised by DGX_SIZE; the security directory zeroed (the certificate no longer ends the
+    SizeOfImage and SizeOfCode raised by `size`; the security directory zeroed (the certificate no longer ends the
     file and has been invalid since the first patch: the file now says it is unsigned). The PE checksum stays as
     shipped (stale, as after every other patch: the loader checks it only for drivers)."""
     data = bytearray(orig)
@@ -882,16 +922,16 @@ def add_dgx_section(orig):
     put(sec_dir, 0)
     put(sec_dir + 4, 0)
     raw = (len(data) + 0x1FF) & ~0x1FF
-    data += bytes(raw - len(data) + DGX_SIZE)
+    data += bytes(raw - len(data) + size)
     data[slot:slot + 8] = DGX_NAME.ljust(8, b"\0")
-    put(slot + 8, DGX_SIZE)                   # VirtualSize
+    put(slot + 8, size)                   # VirtualSize
     put(slot + 12, DGX_VA - IMAGE_BASE)       # VirtualAddress
-    put(slot + 16, DGX_SIZE)                  # SizeOfRawData
+    put(slot + 16, size)                  # SizeOfRawData
     put(slot + 20, raw)                       # PointerToRawData (relocations, line numbers: none)
     put(slot + 36, DGX_CHARACTERISTICS)
     put(fh + 2, len(secs) + 1, 2)             # NumberOfSections
-    put(opt + 56, size_of_image + DGX_SIZE)   # SizeOfImage
-    put(opt + 4, u32(opt + 4) + DGX_SIZE)     # SizeOfCode
+    put(opt + 56, size_of_image + size)   # SizeOfImage
+    put(opt + 4, u32(opt + 4) + size)     # SizeOfCode
     return bytes(data)
 
 
@@ -907,7 +947,7 @@ def dgx_place(data, piece, blob):
     if sec is None or sec[3] != DGX_VA - IMAGE_BASE or sec[4] < DGX_SIZE:
         raise PatchError(f"{piece} needs the section .dgx (--dgx on)")
     at = sec[5] + va - DGX_VA
-    if at + len(blob) > len(data):
+    if va - DGX_VA + len(blob) > sec[4] or at + len(blob) > len(data):
         raise PatchError(f".dgx's {piece} piece is beyond the end of the file")
     if any(data[at:at + len(blob)]):
         raise PatchError(f".dgx's {piece} piece is written already")
@@ -1646,9 +1686,12 @@ MON_ENTRIES = ("size", "place", "work", "full", "borderless")
 
 def _asm(va, items):
     """A two-pass assembler for hand-written pieces: items are bytes, a label (str), (cc, label) for a rel8 jump
-    (cc: "jz", "jnz", "jl", "jge", "jle", "jg", "jbe", "jmp") or ("call", va) / ("jmp32", va) for a rel32 one.
+    (cc: "jz", "jnz", "jl", "jge", "jle", "jg", "jbe", "ja", "jmp"), a rel32 one ("jz32", "jnz32", "jl32", "jae32", "jge32", "ja32") or
+    ("call", va) / ("jmp32", va) for a rel32 one to an address ("jmp32" also to a label).
     Returns (bytes, {label: va})."""
-    short = {"jz": 0x74, "jnz": 0x75, "jl": 0x7C, "jge": 0x7D, "jle": 0x7E, "jg": 0x7F, "jbe": 0x76, "jmp": 0xEB}
+    short = {"jz": 0x74, "jnz": 0x75, "jl": 0x7C, "jge": 0x7D, "jle": 0x7E, "jg": 0x7F, "jbe": 0x76, "jmp": 0xEB,
+             "ja": 0x77}
+    near = {"jz32": 0x84, "jnz32": 0x85, "jl32": 0x8C, "jae32": 0x83, "jge32": 0x8D, "ja32": 0x87}
     labels = {}
     for final in (False, True):
         out = bytearray()
@@ -1662,8 +1705,11 @@ def _asm(va, items):
                 if final and not -128 <= rel <= 127:
                     raise PatchError(f"_asm: {it} is out of a short jump's range")
                 out += bytes([short[it[0]], rel & 0xFF])
+            elif it[0] in near:
+                out += bytes([0x0F, near[it[0]]]) + rel32(va + len(out) + 6, labels.get(it[1], va + len(out) + 6))
             else:
-                out += (b"\xe8" if it[0] == "call" else b"\xe9") + rel32(va + len(out) + 5, it[1])
+                out += (b"\xe8" if it[0] == "call" else b"\xe9") + rel32(
+                    va + len(out) + 5, labels.get(it[1], va + len(out) + 5) if isinstance(it[1], str) else it[1])
     return bytes(out), labels
 
 
@@ -1969,6 +2015,293 @@ def rank_pips_patches():
             ("rankpips_tail", rank_pips_tail_code(), (), "the ability bar's rank pips, the piece's tail"))
 
 
+# --- ITEMSETS4: shopsets, the shop's list of builds takes the player's item sets from client_ui/itemshop/ShopSets.as
+# Two of the shop's callbacks the movie never uses point to a bare `ret` in the handler table; with the patch they
+# point to pieces in .dgx's second page. The table is registered with the ItemShopUI (0x004CB2EF), so that is the object
+# a piece gets: handler(object, ui, args, count), cdecl; an argument is 0x18 bytes (interface, type +4, value +8).
+# The growth functions copy strings and vectors deeply, destroy the old elements and free the old block, so
+# adding to the game's list is safe.
+SHOP_SETS_SITES = ((0x013E1198, "shopsets", "MaxisItemShop.OnResultClicked"),
+                   (0x013E1190, "shopname", "MaxisItemShop.OnSearchSubmit"))
+SHOP_SETS_ORIG = struct.pack("<I", 0x009A3F00)
+SHOP_NAME_AT = 0x78                       # in the shopname piece: the member's name, SHOP_NAME_MEMBER
+SHOP_NAME_MEMBER = b"shaper\0"
+GAME_GET_LOCAL_PLAYER = 0x0066CD30        # GameClient_GetLocalPlayer(1): the spectated player's while spectating
+LABSPLAYER_GET_NOUN = 0x00912160          # (player) -> its Noun asset, 0 without a player
+BUILDS_RESIZE = 0x004C9380                # thiscall vector of builds (count), ret 4
+HEADINGS_RESIZE = 0x004C8F70              # thiscall vector of categories (count), ret 4
+ITEMS_INSERT = 0x004C13E0                 # thiscall vector of pointers (at, count, &value), ret 0xC
+WSTRING_APPEND = 0x00401CC0               # thiscall wide string (begin, end), ret 8
+ROW_FRAME = 0x004C3CF0                    # thiscall RecItems (item asset), ret 4: the frame on that item, or hidden
+FLASHUI_GET = 0x004A9530                  # (0) -> the movie's Flash UI; its vtable +0x80 sets a call's return value
+
+
+def shop_noun_code():
+    """The shopnoun piece: eax = the played shaper's Noun asset, the parent's for a skin, as 0x004C9E60 finds it; 0
+    without a player or data. Changes eax, ecx, edx."""
+    _h = bytes.fromhex
+    return _asm(dgx_piece("shopnoun")[0], [
+        _h("833dc068970100"),  # cmp [0x019768C0],0
+        ("jz", "none"),
+        _h("6a01"),  # push 0x1  ; as 0x004C9E60 asks
+        ("call", GAME_GET_LOCAL_PLAYER),
+        _h("50"),  # push eax
+        ("call", LABSPLAYER_GET_NOUN),
+        _h("83c408"),  # add esp,0x8
+        _h("85c0"),  # test eax,eax
+        ("jz", "ret"),
+        _h("8b4868"),  # mov ecx,[eax+0x68]  ; the Noun's data
+        _h("85c9"),  # test ecx,ecx
+        ("jz", "none"),
+        _h("8b8914030000"),  # mov ecx,[ecx+0x314]  ; parentNoun
+        _h("85c9"),  # test ecx,ecx
+        _h("0f45c1"),  # cmovne eax,ecx
+        "ret",
+        _h("c3"),  # ret
+        "none",
+        _h("31c0"),  # xor eax,eax
+        _h("c3"),  # ret
+    ])[0]
+
+
+def shop_sets_code():
+    """The shopsets piece, MaxisItemShop.OnResultClicked(operation:uint, value:uint). The operations:
+      1  a new build after the last one (the value is not read), at most 5 added
+      2  a new heading in the last added build (the value is not read), at most 5
+      3  the character `value` (0x20 to 0xFFFF) appended to that build's last heading, at most 18
+      4  the item with the index `value` in the match's shop list appended to that heading, at most 16 in the build
+      5  changes nothing and answers the name of the item with the index `value` in the shop list ("Basic_Life.Item";
+         the asset's own string, which lives as long as the match), false past the end
+      6  the row's selection frame put where the game puts it for the shop's selected item: its first copy without a
+         tick, else its first; hidden when the shown build lacks it or nothing was selected (the value is not read)
+    Only builds after the game's own are touched: the vector's count less the Noun's recommendedItems count, and only
+    while RecItems was filled from that very array. Answers true when it did it, else false and nothing is changed."""
+    _h = bytes.fromhex
+    return _asm(dgx_piece("shopsets")[0], [
+        _h("55"),  # push ebp
+        _h("53"),  # push ebx
+        _h("56"),  # push esi
+        _h("57"),  # push edi
+        _h("83ec18"),  # sub esp,0x18
+        _h("31db"),  # xor ebx,ebx
+        _h("837c243802"),  # cmp [esp+0x38],0x2  ; exactly two arguments
+        ("jnz32", "answer"),
+        _h("8b442434"),  # mov eax,[esp+0x34]
+        _h("85c0"),  # test eax,eax
+        ("jz32", "answer"),
+        _h("8b4804"),  # mov ecx,[eax+0x4]
+        _h("81e18f000000"),  # and ecx,0x8f
+        _h("83f904"),  # cmp ecx,0x4
+        ("jnz32", "answer"),
+        _h("8b481c"),  # mov ecx,[eax+0x1c]
+        _h("81e18f000000"),  # and ecx,0x8f
+        _h("83f904"),  # cmp ecx,0x4
+        ("jnz32", "answer"),
+        _h("8b7808"),  # mov edi,[eax+0x8]  ; edi = the operation
+        _h("8b6820"),  # mov ebp,[eax+0x20]  ; ebp = the value
+        _h("8b74242c"),  # mov esi,[esp+0x2c]  ; esi = the ItemShopUI
+        _h("85f6"),  # test esi,esi
+        ("jz32", "answer"),
+        _h("83ff05"),  # cmp edi,0x5
+        ("jz32", "name"),
+        _h("83ff06"),  # cmp edi,0x6
+        ("jz32", "frame"),
+        ("call", dgx_piece("shopnoun")[0]),
+        _h("85c0"),  # test eax,eax
+        ("jz32", "answer"),
+        _h("8b4068"),  # mov eax,[eax+0x68]
+        _h("85c0"),  # test eax,eax
+        ("jz32", "answer"),
+        _h("8b8820030000"),  # mov ecx,[eax+0x320]
+        _h("85c9"),  # test ecx,ecx
+        ("jz32", "answer"),
+        _h("3b4e20"),  # cmp ecx,[esi+0x20]  ; RecItems+0: the list was filled from this Noun's array (so its count is the game's builds)
+        ("jnz32", "answer"),
+        _h("8b9024030000"),  # mov edx,[eax+0x324]  ; edx = the game's builds
+        _h("81c6fc000000"),  # add esi,0xfc  ; esi = the builds' vector, RecItems+0xDC
+        _h("8b4e04"),  # mov ecx,[esi+0x4]
+        _h("2b0e"),  # sub ecx,[esi]
+        _h("c1f905"),  # sar ecx,0x5
+        _h("29d1"),  # sub ecx,edx  ; ecx = the builds added since the refill
+        ("jl32", "answer"),
+        _h("4f"),  # dec edi
+        ("jz32", "build"),
+        _h("85c9"),  # test ecx,ecx
+        ("jz32", "answer"),
+        _h("8b7604"),  # mov esi,[esi+0x4]
+        _h("83ee10"),  # sub esi,0x10  ; esi = the last build's vector of headings
+        _h("4f"),  # dec edi
+        ("jz32", "heading"),
+        _h("8b4604"),  # mov eax,[esi+0x4]
+        _h("3b06"),  # cmp eax,[esi]
+        ("jz32", "answer"),
+        _h("83e820"),  # sub eax,0x20  ; eax = its last heading
+        _h("4f"),  # dec edi
+        ("jz32", "char"),
+        _h("4f"),  # dec edi
+        ("jnz32", "answer"),
+        _h("8b54242c"),  # mov edx,[esp+0x2c]
+        _h("8b8ad4160000"),  # mov ecx,[edx+0x16d4]  ; the match's shop list
+        _h("8b92d8160000"),  # mov edx,[edx+0x16d8]
+        _h("29ca"),  # sub edx,ecx
+        _h("c1fa02"),  # sar edx,0x2
+        _h("39d5"),  # cmp ebp,edx
+        ("jae32", "answer"),
+        _h("8b2ca9"),  # mov ebp,[ecx+ebp*4]  ; ebp = the item's asset
+        _h("85ed"),  # test ebp,ebp
+        ("jz32", "answer"),
+        _h("8b0e"),  # mov ecx,[esi]
+        _h("31d2"),  # xor edx,edx
+        "sum",
+        _h("035114"),  # add edx,[ecx+0x14]
+        _h("2b5110"),  # sub edx,[ecx+0x10]
+        _h("83c120"),  # add ecx,0x20
+        _h("3b4e04"),  # cmp ecx,[esi+0x4]
+        ("jnz", "sum"),
+        _h("83fa40"),  # cmp edx,0x40  ; 16 items (4 bytes each) in the build
+        ("jge32", "answer"),
+        _h("892c24"),  # mov [esp],ebp
+        _h("89e2"),  # mov edx,esp
+        _h("8d4810"),  # lea ecx,[eax+0x10]  ; the heading's vector of items
+        _h("52"),  # push edx
+        _h("6a01"),  # push 0x1
+        _h("ff7104"),  # push [ecx+0x4]
+        ("call", ITEMS_INSERT),
+        ("jmp32", "did"),
+        "build",
+        _h("83f905"),  # cmp ecx,0x5  ; 5 added builds / 5 headings
+        ("jge32", "answer"),
+        _h("8d441101"),  # lea eax,[ecx+edx*1+0x1]
+        _h("50"),  # push eax
+        _h("89f1"),  # mov ecx,esi
+        ("call", BUILDS_RESIZE),
+        ("jmp32", "did"),
+        "heading",
+        _h("8b4604"),  # mov eax,[esi+0x4]
+        _h("2b06"),  # sub eax,[esi]
+        _h("c1f805"),  # sar eax,0x5
+        _h("83f805"),  # cmp eax,0x5
+        ("jge32", "answer"),
+        _h("40"),  # inc eax
+        _h("50"),  # push eax
+        _h("89f1"),  # mov ecx,esi
+        ("call", HEADINGS_RESIZE),
+        ("jmp32", "did"),
+        "char",
+        _h("8d4de0"),  # lea ecx,[ebp-0x20]
+        _h("81f9dfff0000"),  # cmp ecx,0xffdf  ; 0x20 to 0xFFFF
+        ("ja32", "answer"),
+        _h("8b5004"),  # mov edx,[eax+0x4]
+        _h("2b10"),  # sub edx,[eax]
+        _h("83fa24"),  # cmp edx,0x24  ; 18 characters (2 bytes each)
+        ("jge32", "answer"),
+        _h("892c24"),  # mov [esp],ebp
+        _h("89e1"),  # mov ecx,esp
+        _h("8d542402"),  # lea edx,[esp+0x2]
+        _h("52"),  # push edx
+        _h("51"),  # push ecx
+        _h("89c1"),  # mov ecx,eax
+        ("call", WSTRING_APPEND),
+        ("jmp32", "did"),
+        "name",
+        _h("8b8ed4160000"),  # mov ecx,[esi+0x16d4]
+        _h("8b96d8160000"),  # mov edx,[esi+0x16d8]
+        _h("29ca"),  # sub edx,ecx
+        _h("c1fa02"),  # sar edx,0x2
+        _h("39d5"),  # cmp ebp,edx
+        ("jae32", "answer"),
+        _h("8b0ca9"),  # mov ecx,[ecx+ebp*4]
+        _h("85c9"),  # test ecx,ecx
+        ("jz32", "answer"),
+        _h("8b09"),  # mov ecx,[ecx]  ; the asset's first member: its name
+        _h("85c9"),  # test ecx,ecx
+        ("jz32", "answer"),
+        _h("89cb"),  # mov ebx,ecx
+        _h("c744240406000000"),  # mov [esp+0x4],0x6  ; a string
+        ("jmp", "send"),
+        "frame",
+        _h("ffb6b4160000"),  # push [esi+0x16b4]  ; the item every selection hands to that function, 0 at the start
+        _h("8d4e20"),  # lea ecx,[esi+0x20]  ; RecItems
+        ("call", ROW_FRAME),
+        "did",
+        _h("43"),  # inc ebx  ; done: the answer is true
+        "answer",
+        _h("c744240402000000"),  # mov [esp+0x4],0x2  ; a boolean
+        "send",
+        _h("83242400"),  # and [esp],0x0
+        _h("895c2408"),  # mov [esp+0x8],ebx
+        _h("6a00"),  # push 0x0
+        ("call", FLASHUI_GET),
+        _h("59"),  # pop ecx
+        _h("85c0"),  # test eax,eax
+        ("jz", "out"),
+        _h("89e1"),  # mov ecx,esp
+        _h("51"),  # push ecx
+        _h("8b10"),  # mov edx,[eax]
+        _h("89c1"),  # mov ecx,eax
+        _h("ff9280000000"),  # call [edx+0x80]  ; the call's return value, as 0x004C8590 sets it
+        "out",
+        _h("83c418"),  # add esp,0x18
+        _h("5f"),  # pop edi
+        _h("5e"),  # pop esi
+        _h("5b"),  # pop ebx
+        _h("5d"),  # pop ebp
+        _h("c3"),  # ret
+    ])[0]
+
+
+def shop_name_code():
+    """The shopname piece, MaxisItemShop.OnSearchSubmit(object): writes the played shaper's Noun name (shopnoun) into
+    the object's member "shaper"; nothing without a player or an object. The member's name is at SHOP_NAME_AT."""
+    va = dgx_piece("shopname")[0]
+    _h = bytes.fromhex
+    code = _asm(va, [
+        _h("56"),  # push esi
+        _h("83ec18"),  # sub esp,0x18
+        _h("837c242c01"),  # cmp [esp+0x2c],0x1  ; exactly one argument
+        ("jnz", "out"),
+        _h("8b742428"),  # mov esi,[esp+0x28]
+        _h("85f6"),  # test esi,esi
+        ("jz", "out"),
+        _h("8b4604"),  # mov eax,[esi+0x4]
+        _h("25cf000000"),  # and eax,0xcf
+        _h("83f848"),  # cmp eax,0x48  ; a managed object (8 | 0x40)
+        ("jnz", "out"),
+        _h("833e00"),  # cmp [esi],0x0
+        ("jz", "out"),
+        ("call", dgx_piece("shopnoun")[0]),
+        _h("85c0"),  # test eax,eax
+        ("jz", "out"),
+        _h("8b00"),  # mov eax,[eax]  ; the asset's first member: its name
+        _h("85c0"),  # test eax,eax
+        ("jz", "out"),
+        _h("803800"),  # cmp [eax],0x0
+        ("jz", "out"),
+        _h("83242400"),  # and [esp],0x0
+        _h("c744240406000000"),  # mov [esp+0x4],0x6  ; a string
+        _h("89442408"),  # mov [esp+0x8],eax
+        _h("89e2"),  # mov edx,esp
+        _h("8b0e"),  # mov ecx,[esi]
+        _h("6a00"),  # push 0x0
+        _h("52"),  # push edx
+        b"\x68" + _u32(va + SHOP_NAME_AT),  # push the member's name
+        _h("ff7608"),  # push [esi+0x8]
+        _h("8b01"),  # mov eax,[ecx]
+        _h("ff5014"),  # call [eax+0x14]  ; SetMember(object, name, value, not a display object)
+        "out",
+        _h("83c418"),  # add esp,0x18
+        _h("5e"),  # pop esi
+        _h("c3"),  # ret
+    ])[0]
+    return code.ljust(SHOP_NAME_AT, b"\0") + SHOP_NAME_MEMBER
+
+
+def shop_sets_patches():
+    """The pieces as (name, code), and the handler table's two entries as (VA, original, patched)."""
+    return ((("shopnoun", shop_noun_code()), ("shopsets", shop_sets_code()), ("shopname", shop_name_code())),
+            tuple((va, SHOP_SETS_ORIG, _u32(dgx_piece(piece)[0])) for va, piece, _name in SHOP_SETS_SITES))
+
+
 def lan_address(text, what):
     """The IPv4 address of a server on another machine: not loopback, wildcard, multicast or reserved. A public
     address is accepted too (the operator's own risk, docs/hosting.md)."""
@@ -2029,14 +2362,15 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
                 laa=True, preload=True, maptable=True, rating=True, heaplocks=True, numfmt=True, averages=True,
                 fade=True, dgx=True, draggrab=True, profilereload=True, ownership=True, fpscap=True, pausekey=True,
                 pausemenu=True, afkhold=True, pauseline=True, skinrow=True, monitor=True, frontfit=True,
-                rankgate=True, rankpips=True):
+                rankgate=True, rankpips=True, allshapers=True, shopsets=True, quietbalance=True):
     """Patch a copy of the untouched exe's bytes; returns (patched bytes, summary text). draggrab, fpscap, pausekey,
-    pausemenu, afkhold, pauseline, monitor, frontfit, rankgate and rankpips need dgx (without the section they are left out:
-    their caves live there)."""
+    pausemenu, afkhold, pauseline, monitor, frontfit, rankgate, rankpips and shopsets need dgx (without the section they are left
+    out: their caves live there)."""
     pause_on = {"pausekey": pausekey, "pausemenu": pausemenu, "afkhold": afkhold, "pauseline": pauseline}
     server, cave_address = resolve_profile(profile, host, server_host, client_bind)
     check_data_suffix(data_suffix)
-    data = bytearray(add_dgx_section(orig) if dgx else orig)  # EXESECT: first, so the patches can address .dgx
+    dgx_size = DGX_SIZE_SHOPSETS if shopsets else DGX_SIZE  # ITEMSETS4: its pieces are on the second page
+    data = bytearray(add_dgx_section(orig, dgx_size) if dgx else orig)  # EXESECT: first, so the patches can address .dgx
     if dgx:
         dgx_place(data, "header", DGX_MAGIC)
     pe = pefile.PE(data=bytes(data), fast_load=True)
@@ -2320,8 +2654,19 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
                 data[off(va):off(va) + len(new)] = new
         summary += (f"; the ability bar's pips show a rank beyond the bar's pips as the rank minus the extra ranks, "
                     f"classic's as shipped (caves at {vas[0]:#010x} and {vas[1]:#010x})")
+    # --- ITEMSETS4: the shop's list of builds takes the player's item sets from a class of ours
+    pieces, sites = shop_sets_patches()
+    for va, want, _new in sites:
+        expect(va, want, "the shop's unused callbacks")
+    if dgx and shopsets:
+        for name, code in pieces:
+            dgx_place(data, name, code)
+        for va, _want, new in sites:
+            data[off(va):off(va) + len(new)] = new
+        summary += (f"; the shop's list of builds takes added sets (pieces at {dgx_piece('shopsets')[0]:#010x} and "
+                    f"{dgx_piece('shopname')[0]:#010x})")
     if dgx:
-        summary += f"; an executable section .dgx at {DGX_VA:#010x} ({DGX_SIZE} bytes) for later patches"
+        summary += f"; an executable section .dgx at {DGX_VA:#010x} ({dgx_size} bytes) for later patches"
     # --- PROFILE2: the Profile loads the same player again when asked (its mode tabs)
     expect(PROFILE_RELOAD_SITE, PROFILE_RELOAD_ORIG, "the Profile's same-player check")
     if profilereload:
@@ -2340,6 +2685,18 @@ def patch_bytes(orig, modulus, profile="local", host=None, server_host=None, cli
     if skinrow:
         data[off(SKIN_ROW_SITE):off(SKIN_ROW_SITE) + len(SKIN_ROW_NEW)] = SKIN_ROW_NEW
         summary += "; the Collection's row of skins shows a shaper's default skin too"
+    # --- PROFILE4: the Profile's Career keeps every shaper with games
+    for va, want, _new in ALL_SHAPERS_SITES:
+        expect(va, want, "the Profile's five most played shapers")
+    if allshapers:
+        for va, _want, new in ALL_SHAPERS_SITES:
+            data[off(va):off(va) + len(new)] = new
+        summary += "; the Profile's Career keeps every shaper with games, not the five most played"
+    # --- NP5: no "Waypoints balance has increased" from the client itself
+    expect(QUIET_BALANCE_SITE, QUIET_BALANCE_ORIG, "the client's own Waypoints notification")
+    if quietbalance:
+        data[off(QUIET_BALANCE_SITE):off(QUIET_BALANCE_SITE) + len(QUIET_BALANCE_NEW)] = QUIET_BALANCE_NEW
+        summary += "; no Waypoints notification of the client's own (the server says where they came from)"
     return bytes(data), summary
 
 
@@ -2421,7 +2778,8 @@ def describe(data):
     sec = next((s for s in pe.sections if s.Name.rstrip(b"\0") == DGX_NAME), None)
     if sec is None:
         out["dgx"] = "as-shipped"
-    elif (sec.VirtualAddress == DGX_VA - IMAGE_BASE and sec.Misc_VirtualSize == DGX_SIZE == sec.SizeOfRawData
+    elif (sec.VirtualAddress == DGX_VA - IMAGE_BASE and sec.Misc_VirtualSize == sec.SizeOfRawData
+          and sec.SizeOfRawData in (DGX_SIZE, DGX_SIZE_SHOPSETS)
           and sec.Characteristics == DGX_CHARACTERISTICS and at(DGX_VA, len(DGX_MAGIC)) == DGX_MAGIC):
         out["dgx"] = "on"
     else:
@@ -2487,6 +2845,20 @@ def describe(data):
         out["frontfit"] = "unknown"
     out["rankgate"] = describe_rank_gate(at, out["dgx"])  # MOD5a
     out["rankpips"] = describe_rank_pips(at, out["dgx"])  # MOD7
+    got = tuple(at(va, len(want)) for va, want, _new in ALL_SHAPERS_SITES)  # PROFILE4
+    out["allshapers"] = {tuple(new for _va, _want, new in ALL_SHAPERS_SITES): "on",
+                         tuple(want for _va, want, _new in ALL_SHAPERS_SITES): "as-shipped"}.get(got, "unknown")
+    pieces, sites = shop_sets_patches()  # ITEMSETS4
+    got = tuple(at(va, len(want)) for va, want, _new in sites)
+    if got == tuple(want for _va, want, _new in sites):
+        out["shopsets"] = "as-shipped"
+    elif (out["dgx"] == "on" and sec.SizeOfRawData == DGX_SIZE_SHOPSETS and got == tuple(new for _va, _want, new in sites)
+          and all(at(dgx_piece(name)[0], len(code)) == code for name, code in pieces)):
+        out["shopsets"] = "on"
+    else:
+        out["shopsets"] = "unknown"
+    out["quietbalance"] = {QUIET_BALANCE_NEW: "on", QUIET_BALANCE_ORIG: "as-shipped"}.get(  # NP5
+        at(QUIET_BALANCE_SITE, len(QUIET_BALANCE_ORIG)), "unknown")
     return out
 
 
@@ -2581,6 +2953,12 @@ def main(argv):
                          "when it changes); needs .dgx; on with --dgx on")
     ap.add_argument("--skin-row", choices=("on", "off"), default="on",
                     help="COLLBASE: the Collection's row of skins shows a shaper's default skin too; on by default")
+    ap.add_argument("--all-shapers", choices=("on", "off"), default="on",
+                    help="PROFILE4: the Profile's Career keeps every shaper with games, not the five most played (goes "
+                         "with our list in zz_CollectionItems.snap: EA's chart has room for five); on by default")
+    ap.add_argument("--quiet-balance", choices=("on", "off"), default="on",
+                    help="NP5: the client's own notification \"Waypoints balance has increased\" is out (the server's "
+                         "say where Waypoints came from); on by default")
     ap.add_argument("--monitor", choices=("on", "off"), default=None,
                     help="MONITORSEL: the match's window goes to the monitor the game's window is on (Borderless Window "
                          "there; Fullscreen too, borderless, when that isn't the device's monitor; back to windowed "
@@ -2596,12 +2974,15 @@ def main(argv):
     ap.add_argument("--rank-pips", choices=("on", "off"), default=None,
                     help="MOD7: the ability bar's rank pips show the rank minus the tuning's ranks beyond the bar's "
                          "five and three pips (classic's tuning: as shipped); needs .dgx; on with --dgx on")
+    ap.add_argument("--shop-sets", choices=("on", "off"), default=None,
+                    help="ITEMSETS4: the class in the match shop's movie can add the player's item sets to the shop's list "
+                         "of recommended items; needs .dgx, which has 0x2000 bytes with it; on with --dgx on")
     args = ap.parse_args(argv[1:])
     for flag, value in (("--drag-grab", args.drag_grab), ("--fps-cap", args.fps_cap), ("--pause-key", args.pause_key),
                         ("--pause-menu", args.pause_menu), ("--afk-hold", args.afk_hold),
                         ("--pause-line", args.pause_line), ("--monitor", args.monitor),
                         ("--front-fit", args.front_fit), ("--rank-gate", args.rank_gate),
-                        ("--rank-pips", args.rank_pips)):
+                        ("--rank-pips", args.rank_pips), ("--shop-sets", args.shop_sets)):
         if value == "on" and args.dgx == "off":
             sys.exit(f"{flag} on needs the section .dgx (--dgx on)")
     exe = os.path.abspath(args.exe)
@@ -2634,7 +3015,9 @@ def main(argv):
                                     pausemenu=args.pause_menu != "off", afkhold=args.afk_hold != "off",
                                     pauseline=args.pause_line != "off", skinrow=args.skin_row == "on",
                                     monitor=args.monitor != "off", frontfit=args.front_fit != "off",
-                                    rankgate=args.rank_gate != "off", rankpips=args.rank_pips != "off")
+                                    rankgate=args.rank_gate != "off", rankpips=args.rank_pips != "off",
+                                    allshapers=args.all_shapers == "on", shopsets=args.shop_sets != "off",
+                                    quietbalance=args.quiet_balance == "on")
     except PatchError as e:
         sys.exit(str(e))
     with open(exe, "wb") as f:

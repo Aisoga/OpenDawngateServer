@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"dawngate/server/internal/mapctool"
+	"dawngate/server/internal/modctool"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/exepatch"
 )
@@ -26,8 +28,17 @@ func runTests(m *testing.M) int {
 		panic(err)
 	}
 	defer os.RemoveAll(dir)
-	os.Setenv("APPDATA", dir)         // os.UserConfigDir on Windows
-	os.Setenv("XDG_CONFIG_HOME", dir) // and elsewhere
+	os.Setenv("APPDATA", dir)                       // os.UserConfigDir on Windows
+	os.Setenv("XDG_CONFIG_HOME", dir)               // and elsewhere
+	if len(os.Args) > 2 && os.Args[1] == "--modc" { // the mod editor's compiler is the program itself (modtest_test.go)
+		return modctool.Run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+	}
+	if len(os.Args) > 2 && os.Args[1] == "--mapc" { // and the map editor's
+		return mapctool.Run(os.Args[2:], os.Stdout, os.Stderr)
+	}
+	if spec := os.Getenv(testClientEnv); spec != "" {
+		return clientChild(spec)
+	}
 	return m.Run()
 }
 
@@ -103,6 +114,7 @@ func holdFrontPorts(t *testing.T, ip string) {
 
 // Another program's ports on one address don't reach the next one.
 func TestFrontPortsFree(t *testing.T) {
+	lockAddresses(t)
 	const held, next = "127.0.9.81", "127.0.9.82"
 	if err := frontPortsFree(held); err != nil {
 		t.Fatal(err)
@@ -174,6 +186,7 @@ func TestOwnClientSetup(t *testing.T) {
 
 // Another client's program holds the first address's ports: the launcher starts on the next one, its copy with it.
 func TestStartBesideAnotherClient(t *testing.T) {
+	lockAddresses(t)
 	const held, next = "127.0.9.83", "127.0.9.84"
 	orig := OwnTunnelAddresses
 	OwnTunnelAddresses = []string{held, next}
@@ -203,6 +216,7 @@ func TestStartBesideAnotherClient(t *testing.T) {
 // Another project's launcher on the page's port, with whatever answer: a start goes on and serves its page on another
 // port. Only while a Start-Client runs does a second start ask the launcher there for its window and end.
 func TestAnotherLauncherOnThePort(t *testing.T) {
+	lockAddresses(t)
 	asked := 0
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/focus" {
@@ -229,6 +243,12 @@ func TestAnotherLauncherOnThePort(t *testing.T) {
 	code := RunClient([]string{"--launcher", "on", "--launcher-addr", addr}, IO{Out: &out, In: strings.NewReader(""), ExeDir: r.dir})
 	if code != 0 || asked != 1 || !strings.Contains(out.String(), "The launcher runs already") {
 		t.Errorf("a second start: exit %d, asked %d times\n%s", code, asked, out.String())
+	}
+	// a launcher from before MODED3a doesn't know the mod editor: the second start says that it didn't open
+	out = syncBuffer{}
+	code = RunClient([]string{"--launcher", "on", "--launcher-addr", addr, "--mod-editor"}, IO{Out: &out, In: strings.NewReader(""), ExeDir: r.dir})
+	if code != 0 || asked != 2 || !strings.Contains(out.String(), "The mod editor didn't open: the running launcher is an older version") {
+		t.Errorf("a second start with --mod-editor: exit %d, asked %d times\n%s", code, asked, out.String())
 	}
 }
 

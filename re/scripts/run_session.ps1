@@ -116,8 +116,10 @@
   finds nothing, the session deletes its capture.pcapng (DISKCLEAN: captures filled re\logs with 80 GB; the verdict
   stays in egress.txt and the summary); a flagged or failed check keeps it. -KeepCapture keeps it anyway: pass it when
   tshark or tunnel_capture.py should read the capture afterwards.
-  -StopFile <file> (only with -Play): when the file appears, the session ends as on Ctrl+C (for a program that started
-  the session; the summary's 'play' line says 'ended by the stop file').
+  -StopFile <file>: when the file appears, the session ends as on Ctrl+C (for a program that started the session; the
+  summary's 'play' line says 'ended by the stop file'). Outside -Play (XPR3, an opt-in for a test script that knows its
+  match is over): the game is closed (WM_CLOSE, after 10 s stopped by its pid), the monitor ends, and the capture is
+  stopped as -Play's is instead of running to its autostop; the summary's 'end' line says 'ended by the stop file'.
   -MapsDir <dir>: the maps folder dgserver gets as --maps (default: this checkout's maps\ when it holds a package,
   else the main checkout's maps\ when this is a worktree, since no package is in git: MAPCLEAN),
   e.g. a scratch folder of edited packages.
@@ -373,7 +375,6 @@ if ($Play) {
     if (-not $GmsHost) { Write-Host '-Play needs -GmsHost (play.ps1 passes client\run_854_server)' -ForegroundColor Red; exit 2 }
     if (-not $PSBoundParameters.ContainsKey('Seconds')) { $Seconds = 0 }
 } elseif ($NoCapture) { Write-Host '-NoCapture is for -Play only: every test session is captured and egress-checked' -ForegroundColor Red; exit 2 }
-if ($StopFile -and -not $Play) { Write-Host '-StopFile is for -Play only' -ForegroundColor Red; exit 2 }
 if ($MapsDir -and -not (Test-Path (Join-Path $MapsDir '*\map.json'))) { Write-Host "-MapsDir $MapsDir holds no map package (a folder with map.json)" -ForegroundColor Red; exit 2 }
 if ($Seconds -lt 0 -or ($Seconds -eq 0 -and -not $Play)) { Write-Host '-Seconds must be > 0 (0 = no time limit is for -Play only)' -ForegroundColor Red; exit 2 }
 # B12: the keep-alive key against the client's AFK kick. Automatic (-1): on in test sessions long enough for the kick
@@ -1129,7 +1130,7 @@ $launchTime = $null
 $L2G = $null
 $leftoversBefore = @()
 $stoppedAfter = @()
-$playEnd = $null  # -Play: how the session ended (the game closed, Ctrl+C, the time limit)
+$playEnd = $null  # -Play: how the session ended (the game closed, Ctrl+C, the time limit); outside it, only -StopFile's
 try {
     Say "session $Name -> $SessionDir$(if ($Play) { ' (play mode)' }) lane $Lane ($LaneAddr$(if ($LanAddr) { "; lan profile on $LanAddr" })$(if ($Tunnel) { "; the server behind the tunnel on $TunnelServerAddr" }))$(if ($RepoRoot -ne $MainRoot) { "; code from $RepoRoot" })"
     if ($Play) { Enable-CtrlCAsInput }
@@ -1202,7 +1203,7 @@ try {
 
     # 4. server; --seconds is only a safety net in case this script dies, the server is stopped below
     # (play mode without a time limit: 8 hours, like the capture's autostop)
-    $stubSeconds = if ($Seconds -le 0) { 8 * 3600 + 300 } else { 2 * $Seconds + 300 }
+    $stubSeconds = if ($Seconds -le 0) { 8 * 3600 + 300 } else { 3 * $Seconds + 600 }
     $stubArgs = @('--log', "`"$SessionDir`"", '--seconds', $stubSeconds)
     if ($Lane -ne 'a' -or $LanAddr -or $Tunnel) {
         # A6: every listener, every address handed out, the control port and the hosts' GMS ports on the lane's address;
@@ -1411,7 +1412,7 @@ try {
     $simLog = Join-Path $GameDir 'game\dgsim.log'
     if (Test-Path $simLog) { Remove-Item $simLog -Force }
     $launchTime = Get-Date
-    $monLimit = if ($Seconds -le 0) { 8 * 3600 + 600 } else { 2 * $Seconds + 180 }
+    $monLimit = if ($Seconds -le 0) { 8 * 3600 + 600 } else { 3 * $Seconds + 300 }  # its steps took up to 2.8 s on a busy PC (M46)
     # -Play: the monitor never closes the game (-Seconds 0); a time limit is this script's, which then closes the game the
     # way Ctrl+C does, so a timed play session (play.ps1 -Check) runs the manual session's end path
     $monSeconds = if ($Play) { 0 } else { $Seconds }
@@ -1426,8 +1427,11 @@ try {
     if ($KeepAlive -gt 0) { $monArgs += @('-KeepAlive', $KeepAlive); Say "keep-alive: a key-up of VK_F24 every $KeepAlive s (B12, against the AFK kick)" }
     if ($ShotFocus -ne 'auto') { $monArgs += @('-ShotFocus', $ShotFocus) }
     if ($ShotWidth -ne 1280) { $monArgs += @('-ShotWidth', $ShotWidth) }
-    if ($Play) { $monArgs += @('-SnapLen', 256) }
+    # the egress check reads headers only; whole packets of a session beside 8 match hosts were 5 GB (M46)
+    if ($Play -or -not $KeepCapture) { $monArgs += @('-SnapLen', 256) }
     if ($NoCapture) { $monArgs += @('-NoCapture') }
+    # the capture lasts as long as the session may; it is stopped below once everything has ended
+    elseif (-not $Play) { $monArgs += @('-CaptureSeconds', ($monLimit + $(if ($Second) { $SecondAfter } else { 0 }) + 120)) }
     # A6: lane b's client beside lane a's; the colon form, since -File would take a value starting with '-' for a parameter
     # (A5b: the lan copy too, whatever the lane: lane a's client may hold the mutex)
     if ($LaneCfg.GameArgs -or $LanAddr) { $monArgs += '-GameArgs:-multipleInstances' }
@@ -1458,6 +1462,8 @@ try {
             # G3: the second client's game was ended at -SecondRestartAt; start it again for the rest of the session
             $left = [int]($Seconds + $SecondAfter - ((Get-Date) - $launchTime).TotalSeconds)
             if ($left -lt 60) { $left = 60 }
+            # the monitors count steps, not seconds: on a busy PC the wall time is used up before -Actions3 is done
+            foreach ($m in [regex]::Matches("$Actions3", '(?:^|;)\s*(\d+)\s*:')) { $left = [Math]::Max($left, [int]$m.Groups[1].Value + 15) }
             $dir3 = In-Session 'client2b'
             New-Item -ItemType Directory -Force $dir3 | Out-Null
             $mon3Args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$MonitorPs`"",
@@ -1520,6 +1526,11 @@ try {
                 $playEnd = "ended by the time limit (-Seconds $Seconds)"
                 Stop-PlayGame "time limit ($Seconds s)"
             }
+        } elseif ($StopFile -and -not $playEnd -and (Test-Path $StopFile)) {
+            # XPR3: a test script ends its session early (its match is over): the game now, the capture after the monitor
+            $playEnd = 'ended by the stop file'
+            Say "stop file $StopFile`: ending the session (the game now, the capture after the monitor)" 'Yellow'
+            Stop-PlayGame 'stop file'
         }
         Start-Sleep -Milliseconds 1000
     }
@@ -1549,20 +1560,12 @@ try {
     }
     $stoppedAfter += @(Stop-SessionProcesses 'end of run' { $_.Name -in @('dgserver.exe', 'raknet_probe_p5.exe', 'gms_script.exe') })
 
-    if ($Play) {
-        # P1: the capture has no time limit (an 8-hour safety autostop); everything of the session has ended, so stop
-        # it after a moment for the last packets (egress_report.py reads a capture whose last packet was cut short)
-        Start-Sleep -Seconds 2
-        $stoppedAfter += @(Stop-SessionProcesses 'end of play (capture)' { $_.Name -eq 'dumpcap.exe' })
-    }
-    # the monitor's dumpcap stops on its own (-a duration); wait for it so the capture is complete
-    $capDeadline = $launchTime.AddSeconds([int](1.15 * $Seconds) + 70)  # autostop is 1.15 * Seconds + 40
-    # (@() matters: a lone CimInstance has no .Count in Windows PowerShell 5.1)
-    while (@(Get-SessionDumpcap).Count -and (Get-Date) -lt $capDeadline) { Start-Sleep -Seconds 1 }
-    if (@(Get-SessionDumpcap).Count) {
-        Say 'dumpcap still running past its autostop; stopping it (the capture may be cut short)' 'Yellow'
-        $stoppedAfter += @(Stop-SessionProcesses 'capture overran' { $_.Name -eq 'dumpcap.exe' })
-    }
+    # the capture's autostop is only a safety net: everything of the session has ended, so stop it after a moment for the
+    # last packets (egress_report.py reads a capture whose last packet was cut short)
+    Start-Sleep -Seconds 2
+    $capEnded = -not $NoCapture -and @(Get-SessionDumpcap).Count -eq 0
+    $stoppedAfter += @(Stop-SessionProcesses 'end of session (capture)' { $_.Name -eq 'dumpcap.exe' })
+    if ($capEnded) { Say 'the capture ended before the session did: the egress check covers only a part of it' 'Yellow' }
     $capItem = Get-Item (In-Session 'capture.pcapng') -ErrorAction SilentlyContinue
     Say "capture finished ($(if ($capItem) { "$([int]($capItem.Length / 1KB)) KB" } elseif ($NoCapture) { 'none: -NoCapture' } else { 'no capture file' }))"
 } catch {
@@ -1656,13 +1659,14 @@ $result, $code = if ($egress -and $egress.ExitCode -eq 1) { 'EGRESS FLAGGED', 1 
 $sum = @("==== session $Name`: $result (exit $code)$(if ($failure) { " - $failure" })", "folder   : $SessionDir")
 if ($Lane -ne 'a' -or $RepoRoot -ne $MainRoot -or $LanAddr) { $sum += "lane     : $Lane ($LaneAddr; $GameDir$(if ($LanAddr) { "; lan profile on this PC's $LanAddr, egress --allow-host $LanAddr" })$(if ($Second) { "; second client $GameDir2 on $($Second.Bind)" })$(if ($RepoRoot -ne $MainRoot) { "; code from $RepoRoot" }))" }
 if ($Play) { $sum += "play     : $(if ($playEnd) { $playEnd } else { 'ended by a failure' }) after $([int]((Get-Date) - $t0).TotalMinutes) min" }
+elseif ($playEnd) { $sum += "end      : $playEnd after $([int]((Get-Date) - $t0).TotalMinutes) min" }
 function Get-GameSummary([string]$monLog, [string]$expect, [string]$tag) {
     # the 'game' and 'sockets' lines of one client from its monitor.log (A5b: also the second client's, 'client2')
     if (-not (Test-Path $monLog)) { return @() }
     $m = Get-Content $monLog -Raw -Encoding UTF8
     $game = @()
     if ($m -match 'started \S+ pid=(\d+)') { $game += "pid $($Matches[1])" }
-    if ($m -match 'game exited at t=(\d+)s code=(-?\d+)') { $game += "$(if ($Play) { 'exited' } else { 'exited by itself' }) at t=$($Matches[1])s (code $($Matches[2]))" }
+    if ($m -match 'game exited at t=(\d+)s code=(-?\d+)') { $game += "$(if ($Play) { 'exited' } elseif ($playEnd) { 'stopped by the stop file' } else { 'exited by itself' }) at t=$($Matches[1])s (code $($Matches[2]))" }
     elseif ($m -match 'force-killing game') { $game += 'force-killed after closing failed (modal dialog; expected)' }
     elseif ($m -match 'closing game') { $game += 'closed' }
     if ($m -match 'crash sender running') { $game += 'CRASH SENDER RAN (game crashed?)' }

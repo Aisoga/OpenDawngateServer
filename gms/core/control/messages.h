@@ -20,8 +20,10 @@ namespace dggms::control {
 
 // MaxLine is the longest line either side accepts (bytes, without the newline). Go: gmshost.MaxLine. A custom game's
 // startGame carries every player's collection (5 to 8 KB each with real content), so ten players need more than the
-// 64 KiB of a host from before kFeatureLongLines (kLegacyMaxLine), which skipped such a line without a word.
-constexpr size_t kMaxLine = 1024 * 1024;
+// 64 KiB of a host from before kFeatureLongLines (kLegacyMaxLine), which skipped such a line without a word; with every
+// loadout of every shaper filled they come to about 3 MB (M45). dgserver sends a host without kFeatureShaperPages none
+// over 1 MiB (gmshost.LongMaxLine), what such a host takes.
+constexpr size_t kMaxLine = 4 * 1024 * 1024;
 // The limit of a host without kFeatureLongLines (dgserver sends it no longer line) and of a server from before it.
 constexpr size_t kLegacyMaxLine = 64 * 1024;
 
@@ -79,6 +81,13 @@ inline constexpr const char* kFeatureModItems = "moditems";
 // The host plays the block's permanentStats (core/mods/permanent.h). Go: gmshost.FeatureModPermanent; dgserver sends a mod
 // with that member only to a host that names it.
 inline constexpr const char* kFeatureModPermanent = "modpermanent";
+// M41: the host takes the block's xp.minions and xp.workers (the lane minions' and the well workers' experience
+// factors; core/mods/economy_rules.h XpFactor). Go: gmshost.FeatureModXPKinds; dgserver sends a mod using xp.minions or
+// xp.workers only to a host that names it.
+inline constexpr const char* kFeatureModXpKinds = "modxpkinds";
+// M45: the host lists each shaper's own perk pages with that shaper only (createGame's perkPages[].shaper), and takes
+// lines up to kMaxLine. Go: gmshost.FeatureShaperPages; dgserver sends a host without it the shared pages only.
+inline constexpr const char* kFeatureShaperPages = "shaperpages";
 // MOD5b: the host's own exe has the rankgate patch (both sites and both caves; core/mods CheckRankGate). Not in
 // HostFeatures(): host/control.cpp adds it only after the byte test. Go: gmshost.FeatureRankGate.
 inline constexpr const char* kFeatureRankGate = "rankgate";
@@ -88,7 +97,7 @@ inline constexpr const char* kFeatureRankGate = "rankgate";
 inline std::vector<std::string> HostFeatures() {
   return {kFeatureRules,     kFeatureRules2,   kFeatureMapRules, kFeatureMapRules2, kFeatureLongLines,
           kFeatureStartAck,  kFeatureSkinFall, kFeaturePause,    kFeatureMods,
-          kFeatureModEconomy, kFeatureModItems, kFeatureModPermanent};
+          kFeatureModEconomy, kFeatureModItems, kFeatureModPermanent, kFeatureModXpKinds, kFeatureShaperPages};
 }
 
 // MAPRULES8's test aid ([host] features_off=<name>[,<name>...]): the features without the listed ones, so this build
@@ -143,6 +152,7 @@ struct RosterEntry {
     int64_t version = 0;  // SUMM.VERS
     std::vector<PerkAttribute> attributes;  // written only when not empty
     std::vector<std::string> modifiers;     // the passive modifiers' Lua names; written only when not empty
+    std::string shaper;  // M45: the shaper whose own page this is (its default skin's Noun); "" = shared, not written
   };
   std::vector<PerkPage> perkPages;  // written only when not empty
   // D8b: the PvP party (Blaze playgroup id) the player queued with, 0 = none (solo, practice, a bot); written only when
@@ -218,6 +228,7 @@ struct CreateGame {
   struct ModEconomy {
     struct Xp {
       std::optional<double> majorCamps, otherCamps, takedowns;
+      std::optional<double> minions, workers;  // only to a host that names kFeatureModXpKinds
     };
     struct DeathTimer {
       std::optional<double> shorterBy, until, gone;

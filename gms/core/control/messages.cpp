@@ -95,6 +95,7 @@ Json RosterJson(const std::vector<RosterEntry>& entries) {
           pe.Set("attributes", std::move(attrs));
         }
         if (!p.modifiers.empty()) pe.Set("modifiers", StrList(p.modifiers));
+        if (!p.shaper.empty()) pe.Set("shaper", Json::Str(p.shaper));  // M45
         pages.Push(std::move(pe));
       }
       e.Set("perkPages", std::move(pages));
@@ -122,6 +123,8 @@ Json ModEconomyJson(const CreateGame::ModEconomy& e) {
     Json j = Json::Object();
     SetOpt(j, "majorCamps", e.xp->majorCamps);
     SetOpt(j, "otherCamps", e.xp->otherCamps);
+    SetOpt(j, "minions", e.xp->minions);
+    SetOpt(j, "workers", e.xp->workers);
     SetOpt(j, "takedowns", e.xp->takedowns);
     o.Set("xp", std::move(j));
   }
@@ -605,6 +608,8 @@ bool DecodeEconomy(Fields& f, const Json& v, std::optional<CreateGame::ModEconom
                   [](Fields& p, E::Xp& x) {
                     p.OptNum("majorCamps", x.majorCamps);
                     p.OptNum("otherCamps", x.otherCamps);
+                    p.OptNum("minions", x.minions);
+                    p.OptNum("workers", x.workers);
                     p.OptNum("takedowns", x.takedowns);
                   }) &&
       EconomyPart(f, v, "deathTimer", e.deathTimer,
@@ -803,6 +808,7 @@ bool DecodeRoster(Fields& f, std::vector<RosterEntry>& out) {
             }
           }
           if (pf.err.empty()) pf.StrList("modifiers", pg.modifiers);
+          if (pf.err.empty()) pf.Str("shaper", pg.shaper);  // M45
           if (!pf.err.empty()) {
             e.err = "perkPages: " + pf.err;
             break;

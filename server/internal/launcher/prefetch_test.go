@@ -153,6 +153,7 @@ func TestPrefetch(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.170's ports")
 	}
+	lockAddresses(t)
 	logDir := t.TempDir()
 	gw, pin := servePrefetch(t, prefetchServerAddr, logDir)
 	fx := newPrefetchFixture(t, gw, pin)
@@ -272,6 +273,7 @@ func TestPrefetchBounds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.170's and 127.0.9.172's ports")
 	}
+	lockAddresses(t)
 	var pin tunnel.Pin
 	pin[0] = 1
 	for _, silent := range []bool{false, true} {
@@ -348,6 +350,7 @@ func TestRunClientPrefetch(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.173's ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	args := []string{"--non-interactive", "--setup-only", "--picker", "on", "--tunnel-address", prefetchRunLocal}
 	code, out := run(t, RunClient, dir, args...)

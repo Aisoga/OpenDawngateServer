@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 3,
+  "abilities": {
+    "numbers": [
+      {
+        "script": "ability_Alpha_Q_SoulTear",
+        "name": "damageCoefficient",
+        "value": 0.8
+      }
+    ]
+  }
+}

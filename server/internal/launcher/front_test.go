@@ -190,7 +190,7 @@ func (g fakeGame) callOn(c net.Conn, comp, cmd uint16, id uint32, payload []byte
 	defer c.SetReadDeadline(time.Time{})
 	r := bufio.NewReader(c)
 	for {
-		_, f, err := readFrame(r)
+		_, f, err := fire.ReadFrame(r)
 		if err != nil {
 			g.t.Fatalf("waiting for the reply to %d/%#x id %d: %v", comp, cmd, id, err)
 		}
@@ -255,6 +255,7 @@ func TestFrontServerSwitch(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.50-55's ports")
 	}
+	lockAddresses(t)
 	portA, logA := serveTunnelLogged(t, frontServerA)
 	portB, logB := serveTunnelLogged(t, frontServerB)
 	// a server without the tunnel: something at the redirector's port only
@@ -629,6 +630,7 @@ func TestFrontPages(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.58's and 127.0.9.59's ports")
 	}
+	lockAddresses(t)
 	const server, local = "127.0.9.58", "127.0.9.59"
 	port, logS := serveTunnelLogged(t, server, "--signup", "invite")
 	l := setup.Layout{Root: t.TempDir()}
@@ -938,6 +940,7 @@ func TestFrontRefusedLoginKeepsRefresh(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.50's and 127.0.9.52's ports")
 	}
+	lockAddresses(t)
 	portA, _ := serveTunnelLogged(t, frontServerA)
 	l := setup.Layout{Root: t.TempDir()}
 	bm, err := LoadBookmarks(BookmarksPath(l))
@@ -1027,13 +1030,13 @@ func TestSplitTagAndCleanLogin(t *testing.T) {
 		}
 	}
 	raw, _ := fire.Encode(fire.Frame{Component: 1, Command: 0x28, Type: fire.Request, ID: 7, Payload: loginBody("alex#b")})
-	raw[9] |= 0x30 // header bits the frame type doesn't use stay as sent
+	raw[9] |= 0x40 // a header bit that changes nothing here stays as sent (0x10 is a jumbo frame's, 0x20 a context's)
 	mail, name, tag, out, err := cleanLogin(raw)
 	if err != nil || mail != "alex#b" || name != "alex" || tag != "b" {
 		t.Fatalf("cleanLogin: %q %q %q %v", mail, name, tag, err)
 	}
 	want, _ := fire.Encode(fire.Frame{Component: 1, Command: 0x28, Type: fire.Request, ID: 7, Payload: loginBody("alex")})
-	want[9] |= 0x30
+	want[9] |= 0x40
 	if string(out) != string(want) {
 		t.Errorf("cleanLogin:\n got %x\nwant %x", out, want)
 	}
@@ -1121,6 +1124,7 @@ func TestFrontListRefresh(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.58-59's ports")
 	}
+	lockAddresses(t)
 	const local, gwAddr = "127.0.9.58", "127.0.9.59"
 	gw := &tunnel.Gateway{}
 	var err error

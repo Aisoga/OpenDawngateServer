@@ -56,6 +56,7 @@ Usage:
 """
 import argparse
 import collections
+import datetime
 import ipaddress
 import os
 import re
@@ -67,7 +68,7 @@ EA_NAME = re.compile(r"(^|\.)(ea\.com|easports\.com|origin\.com)$|dawngate|wayst
 EA_NET = ipaddress.ip_network("159.153.0.0/16")
 FIELDS = ["frame.time_relative", "frame.interface_name", "ip.src", "ip.dst", "ipv6.src", "ipv6.dst",
           "tcp.srcport", "tcp.dstport", "tcp.flags.syn", "tcp.flags.ack", "udp.srcport", "udp.dstport",
-          "dns.flags.response", "dns.qry.name", "dns.a", "dns.aaaa"]
+          "dns.flags.response", "dns.qry.name", "dns.a", "dns.aaaa", "frame.time_epoch"]
 
 
 def local_addresses():
@@ -98,6 +99,28 @@ def dawngate_ports_by_proto(monitor):
     for v in ports.values():
         v.discard(0)
     return ports
+
+
+def port_first_seen(monitors):
+    """{(proto, port): "HH:MM:SS"}: when launch_monitor.ps1 first listed the port as Dawngate.exe's (local time)."""
+    seen = {}
+    for monitor in monitors:
+        if os.path.exists(monitor):
+            with open(monitor, encoding="utf-8-sig", errors="replace") as f:
+                text = f.read()
+            for m in re.finditer(r"^(\d\d:\d\d:\d\d)\S* .*?(TCP|UDP) (?:bound )?\S*:(\d+)", text, re.M):
+                seen.setdefault((m.group(2), int(m.group(3))), m.group(1))
+    return seen
+
+
+def port_times(proto, times, seen, start):
+    """The clock times of a flagged flow's ports beside the time the game got them. A port number is used again and
+    again: a flow that ended before the game had its port is another program's. For the reader only, never unflags.
+    times: {port: (first, last)} in seconds after the capture's start (epoch seconds)."""
+    def clock(t):
+        return datetime.datetime.fromtimestamp(start + t).strftime("%H:%M:%S")
+    return "".join(f"; port {p} sent this {clock(a)} to {clock(b)}, listed as the game's from {seen.get((proto, p), '?')}"
+                   for p, (a, b) in sorted(times.items()))
 
 
 def dawngate_endpoints(monitor):
@@ -255,12 +278,20 @@ def main():
     loop_mcast = collections.Counter()           # (src, sport, dst, dport) multicast over loopback
     loop_lan = collections.Counter()             # (proto, dst, dport) -> count: to this PC's own LAN address (A5b)
     notes = []                                   # tshark notes (a cut-short capture)
+    seen = port_first_seen(monitors)
+    start = 0.0                                  # the capture's start, epoch seconds
+    spans = {}                                   # flow key -> {sport: (first, last time)}, for the flagged lines
+
+    def span(key, sport, t):
+        ports = spans.setdefault(key, {})
+        ports[sport] = (ports.get(sport, (t,))[0], t)
     for r in rows(args.tshark, capture, notes):
         src, dst = r["ip.src"] or r["ipv6.src"], r["ip.dst"] or r["ipv6.dst"]
         if not src or not dst:
             continue
         src, dst = src.split(",")[-1], dst.split(",")[-1]  # innermost header if tunnelled
         t = float(r["frame.time_relative"] or 0)
+        start = start or float(r["frame.time_epoch"] or 0) - t
         loopback = "loopback" in r["frame.interface_name"].lower()
         udp_ports = {r["udp.srcport"], r["udp.dstport"]}
         if r["dns.qry.name"] and not udp_ports & {"5353", "5355"}:
@@ -284,6 +315,7 @@ def main():
             if cross_lane(proto, src, sport, dst, game_eps, lanes):
                 c = loop_cross.setdefault((proto, src, sport, dst, dport), [0, t])
                 c[0] += 1
+                span((proto, src, sport, dst, dport), sport, t)
             if dst in lan_own and src in local:
                 loop_lan[(proto, dst, dport)] += 1  # A5b: on this PC, to its own LAN address (stays on the PC)
             elif proto == "TCP" and dst in lanes:
@@ -298,6 +330,7 @@ def main():
         f = outbound.setdefault((proto, dst, dport), [0, t, set()])
         f[0] += 1
         f[2].add(sport)
+        span((proto, dst, dport), sport, t)
 
     flagged = 0
 
@@ -333,7 +366,9 @@ def main():
         reason = outbound_reasons(dst, name, sports, own, args.allow_host, args.allow_name)
         note = "  (allowed: our LAN machine)" if dst in args.allow_host and sports & own and not reason else ""
         print(f"  t={t:7.1f}s  {n:3}x  {proto} -> {dst}:{dport}  {name}  (local ports {sorted(sports)[:6]})"
-              + note + flag(", ".join(reason)))
+              + note + flag(", ".join(reason))
+              + (port_times(proto, {p: v for p, v in spans[(proto, dst, dport)].items() if p in own}, seen, start)
+                 if reason else ""))
     if not outbound:
         print("  none")
     print(f"\n== Loopback TCP connections to this session's address {'/'.join(lanes)} by destination port (SYNs)")
@@ -347,7 +382,8 @@ def main():
     print(f"\n== This session's game on loopback to an address other than {'/'.join(lanes)} (cross-lane, A6)")
     for (proto, src, sport, dst, dport), (n, t) in loop_cross.items():
         print(f"  t={t:7.1f}s  {n:3}x  {proto} {src}:{sport} -> {dst}:{dport}"
-              + flag("the game talks to another lane's address"))
+              + flag("the game talks to another lane's address")
+              + port_times(proto, spans[(proto, src, sport, dst, dport)], seen, start))
     if not loop_cross:
         print("  none")
     print("\n== Multicast sent over loopback (stays on this machine)")

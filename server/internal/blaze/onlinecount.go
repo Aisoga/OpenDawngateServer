@@ -2,7 +2,6 @@ package blaze
 
 import (
 	"fmt"
-	"slices"
 	"sync"
 	"time"
 )
@@ -57,30 +56,12 @@ func OnlineCountMessage(text string) ClientMessage {
 	return BroadcastMessage(Broadcast{ID: OnlineCountID, Flags: BroadcastMarquee, Text: text})
 }
 
-// PlayersInMatches is how many players are in a running match now: the distinct personas still in a game with a
+// PlayersInMatches is how many players are in a running match now (matchPlayers): the distinct personas still in a game with a
 // match host (from its creation over the loading and shaper select to its end; a player who left or lost its Blaze
 // session isn't), a custom game only once its admin started it (its lobby isn't a match). Spectators of a started
 // custom game count.
 func (s *Server) PlayersInMatches() int {
-	s.hosted.mu.Lock()
-	games := make([]*hostedGame, 0, len(s.hosted.byID))
-	for _, hg := range s.hosted.byID {
-		games = append(games, hg)
-	}
-	s.hosted.mu.Unlock()
-	var ids []int64
-	for _, hg := range games {
-		hg.mu.Lock()
-		if !hg.ended && (hg.custom == nil || hg.custom.started) {
-			for _, hp := range hg.players {
-				if !hp.removed && !slices.Contains(ids, hp.p.ID) {
-					ids = append(ids, hp.p.ID)
-				}
-			}
-		}
-		hg.mu.Unlock()
-	}
-	return len(ids)
+	return len(s.matchPlayers())
 }
 
 // onlineCountTextNow is the count's text for this moment: the users logged in (OnlineUsers, the website's number:

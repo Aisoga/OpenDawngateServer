@@ -3,8 +3,9 @@
 // rules, and the log's text. A part a mod leaves out keeps classic's rule.
 //
 //   xp           factors on classic's experience: a major jungle creature's (NPC type objective medium: the buff camps'
-//                large one and the large Gold Pig), every other jungle creature's (type creep), a player kill's. 1 =
-//                classic. MM_Map_v3's camp majors are of the heralds' type and stay classic's.
+//                large one and the large Gold Pig), every other jungle creature's (type creep), a lane minion's (by
+//                its Noun, Minion_*), a well worker's (NPC type 12, Titan_Node_Follower), a player kill's. 1 = classic.
+//                MM_Map_v3's camp majors are of the heralds' type and stay classic's, as do the striders.
 //   deathTimer   the seconds taken off the death timer the game has (after its rules' respawn): all of shorterBy until
 //                match minute until, then linearly less, 0 from minute gone on. The result is never below 1 second.
 //   baseSpeed    a movement speed bonus (0.5 = +50%): the full bonus while a player stands in their own base zone; on
@@ -40,7 +41,7 @@ namespace gms::mods {
 
 // createGame's mod.economy in plain numbers. The flags say which rules the mod has; without one its numbers mean nothing.
 struct Economy {
-  double majorCampXp = 1, otherCampXp = 1, takedownXp = 1;  // 1 = classic's experience
+  double majorCampXp = 1, otherCampXp = 1, minionXp = 1, workerXp = 1, takedownXp = 1;  // 1 = classic's experience
 
   bool deathTimer = false;
   double shorterBy = 0, shorterUntil = 0, shorterGone = 0;  // seconds, match minutes
@@ -90,6 +91,8 @@ std::string EconomyFromWire(const Wire& w, Economy* out) {
   if (w.xp) {
     if (w.xp->majorCamps) num(w.xp->majorCamps, 0, 10, "xp.majorCamps", &e.majorCampXp);
     if (w.xp->otherCamps) num(w.xp->otherCamps, 0, 10, "xp.otherCamps", &e.otherCampXp);
+    if (w.xp->minions) num(w.xp->minions, 0, 10, "xp.minions", &e.minionXp);
+    if (w.xp->workers) num(w.xp->workers, 0, 10, "xp.workers", &e.workerXp);
     if (w.xp->takedowns) num(w.xp->takedowns, 0, 10, "xp.takedowns", &e.takedownXp);
   }
   if (w.deathTimer) {
@@ -126,7 +129,8 @@ std::string EconomyFromWire(const Wire& w, Economy* out) {
 // The block for the log, one text per rule, "classic" for a rule the mod doesn't have.
 inline std::string EconomyText(const Economy& e) {
   char b[512];
-  std::snprintf(b, sizeof b, "xp major camps x%g, other camps x%g, takedowns x%g", e.majorCampXp, e.otherCampXp, e.takedownXp);
+  std::snprintf(b, sizeof b, "xp major camps x%g, other camps x%g, minions x%g, workers x%g, takedowns x%g", e.majorCampXp,
+                e.otherCampXp, e.minionXp, e.workerXp, e.takedownXp);
   std::string out = b;
   out += "; death timer ";
   if (e.deathTimer) {

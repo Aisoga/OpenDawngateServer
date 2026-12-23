@@ -399,6 +399,49 @@ CREATE INDEX login_tokens_user ON login_tokens (user_id, last_used);
 	{17, "the mod a match was played with (MOD4)", `
 ALTER TABLE matches ADD COLUMN mod TEXT NOT NULL DEFAULT '';
 `},
+	// the players' own item sets for the shop (M46, ITEMSETS3; itemsets.go): a row per shaper and slot (1 to 5), the
+	// shaper and the items by the content's names, groups the set's headings with their items as JSON ([{name, items}]).
+	// marked = the set the shop opens with, at most one per shaper (the index). The rows go with the account (the foreign
+	// key, and DeleteAccount). Additive: a new table, no existing row changes.
+	{18, "the players' item sets (ITEMSETS3)", `
+CREATE TABLE item_sets (
+	user_id  INTEGER NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+	shaper   TEXT    NOT NULL,
+	slot     INTEGER NOT NULL,
+	name     TEXT    NOT NULL,
+	marked   INTEGER NOT NULL DEFAULT 0,
+	"groups" TEXT    NOT NULL,
+	PRIMARY KEY (user_id, shaper, slot)
+) WITHOUT ROWID;
+CREATE UNIQUE INDEX item_sets_marked ON item_sets (user_id, shaper) WHERE marked = 1;
+`},
+	// who was new at a match's start, who agreed to the new-player rule and who didn't (M47; store.NewPlayers as JSON
+	// {new, hidden, agreed, unanswered, unasked}, persona ids, '' for none). Additive: every earlier match has none.
+	{19, "a match's new players and who agreed (M47)", `
+ALTER TABLE matches ADD COLUMN new_players TEXT NOT NULL DEFAULT '';
+`},
+	// strikes and bans with an end (M47, NP6; strikes.go): one row per strike an admin gave (points 1 to 3, record_only
+	// = it counts but bans nobody by itself, withdrawn and seen = '' until it is). accounts.ban_until is the end of a
+	// ban, UTC in whole seconds ('' = none: every ban made before stays without an end), ban_strike the strike it came
+	// from (0 = set by hand). Additive.
+	{20, "strikes and bans with an end (NP6)", `
+CREATE TABLE strikes (
+	id           INTEGER PRIMARY KEY,
+	user_id      INTEGER NOT NULL REFERENCES accounts(user_id) ON DELETE CASCADE,
+	points       INTEGER NOT NULL,
+	reason       TEXT    NOT NULL,
+	match_id     INTEGER NOT NULL DEFAULT 0,
+	given        TEXT    NOT NULL,
+	given_by     TEXT    NOT NULL,
+	record_only  INTEGER NOT NULL DEFAULT 0,
+	withdrawn    TEXT    NOT NULL DEFAULT '',
+	withdrawn_by TEXT    NOT NULL DEFAULT '',
+	seen         TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX strikes_user ON strikes (user_id, id);
+ALTER TABLE accounts ADD COLUMN ban_until TEXT NOT NULL DEFAULT '';
+ALTER TABLE accounts ADD COLUMN ban_strike INTEGER NOT NULL DEFAULT 0;
+`},
 }
 
 // SchemaVersion is the schema version this build writes (the last migration's).

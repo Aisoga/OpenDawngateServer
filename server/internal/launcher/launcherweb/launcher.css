@@ -41,7 +41,13 @@ button { font: inherit; color: inherit; }
 .wbtn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.2; }
 .wbtn:hover { background: rgba(255,255,255,.10); color: #fff; }
 .wbtn.wclose:hover { background: #c42b1c; }
+/* the login music's speaker: waves while it is on, a cross while it is off */
+.wbtn.wmusic svg { width: 14px; height: 14px; stroke-linejoin: round; stroke-linecap: round; }
+.wbtn.wmusic .m-off, .wbtn.wmusic.muted .m-on { display: none; }
+.wbtn.wmusic.muted .m-off { display: inline; }
+.wbtn.wmusic.muted { color: var(--faint); }
 #wquit { width: auto; padding: 0 14px; font-size: 14px; }
+.wbtn.wset svg { width: 15px; height: 15px; stroke-width: 1.6; stroke-linejoin: round; }
 
 /* ---- shared pieces ---- */
 .view { position: absolute; inset: 0; display: none; }
@@ -119,6 +125,17 @@ button { font: inherit; color: inherit; }
 .rail.locked .srv:not(.sel) { opacity: .4; pointer-events: none; }
 .rail.locked .srv, .rail.locked #add { pointer-events: none; }
 .rail.locked #add { opacity: .4; }
+/* an extension that is installed (the mod editor, the map editor): only there with its folder beside Start-Client.exe */
+.tool { display: flex; flex: none; align-items: center; gap: 12px; width: 100%; margin-top: 14px; padding: 11px 12px; text-align: left; border: 1px solid rgba(253,182,47,.35); border-radius: 4px;
+  background: linear-gradient(90deg, rgba(253,182,47,.13), rgba(253,182,47,.03)); outline: none; transition: background .12s, border-color .12s; }
+.tool + .tool { margin-top: 8px; }
+.tool:hover { background: rgba(253,182,47,.2); border-color: var(--gold); }
+.tool:focus-visible { box-shadow: 0 0 0 2px var(--gold); }
+.tool svg { width: 26px; height: 26px; flex: none; fill: none; stroke: var(--gold); stroke-width: 1.5; stroke-linecap: round; }
+.tool svg circle { fill: #1b161a; }
+.tool b { display: block; font: 700 15px/1.2 var(--head); letter-spacing: .03em; }
+.tool small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.2; color: var(--dim); }
+.tool.old { border-color: var(--line); background: none; } .tool.old svg { stroke: var(--faint); } .tool.old b { color: var(--faint); } .tool.old small { color: var(--warn); }
 .ver { margin-top: 10px; font-size: 12px; color: var(--faint); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- the stage: the selected server ---- */
@@ -240,6 +257,36 @@ button { font: inherit; color: inherit; }
 .dialog .hint { margin-top: 10px; }
 .dialog .msg { margin-top: 12px; }
 #d-key { width: 540px; }
+/* the server's rules, a ban, a warning */
+#d-rules { width: 640px; }
+#d-rules .rules { max-height: 392px; margin: 20px -12px 0 0; padding-right: 14px; }
+.rules .cap { margin: 20px 0 8px; font-size: 11px; color: var(--ink); overflow-wrap: anywhere; }
+.rules .cap:first-child { margin-top: 0; }
+.rules p { padding: 4px 0; color: var(--dim); line-height: 1.38; overflow-wrap: anywhere; }
+.rules p b { color: var(--ink); }
+.when { white-space: nowrap; }
+.why { margin-top: 14px; padding: 11px 14px 12px; border: 1px solid var(--line-up); border-left: 3px solid var(--ember); border-radius: 4px;
+  background: rgba(8,7,10,.7); }
+.why .lbl { margin: 0 0 4px; }
+.why p { overflow-wrap: anywhere; }
+.strike { margin-top: 12px; color: var(--dim); }
+/* the settings: a line each, its switch at the right */
+#d-set { width: 560px; }
+.set-list { margin: 14px -10px 0 0; padding-right: 10px; max-height: 440px; }
+.set-list h3 { margin: 20px 0 4px; }
+.set { display: flex; align-items: center; gap: 18px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.set > div:first-child { flex: 1; min-width: 0; }
+.set b { display: block; font-size: 16px; line-height: 1.25; }
+.set span { display: block; font-size: 14px; color: var(--dim); line-height: 1.25; }
+.set span:empty { display: none; }
+.set .sw { flex: none; padding: 0; }
+#setmore.off { opacity: .45; pointer-events: none; }
+.seg { display: flex; flex: none; border: 1px solid var(--line-up); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 6px 14px; font-size: 14px; color: var(--dim); outline: none; }
+.seg button + button { border-left: 1px solid var(--line-up); }
+.seg button:hover { color: var(--ink); background: rgba(255,255,255,.07); }
+.seg button.on { background: #6a4a12; color: var(--gold-up); }
+.seg button:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
 .more { display: flex; gap: 4px; margin: 16px -11px -6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .more:has(> :not([hidden])) { display: flex; }
 .fp { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line-up); border-radius: 4px; background: rgba(8,7,10,.7); font: 700 19px/1.3 Consolas, "Courier New", monospace; letter-spacing: .06em;

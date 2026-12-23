@@ -1226,6 +1226,7 @@ GMS_TEST(ShaperSelectPerkPagesFromCreateGame) {
   const gms::PerkPage& p1 = c.pages[0];
   CHECK(p1.id == 1 && p1.version == 3 && c.pages[1].id == 4 && c.pages[1].version == 1);
   CHECK(c.pages[1].attributes.empty() && c.pages[1].modifiers.empty());
+  CHECK(!p1.shaper && !c.HasOwnPages() && c.PagesFor(kAlpha) == (std::vector<uint32_t>{1, 4}));  // M45: all shared
   CHECK_EQ(p1.attributes.size(), size_t{3});
   if (p1.attributes.size() == 3) {
     // (float)(milli x 0.001), as the client's LoadoutStats_AddPerk stores its rounded sums
@@ -1282,6 +1283,155 @@ GMS_TEST(ShaperSelectPerkPagesFromCreateGame) {
     CHECK_HEX(gms::RevealLoadout(picks[0]), "c0020003" "0001cdcc4c3f" "0002cdcc4c3d" "020100004842" "01" "0215a0ca");
   }
   CHECK(ss.Describe().find("r2 p0x00000001") != std::string::npos);
+}
+
+// M45: a shaper's own perk pages. The list (C8 09) follows the shaper: the shared pages before a pick, the shaper's own
+// and then the shared ones at its pick, nothing twice; a lock that brings another list (Random, the phase-1 timer) holds
+// the answer and phase 2 for pagesHoldMs; only a page of the current list counts; a returning client gets its shaper's.
+namespace {
+gms::ShaperSelectConfig OwnPagesConfig(uint32_t pickMs) {
+  gms::ShaperSelectConfig cfg;
+  cfg.timers = Timers(pickMs, 30000, 30000, 16);
+  gms::ShaperSelectPlayer human;
+  human.gameplayIndex = 0;
+  human.team = 1;
+  human.content.list = {Entry(kAlpha, 1), Entry(kArtificer, 1)};
+  const auto page = [](uint32_t id, uint32_t shaper) {
+    gms::PerkPage p;
+    p.id = id;
+    p.version = id + 100;
+    p.shaper = shaper;
+    p.attributes = {gms::LoadoutAttribute{0, 1, static_cast<float>(id)}};
+    return p;
+  };
+  human.content.pages = {page(0x501, kAlpha), page(0x502, kAlpha), page(0x601, kArtificer), page(1, 0), page(2, 0)};
+  cfg.players.push_back(human);
+  return cfg;
+}
+// The page lists (C8 09), lock answers (C8 05) and phases (C8 01) sent to `conn` from position `from` on, shortened.
+std::vector<std::string> PageSteps(const RecordingSender& out, gms::ConnId conn, size_t from = 0) {
+  std::vector<std::string> v;
+  for (const std::string& m : out.To(conn, from)) {
+    if (m.compare(0, 4, "c809") == 0) v.push_back(m);
+    if (m.compare(0, 4, "c805") == 0) v.push_back("answer");
+    if (m.compare(0, 4, "c801") == 0) v.push_back("phase");
+  }
+  return v;
+}
+const char* const kSharedList = "c809020100000002000000";
+const char* const kAlphaList = "c80904010500000205000001000000" "02000000";
+const char* const kArtificerList = "c809030106000001000000" "02000000";
+}  // namespace
+
+GMS_TEST(ShaperSelectOwnPagesFollowThePick) {
+  QuietLog log;
+  gms::ShaperSelect ss(OwnPagesConfig(60000));
+  ss.AddHuman(5, 0, 1);
+  RecordingSender out;
+  ss.OnReady(5, 1000, out);
+  CHECK_LIST(PageSteps(out, 5), {kSharedList, "phase"});
+  Msg(ss, 5, Req(gms::kShaperPerkPage, 1), 1050, out);
+  Msg(ss, 5, Req(gms::kShaperPerkPage, 0x501), 1060, out);  // a page of a shaper the player hasn't picked
+  CHECK(log.Has("another shaper's page"));
+  CHECK(ss.Record(0) && ss.Record(0)->page == 1);
+  size_t mark = out.sent.size();
+  Msg(ss, 5, Req(gms::kShaperRequest, kAlpha), 1100, out);
+  CHECK_LIST(PageSteps(out, 5, mark), {kAlphaList});
+  CHECK(ss.Record(0)->page == 1);  // in the new list too
+  Msg(ss, 5, Req(gms::kShaperPerkPage, 0x502), 1150, out);
+  CHECK(ss.Record(0)->page == 0x502);
+  mark = out.sent.size();
+  Msg(ss, 5, Req(gms::kShaperRequest, kAlpha), 1200, out);  // the same shaper again: the client has its list
+  CHECK(PageSteps(out, 5, mark).empty());
+  Msg(ss, 5, Req(gms::kShaperRequest, kArtificer), 1300, out);
+  CHECK_LIST(PageSteps(out, 5, mark), {kArtificerList});
+  CHECK(ss.Record(0)->page == 0);  // Alpha's page counts no more
+  Msg(ss, 5, Req(gms::kShaperPerkPage, 0x502), 1310, out);
+  CHECK(ss.Record(0)->page == 0);
+  Msg(ss, 5, Req(gms::kShaperPerkPage, 0x601), 1350, out);
+  mark = out.sent.size();
+  Msg(ss, 5, Req(gms::kShaperLockIn, kArtificer), 1600, out);  // the list went out long ago: no hold
+  CHECK_EQ(ss.Phase(), 2);
+  CHECK_LIST(PageSteps(out, 5, mark), {"answer", "phase"});
+  Msg(ss, 5, Req(gms::kShaperLockRole, 0, 2), 1700, out);
+  const std::vector<gms::ShaperPick> picks = ss.Picks();
+  CHECK(picks.size() == 1 && picks[0].page == 0x601 && picks[0].pageVersion == 0x601 + 100);
+  CHECK(picks.size() == 1 && picks[0].loadout.size() == 1 && picks[0].loadout[0].value == static_cast<float>(0x601));
+}
+
+GMS_TEST(ShaperSelectOwnPagesHoldPhaseTwoAfterALateList) {
+  for (int variant = 0; variant < 4; ++variant) {  // Random, a quick lock-in, the timer, the timer without a hold
+    QuietLog log;
+    gms::ShaperSelectConfig cfg = OwnPagesConfig(5000);
+    if (variant == 3) cfg.pagesHoldMs = 0;
+    gms::ShaperSelect ss(cfg);
+    ss.AddHuman(5, 0, 1);
+    RecordingSender out;
+    ss.OnReady(5, 1000, out);
+    int64_t t = 2000;
+    if (variant == 0) Msg(ss, 5, Req(gms::kShaperRequest, gms::kNounRandom), t, out);
+    if (variant == 1) Msg(ss, 5, Req(gms::kShaperRequest, kAlpha), t, out);
+    CHECK_EQ(PageSteps(out, 5).size(), size_t{variant == 1 ? 3u : 2u});  // Random has no pages of its own
+    size_t mark = out.sent.size();
+    if (variant == 0) Msg(ss, 5, Req(gms::kShaperLockIn, gms::kNounRandom), t = 3000, out);
+    if (variant == 1) Msg(ss, 5, Req(gms::kShaperLockIn, kAlpha), t += 50, out);
+    if (variant >= 2) ss.Tick(t = 6000, out);
+    CHECK_EQ(ss.Phase(), 2);
+    const std::string list = ss.Record(0)->shaper == kAlpha ? kAlphaList : kArtificerList;
+    if (variant == 3) {
+      CHECK_LIST(PageSteps(out, 5, mark), {list, "phase"});
+      continue;
+    }
+    if (variant == 1) CHECK(PageSteps(out, 5, mark).empty());
+    else CHECK_LIST(PageSteps(out, 5, mark), {list});
+    if (variant == 2) Msg(ss, 5, Req(gms::kShaperLockIn, kAlpha), t + 20, out);  // its click crossed the timer
+    const int64_t due = variant == 1 ? 2200 : t + 200;
+    mark = out.sent.size();
+    ss.Tick(due - 1, out);
+    CHECK(PageSteps(out, 5, mark).empty());
+    ss.Tick(due, out);
+    CHECK_LIST(PageSteps(out, 5, mark), {"answer", "phase"});
+    mark = out.sent.size();
+    ss.Tick(due + 100, out);
+    CHECK(PageSteps(out, 5, mark).empty());  // once
+  }
+}
+
+GMS_TEST(ShaperSelectOwnPagesOfALockedOrReturningPlayer) {
+  QuietLog log;
+  // All Random or the draft: the only shaper of the list is known before the lock, so its pages go at the C8 02
+  gms::ShaperSelectConfig cfg = OwnPagesConfig(60000);
+  cfg.players[0].content.list = {Entry(kArtificer, 1)};
+  cfg.players[0].lockAtOnce = true;
+  gms::ShaperSelect rolled(cfg);
+  rolled.AddHuman(5, 0, 1);
+  RecordingSender out;
+  rolled.OnReady(5, 1000, out);
+  CHECK_LIST(PageSteps(out, 5), {kArtificerList, "phase"});
+  Msg(rolled, 5, Req(gms::kShaperPerkPage, 0x601), 1100, out);
+  size_t mark = out.sent.size();
+  for (int64_t t = 1200; t <= 9000 && rolled.Phase() == 1; t += 100) rolled.Tick(t, out);
+  CHECK_EQ(rolled.Phase(), 2);
+  const std::vector<std::string> steps = PageSteps(out, 5, mark);
+  CHECK(std::find(steps.begin(), steps.end(), std::string(kArtificerList)) == steps.end());
+  CHECK(rolled.Record(0) && rolled.Record(0)->page == 0x601);
+
+  // a client that left after its lock and returns gets its shaper's list, not the shared one
+  gms::ShaperSelect ss(OwnPagesConfig(60000));
+  ss.AddHuman(5, 0, 1);
+  RecordingSender out2;
+  ss.OnReady(5, 1000, out2);
+  Msg(ss, 5, Req(gms::kShaperRequest, kAlpha), 1100, out2);
+  Msg(ss, 5, Req(gms::kShaperPerkPage, 0x502), 1150, out2);
+  Msg(ss, 5, Req(gms::kShaperLockIn, kAlpha), 1500, out2);
+  CHECK_EQ(ss.Phase(), 2);
+  ss.RemoveHuman(5);
+  ss.AddHuman(6, 0, 1);
+  ss.OnReady(6, 2000, out2);
+  CHECK_LIST(PageSteps(out2, 6), {kAlphaList});  // the phase waits with the skins for its UI (REJOINSS)
+  Msg(ss, 6, Req(gms::kShaperPerkPage, 0x502), 2100, out2);
+  CHECK(PageSteps(out2, 6).back() == "phase");
+  CHECK(ss.Record(0) && ss.Record(0)->page == 0x502);
 }
 
 // B15b: an observer (a spectator's connection) in two teams' shaper select. Nothing reaches it before its C8 01; then

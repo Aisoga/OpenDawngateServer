@@ -27,6 +27,8 @@ import (
 //	                                        {"findings":[...]}: the rules' findings at the start)
 //	lobby.setRules {"preset":"aram"} / {"rules":{"pick":"random",...}}, and/or {"bots":false}
 //	                                        RULES1: the admin's rules and bots (lobbyrules.go)
+//	lobby.setNewVisible, lobby.agreeNew, lobby.left
+//	                                        M47: the new players (newplayers.go; their part of lobby.enter and lobby.state)
 //	lobby.rulesCatalog {"categories":[...],"presets":[...]}
 //	                                        RULES1: at lobby.enter in a game with rules, before its lobby.state
 //
@@ -93,6 +95,7 @@ type LobbyStatePlayer struct {
 	Name   string `json:"name"`
 	Ready  *bool  `json:"ready,omitempty"`
 	Rating int64  `json:"rating,omitempty"`
+	New    bool   `json:"new,omitempty"` // M47: a visible new player on a team (newplayers.go)
 }
 
 // LobbyState is EventLobbyState's data. Rules (RULES1, lobbyrules.go) only in a game with rules; its CanEdit is the
@@ -108,6 +111,12 @@ type LobbyState struct {
 	// created without the mod its creator asked for (left out when it wasn't)
 	Mod     *LobbyMod `json:"mod,omitempty"`
 	ModNote string    `json:"modNote,omitempty"`
+
+	NewPlayers *LobbyNewPlayers `json:"newPlayers,omitempty"` // M47: the receiver's (newplayers.go)
+	// "Call players" (calls.go): the creator's button (in the creator's own state only), and the names of who is on the
+	// way into the lobby
+	Call   *LobbyCall `json:"call,omitempty"`
+	Coming []string   `json:"coming,omitempty"`
 }
 
 // AttachUI serves the lobby's calls on ui and identifies its users by their Blaze logins.
@@ -124,7 +133,18 @@ func (s *Server) AttachUI(ui *uichannel.Server) {
 	ui.Handle(CallLeaderboardSelect, s.leaderboardSelect) // MMR2 (leaderboardtabs.go)
 	ui.Handle(CallProfileSelect, s.profileSelect)         // PROFILE2 (profilemodes.go)
 	ui.Handle(CallGuidedSet, s.guidedSet)                 // GUIDED1 (guided.go)
-	ui.Handle(CallLobbyEnter, func(user int64, _ json.RawMessage) error { return s.lobbyEnter(user) })
+	s.attachItemSets(ui)                                  // ITEMSETS3 (itemsets.go)
+	ui.Handle(CallLobbyEnter, func(user int64, args json.RawMessage) error { return s.lobbyEnter(user, hasPrompt(args)) })
+	ui.Handle(CallLobbyAgreeNew, func(user int64, _ json.RawMessage) error { return s.lobbyAgreeNew(user) }) // M47 (newplayers.go)
+	ui.Handle(CallLobbySetNewVisible, func(user int64, args json.RawMessage) error {
+		var a struct {
+			Visible *bool `json:"visible"`
+		}
+		if err := json.Unmarshal(args, &a); err != nil || a.Visible == nil {
+			return errors.New("no visible in the arguments")
+		}
+		return s.lobbySetNewVisible(user, *a.Visible)
+	})
 	ui.Handle(CallLobbySetRules, func(user int64, args json.RawMessage) error { return s.lobbySetRules(user, args) })
 	s.attachDraftCalls(ui) // RULES5b, DRAFT1 (draft.go)
 	s.attachModCalls()     // MOD4: the create dialog's mod (modcreate.go)
@@ -230,8 +250,9 @@ func (s *Server) lobbyOf(user int64) *hostedGame {
 	return nil
 }
 
-// lobbyEnter: user's lobby is showing, so its client has the class and takes part in the check.
-func (s *Server) lobbyEnter(user int64) error {
+// lobbyEnter: user's lobby is showing, so its client has the class and takes part in the check. prompt: the class can
+// ask its player to agree to the new-player rule (newplayers.go).
+func (s *Server) lobbyEnter(user int64, prompt bool) error {
 	hg := s.lobbyOf(user)
 	if hg == nil {
 		return fmt.Errorf("not in a lobby")
@@ -239,6 +260,10 @@ func (s *Server) lobbyEnter(user int64) error {
 	hg.mu.Lock()
 	same := hg.custom.check.Has(user) && !hg.custom.check.Ready(user)
 	hg.custom.check.Join(user)
+	setIn(&hg.custom.newPlayers.prompt, user, prompt)
+	if !prompt {
+		hg.tellUnaskedLocked(user, "its class has no prompt")
+	}
 	counted := hg.readyCountedLocked()
 	rulesOn := hg.rulesOnLocked()
 	drafting := hg.custom.draft != nil
@@ -265,7 +290,7 @@ func (s *Server) lobbySetReady(user int64, ready bool) error {
 	if hg == nil {
 		return fmt.Errorf("not in a lobby")
 	}
-	hg.mu.Lock()
+	hg.lockNewPlayers()
 	counted := false
 	if hp := hg.playerLocked(user); hp != nil {
 		counted = hg.readyCountsLocked(hp)
@@ -273,6 +298,10 @@ func (s *Server) lobbySetReady(user int64, ready bool) error {
 	if !counted {
 		hg.mu.Unlock()
 		return fmt.Errorf("not counted (the admin or a spectator); ignored")
+	}
+	if ready && hg.askedLocked(hg.playerLocked(user)) {
+		hg.mu.Unlock()
+		return errors.New("has to agree to the new-player rule first")
 	}
 	if hg.custom.check.Ready(user) == ready {
 		hg.mu.Unlock()
@@ -379,20 +408,22 @@ func (hg *hostedGame) sendLobbyState(only int64) {
 	}
 	hg.lobbySend.Lock()
 	defer hg.lobbySend.Unlock()
-	hg.mu.Lock()
+	call, creator := s.lobbyCallState(hg) // before hg.mu: it looks at the other games too
+	hg.lockNewPlayers()
 	if hg.custom == nil || hg.custom.started || hg.ended {
 		hg.mu.Unlock()
 		return
 	}
 	var to []int64
 	var state LobbyState
+	news := map[int64]*LobbyNewPlayers{}
 	mode := hg.tilesModeLocked()      // MMR2: the tiles show the rating of the lobby's current type
 	unread := map[int]*hostedPlayer{} // state.Players' index -> a player whose rating hasn't been read yet
 	for _, hp := range hg.players {
 		if hp.removed {
 			continue
 		}
-		p := LobbyStatePlayer{Name: hp.p.Name, Rating: hp.rating}
+		p := LobbyStatePlayer{Name: hp.p.Name, Rating: hp.rating, New: hg.newShownLocked(hp)}
 		if hg.readyCountsLocked(hp) {
 			ready := hg.custom.check.Ready(hp.p.ID)
 			p.Ready = &ready
@@ -403,10 +434,27 @@ func (hg *hostedGame) sendLobbyState(only int64) {
 		state.Players = append(state.Players, p)
 		if hg.custom.check.Has(hp.p.ID) && (only == 0 || hp.p.ID == only) {
 			to = append(to, hp.p.ID)
+			news[hp.p.ID] = hg.newPlayersStateLocked(hp)
 		}
 	}
 	state.Region = hg.custom.notice // M27 (regions.go)
 	state.Mod, state.ModNote = lobbyMod(hg.mod), hg.custom.modNote
+	if call != nil {
+		var members []int64
+		for _, hp := range hg.players {
+			if !hp.removed {
+				members = append(members, hp.p.ID)
+			}
+		}
+		state.Coming = s.comingInto(hg.game.ID, members)
+		if only == 0 {
+			hg.custom.callShown.coming = state.Coming
+		}
+		if slices.Contains(to, creator) {
+			sh := &hg.custom.callShown
+			sh.sent, sh.can, sh.reach = true, call.Can, call.Reach
+		}
+	}
 
 	// RULES1: the rules part, its CanEdit per receiver
 	var own map[int64]*LobbyRules
@@ -430,7 +478,10 @@ func (hg *hostedGame) sendLobbyState(only int64) {
 	}
 	for _, id := range to {
 		st := state
-		st.Rules = own[id]
+		st.Rules, st.NewPlayers = own[id], news[id]
+		if id == creator {
+			st.Call = call
+		}
 		s.UI.Send(id, EventLobbyState, st)
 	}
 }

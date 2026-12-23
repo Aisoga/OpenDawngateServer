@@ -3,7 +3,6 @@ package launcher
 import (
 	"bufio"
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,7 +82,8 @@ type LauncherEvent struct {
 	Front  bool   // LauncherRefused: the front's own refusal
 	Server string // the server's tag ("" when the login never got that far)
 	// Kept: the login was by the kept login (LAUNCH5, SetToken). A LauncherRefused of the server's with Kept means the
-	// token is dead: the front has deleted its file already (keptLoginDead), the page asks for the password.
+	// token is dead: the front has deleted its file already (keptLoginDead), the page asks for the password. Not so at
+	// the banned code (NP7): the file stays, the launcher's next check says whether the ban has an end.
 	Kept bool
 }
 
@@ -253,7 +253,7 @@ func swapLoginToken(raw []byte, name, password, token string) (typed string, out
 	if token != "" {
 		password = ""
 	}
-	payload := raw[fire.HeaderLen:]
+	payload := fire.Payload(raw)
 	st, err := tdf.Decode(payload)
 	if err != nil {
 		return "", nil, fmt.Errorf("doesn't decode: %v", err)
@@ -283,24 +283,14 @@ func swapLoginToken(raw []byte, name, password, token string) (typed string, out
 	if !mail || !pass || !tokn {
 		return typed, nil, errors.New("no MAIL, PASS or TOKN string")
 	}
-	out, err = withPayload(raw, tdf.Encode(st))
+	out, err = fire.WithPayload(raw, tdf.Encode(st))
 	return typed, out, err
-}
-
-// withPayload is raw's header (its length set) with body.
-func withPayload(raw, body []byte) ([]byte, error) {
-	if len(body) > 0xFFFF {
-		return nil, errors.New("too long")
-	}
-	out := append(append([]byte(nil), raw[:fire.HeaderLen]...), body...)
-	binary.BigEndian.PutUint16(out[0:], uint16(len(body)))
-	return out, nil
 }
 
 // LoginCheck is the launcher page's login check (CheckLogin): the server's answer, or why none was asked.
 type LoginCheck struct {
 	OK      bool
-	Persona string // the account's persona name (OK)
+	Persona string // the account's persona name (OK, or refused with a Ban)
 	// Code is the refusal's code: the server's Authentication code (the game's login would get it), or the front's
 	// (FrontErrUnreachable, FrontErrNoGateway, FrontErrKeyChanged, FrontErrNewKey: the page shows the key to confirm,
 	// FrontErrVersion, FrontErrServer)
@@ -312,8 +302,26 @@ type LoginCheck struct {
 	// still kept); Days is the server's lifetime from the last use.
 	Kept bool
 	Days int
+	// Ban is a refused account's ban (NP7; nil: none said, as by an older server), Warning a warning its player hasn't
+	// read yet (OK; nil: none).
+	Ban     *LoginBan
+	Warning *LoginWarning
 
 	token string // the server's token of a check with stay: never leaves the front (CheckLoginStay keeps it)
+}
+
+// LoginBan is why and until when an account is banned, as the server's check said it.
+type LoginBan struct {
+	Until   time.Time // zero: no end
+	Reason  string    // "": set by hand
+	Strikes int       // the strike's number, 1 to 3 (0: set by hand)
+}
+
+// LoginWarning is a warning the account's player hasn't confirmed.
+type LoginWarning struct {
+	ID      int64
+	Reason  string
+	Strikes int // 1 to 3
 }
 
 // Why CheckLogin asked no server.
@@ -350,46 +358,9 @@ func (f *Front) launcherCheck(b Bookmark, q web.LauncherLoginRequest) LoginCheck
 			b = tb
 		}
 	}
-	src := &net.TCPAddr{IP: f.TunnelIP, Port: 1}
-	var open func() (net.Conn, func(), error)
-	if s := f.current(); s != nil && s.b.Tag == b.Tag && s.b.Gateway() == b.Gateway() && s.c.Up() {
-		open = func() (net.Conn, func(), error) {
-			up, err := s.c.OpenStream(s.serverPort(f, f.Ports.HTTP), src)
-			return up, func() {}, err
-		}
-	} else {
-		info, err := tunnel.ProbeInfo(b.Gateway(), f.ConnectTimeout, f.dialerFor(b.Address))
-		if err != nil {
-			p := f.classifyDial(b, err, f.ConnectTimeout)
-			f.logf("launcher login check for %s: %v", b.Tag, p)
-			return LoginCheck{Code: p.code}
-		}
-		r := probeResult{reachable: true, pin: info.Pin, version: info.Version, versionErr: info.VersionErr}
-		if err := f.checkVersion(b, r); err != nil {
-			f.logf("launcher login check for %s: %v", b.Tag, err)
-			return LoginCheck{Code: asFrontError(err).code}
-		}
-		switch state, known := f.pinState(b, info.Pin); state {
-		case "changed":
-			f.logf("launcher login check for %s: its key changed (%s, trusted %s)", b.Tag, info.Pin.Fingerprint(), known.Fingerprint())
-			return LoginCheck{Code: FrontErrKeyChanged}
-		case "new":
-			f.logf("launcher login check for %s: its key %s isn't trusted yet", b.Tag, info.Pin.Fingerprint())
-			return LoginCheck{Code: FrontErrNewKey}
-		}
-		open = func() (net.Conn, func(), error) {
-			tc := &tunnel.Client{Log: f.Log, Gateway: b.Gateway(), Pin: info.Pin, TunnelIP: f.TunnelIP, External: true,
-				DialTimeout: f.ConnectTimeout, Release: f.releaseFor(b, info.Version), Maps: f.installedMaps()}
-			if err := tc.Start(); err != nil {
-				return nil, nil, err
-			}
-			up, err := tc.OpenStream(f.Ports.HTTP, src)
-			if err != nil {
-				tc.Close()
-				return nil, nil, err
-			}
-			return up, tc.Close, nil
-		}
+	open, code := f.launcherDial(b, "launcher login check")
+	if code != 0 {
+		return LoginCheck{Code: code}
 	}
 	start := time.Now()
 	up, done, err := open()
@@ -412,6 +383,69 @@ func (f *Front) launcherCheck(b Bookmark, q web.LauncherLoginRequest) LoginCheck
 		f.logf("launcher login check for %s: the server would refuse the login (error %#04x)", b.Tag, c.Code)
 	}
 	return c
+}
+
+// launcherDial is how the launcher reaches server b's HTTP port: through the current session's tunnel when it is b's,
+// else through a short tunnel session of its own, for which b is probed first (its key, its version). code is the
+// front's own refusal (0: open works); what names the asker in the log. open's second result ends the session.
+func (f *Front) launcherDial(b Bookmark, what string) (open func() (net.Conn, func(), error), code uint16) {
+	src := &net.TCPAddr{IP: f.TunnelIP, Port: 1}
+	if s := f.current(); s != nil && s.b.Tag == b.Tag && s.b.Gateway() == b.Gateway() && s.c.Up() {
+		open = func() (net.Conn, func(), error) {
+			up, err := s.c.OpenStream(s.serverPort(f, f.Ports.HTTP), src)
+			return up, func() {}, err
+		}
+	} else {
+		start, code := f.launcherTunnel(b, what)
+		if code != 0 {
+			return nil, code
+		}
+		open = func() (net.Conn, func(), error) {
+			tc, err := start()
+			if err != nil {
+				return nil, nil, err
+			}
+			up, err := tc.OpenStream(f.Ports.HTTP, src)
+			if err != nil {
+				tc.Close()
+				return nil, nil, err
+			}
+			return up, tc.Close, nil
+		}
+	}
+	return open, 0
+}
+
+// launcherTunnel gets a tunnel session of the launcher's own to server b ready (the login check's, or the one it listens
+// for calls through: listen.go): start opens it. It never trusts a key: the code says why there is none (0: there is).
+func (f *Front) launcherTunnel(b Bookmark, what string) (start func() (*tunnel.Client, error), code uint16) {
+	info, err := tunnel.ProbeInfo(b.Gateway(), f.ConnectTimeout, f.dialerFor(b.Address))
+	if err != nil {
+		p := f.classifyDial(b, err, f.ConnectTimeout)
+		f.logf("%s for %s: %v", what, b.Tag, p)
+		return nil, p.code
+	}
+	r := probeResult{reachable: true, pin: info.Pin, version: info.Version, versionErr: info.VersionErr}
+	if err := f.checkVersion(b, r); err != nil {
+		f.logf("%s for %s: %v", what, b.Tag, err)
+		return nil, asFrontError(err).code
+	}
+	switch state, known := f.pinState(b, info.Pin); state {
+	case "changed":
+		f.logf("%s for %s: its key changed (%s, trusted %s)", what, b.Tag, info.Pin.Fingerprint(), known.Fingerprint())
+		return nil, FrontErrKeyChanged
+	case "new":
+		f.logf("%s for %s: its key %s isn't trusted yet", what, b.Tag, info.Pin.Fingerprint())
+		return nil, FrontErrNewKey
+	}
+	return func() (*tunnel.Client, error) {
+		tc := &tunnel.Client{Log: f.Log, Gateway: b.Gateway(), Pin: info.Pin, TunnelIP: f.TunnelIP, External: true,
+			DialTimeout: f.ConnectTimeout, Release: f.releaseFor(b, info.Version), Maps: f.installedMaps()}
+		if err := tc.Start(); err != nil {
+			return nil, err
+		}
+		return tc, nil
+	}, 0
 }
 
 // postLoginCheck sends the check on a stream to the server's HTTP port and reads its answer.
@@ -444,7 +478,13 @@ func postLoginCheck(up net.Conn, q web.LauncherLoginRequest) (LoginCheck, error)
 	if a.Token != "" && !accounts.IsToken(a.Token) {
 		return LoginCheck{}, errors.New("the answer's token isn't one")
 	}
-	return LoginCheck{OK: a.OK, Persona: cleanLine(a.Persona), Code: a.Code, Days: a.Days, token: a.Token}, nil
+	c := LoginCheck{OK: a.OK, Persona: cleanLine(a.Persona), Code: a.Code, Days: a.Days, token: a.Token}
+	if a.OK {
+		c.Warning = readWarning(a.Warning)
+	} else if c.Ban, err = readBan(a.Ban); err != nil {
+		return LoginCheck{}, fmt.Errorf("the answer: %v", err)
+	}
+	return c, nil
 }
 
 // launcherAnswered reports the server's answer to a login passed on (code 0: it passed).
@@ -459,7 +499,9 @@ func (bc *blazeConn) launcherAnswered(s *frontSession, code uint16) {
 		l.report(LauncherEvent{Kind: LauncherLoggedIn, Server: s.b.Tag, Kept: kept})
 		return
 	}
-	if kept && keptLoginDead(code) { // the kept login ended on the server (expired, logged out elsewhere, a new password)
+	if kept && code == accounts.CodeBanned { // with or without an end: the game's login doesn't say, the launcher's next check does
+		bc.f.logf("launcher mode: %s refused the kept login (error %#04x, banned): kept until the launcher's next check", s.b.Tag, code)
+	} else if kept && keptLoginDead(code) { // the kept login ended on the server (expired, logged out elsewhere, a new password)
 		if err := deleteKeptLogin(KeptLoginPath(bc.f.Layout, s.b.Address)); err != nil {
 			bc.f.logf("launcher mode: the kept login for %s: %v", s.b.Tag, err)
 		}

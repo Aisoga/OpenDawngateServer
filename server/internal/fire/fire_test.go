@@ -65,8 +65,8 @@ func TestReaderSplitsStream(t *testing.T) {
 }
 
 func TestEncodeRejectsOversizedPayload(t *testing.T) {
-	if _, err := Encode(Frame{Payload: make([]byte, 0x10000)}); err == nil {
-		t.Error("no error for a 65536-byte payload")
+	if _, err := Encode(Frame{Payload: make([]byte, MaxJumboPayload+1)}); err == nil {
+		t.Error("no error for a payload over the client's cap")
 	}
 }
 

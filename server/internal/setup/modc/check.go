@@ -91,6 +91,10 @@ const (
 
 	RuleAbilitiesResample  = "abilities.resample"  // a rule other than "linear"; a warning when nothing is resampled
 	RuleAbilitiesException = "abilities.exception" // an exception's names, values or keep, or one table twice
+
+	RuleNumberBad   = "abilities.number"       // a single number's names or value
+	RuleNumberTwice = "abilities.number-twice" // one single number set twice
+	RuleNumberTable = "abilities.number-table" // a single number that is a table: an exception sets it (the build's too)
 )
 
 // Rule is one rule's row of the reference table.
@@ -107,8 +111,8 @@ var Rules = []Rule{
 	{RuleCard, "card.png is a PNG of at most 512 KB, 64-1024 pixels a side"},
 	{RuleSkins, "every bundled skin passes skinc's own checks (skinc.Load)"},
 	{RuleLimit, fmt.Sprintf("at most %d bundled maps, %d bundled skins, %d files and %d MB in the folder, %d exceptions, "+
-		"%d edits, %d listed maps, %d items: checked before anything else is read", MaxBundledMaps, MaxBundledSkins,
-		MaxPackageFiles, MaxPackageBytes>>20, MaxExceptions, MaxEdits, MaxMapList, MaxItems)},
+		"%d single numbers, %d edits, %d listed maps, %d items: checked before anything else is read", MaxBundledMaps, MaxBundledSkins,
+		MaxPackageFiles, MaxPackageBytes>>20, MaxExceptions, MaxNumbers, MaxEdits, MaxMapList, MaxItems)},
 	{RuleNumber, "every number in mod.json is finite and fits a float32 (at most 3.4e38 either way)"},
 	{RuleMapsMode, `maps is "all", "own" (the mod bundles maps) or a non-empty list`},
 	{RuleMapsName, "a listed map is a tag (a-z, 0-9) or a Level name (A-Z, a-z, 0-9, _), at most 80, once"},
@@ -126,11 +130,17 @@ var Rules = []Rule{
 	{RuleShapersRange, "a set value, or a scale applied to every shipped shaper's value, stays in the member's range " +
 		"(the table in docs/development/mod-packages.md); the health block keeps max health at or above the baseHealth " +
 		"range's floor at every level 1-20"},
-	{RuleAbilitiesResample, `resample is "linear"; a warning when the ranks are classic's (nothing to resample)`},
+	{RuleAbilitiesResample, `resample is "linear"; a warning when the ranks are classic's and the block sets nothing (nothing to resample)`},
 	{RuleAbilitiesException, "an exception names a script and a table and has values (1-8) or keep true, not both; a table once"},
-	{RuleNeedsInterface, fmt.Sprintf("a mod with an economy or an items block states interface %d", BlocksInterface)},
+	{RuleNumberBad, "an entry of abilities.numbers names a script and a number and has a value, which isn't 0"},
+	{RuleNumberTwice, "a script's single number is set once"},
+	{RuleNumberTable, "abilities.numbers sets the numbers a script holds once; one it holds as a table (one a rank) is set by " +
+		"abilities.exceptions, never by both (an error, also of the build)"},
+	{RuleNeedsInterface, fmt.Sprintf("a mod with an economy or an items block states interface %d or more, one whose "+
+		"economy.xp states minions or workers interface %d, one with abilities.numbers interface %d", BlocksInterface,
+		XPInterface, NumbersInterface)},
 	{RuleEconomyEmpty, "the economy block and its xp, when given, state something"},
-	{RuleEconomyXP, "xp.majorCamps, xp.otherCamps and xp.takedowns are factors of 0-10"},
+	{RuleEconomyXP, "xp.majorCamps, xp.otherCamps, xp.minions, xp.workers and xp.takedowns are factors of 0-10"},
 	{RuleEconomyDeath, "deathTimer has shorterBy (1-120 s), until and gone (minutes, 0-90); gone is not before until"},
 	{RuleEconomySpeed, "baseSpeed has bonus (0.01-2, 0.5 is +50%), fade and guardian (0-60 s)"},
 	{RuleEconomyPower, "powerLevel.vim is 50-5000"},
@@ -177,6 +187,7 @@ const (
 	MaxPackageFiles = 512      // files and folders in the whole package folder, at any depth
 	MaxPackageBytes = 64 << 20 // the files' bytes together
 	MaxExceptions   = 1024     // abilities.exceptions
+	MaxNumbers      = 1024     // abilities.numbers
 	MaxEdits        = 1024     // shapers.edits
 	MaxMapList      = 64       // a maps list's entries
 )
@@ -711,8 +722,7 @@ func (c *checker) abilities() {
 		c.errorf(RuleAbilitiesResample, "abilities.resample", "resample %q: version 1 knows %q", *a.Resample,
 			ResampleLinear)
 	}
-	if l := c.m.Levelling; l == nil || (intv(l.AbilityRanks, ClassicAbilityRanks) == ClassicAbilityRanks &&
-		intv(l.UltimateRanks, ClassicUltimateRanks) == ClassicUltimateRanks) {
+	if classicRanks(c.m.Levelling) && len(a.Exceptions)+len(a.Numbers) == 0 {
 		c.warnf(RuleAbilitiesResample, "abilities", "the rank counts are classic's: nothing to resample")
 	}
 	seen := map[string]int{}
@@ -742,6 +752,7 @@ func (c *checker) abilities() {
 		}
 		seen[k] = i
 	}
+	c.abilityNumbers(a)
 }
 
 // bundledSkins runs skinc's own checks on every skins/<name>/ (mod.skins).

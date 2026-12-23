@@ -69,6 +69,7 @@ func TestStartServerAndClient(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.1's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	// --check on a fresh folder: the config file is written, nothing else
 	code, out := run(t, RunServer, dir, "--check", "--non-interactive")

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "tm_bad",
+  "title": "Bad",
+  "interface": 2,
+  "economy": {
+    "xp": {
+      "takedowns": 0.6,
+      "minions": 1.25
+    }
+  }
+}

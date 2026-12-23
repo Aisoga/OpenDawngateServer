@@ -1,6 +1,7 @@
 package dgserver
 
 import (
+	"flag"
 	"os"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ func TestDiscordFlagsChecked(t *testing.T) {
 	for _, args := range [][]string{
 		{"--discord-webhook=https://example.com/api/webhooks/1/" + hookToken},
 		{"--discord-webhook-server=http://127.0.0.1:9/api/webhooks/1/" + hookToken},
-		{"--discord-queue-ping=@everyone"},
+		{"--discord-webhook-board=https://example.com/api/webhooks/1/" + hookToken},
 		{"--discord-names=maybe"},
 		{"--discord-result-modes=pvp,ranked"},
 		{"--discord-result-style=gif"},
@@ -28,6 +29,31 @@ func TestDiscordFlagsChecked(t *testing.T) {
 	if code := Run([]string{"--test-discord-local", "--discord-webhook-server=http://127.0.0.1:9/api/webhooks/1/" + hookToken,
 		"--discord-result-modes=practice", "--discord-names=off", "--discord-result-style=Image", "--print-ports"}, Hooks{}); code != 0 {
 		t.Errorf("a local receiver with --test-discord-local: exit %d", code)
+	}
+}
+
+// The queue message's flags of an earlier release are taken, change nothing, and the log says what is there now.
+func TestDiscordOldFlags(t *testing.T) {
+	old := []string{"--discord-webhook-queue=https://discord.com/api/webhooks/1/" + hookToken, "--discord-queue-ping=123456789012345678",
+		"--discord-ping-cooldown=15m", "--discord-ping-min-wait=30s", "--discord-queue-edit=on"}
+	if code := Run(append(old, "--print-ports"), Hooks{}); code != 0 {
+		t.Errorf("an earlier release's flags: exit %d", code)
+	}
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := addDiscordFlags(fs)
+	if err := fs.Parse([]string{"--discord-ping-cooldown=15m", "--discord-ping-min-wait=30s", "--discord-queue-edit=on",
+		"--discord-webhook-queue=", "--discord-queue-ping="}); err != nil {
+		t.Fatal(err)
+	}
+	if n := o.oldNote(); n != "" {
+		t.Errorf("a note about keys nobody set: %s", n)
+	}
+	fs = flag.NewFlagSet("t", flag.ContinueOnError)
+	o = addDiscordFlags(fs)
+	fs.Parse(old)
+	s, err := o.settings()
+	if n := o.oldNote(); err != nil || n == "" || strings.Contains(n, hookToken) || s.URLs != (discordhook.URLs{}) {
+		t.Errorf("note %q, settings %+v, %v", n, s.URLs, err)
 	}
 }
 
@@ -50,7 +76,7 @@ func TestDiscordStartLine(t *testing.T) {
 	if strings.Contains(log, hookToken) {
 		t.Errorf("the webhook's token is in the log:\n%s", log)
 	}
-	if !strings.Contains(log, "discord webhooks: queue on (local test receiver 127.0.0.1:9, webhook id …6789), result on (") ||
+	if !strings.Contains(log, "discord webhooks: board off, result on (local test receiver 127.0.0.1:9, webhook id …6789)") ||
 		!strings.Contains(log, "server off") || !strings.Contains(log, "results of pvp,custom as text") {
 		t.Errorf("no start-up line:\n%s", log)
 	}

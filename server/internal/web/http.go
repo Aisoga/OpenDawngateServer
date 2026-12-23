@@ -107,6 +107,14 @@ type HTTP struct {
 	// LauncherLogin is the launcher's login check (launcherlogin.go; nil: none, 404), answered at LauncherLoginPath only
 	// through the tunnel. That path's body is never logged, whether the check is on or not: it holds a password.
 	LauncherLogin LauncherLoginFunc
+	// LauncherRules is the server's rules as they are now (launcherrules.go; nil or "": none, 404), at LauncherRulesPath.
+	LauncherRules func() string
+
+	// LauncherListen and LauncherComing are "Call players" for the launchers (launcherlisten.go; nil: none, 404), answered
+	// at LauncherListenPath and LauncherComingPath only through the tunnel. Those bodies are never logged either: they
+	// hold a kept login's token or a ticket.
+	LauncherListen LauncherListenFunc
+	LauncherComing LauncherComingFunc
 
 	// Maps are the map packages the server hands out (map delivery, mapdist.go; nil: none, 404 at its paths).
 	Maps    MapPackages
@@ -276,6 +284,14 @@ func (h *HTTP) ServeConn(c net.Conn) {
 	}
 	if isLauncherLogin(req.line) { // before the log of the request below, which would show the body
 		h.serveLauncherLogin(c, peer, req)
+		return
+	}
+	if isLauncherRules(req.line) {
+		h.serveLauncherRules(c, peer, req)
+		return
+	}
+	if path := launcherCallsPath(req.line); path != "" { // before the log too: a token or a ticket
+		h.serveLauncherCalls(c, peer, path, req)
 		return
 	}
 	if h.Home != nil {
@@ -570,9 +586,10 @@ func readRequest(r *bufio.Reader) (*request, error) {
 			size, perr := strconv.ParseUint(sizeText, 16, 64)
 			if perr != nil {
 				if errors.Is(perr, strconv.ErrRange) {
-					return req, errTooLarge{limit, "a chunk of 0x" + sizeText + " bytes"}
+					return req, errTooLarge{limit, "a chunk size out of range"}
 				}
-				return req, errValue{fmt.Sprintf("invalid chunk size %q", line)}
+				// without the line: a body sent as it is, a login's or a ticket's, would be in the log
+				return req, errValue{fmt.Sprintf("invalid chunk size (a line of %d bytes)", len(line))}
 			}
 			if size > uint64(limit-req.size) { // req.size <= limit throughout, so no overflow
 				return req, errTooLarge{limit, fmt.Sprintf("a chunk of %d bytes after %d", size, req.size)}

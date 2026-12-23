@@ -75,6 +75,7 @@ func artGet(p *launcherPage, path string) *httptest.ResponseRecorder {
 // a card too big for one falls back to the portrait its skin.json names, a skin with neither (or a bad name) is 404;
 // the guard holds for /art/ as for every path.
 func TestLauncherArtServed(t *testing.T) {
+	lockAddresses(t)
 	r, p, a, _ := artRig(t)
 	if st := r.app.State(); st.Art != nil {
 		t.Fatalf("art before the extraction: %+v", st.Art)
@@ -142,6 +143,7 @@ func TestLauncherArtServed(t *testing.T) {
 // A failed extraction leaves the plain look (no art in the state, a log line); a copy that isn't there makes nothing
 // and logs nothing; end stops a running extraction and waits for it; wait without a start returns at once.
 func TestLauncherArtFails(t *testing.T) {
+	lockAddresses(t)
 	r, _, a, _ := artRig(t)
 	a.make = func(string, string, <-chan struct{}) (*gamecontent.LauncherArtInfo, error) {
 		return nil, errors.New("the copy can't be read")

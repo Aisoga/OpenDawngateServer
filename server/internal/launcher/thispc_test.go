@@ -185,7 +185,7 @@ func TestThisPCFlags(t *testing.T) {
 	// never a Discord post from This PC, nor a read of a Discord server's events: the ini's keys aren't passed, and
 	// server_flags' webhook, bot token and server id are turned off after it
 	if strings.Contains(f, "webhooks/1/") || strings.Contains(f, "ini-token") || strings.Contains(f, "--discord-events-guild=1") ||
-		!strings.HasSuffix(f, "--discord-webhook= --discord-webhook-queue= --discord-webhook-result= --discord-webhook-server= --discord-bot-token= --discord-events-guild=") {
+		!strings.HasSuffix(f, "--discord-webhook= --discord-webhook-board= --discord-webhook-result= --discord-webhook-server= --discord-bot-token= --discord-events-guild=") {
 		t.Errorf("This PC's Discord flags: %s", f)
 	}
 }
@@ -242,6 +242,7 @@ func TestThisPCFront(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.70's and 127.0.9.11's ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	l := setup.Layout{Root: filepath.Join(dir, DefaultFolder)}
 	bm, err := LoadBookmarks(BookmarksPath(l))
@@ -322,7 +323,7 @@ func TestThisPCFront(t *testing.T) {
 	r := bufio.NewReader(c)
 	got := map[uint32]fire.Frame{}
 	for len(got) < 2 {
-		_, fr, err := readFrame(r)
+		_, fr, err := fire.ReadFrame(r)
 		if err != nil {
 			t.Fatalf("the login to This PC and the held request: %v (got %v)\n%s", err, got, readLogs(t, logFront))
 		}

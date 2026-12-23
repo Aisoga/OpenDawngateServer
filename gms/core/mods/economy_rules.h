@@ -14,13 +14,24 @@ namespace gms::mods {
 // ---- experience -------------------------------------------------------------------------------------------------
 
 // nNPCType: the major creature of a camp is "objective medium" (the buff camps' large one and the large Gold Pig), every
-// other jungle creature a "creep". The parasite (objective major 8), lane minions and the heralds (0-2; MM_Map_v3's camp
-// majors are type 2 too), structures and workers keep classic's experience.
+// other jungle creature a "creep", a spirit well's worker (Titan_Node_Follower) type 12. The parasite (objective major
+// 8), the heralds (0-2) and structures keep classic's experience.
 constexpr int kNpcCreep = 3;
 constexpr int kNpcObjectiveMedium = 7;
+constexpr int kNpcWorker = 12;
 
-inline double CampXpFactor(const Economy& e, int npcType) {
-  return npcType == kNpcObjectiveMedium ? e.majorCampXp : npcType == kNpcCreep ? e.otherCampXp : 1.0;
+// The factor on classic's experience for an NPC victim of nNPCType npcType and Noun name noun, decided in this order: a
+// lane minion, a well worker, a major camp creature, any other camp creature, else 1 (classic). The Noun, not the type,
+// picks the lane minions (SM_Map_v5's Minion_Mortal_* and Minion_Spirit_*, types 0 and 1): the user's rule is "lane
+// minions only" (2026-12-21), and the other lane agents, the striders (Strider_*) and MM_Map_v3's Boar, Flocklord and
+// Deer, all NPC type 2, keep classic's experience; a rule by type alone couldn't be sure to tell them apart on every map.
+// A noun the host couldn't read ("?") decides by the type alone.
+inline double XpFactor(const Economy& e, int npcType, std::string_view noun) {
+  if (noun.substr(0, 7) == "Minion_") return e.minionXp;
+  if (npcType == kNpcWorker) return e.workerXp;
+  if (npcType == kNpcObjectiveMedium) return e.majorCampXp;
+  if (npcType == kNpcCreep) return e.otherCampXp;
+  return 1.0;
 }
 
 // ---- the death timer --------------------------------------------------------------------------------------------

@@ -91,6 +91,7 @@ var droppedRE = regexp.MustCompile(`away: (\d+) away messages of the server drop
 // tickets for a connecting session stop at tunnel.MaxTicketUsers, and a flood of messages is dropped past the rate,
 // counted in one line instead of one line each.
 func TestFrontAwayFlood(t *testing.T) {
+	lockAddresses(t)
 	key := make([]byte, 32)
 	nonce := uint16(0)
 	ticket := func(match int64) []byte {

@@ -45,7 +45,7 @@ func OwnConsole() bool {
 //     own, which Windows makes hidden then, and which stays hidden (what a console program got from such a start);
 //   - started from a console (a command line, a batch file, the updated Start-Client by the old one): that console;
 //   - else (a double-click, a shortcut, Discord's Join): a console of its own that is made hidden. It shows when the
-//     console is the program's face after all: without the launcher (launcher = off, the map editor, --check), with
+//     console is the program's face after all: without the launcher (launcher = off, --check), with
 //     the launcher's page in a browser, and before a message waits for Enter (showOwnConsole).
 //
 // A console that comes after the program's start has two costs, both paid here: the standard streams are bound to

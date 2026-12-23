@@ -66,7 +66,7 @@ class LanePatchTest(unittest.TestCase):
         # since Q3b plus the LARGE_ADDRESS_AWARE bit, since SNDBANK plus the preload call, since MAPTABLE plus the map-name
         # cave, since RATINGSHOW1 plus the rating cave, since UICHAN plus the heap locks, since NUMFMT plus the
         # number format, since AVGPREC plus the averages, since FADE1 plus the fade, since EXESECT and DRAGGRAB the
-        # section and the drag grab, since PROFILE2 the Profile's reload, since ECONC1 the ownership, since FPSCAP the frame rate limit, since COLLBASE the Collection's row of skins (test_a5 pins each)
+        # section and the drag grab, since PROFILE2 the Profile's reload, since ECONC1 the ownership, since FPSCAP the frame rate limit, since COLLBASE the Collection's row of skins, since PROFILE4 every shaper in the Profile, since NP5 no Waypoints notification of the client's own (test_a5 pins each)
         self.assertEqual(test_a5.sha256(self.lane_a), test_a5.LOCAL_OUTPUT_SHA256)
 
     def test_lane_b_changes_only_host_bind_and_folders(self):
@@ -96,6 +96,7 @@ class LanePatchTest(unittest.TestCase):
                     self.assertTrue(any(s <= start and end <= s + n for s, n in allowed), hex(start))
                 got = pc.describe(data)
                 want = setup_lane.expected_exe(lane, os.path.join(HERE, "no_such_root"))  # no CA file: no ca_sha256
+                want["allshapers"] = "on"  # PROFILE4: as-shipped only on a checkout without the content file
                 self.assertEqual({k: got[k] for k in want}, want)
 
     def test_describe_reads_it_back(self):
@@ -105,7 +106,7 @@ class LanePatchTest(unittest.TestCase):
             "laa": "on", "preload": "all", "maptable": "on", "rating": "on", "heaplocks": "on", "numfmt": "on", "averages": "on", "fade": "on", "dgx": "on", "draggrab": "on",
             "optiontable": "on", "profilereload": "on", "ownership": "on", "fpscap": "on", "pausekey": "on",
             "pausemenu": "on", "afkhold": "on", "pauseline": "on", "skinrow": "on", "monitor": "on", "frontfit": "on",
-            "rankgate": "on", "rankpips": "on"})
+            "rankgate": "on", "rankpips": "on", "allshapers": "on", "shopsets": "on", "quietbalance": "on"})
         a = pc.describe(self.lane_a)
         self.assertEqual((a["redirector"], a["bind"], a["appdata"], a["documents"], a["raknet_loopback"]),
                          ("127.0.0.1", "127.0.0.1", "DawngateData", "Dawngate", "127.0.0.1"))

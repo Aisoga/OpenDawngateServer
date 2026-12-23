@@ -33,7 +33,8 @@ import (
 //     variant for a Start-Client whose player chose the content in its launcher).
 //   - The match host: createGame's mod (gameModFor) goes only to a host whose hello names gmshost.FeatureMods (the
 //     manager strips it otherwise, gmshost/mods.go; a mod with an economy block needs gmshost.FeatureModEconomy too,
-//     one with items gmshost.FeatureModItems, one that sells permanent stats gmshost.FeatureModPermanent:
+//     one whose economy.xp states minions or workers gmshost.FeatureModXPKinds, one with items gmshost.FeatureModItems,
+//     one that sells permanent stats gmshost.FeatureModPermanent:
 //     gmshost.MissingModFeature), and a custom game's START, a practice group's too, is refused on a host without it, or
 //     without gmshost.FeatureRankGate when the mod needs rankgate (modHostFinding, a lobby finding; startRulesLocked).
 //   - What players see (each from one function): the browser's prefix "[<title>] " (modPrefix), lobby.state's mod

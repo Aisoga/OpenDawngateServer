@@ -158,6 +158,7 @@ func TestLauncherStartWindowFirst(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sets up a synthetic copy and binds test addresses")
 	}
+	lockAddresses(t)
 	r := newStartRig(t)
 	l := setup.Layout{Root: filepath.Join(r.dir, DefaultFolder)}
 	var during firstPageState
@@ -230,6 +231,7 @@ func TestLauncherStartFailuresOnThePage(t *testing.T) {
 	if testing.Short() {
 		t.Skip("sets up a synthetic copy and binds test addresses")
 	}
+	lockAddresses(t)
 	r := newStartRig(t)
 	l := setup.Layout{Root: filepath.Join(r.dir, DefaultFolder)}
 	// a good copy first

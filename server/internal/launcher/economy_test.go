@@ -35,6 +35,10 @@ func TestEconomyFlags(t *testing.T) {
 		{"the skin drop's chance", Config{SkinDropChanceKey: "0.05"}, []string{"--economy", "on", "--skin-drop-chance=0.05"}},
 		{"the skin drop off", Config{SkinDropChanceKey: "0", "waypoints_win": "20"},
 			[]string{"--economy", "on", "--waypoints-win=20", "--skin-drop-chance=0"}},
+		{"the new players", Config{NewPlayerGamesKey: "5", "waypoints_new_player": "0.5"},
+			[]string{"--economy", "on", "--new-player-games=5", "--waypoints-new-player=0.5"}},
+		{"the new players without the economy", Config{EconomyKey: "off", NewPlayerGamesKey: "5"},
+			[]string{"--economy", "off", "--new-player-games=5"}},
 		{"the skin drop forced", Config{SkinDropChanceKey: "1"}, []string{"--economy", "on", "--skin-drop-chance=1"}},
 	} {
 		got, err := EconomyFlags(c.cfg, "")
@@ -66,6 +70,8 @@ func TestEconomyFlags(t *testing.T) {
 		{Config{"start_waypoints": "5000000000"}, "start_waypoints = 5000000000", []string{"--economy", "on"}},
 		{Config{SkinDropChanceKey: "2"}, "skin_drop_chance = 2: a number from 0 to 1", []string{"--economy", "on"}},
 		{Config{SkinDropChanceKey: "-0.1"}, "skin_drop_chance = -0.1: a number of 0 or more", []string{"--economy", "on"}},
+		{Config{NewPlayerGamesKey: "2.5"}, "new_player_games = 2.5: a whole number of 0 or more", []string{"--economy", "on"}},
+		{Config{"waypoints_new_player": "-1"}, "waypoints_new_player = -1: a number of 0 or more", []string{"--economy", "on"}},
 		{Config{SkinDropChanceKey: "often"}, "skin_drop_chance = often", []string{"--economy", "on"}},
 	} {
 		got, err := EconomyFlags(c.cfg, "")
@@ -269,7 +275,7 @@ func TestThisPCEconomyFlags(t *testing.T) {
 	}
 	// the map editor's Test: the same economy flags, the tested map after them
 	pc := newThisPC(IO{}, l, "127.0.0.1", host, nil, bm, true, true)
-	pc.SetMap("CM_Test")
+	pc.SetTest(&serverTest{id: "CM_Test", level: "CM_Test", data: "D"})
 	if f := strings.Join(pc.flags(), " "); !has(f, "--economy on", "--local-trust", "--map=CM_Test") {
 		t.Errorf("the editor's Test: %s", f)
 	}
@@ -282,6 +288,7 @@ func TestStartServerEconomy(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.1's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	ini := filepath.Join(dir, ServerConfigName)
 	if code, out := run(t, RunServer, dir, "--check", "--non-interactive"); code != 1 || !strings.Contains(out, "wrote "+ini) {

@@ -107,6 +107,8 @@
   -Play) stops it once the server is down. -ShotTimes none takes no timed screenshots. -SnapLen <bytes> keeps only
   that much of each packet (dumpcap -s; play mode uses 256: every header the egress check reads, and the capture of a
   long session stays small). -NoCapture starts no dumpcap at all (play mode only; no egress check is possible then).
+  -CaptureSeconds <s> sets the autostop: the watch loop counts steps, not seconds, and took 2.4 times -Seconds on a busy
+  PC, so 1.15 * Seconds + 40 ended before the game. run_session.ps1 passes its own limit and stops the capture itself.
   -KeepAlive <s> (B12) posts a lone WM_KEYUP of VK_F24 (0x87: no key on a standard keyboard, bound to nothing) to the
   game window every <s> seconds (even; 0 = off), so the client's AFK kick (no input for AFKThreshhold 4 min +
   AFKDisconnectThreshhold 1 min in a game: GMS disconnect, logout, login screen) never fires in a long unattended
@@ -143,6 +145,7 @@ param(
     [int]$ShotWidth = 1280,   # COLLITEMS12: shots wider than this are scaled down to it (the window's width: 1:1)
     [int]$SnapLen = 0,        # dumpcap -s: bytes kept per packet (0 = whole packets)
     [switch]$NoCapture,       # no dumpcap (play mode only)
+    [int]$CaptureSeconds = 0, # the capture's autostop (0 = 1.15 * Seconds + 40)
     [int]$KeepAlive = 0,      # B12: post a key-up of VK_F24 every N s against the AFK kick (even; 0 = off)
     [string]$GameArgs,        # the game's command line (A6: '-multipleInstances' for lanes b-d)
     [switch]$NoTypeActivate,  # G3b: no posted WM_ACTIVATEAPP/WM_ACTIVATE before -Login's and text='s typing
@@ -750,7 +753,7 @@ if ($NoCapture) {
     $pcap = Join-Path $OutDir 'capture.pcapng'
     $dumpArgs = @()
     foreach ($i in $CaptureIfaces.Split(',')) { $dumpArgs += @('-i', $i) }
-    $autostop = if ($Seconds -le 0) { 8 * 3600 + 40 } else { [int]($Seconds * 1.15) + 40 }
+    $autostop = if ($Seconds -le 0) { 8 * 3600 + 40 } elseif ($CaptureSeconds -gt 0) { $CaptureSeconds } else { [int]($Seconds * 1.15) + 40 }
     if ($SnapLen -gt 0) { $dumpArgs += @('-s', $SnapLen) }
     $dumpArgs += @('-a', "duration:$autostop", '-w', $pcap, '-q')
     $dump = Start-Process 'C:\Program Files\Wireshark\dumpcap.exe' -ArgumentList $dumpArgs -PassThru -WindowStyle Hidden

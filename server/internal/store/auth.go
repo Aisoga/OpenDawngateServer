@@ -20,7 +20,7 @@ type Status int
 const (
 	StatusActive   Status = 0
 	StatusDisabled Status = 1 // by the operator (AUTH_ERR_USER_INACTIVE)
-	StatusBanned   Status = 2 // by the operator (AUTH_ERR_BANNED)
+	StatusBanned   Status = 2 // by the operator or a strike (AUTH_ERR_BANNED); one whose end has passed reads as active
 	StatusDeleted  Status = 3 // deleted by its player (AUTH_ERR_DEACTIVATED)
 )
 
@@ -49,7 +49,7 @@ const LocalTrustHash = "local-trust"
 
 // Credentials are what a login checks: the account's id, its login name as stored, its password hash ("" = none yet,
 // LocalTrustHash = made by This PC without one),
-// its status and its role.
+// its status now (statusSQL) and its role.
 type Credentials struct {
 	UserID int64
 	Name   string
@@ -63,7 +63,8 @@ type Credentials struct {
 func (s *Store) Credentials(name string) (c Credentials, found bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.db.QueryRow(`SELECT user_id, email, password, status, role FROM accounts WHERE email_key = ?`, emailKey(name)).
+	err = s.db.QueryRow(`SELECT user_id, email, password, `+statusSQL("", "?")+`, role FROM accounts WHERE email_key = ?`,
+		banTime(time.Now()), emailKey(name)).
 		Scan(&c.UserID, &c.Name, &c.Hash, &c.Status, &c.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Credentials{}, false, nil
@@ -96,7 +97,8 @@ func (s *Store) SetPassword(userID int64, hash string) error {
 	return s.exec1(`UPDATE accounts SET password = ? WHERE user_id = ?`, hash, userID)
 }
 
-// SetStatus changes the account's status. A status other than active also ends the account's kept logins (LAUNCH5),
+// SetStatus changes the account's status by hand: a ban it sets has no end, and an end or a strike behind the present
+// ban is cleared (strikes.go). A status other than active also ends the account's kept logins (LAUNCH5),
 // in the same transaction: making it active again doesn't bring them back.
 func (s *Store) SetStatus(userID int64, st Status) error {
 	if _, ok := statusNames[st]; !ok {
@@ -109,7 +111,7 @@ func (s *Store) SetStatus(userID int64, st Status) error {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE accounts SET status = ? WHERE user_id = ?`, int(st), userID)
+	res, err := tx.Exec(`UPDATE accounts SET status = ?, ban_until = '', ban_strike = 0 WHERE user_id = ?`, int(st), userID)
 	if err != nil {
 		return err
 	}

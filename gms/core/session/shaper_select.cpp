@@ -30,6 +30,21 @@ std::vector<uint32_t> ShaperContent::SkinsFor(uint32_t shaper) const {
   return out;
 }
 
+std::vector<uint32_t> ShaperContent::PagesFor(uint32_t shaper) const {
+  std::vector<uint32_t> own, shared;
+  for (const PerkPage& pg : pages) {
+    if (!pg.shaper) shared.push_back(pg.id);
+    else if (pg.shaper == shaper) own.push_back(pg.id);
+  }
+  own.insert(own.end(), shared.begin(), shared.end());
+  if (own.size() > 0xFF) own.resize(0xFF);
+  return own;
+}
+
+bool ShaperContent::HasOwnPages() const {
+  return std::any_of(pages.begin(), pages.end(), [](const PerkPage& pg) { return pg.shaper != 0; });
+}
+
 std::vector<int> RevealMembers(const ShaperPick& p) {
   if (p.page) return {kPlayerStatus, kPlayerRole, kPlayerLoadoutId, kPlayerLoadoutVersion, kPlayerNounDef};
   return {kPlayerStatus, kPlayerRole, kPlayerNounDef};
@@ -84,6 +99,7 @@ ShaperSelect::ShaperSelect(const ShaperSelectConfig& config)
     : timers_(config.timers),
       guard_(config.clientPhaseGuard),
       skinsHoldMs_(config.lateSkinsHoldMs),
+      pagesHoldMs_(config.pagesHoldMs),
       humanDefault_(config.humanDefault),
       rng_(config.seed),
       draftFn_(config.draft),
@@ -147,6 +163,8 @@ void ShaperSelect::AddHuman(ConnId conn, uint8_t gameplayIndex, uint8_t team) {
   p.clientPhase = 1;  // a new client starts in phase 1 and follows our C8 01
   p.uiUp = false;     // REJOINSS: a new client's shaper select movie isn't up before its C8 02
   p.skinsHeld = false;
+  p.pagesSent.clear();  // M45: a new client has no list yet
+  p.pagesHeld = p.answerOwed = false;
   p.knowsAll = true;  // until the session's SetKnown for the new client (G3a)
   p.knows.clear();
   if (p.content.list.empty()) {
@@ -366,8 +384,47 @@ void ShaperSelect::Pick(uint8_t index, uint32_t noun, ISender& out) {
   SendRecord(index, out);
 }
 
+// M45: the shaper whose own pages the player's list has: its record's, or before the lock of a lockAtOnce player the
+// only one it can get.
+uint32_t ShaperSelect::PagesShaper(const Player& p) {
+  if (p.lockAtOnce && !(p.rec.flags & kRecordShaperLocked) && p.content.list.size() == 1) return p.content.list[0].noun;
+  return p.rec.shaper;
+}
+
+// M45: the player's perk pages for its shaper (C8 09), when its client has another list so far. The client replaces its
+// list with it (0x0051E8F0) and answers with a C8 0A for the page its drop-down then selects. A page chosen before that
+// isn't in the new list counts no more.
+void ShaperSelect::SendPages(Player& p, ISender& out) {
+  const uint32_t shaper = PagesShaper(p);
+  const std::vector<uint32_t> ids = p.content.PagesFor(shaper);
+  if (p.rec.page && !Contains(ids, p.rec.page)) p.rec.page = p.pageVersion = 0;
+  if (!p.Receives() || ids == p.pagesSent) return;
+  p.pagesSent = ids;
+  p.pagesAt = now_;
+  out.Send(p.conn, BuildPerkPages(ids),
+           "shaper select: perk pages (" + std::to_string(ids.size()) + ")" +
+               (p.content.HasOwnPages() ? " for " + NounText(shaper) : std::string()));
+}
+
+void ShaperSelect::AnswerLock(Player& p, ISender& out) {
+  out.Send(p.conn, BuildShaperLockResult(p.rec.shaper), "shaper select: lock answer " + NounText(p.rec.shaper));
+  ClientAhead(p, 2, "its lock-in answered");  // the answer takes the client into phase 2 by itself
+}
+
+// M45: the client has taken its new list: the lock's answer if it asked, and the match's phase if that has gone on.
+void ShaperSelect::ReleasePages(Player& p, ISender& out) {
+  p.pagesHeld = false;
+  const bool answer = p.answerOwed;
+  p.answerOwed = false;
+  if (!p.Receives()) return;
+  if (answer) AnswerLock(p, out);
+  if (phase_ >= 2 && p.TakesPhase(phase_, guard_)) SendPhase(p.conn, false, out);
+  LogClientAhead(p);
+}
+
 // Locks the record (C8 05, a scripted player's plan, the phase-1 timer): the record to the team, then for a human in
-// shaper select its skins (C8 0B, before C8 05 01 and before phase 3) and, if it asked, the answer.
+// shaper select its skins (C8 0B, before C8 05 01 and before phase 3) and, if it asked, the answer. M45: when the lock
+// gave it another shaper than its page list is for, that list first, and the answer and the phase pagesHoldMs later.
 void ShaperSelect::Lock(uint8_t index, bool answer, ISender& out) {
   Player& p = players_.at(index);
   const uint32_t s = Resolve(index);
@@ -375,11 +432,17 @@ void ShaperSelect::Lock(uint8_t index, bool answer, ISender& out) {
   p.rec.flags |= kRecordShaperLocked;
   if (!p.scripted) lastHumanLock_ = now_;  // BOTDRAFT: the grace counts from the last human's lock
   SendRecord(index, out);
+  SendPages(p, out);
   if (!p.Receives()) return;
   SendSkins(p, false, out);  // its own lock-in, or a phase-1 timer seconds after its C8 02
-  if (!answer) return;
-  out.Send(p.conn, BuildShaperLockResult(s), "shaper select: lock answer " + NounText(s));
-  ClientAhead(p, 2, "its lock-in answered");  // the answer takes the client into phase 2 by itself
+  if (p.content.HasOwnPages() && now_ < p.pagesAt + pagesHoldMs_) {
+    p.pagesHeld = true;
+    p.answerOwed = answer;
+    Logf("%s    shaper select: player %u's phase 2 waits %lld ms for its client to take the perk pages of %s",
+         Clock().c_str(), index, static_cast<long long>(p.pagesAt + pagesHoldMs_ - now_), NounText(s).c_str());
+    return;
+  }
+  if (answer) AnswerLock(p, out);
 }
 
 // The player's skins (C8 0B: its locked shaper's default skin and its owned skins). REJOINSS: not to a client whose
@@ -410,7 +473,7 @@ void ShaperSelect::ReleaseSkins(Player& p, const char* why, ISender& out) {
   const std::vector<uint32_t> skins = p.content.SkinsFor(p.rec.shaper);
   out.Send(p.conn, BuildSkins(skins),
            "shaper select: skins of " + NounText(p.rec.shaper) + " (" + std::to_string(skins.size()) + ")");
-  if (phase_ != 0 && (!guard_ || p.clientPhase <= phase_)) SendPhase(p.conn, false, out);
+  if (phase_ != 0 && p.TakesPhase(phase_, guard_)) SendPhase(p.conn, false, out);
 }
 
 void ShaperSelect::Enter(int phase, int64_t at, int64_t now, ISender& out) {
@@ -617,6 +680,8 @@ void ShaperSelect::Advance(int64_t now, ISender& out) {
   for (auto& kv : players_)  // REJOINSS: held skins whose client stayed silent go after lateSkinsHoldMs, before any
     if (kv.second.skinsHeld && now >= kv.second.readyAt + skinsHoldMs_)  // phase change
       ReleaseSkins(kv.second, "its C8 02 came lateSkinsHoldMs ago", out);
+  for (auto& kv : players_)  // M45: its client has had the time to take its new page list
+    if (kv.second.pagesHeld && now >= kv.second.pagesAt + pagesHoldMs_) ReleasePages(kv.second, out);
   const uint64_t t = static_cast<uint64_t>(now);
   for (bool again = true; again;) {
     again = false;
@@ -717,11 +782,8 @@ void ShaperSelect::OnReady(ConnId conn, int64_t serverMs, ISender& out) {
                   r.index, NounText(r.shaper).c_str(), NounText(r.skin).c_str(), r.role, r.flags);
     out.Send(conn, BuildShaperRecord(r), what);
   }
-  if (!p->content.pages.empty()) {
-    std::vector<uint32_t> ids;
-    for (const PerkPage& pg : p->content.pages) ids.push_back(pg.id);
-    out.Send(conn, BuildPerkPages(ids), "shaper select: perk pages (" + std::to_string(ids.size()) + ")");
-  }
+  p->pagesSent.clear();  // M45: this client's shaper select starts without a list
+  SendPages(*p, out);
   if ((p->rec.flags & kRecordShaperLocked) && phase_ >= 4 && skinsHoldMs_ > 0) {
     // REJOINSS: a returning player's client after the reveal (a rejoin into the running game) gets no skins: no skin
     // page follows (ShaperSelect_SetPhase 0x005201B0 reads them in phase 3 only), and at this moment its movie isn't up
@@ -775,6 +837,7 @@ void ShaperSelect::OnMessage(ConnId conn, const uint8_t* body, size_t n, int64_t
       p.rec.shaper = p.rec.skin = r.id;
       SendRecord(index, out);
       out.Send(conn, BuildShaperRequestResult(r.id, true), "shaper select: request " + NounText(r.id) + " accepted");
+      SendPages(p, out);  // M45: this shaper's own pages and the shared ones, long before its lock as a rule
       break;
     }
     case kShaperLockIn:
@@ -783,6 +846,8 @@ void ShaperSelect::OnMessage(ConnId conn, const uint8_t* body, size_t n, int64_t
           Logf("%s    shaper select: player %u locks %s; its record holds %s", Clock().c_str(), index,
                NounText(r.id).c_str(), NounText(p.rec.shaper).c_str());
         Lock(index, true, out);
+      } else if (phase_ <= 2 && p.pagesHeld) {  // M45: locked just now by the timer: the answer comes with the phase
+        p.answerOwed = true;
       } else if (phase_ <= 2) {  // locked meanwhile (the timer): the UI still waits for the answer, never 00
         out.Send(conn, BuildShaperLockResult(p.rec.shaper), "shaper select: lock answer (already locked) " +
                                                                 NounText(p.rec.shaper));
@@ -831,9 +896,12 @@ void ShaperSelect::OnMessage(ConnId conn, const uint8_t* body, size_t n, int64_t
       // D3-perks (d3perks_run1): the client sends C8 0A whenever its loadout drop-down selects a page, also at once on
       // our C8 09 (phase 1: its preselection) and on entering phase 2, not only before 08: so phases 1-3, until the
       // role lock
-      if (phase_ < 1 || phase_ > 3 || (p.rec.flags & kRecordRoleLocked) || pg == p.content.pages.end()) {
+      const bool listed = Contains(p.content.PagesFor(PagesShaper(p)), r.id);  // M45
+      if (phase_ < 1 || phase_ > 3 || (p.rec.flags & kRecordRoleLocked) || !listed) {
         Refuse(index, what.c_str(),
-               pg == p.content.pages.end() ? "not one of its pages" : "wrong phase or role locked");
+               pg == p.content.pages.end() ? "not one of its pages"
+               : !listed                   ? "another shaper's page"
+                                           : "wrong phase or role locked");
         break;
       }
       p.rec.page = pg->id;  // record bytes 10-13 (read by nothing); goes out with the role lock that follows

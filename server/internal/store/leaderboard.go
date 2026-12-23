@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"slices"
+	"time"
 )
 
 // This file holds the rankings the main menu's Leaderboard shows (Stats::getLeaderboard): by skill rating
@@ -47,7 +48,7 @@ func (s *Store) Leaderboard(excludeFrom string, minGames, limit int, only map[in
 		JOIN personas p ON p.user_id = a.user_id AND p.pos = 0
 		LEFT JOIN (SELECT user_id, SUM(ranked_games) AS games, SUM(ranked_wins) AS wins FROM history_days
 			WHERE day >= ?1 GROUP BY user_id) d ON d.user_id = a.user_id
-		WHERE a.status = ?2 AND `+onlyClause+`)
+		WHERE `+activeClause+` AND `+onlyClause+`)
 	WHERE games >= ?3 ORDER BY MIN(wins, games) DESC, games ASC, persona_id LIMIT ?4`, excludeFrom, minGames, limit, only, false)
 }
 
@@ -78,7 +79,7 @@ func (s *Store) RatingLeaderboard(mode, excludeFrom string, minGames, limit int,
 		JOIN personas p ON p.user_id = a.user_id AND p.pos = 0
 		LEFT JOIN (SELECT user_id, SUM(rated_games) AS games, SUM(rated_wins) AS wins FROM history_days
 			WHERE day >= ?1 GROUP BY user_id) d ON d.user_id = a.user_id
-		WHERE a.status = ?2 AND `+onlyClause+`)
+		WHERE `+activeClause+` AND `+onlyClause+`)
 	WHERE games >= ?3 ORDER BY rating DESC, games DESC, persona_id LIMIT ?4`, excludeFrom, minGames, limit, only, true)
 }
 
@@ -88,15 +89,15 @@ func (s *Store) modeLeaderboard(mode, excludeFrom string, minGames, limit int, o
 		SELECT p.persona_id, p.name, m.games AS rated,
 			MAX(m.games - COALESCE(d.games, 0), 0) AS games,
 			MAX(m.wins - COALESCE(d.wins, 0), 0) AS wins,
-			COALESCE((SELECT rating_before FROM mode_rating_days WHERE user_id = a.user_id AND mode = ?6 AND day >= ?1
+			COALESCE((SELECT rating_before FROM mode_rating_days WHERE user_id = a.user_id AND mode = ?7 AND day >= ?1
 				AND rated_games > 0 ORDER BY day LIMIT 1), m.rating) AS rating,
 			`+favouriteShaper+` AS shaper
 		FROM accounts a
-		JOIN mode_ratings m ON m.user_id = a.user_id AND m.mode = ?6
+		JOIN mode_ratings m ON m.user_id = a.user_id AND m.mode = ?7
 		JOIN personas p ON p.user_id = a.user_id AND p.pos = 0
 		LEFT JOIN (SELECT user_id, SUM(rated_games) AS games, SUM(rated_wins) AS wins FROM mode_rating_days
-			WHERE day >= ?1 AND mode = ?6 GROUP BY user_id) d ON d.user_id = a.user_id
-		WHERE a.status = ?2 AND `+onlyClause+`)
+			WHERE day >= ?1 AND mode = ?7 GROUP BY user_id) d ON d.user_id = a.user_id
+		WHERE `+activeClause+` AND `+onlyClause+`)
 	WHERE games >= ?3 ORDER BY rating DESC, games DESC, persona_id LIMIT ?4`, excludeFrom, minGames, limit, only, true, mode)
 }
 
@@ -108,9 +109,14 @@ const favouriteShaper = `COALESCE((SELECT catalog_id FROM history_shapers WHERE 
 // the user ids that may be listed.
 const onlyClause = `(?5 IS NULL OR a.user_id IN (SELECT value FROM json_each(?5)))`
 
+// activeClause is the rankings' status filter: the status now (statusSQL, ?6 the time) is ?2, so a player whose ban is
+// over is listed again.
+var activeClause = statusSQL("a.", "?6") + ` = ?2`
+
 // leaderboard runs a ranking query whose columns are persona id, name, games, wins, shaper, the skill (the wins, or
 // the rating when rating is set), the rating and the rated games, and whose parameters are excludeFrom, the active
-// status, minGames, limit and only (?5, onlyClause). extra are further parameters (?6 on).
+// status, minGames, limit, only (?5, onlyClause) and the time now (?6, activeClause). extra are further parameters (?7
+// on).
 func (s *Store) leaderboard(query, excludeFrom string, minGames, limit int, only map[int64]bool, rating bool,
 	extra ...any) ([]LeaderRow, error) {
 	if excludeFrom == "" {
@@ -151,7 +157,7 @@ func (s *Store) leaderboard(query, excludeFrom string, minGames, limit int, only
 		row.Rating = uint32(min(max(math.Round(value), 0), math.MaxUint32))
 		out = append(out, row)
 		return nil
-	}, query, append([]any{excludeFrom, int(StatusActive), max(minGames, 1), limit, ids}, extra...)...)
+	}, query, append([]any{excludeFrom, int(StatusActive), max(minGames, 1), limit, ids, banTime(time.Now())}, extra...)...)
 	return out, err
 }
 

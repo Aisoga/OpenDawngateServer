@@ -174,3 +174,15 @@
 # entries are the variant Level's.
 {"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","modeconomy","moditems","modpermanent","rankgate"]}
 {"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_permanent","title":"Test Permanent Stats","version":"efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef","needsRankGate":false,"economy":{"powerLevel":{"vim":120},"permanentStats":{"price":240}},"items":true,"level":"SM_Map_v5_mod_tm_permanent"}}
+
+# The lane minions' and the well workers' experience factors (M41): economy.xp's minions and workers, between otherCamps and
+# takedowns. A host that plays them names "modxpkinds", after "modpermanent"; only such a host gets a mod whose xp states
+# either (gmshost gameFor), since an older host would ignore the two members and play classic's experience.
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","modeconomy","moditems","modpermanent","modxpkinds","rankgate"]}
+{"t":"createGame","gameId":1,"level":"SM_Map_v5","mode":"custom","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false}],"descriptors":2,"mod":{"id":"tm_xpkinds","title":"Test XP Kinds","version":"abababababababababababababababababababababababababababababababab","needsRankGate":false,"economy":{"xp":{"majorCamps":0.8,"otherCamps":1.2,"minions":1.25,"workers":0.75,"takedowns":0.6}},"level":""}}
+
+# The shapers' own perk pages (M45): perkPages[].shaper is the shaper (its default skin's Noun, as shapers[].noun) that alone
+# lists the page; a page without it is every shaper's. A host that lists them so names "shaperpages", after "modxpkinds"; an
+# older one gets the pages without a shaper only (gmshost rosterFor), and no line over 1 MiB instead of 4.
+{"t":"hello","match":1,"token":"00112233445566778899aabbccddeeff","pid":4242,"build":"dgsim c1","features":["rules","rules2","maprules","maprules2","longlines","startack","skinfall","pause","mods","modeconomy","moditems","modpermanent","modxpkinds","shaperpages","rankgate"]}
+{"t":"createGame","gameId":4,"level":"SM_Map_v5","mode":"practice","seed":7919,"roster":[{"user":2000000001,"name":"player","index":0,"team":1,"noun":"","bot":false,"shapers":[{"noun":"alpha.Noun","flags":1}],"perkPages":[{"id":2030141185,"version":3,"attributes":[{"attribute":0,"op":1,"milli":800}],"modifiers":["modifier_MediumPerk_BushSpeed"],"shaper":"alpha.Noun"},{"id":1,"version":1}]}],"shaperSelect":true}

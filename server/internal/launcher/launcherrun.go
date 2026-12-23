@@ -1,13 +1,13 @@
 package launcher
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"dawngate/server/internal/logging"
@@ -58,19 +58,32 @@ type launcherRun struct {
 	quit     <-chan os.Signal // Ctrl+C, the console closed
 	early    *firstPhase      // the page served before main (the first start, the update offer): kept with its window
 
-	art *launcherArt // the pictures from the player copy (launcherart.go; nil: none)
+	// the tray icon (launchertray.go): settings nil = none; hidden starts in the tray (--tray), trayTest is the test
+	// hook's file, tracker the front's view of the game, rest what rests while the launcher sits there unused
+	settings *launcherSettings
+	hidden   bool
+	trayTest string
+	tracker  *presenceTracker
+	rest     func()
+	// findUpdate looks for a newer release while the launcher runs (launcherready.go; nil: update_check = off); then is
+	// given what starts it once this Start-Client has ended
+	findUpdate func() *readyUpdate
+	then       func(start func() int)
+
+	art   *launcherArt   // the pictures from the player copy (launcherart.go; nil: none)
+	music *launcherMusic // the login music's switch (launchermusic.go; nil: none)
+
+	exeDir  string         // Start-Client.exe's folder, where the extensions are looked for (extensions.go; "": none)
+	data    string         // Start-Client's data folder (Dawngate-Data)
+	editors []*editorFlags // the editors' flags (exteditor.go)
 }
 
 // runLauncher serves the page until the launcher quits; it returns Start-Client's exit code.
 func runLauncher(o IO, r launcherRun) int {
-	var win atomic.Pointer[appWindow]
-	r.game.focus = func() {
-		if w := win.Load(); w != nil {
-			w.Focus()
-		}
-	}
+	win := &launcherWindows{}
+	r.game.focus = win.show
 	r.game.gameFront = func(pid int, done <-chan struct{}) {
-		if w := win.Load(); w != nil {
+		if w := win.get(); w != nil {
 			w.GameToFront(pid, done)
 		}
 	}
@@ -86,15 +99,49 @@ func runLauncher(o IO, r launcherRun) int {
 	if r.front != nil && r.front.Launcher != nil { // set before any game runs: the front reads it from the game's connections
 		r.front.Launcher.Report = app.loginEvent
 	}
-	app.art = r.art
+	app.art, app.music, app.windows = r.art, r.music, win
+	win.closed = app.WindowClosed
+	if r.exeDir != "" {
+		app.ext = &extensionFinder{exeDir: r.exeDir, pages: map[string]string{}, logf: r.game.logf}
+		for _, f := range r.editors {
+			app.ext.pages[f.k.id] = f.pages
+			ed := &extEditor{k: f.k, addr: f.addr, exeDir: r.exeDir, data: r.data,
+				window: r.window, out: o.Out, logf: r.game.logf, unseenBy: app.extensionUnseen, closed: app.extensionClosed,
+				minimise: func() {
+					if w := win.get(); w != nil {
+						w.Minimise()
+					}
+				},
+				yield: func(pid int) {
+					if w := win.get(); w != nil {
+						w.Yield(pid)
+					}
+				}}
+			if app.game.test != nil {
+				ed.tests = app
+			}
+			if r.urlFile != "" {
+				ed.urlFile = editorURLFile(r.urlFile, f.k.id)
+			}
+			app.editors = append(app.editors, ed)
+			defer ed.end()
+		}
+		app.ext.look() // before the page's first state
+		if app.game.test != nil {
+			removeTestFolders(app.game.test.data, r.game.logf)
+		}
+	}
 	var page *launcherPage
 	var stop func()
 	var err error
+	win.opening.Lock() // the icon is there before the window: a click on it waits for that one
+	defer app.withTray(r, func() *appWindow { return launcherOpenWindow(o.Out, page.URL(), r.profile) })()
 	if r.early != nil { // the same address, token and window as the first start's page
 		page, stop = r.early.handOver(app, r.game.logf), r.early.stop
 	} else if page, stop, err = serveLauncherPage(r.addr, func(host string) *launcherPage {
 		return newLauncherPage(host, newLauncherToken(), app, r.game.logf)
 	}); err != nil {
+		win.opening.Unlock()
 		return o.fail("The launcher didn't start: %v", err)
 	}
 	defer stop()
@@ -113,37 +160,77 @@ func runLauncher(o IO, r launcherRun) int {
 			fmt.Fprintf(o.Out, "  launcher test hook: the page's address is in %s (--%s)\n", r.urlFile, LauncherURLFlag)
 		}
 	}
-	var closed <-chan struct{}
-	if r.early != nil && r.early.win != nil {
-		win.Store(r.early.win)
-		closed = r.early.win.Closed()
-	} else if r.window {
-		w := launcherOpenWindow(o.Out, page.URL(), r.profile)
-		win.Store(w)
-		closed = w.Closed()
-	} else {
-		fmt.Fprintln(o.Out, "  launcher no window (--non-interactive): the page waits for its calls")
+	var early *appWindow
+	if r.early != nil {
+		early = r.early.window()
 	}
+	switch {
+	case early != nil:
+		win.adopt(early)
+	case !r.window:
+		fmt.Fprintln(o.Out, "  launcher no window (--non-interactive): the page waits for its calls")
+	case r.hidden && app.hasTray():
+		fmt.Fprintf(o.Out, "  launcher no window (--%s): its tray icon opens it\n", TrayFlag)
+		app.idle()
+	default:
+		win.adopt(launcherOpenWindow(o.Out, page.URL(), r.profile))
+	}
+	win.opening.Unlock()
 	var earlyQuit <-chan struct{} // a Quit on the first start's page while the launcher got ready
 	if r.early != nil {
 		earlyQuit = r.early.quit
 	}
+	if f := editorToOpen(r.editors); f != nil {
+		app.OpenExtension(f.k.id) // a refusal shows on the page
+	}
+	interrupted := false
 	for {
 		select {
 		case <-earlyQuit:
 			earlyQuit = nil
 			app.Quit(r.early.QuitReason())
 		case <-app.Quitting():
+			win.end()
+			if len(app.openEditors()) > 0 {
+				waitEditors(app, r.quit, interrupted)
+			}
 			fmt.Fprintf(o.Out, "The launcher ends (%s).\n", app.QuitReason())
-			if w := win.Load(); w != nil {
-				w.Close()
+			app.mu.Lock()
+			u := app.updated
+			app.mu.Unlock()
+			if u != nil && r.then != nil {
+				r.then(u.start)
 			}
 			return 0
-		case <-closed:
-			closed = nil
-			app.WindowClosed()
 		case <-r.quit:
+			interrupted = true
 			app.Quit("Ctrl+C or the console closed")
+		}
+	}
+}
+
+// waitEditors waits after a Quit until the open editors have closed. Ctrl+C asks them to close (a page may keep its
+// window for unsaved changes); a second Ctrl+C doesn't wait any longer.
+func waitEditors(app *launcherApp, quit <-chan os.Signal, interrupted bool) {
+	open := app.openEditors()
+	for _, ed := range open {
+		app.logf("%s is still open: Start-Client ends when it closes", ed.k.name())
+		if interrupted {
+			ed.Ask()
+		}
+	}
+	for ; len(open) > 0; open = app.openEditors() {
+		select {
+		case <-open[0].Idle():
+		case <-quit:
+			if interrupted {
+				app.logf("Ctrl+C again: Start-Client doesn't wait for %s", open[0].k.name())
+				return
+			}
+			interrupted = true
+			for _, ed := range open {
+				ed.Ask()
+			}
 		}
 	}
 }
@@ -173,7 +260,7 @@ func launcherSelected(bm *Bookmarks, preselect string) string {
 type launcherPlaySetup struct {
 	o          IO
 	l          setup.Layout
-	newSetup   func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error)
+	newSetup   func(out io.Writer, findZip func() (string, error)) (*setup.Setup, error)
 	findZip    func() (string, error)
 	patchFor   string
 	ca         []byte
@@ -199,7 +286,7 @@ type launcherPlaySetup struct {
 // login's hello says the launcher chose the content (Front.ContentChosen).
 func launcherPlayGame(c launcherPlaySetup) launcherGame {
 	room := func() (int, int, error) {
-		s, err := c.newSetup(io.Discard, c.findZip, false)
+		s, err := c.newSetup(io.Discard, c.findZip)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -216,6 +303,11 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 			if !ok || b.Tag != tag {
 				return fmt.Errorf("the server isn't in the list any more")
 			}
+			if tag == ThisPCTag { // a server that was told to stop and stays: said before a game starts
+				if err := c.front.ThisPC.gone(); err != nil {
+					return err
+				}
+			}
 			t0 := time.Now()
 			if b.Tag != ThisPCTag {
 				playStep(w, "Checking "+displayName(b)+"'s "+ce.listWords(b.Tag))
@@ -227,9 +319,14 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 			t1 := time.Now()
 			playStep(w, "Setting up the game")
 			fmt.Fprintf(out, "Setting up the game copy for %s:\n", displayName(b))
-			again, err := c.newSetup(out, c.findZip, false)
+			again, err := c.newSetup(out, c.findZip)
 			if err != nil {
 				return err
+			}
+			test := c.testOf(tag)
+			if test != nil { // an editor's Test: its mod in place of the player's, or its map
+				applyTest(&cs, test)
+				again.Stop, again.SkipFailedMaps = test.stopped, test.isMap()
 			}
 			cs.Apply(again)
 			// the server on this PC may be setting its match host up just now (warm): Play waits for that
@@ -239,11 +336,21 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 			}
 			err = again.Client(c.patchFor, c.ca)
 			release()
-			ce.built(tag, again.LeftMods(c.l.ClientCopy()), installedModVersions(c.l.ClientCopy())) // MOD6: the mods' rows
-			ce.modsFailed(again.ModsFailed(c.l.ClientCopy()))                                       // MODFIX2 R4
+			if test == nil {
+				ce.built(tag, again.LeftMods(c.l.ClientCopy()), installedModVersions(c.l.ClientCopy())) // MOD6: the mods' rows
+				ce.modsFailed(again.ModsFailed(c.l.ClientCopy()))                                       // MODFIX2 R4
+			}
 			ce.played(tag)
 			fmt.Fprintf(c.o.Out, "  launcher Play's steps: the server's content %s, the copy's setup %s\n",
 				t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond))
+			if errors.Is(err, setup.ErrStopped) {
+				return errPlayCancelled
+			}
+			if err == nil && test != nil {
+				if err := c.front.ThisPC.checkTest(test, c.l.ClientCopy(), again); err != nil {
+					return err
+				}
+			}
 			if err != nil {
 				return fmt.Errorf("%s; %s", strings.ReplaceAll(lines(again.Bad()), "\n", "; "), setupAdvice(again.Bad(), c.l.Root))
 			}
@@ -261,6 +368,7 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 		g.openURL = startBrowser
 	}
 	if pc := c.front.ThisPC; pc != nil {
+		g.test = &launcherTest{data: c.l.Root, mapsDir: MapsDir(c.o.ExeDir), copy: c.l.ClientCopy(), pc: pc, endSession: c.front.EndSession}
 		// This PC's own server starts as soon as the player logs in to it or presses Play, not only when the game's
 		// login arrives: it is up, or nearly, by the time the game has started
 		g.warm = func(tag string) {
@@ -304,6 +412,14 @@ func launcherPlayGame(c launcherPlaySetup) launcherGame {
 		g.otherGame = clientRunning
 	}
 	return g
+}
+
+// testOf is an editor's Test that Play's steps set the copy up for (nil: none).
+func (c launcherPlaySetup) testOf(tag string) *serverTest {
+	if tag != ThisPCTag {
+		return nil
+	}
+	return c.front.ThisPC.testing()
 }
 
 // localDefaultName is the name This PC's player starts with: the Windows user's, as far as a login name takes it

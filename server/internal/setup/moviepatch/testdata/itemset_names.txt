@@ -1,0 +1,35 @@
+PC_TidalQueen	Amarynth 1	Amarynth 2	Amarynth 3	Amarynth 4	Amarynth 5
+PC_Dancer	Ashabel 1	Ashabel 2	Ashabel 3	Ashabel 4	Ashabel 5
+PC_Enforcer	Basko 1	Basko 2	Basko 3	Basko 4	Basko 5
+PC_Warden	Cerulean 1	Cerulean 2	Cerulean 3	Cerulean 4	Cerulean 5
+PC_Desecrator	Desecrator 1	Desecrator 2	Desecrator 3	Desecrator 4	Desecrator 5
+PC_Dreamer	Dibs 1	Dibs 2	Dibs 3	Dibs 4	Dibs 5
+PC_Golem	Faris 1	Faris 2	Faris 3	Faris 4	Faris 5
+PC_Alpha	Fenmore 1	Fenmore 2	Fenmore 3	Fenmore 4	Fenmore 5
+PC_HuTank	Flin & Sgt. Butterswor 1	Flin & Sgt. Butterswor 2	Flin & Sgt. Butterswor 3	Flin & Sgt. Butterswor 4	Flin & Sgt. Butterswor 5
+PC_Survivor	Freia 1	Freia 2	Freia 3	Freia 4	Freia 5
+PC_Raider	Kahgen 1	Kahgen 2	Kahgen 3	Kahgen 4	Kahgen 5
+PC_Shepherd	Kel 1	Kel 2	Kel 3	Kel 4	Kel 5
+PC_Savage	Kensu 1	Kensu 2	Kensu 3	Kensu 4	Kensu 5
+PC_ShadowAssassin	Kindra 1	Kindra 2	Kindra 3	Kindra 4	Kindra 5
+PC_KingOfMasks	King of Masks 1	King of Masks 2	King of Masks 3	King of Masks 4	King of Masks 5
+PC_Planeswalker	Lillin 1	Lillin 2	Lillin 3	Lillin 4	Lillin 5
+PC_Druid	Marah 1	Marah 2	Marah 3	Marah 4	Marah 5
+PC_MerchantPrincess	Mikella 1	Mikella 2	Mikella 3	Mikella 4	Mikella 5
+PC_Doll	Mina 1	Mina 2	Mina 3	Mina 4	Mina 5
+PC_Otter	Moya 1	Moya 2	Moya 3	Moya 4	Moya 5
+PC_HighHuntress	Nissa 1	Nissa 2	Nissa 3	Nissa 4	Nissa 5
+PC_Artificer	Petrus 1	Petrus 2	Petrus 3	Petrus 4	Petrus 5
+PC_Guardian	Raina 1	Raina 2	Raina 3	Raina 4	Raina 5
+PC_Sculptor	Renzo 1	Renzo 2	Renzo 3	Renzo 4	Renzo 5
+PC_Outlaw	Ronan 1	Ronan 2	Ronan 3	Ronan 4	Ronan 5
+PC_SnowQueen	Sakari 1	Sakari 2	Sakari 3	Sakari 4	Sakari 5
+PC_Penitent	Salous 1	Salous 2	Salous 3	Salous 4	Salous 5
+PC_SkyCaptain	Tess 1	Tess 2	Tess 3	Tess 4	Tess 5
+PC_Gunman	Varion 1	Varion 2	Varion 3	Varion 4	Varion 5
+PC_Creature	Vex 1	Vex 2	Vex 3	Vex 4	Vex 5
+PC_DeepOne	Viridian 1	Viridian 2	Viridian 3	Viridian 4	Viridian 5
+PC_BloodMage	Viyana 1	Viyana 2	Viyana 3	Viyana 4	Viyana 5
+PC_WarlockKnight	Voluc 1	Voluc 2	Voluc 3	Voluc 4	Voluc 5
+PC_LoreMaster	Zalgus 1	Zalgus 2	Zalgus 3	Zalgus 4	Zalgus 5
+PC_Artist	Zeri 1	Zeri 2	Zeri 3	Zeri 4	Zeri 5

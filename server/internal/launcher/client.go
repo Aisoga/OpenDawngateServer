@@ -13,10 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"dawngate/server/internal/mapedit"
 	"dawngate/server/internal/setup"
 	"dawngate/server/internal/setup/certs"
-	"dawngate/server/internal/setup/moviepatch"
 	"dawngate/server/internal/setup/skinset"
 	"dawngate/server/internal/tunnel"
 	"dawngate/server/internal/update"
@@ -136,7 +134,13 @@ const TestParkEnv = "DAWNGATE_TEST_PARK"
 // copy is set up and patched for the tunnel address (setup.Client; with tunnel = off for one server, with that
 // server's CA, trusted on first use), starts the front (the login screen's server list; or one tunnel with
 // picker = off), then starts the game and waits until it exits. It returns the exit code.
-func RunClient(args []string, o IO) int {
+func RunClient(args []string, o IO) (code int) {
+	var startNew func() int // an update the launcher installed: started once everything of this one has ended
+	defer func() {
+		if startNew != nil {
+			code = startNew()
+		}
+	}()
 	fs := flag.NewFlagSet("Start-Client", flag.ContinueOnError)
 	fs.SetOutput(o.Out)
 	serverFlag := fs.String("server", "", "the server: its address, or the tag or name of a server in the picker's list (also the first "+
@@ -176,10 +180,9 @@ func RunClient(args []string, o IO) int {
 	coverNotes := fs.Bool(LoginNotesFlag, false, "test hook: in launcher mode the login screen's cover notes its facts in the game's log (asserts on purpose; tests only)")
 	coverOff := fs.Bool(LoginCoverOffFlag, false, "test hook: in launcher mode leave the login screen's cover off (the game's own form shows and nothing logs in; a control run)")
 	loginHold := fs.Int(LoginHoldFlag, 0, "test hook: in launcher mode hold each game's first login this many seconds before passing it on (the login screen's cover stays up for a picture)")
-	var ed editorOptions
-	fs.BoolVar(&ed.on, "editor", false, "the map editor instead of the game: its page in the browser, the game started by its Test button (Map Editor.cmd)")
-	fs.StringVar(&ed.addr, "editor-addr", DefaultEditorAddr, "--editor: the address the map editor's page is served on (this PC only)")
-	fs.StringVar(&ed.pages, "editor-pages", "", "--editor: the map editor's page folder (default: the folder "+EditorFolder+" beside Start-Client.exe)")
+	trayStart := fs.Bool(TrayFlag, false, "start in the tray, without the launcher's window (the launcher's setting Start with Windows)")
+	trayTest := fs.String(TrayTestFlag, "", "test hook: no tray icon; write what it would show into this file (a test client picks and clicks through the page)")
+	editors := addEditorFlags(fs)
 	positional, err := parseInterspersed(fs, args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -201,24 +204,38 @@ func RunClient(args []string, o IO) int {
 	}
 	in := bufio.NewReader(o.In)
 	fmt.Fprintf(o.Out, "OpenDawngateServer: Start-Client, version %s\n", version.String())
-	if ed.on {
-		if *check || *setupOnly {
-			return o.fail("--editor runs the map editor: not with --check or --setup-only")
-		}
-		if err := editorPrecheck(o.ExeDir, &ed); err != nil {
-			return o.fail("%v", err)
-		}
-		fmt.Fprintf(o.Out, "  editor   the map editor (its page %s)\n", ed.pages)
+	if err := editorPrecheck(o.ExeDir, editors, func() bool {
+		return launcherKeptAway(o.ExeDir, *launcherFlag, *pickerFlag, *tunnelFlag, *nonInteractive, *check || *setupOnly)
+	}); err != nil {
+		return o.fail("%v", err)
 	}
-	var focus func() bool // a second start while the launcher runs brings its window forward
-	if !ed.on && !*check && !*setupOnly {
+	toOpen := editorToOpen(editors) // --mod-editor or --editor (nil: neither)
+	var focus func() bool           // a second start while the launcher runs brings its window forward, or opens the editor
+	var refused string              // why the running launcher didn't open it
+	if !*check && !*setupOnly {
 		pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
 		if on, err := launcherSetting(*launcherFlag, pre, *nonInteractive); err == nil && on {
-			focus = func() bool { return focusRunningLauncher(*launcherAddr) }
+			id := ""
+			if toOpen != nil {
+				id = toOpen.k.id
+			}
+			focus = func() (ok bool) { ok, refused = focusRunningLauncher(*launcherAddr, id); return ok }
 		}
 	}
 	focused := func() int {
-		fmt.Fprintln(o.Out, "The launcher runs already: its window is brought forward.")
+		switch {
+		case refused != "":
+			fmt.Fprintf(o.Out, "The launcher runs already: its window is brought forward. The %s didn't open: %s\n",
+				strings.ToLower(toOpen.k.title), refused)
+		case toOpen != nil:
+			fmt.Fprintf(o.Out, "The launcher runs already: it opens %s, or brings the open one forward.\n", toOpen.k.name())
+		default:
+			fmt.Fprintln(o.Out, "The launcher runs already: its window is brought forward.")
+		}
+		return 0
+	}
+	if *trayStart && *lane == "" && (startClientRunning() || clientRunning()) { // the start with Windows: nobody asked for a window
+		fmt.Fprintln(o.Out, "The launcher runs already.")
 		return 0
 	}
 	// another project's launcher may have the page's port: asked only when a Start-Client runs (a test lane's has no lock)
@@ -230,7 +247,7 @@ func RunClient(args []string, o IO) int {
 		refuse := func(text string) int {
 			pre, _ := ReadConfig(filepath.Join(o.ExeDir, ClientConfigName))
 			srv, _ := ReadConfig(filepath.Join(o.ExeDir, ServerConfigName))
-			if !launcherPageWanted(*launcherFlag, pre, srv, *nonInteractive, ed.on || *setupOnly, *pickerFlag, *tunnelFlag) {
+			if !launcherPageWanted(*launcherFlag, pre, srv, *nonInteractive, *setupOnly, *pickerFlag, *tunnelFlag) {
 				return o.fail("%s", text)
 			}
 			// the launcher's start: its window says so (no console shows there)
@@ -254,8 +271,8 @@ func RunClient(args []string, o IO) int {
 				return focused()
 			}
 			if err != nil {
-				return refuse("Start-Client is already running (only one can run at a time): close it or its map editor, " +
-					"then start Start-Client.exe again.")
+				return refuse("Start-Client is already running (only one can run at a time): close it, then start " +
+					"Start-Client.exe again.")
 			}
 			defer release()
 		}
@@ -286,7 +303,7 @@ func RunClient(args []string, o IO) int {
 	}
 	updOpts := updateOptions{args: args, check: *check, setupOnly: *setupOnly, nonInteractive: *nonInteractive, lane: *lane,
 		setting: ccfg["update_check"], root: l.Root}
-	updOpts.page = launcherPageWanted(*launcherFlag, ccfg, scfg, *nonInteractive, ed.on || *check || *setupOnly, *pickerFlag, *tunnelFlag)
+	updOpts.page = launcherPageWanted(*launcherFlag, ccfg, scfg, *nonInteractive, *check || *setupOnly, *pickerFlag, *tunnelFlag)
 	if !updOpts.page {
 		showOwnConsole(true) // no launcher's window: the console is the program's face (hidden at a double-click until here)
 	}
@@ -347,8 +364,6 @@ func RunClient(args []string, o IO) int {
 	if launcherOn {
 		// the launcher needs the front (picker mode): picker = off and tunnel = off keep their flows
 		switch {
-		case ed.on:
-			launcherOn = false
 		case (*check || *setupOnly) && pickerSet != PickerOff && mode != TunnelOff:
 			// no page, but the copy is the launcher's: its login movie, not the server picker's
 			launcherOn, launcherCopy, pickerSet = false, true, PickerOn
@@ -364,6 +379,9 @@ func RunClient(args []string, o IO) int {
 			pickerSet = PickerOn
 		}
 	}
+	if toOpen != nil && !launcherOn {
+		return o.fail("%v", errNoLauncher(toOpen.k))
+	}
 	var early *firstPhase // the launcher's page before main: the update offer, the first start (launcherfirst.go)
 	firstZip := ""
 	if launcherOn {
@@ -374,7 +392,7 @@ func RunClient(args []string, o IO) int {
 		gs.noDownloadsDir = *lane != ""
 		fr := launcherFirstStart(firstConfig{o: o, clientIni: clientIni, root: l.Root, zipConf: firstNonEmpty(*zipFlag, ccfg["zip"], scfg["zip"]),
 			sources: gs, test: *lane != "" || *park, updateOn: updOn, update: updOpts, addr: *launcherAddr, urlFile: *launcherURLFile,
-			window: !*nonInteractive, profile: filepath.Join(l.Root, "launcher", "edge"), quit: interrupt})
+			window: !*nonInteractive, hidden: *trayStart, profile: filepath.Join(l.Root, "launcher", "edge"), quit: interrupt})
 		stopInterrupt(interrupt)
 		if fr.done {
 			return fr.code
@@ -407,9 +425,9 @@ func RunClient(args []string, o IO) int {
 	if launcherOn && !picker {
 		launcherOn = false
 		fmt.Fprintln(o.Out, "  launcher off (no server picker for this server; the game starts at once)")
-	}
-	if ed.on && !picker {
-		return o.fail("%v", errNoPicker)
+		if toOpen != nil {
+			return o.fail("%v", errNoLauncher(toOpen.k))
+		}
 	}
 	if _, err := setup.ClientOptions(server); err != nil && !picker {
 		return o.fail("The server address %q: %v", server, err)
@@ -460,12 +478,6 @@ func RunClient(args []string, o IO) int {
 			pc = newThisPC(o, l, patchFor, filepath.Join(o.ExeDir, "host"), ini, bookmarks, *check, localTrust)
 			pc.economy = pcEconomy
 			pc.skinDownloadsOff = !skinsOn
-			if ed.on {
-				if held, ok := pc.folderServer(); ok {
-					return o.fail("%v", errFolderServer(held))
-				}
-				pc.skipFailedMaps = true
-			}
 			if preselect, err = pickerBookmarks(o, l, choice, *gwPinFlag, *check, pc); err != nil {
 				return o.fail("%v", err)
 			}
@@ -567,18 +579,18 @@ func RunClient(args []string, o IO) int {
 		}
 	}
 	webDomain := ownServerDomain(scfg, o.ExeDir, l.Root, server)
-	// newSetup is the player copy's setup, made anew for each pass (the first, the second after the start's fetch, the
-	// map editor's Test): the custom skins are the last server's that offers skins and the player's own
+	// newSetup is the player copy's setup, made anew for each pass (the first, the second after the start's fetch, each
+	// Play): the custom skins are the last server's that offers skins and the player's own
 	// (skinset.ForPlayer; with skin downloads off only the player's own), read from the skins folder each time
 	// The launcher's copy (the launcher's start, and --check or --setup-only for it) keeps the maps and skins it holds:
 	// what the last Play installed for its server (setup.Setup.KeepContent, KeptSkinSetup). Play then installs the
 	// selected server's set (PlayerContentSetup), so the start and Play don't undo each other's work. Without the
 	// launcher the copy gets every package of the maps folder and the player's skin set, as before.
 	keepContent := launcherOn || launcherCopy
-	newSetup := func(out io.Writer, findZip func() (string, error), skipFailedMaps bool) (*setup.Setup, error) {
+	newSetup := func(out io.Writer, findZip func() (string, error)) (*setup.Setup, error) {
 		s := &setup.Setup{Layout: l, Out: out, FindZip: findZip, Manifest: manifest, WebDomain: webDomain,
 			DataSuffix: firstNonEmpty(*lane, OwnDataSuffix), CarrySettings: *lane == "", Picker: picker && !launcherOn && !launcherCopy, LoginAuto: picker && (launcherOn || launcherCopy), Maps: MapsDir(o.ExeDir),
-			SkipFailedMaps: skipFailedMaps, KeepContent: keepContent}
+			KeepContent: keepContent}
 		var dir string
 		var sel *skinset.Selection
 		var err error
@@ -609,18 +621,13 @@ func RunClient(args []string, o IO) int {
 			zipUsed = p
 		}
 		return p, err
-	}, ed.on)
+	})
 	if err != nil {
 		return o.fail("%v", err)
 	}
 	s.Live, s.Check = o.Live, *check
 	if early != nil { // the window closed or Quit pressed meanwhile: the setup stops after the step it is at
 		s.Stop = early.gone
-	}
-	if ed.on { // the editor saves its maps there (and This PC's server gets --maps only for a folder that exists)
-		if err := os.MkdirAll(s.Maps, 0o755); err != nil {
-			return o.fail("The maps folder %s: %v", s.Maps, err)
-		}
 	}
 	var release func()
 	if !*check {
@@ -676,7 +683,7 @@ func RunClient(args []string, o IO) int {
 		if sd, sdWhy, err = skinDownloadSetting(*skinDownloadFlag, ccfg, o.ExeDir, o.Out); err != nil {
 			return o.fail("%v", err)
 		}
-		if !ed.on && !launcherOn && (md != nil || sd != nil || mo != nil) { // the launcher fetches at Play, for the selected server
+		if !launcherOn && (md != nil || sd != nil || mo != nil) { // the launcher fetches at Play, for the selected server
 			// the start's fetch: the last server's skins and maps before the game starts, so a returning player needs
 			// no extra restart (prefetch.go); its lines go into the front's log too
 			if _, ok := prefetchServer(bookmarks, preselect); ok {
@@ -685,7 +692,7 @@ func RunClient(args []string, o IO) int {
 			if prefetch(prefetchConfig{Layout: l, Bookmarks: bookmarks, Preselect: preselect, TunnelIP: net.ParseIP(patchFor),
 				Maps: folderDialogMaps(o.ExeDir), Map: md, Skin: sd, Mod: mo, Out: o.Out, Log: flog.log}) {
 				fmt.Fprintln(o.Out, "\nInstalling them into the game copy:")
-				again, err := newSetup(o.Out, s.FindZip, false)
+				again, err := newSetup(o.Out, s.FindZip)
 				if err != nil {
 					return o.fail("%v", err)
 				}
@@ -717,7 +724,7 @@ func RunClient(args []string, o IO) int {
 	var joinFront *Front         // the front that takes a friend's Join from Discord
 	presenceLog := func(format string, a ...any) { fmt.Fprintf(o.Out, "  "+format+"\n", a...) }
 	if picker {
-		if dc.on {
+		if dc.on || launcherOn { // the launcher's notifications need it too
 			tracker = newPresenceTracker(nil)
 		}
 		fmt.Fprintf(o.Out, "  maps     %s\n", mdWhy)
@@ -744,43 +751,6 @@ func RunClient(args []string, o IO) int {
 	gameMutex := OwnGameMutex
 	if *lane != "" {
 		gameMutex = ""
-	}
-	if ed.on {
-		exe, err := os.Executable()
-		if err != nil {
-			return o.fail("The map editor needs this program's path (it runs it as mapc): %v", err)
-		}
-		game := &editorGame{out: o.Out, park: *park, foreground: ForegroundWindow, pc: pc, list: joinFront,
-			start: func() (gameProcess, error) {
-				g, err := StartGame(l.ClientCopy(), StartOptions{Args: gameArgs, Mutex: gameMutex, NoActivate: *park})
-				if err != nil {
-					return nil, err
-				}
-				return g, nil
-			},
-			setup: func(out io.Writer) (*setup.Setup, error) {
-				again, err := newSetup(out, pc.findZip, true)
-				if err != nil {
-					return nil, err
-				}
-				release, err := setup.Lock(l.Root)
-				if err != nil {
-					return nil, err
-				}
-				defer release()
-				return again, again.Client(patchFor, ca)
-			},
-			dialogMaps: func() []moviepatch.Map { return folderDialogMaps(o.ExeDir) }}
-		if *lane == "" {
-			game.otherGame = clientRunning
-		}
-		c := mapedit.ReleaseConfig(exe, s.Maps, l, ed.pages)
-		c.Game = game
-		fmt.Fprintln(o.Out, "  discord  not used by the map editor")
-		interrupt := make(chan os.Signal, 1)
-		notifyInterrupt(interrupt)
-		defer stopInterrupt(interrupt)
-		return runEditor(o, ed, c, game, !*nonInteractive && *lane == "" && !*park, interrupt)
 	}
 	fmt.Fprintf(o.Out, "  discord  %s\n", dc.why)
 	var onJoin func(string)
@@ -811,9 +781,19 @@ func RunClient(args []string, o IO) int {
 		interrupt := make(chan os.Signal, 1)
 		notifyInterrupt(interrupt)
 		defer stopInterrupt(interrupt)
+		var updates func() *readyUpdate
+		if on, _ := updateCheckSetting(ccfg["update_check"]); on {
+			updOpts.root = l.Root // the folder chosen at the first start
+			updates = launcherUpdateFinder(o, updOpts)
+		}
 		return runLauncher(o, launcherRun{addr: *launcherAddr, urlFile: *launcherURLFile, window: !*nonInteractive, early: early,
 			profile: filepath.Join(l.Root, "launcher", "edge"), front: joinFront, selected: launcherSelected(bookmarks, preselect),
-			art: newLauncherArt(filepath.Join(l.Root, "launcher", "art"), l.ClientCopy(), SkinsDir(o.ExeDir)).withMods(ModsDir(o.ExeDir)),
+			art:      newLauncherArt(filepath.Join(l.Root, "launcher", "art"), l.ClientCopy(), SkinsDir(o.ExeDir)).withMods(ModsDir(o.ExeDir)),
+			music:    newLauncherMusic(filepath.Join(l.Root, "launcher", launcherMusicFile)),
+			settings: launcherSettingsFor(o, l, *lane != ""), hidden: *trayStart, trayTest: *trayTest, tracker: tracker,
+			rest:       func() { restInTray(joinFront, pc) },
+			findUpdate: updates, then: func(start func() int) { startNew = start },
+			exeDir: o.ExeDir, data: l.Root, editors: editors,
 			game: launcherPlayGame(launcherPlaySetup{o: o, l: l, newSetup: newSetup, findZip: pc.findZip, patchFor: patchFor, ca: ca,
 				bookmarks: bookmarks, md: md, sd: sd, mo: mo, log: flog.log, front: joinFront, park: *park, gameMutex: gameMutex,
 				presence: presence, checkOther: *lane == "", browser: !*nonInteractive, coverOff: *coverOff, coverNotes: *coverNotes}),
@@ -1013,7 +993,7 @@ func play(o IO, l setup.Layout, park bool, mutex string, presence func(pid int) 
 	}
 }
 
-// gameProcess is a started game as play and the map editor's Test use it (*Game; the tests' fakes).
+// gameProcess is a started game (*Game; the tests' fakes).
 type gameProcess interface {
 	ID() int
 	Wait() (uint32, error)

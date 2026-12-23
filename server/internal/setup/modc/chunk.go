@@ -13,7 +13,9 @@ import (
 //     `local self = <global>`, and the names of other scripts that have variants);
 //   - SetNumberTable: one top-level number table `<global>.<field> = {n1, ..., nk}` replaced by another count of
 //     numbers (the constructor's LOADKs, NEWTABLE's array size, SETLIST's count, MaxStackSize; the relative jumps
-//     across the splice shift).
+//     across the splice shift);
+//   - SetNumber: one top-level single number `<global>.<field> = <number>` replaced by another (a new constant for its
+//     SETTABLE: a constant that another instruction uses too keeps its value there).
 //
 // luac.Dump writes the result; a chunk that isn't edited comes back byte for byte (TestDumpRoundTripGame).
 
@@ -172,4 +174,135 @@ func SetNumberTable(main *luac.Function, global, field string, values []float64)
 		main.MaxStackSize = byte(need)
 	}
 	return old, nil
+}
+
+// SingleNumber is one top-level `<global>.<field> = <number>` of a main function: GETGLOBAL rX "<global>",
+// SETTABLE rX "<field>" <number constant>.
+type SingleNumber struct {
+	Global, Field string
+	Set           int // the pc of SETTABLE
+	Value         float64
+}
+
+// SingleNumbers lists main's top-level single numbers in code order, each field once: its last assignment, which is
+// the one the game sees (main runs from top to bottom before anything reads the table). A field whose last assignment
+// is no number constant is no single number. A main function that branches has none, nor has one that gives a table two
+// names: which table an assignment changes couldn't be told.
+func SingleNumbers(main *luac.Function) []SingleNumber {
+	last := map[[2]string]int{} // the field → its index in out, -1: no number
+	var out []SingleNumber
+	regs := map[int]string{} // the register → the global it holds
+	keys := map[int]string{} // the register → the string constant it holds
+	forget := func(k [2]string) {
+		if at, ok := last[k]; ok && at >= 0 {
+			out[at].Set = -1 // assigned again further down
+		}
+		last[k] = -1
+	}
+	for pc := 0; pc < len(main.Code); pc++ {
+		i := main.Code[pc]
+		a := luac.A(i)
+		switch luac.Op(i) {
+		case luac.OpGetGlobal:
+			delete(keys, a)
+			regs[a], _ = main.Constants[luac.Bx(i)].(string)
+		case luac.OpMove:
+			from := luac.B(i)
+			regs[a], keys[a] = regs[from], keys[from]
+		case luac.OpLoadK:
+			delete(regs, a)
+			keys[a], _ = main.Constants[luac.Bx(i)].(string)
+		case luac.OpSetTable:
+			b, c := luac.B(i), luac.C(i)
+			field := keys[b]
+			if b >= luac.BitRK {
+				field, _ = main.Constants[b-luac.BitRK].(string)
+			}
+			if regs[a] == "" || field == "" {
+				continue
+			}
+			k := [2]string{regs[a], field}
+			forget(k)
+			if b < luac.BitRK || c < luac.BitRK {
+				continue
+			}
+			if v, ok := main.Constants[c-luac.BitRK].(float64); ok {
+				last[k] = len(out)
+				out = append(out, SingleNumber{Global: regs[a], Field: field, Set: pc, Value: v})
+			}
+		case luac.OpSetGlobal:
+			g, _ := main.Constants[luac.Bx(i)].(string)
+			if regs[a] == g {
+				continue
+			}
+			if regs[a] != "" {
+				return nil
+			}
+			for k := range last { // another table from here on
+				if k[0] == g {
+					forget(k)
+				}
+			}
+			for r, name := range regs {
+				if name == g {
+					delete(regs, r)
+				}
+			}
+			regs[a] = g
+		case luac.OpClosure:
+			delete(regs, a)
+			delete(keys, a)
+			pc += int(main.Protos[luac.Bx(i)].NumUpvalues) // each upvalue's MOVE or GETUPVAL isn't run
+		case luac.OpSetUpval, luac.OpSetList, luac.OpReturn:
+			// no register written
+		case luac.OpJmp, luac.OpForLoop, luac.OpForPrep, luac.OpTForLoop, luac.OpEq, luac.OpLt, luac.OpLe, luac.OpTest,
+			luac.OpTestSet:
+			return nil
+		case luac.OpCall, luac.OpLoadNil, luac.OpVararg, luac.OpSelf:
+			// these write more than register a: a statement's temporaries all lie at a and above
+			for r := range regs {
+				if r >= a {
+					delete(regs, r)
+				}
+			}
+			for r := range keys {
+				if r >= a {
+					delete(keys, r)
+				}
+			}
+		default:
+			delete(regs, a)
+			delete(keys, a)
+		}
+	}
+	n := 0
+	for _, x := range out {
+		if x.Set >= 0 {
+			out[n] = x
+			n++
+		}
+	}
+	return out[:n]
+}
+
+// SetNumber replaces the number of the top-level `<global>.<field> = <number>` in main (its last assignment, as
+// SingleNumbers gives it) by value, stored as float32; it returns the old number. The instruction gets a constant of
+// its own (or an equal one main already holds), so every other instruction keeps the number it has.
+func SetNumber(main *luac.Function, global, field string, value float64) (float64, error) {
+	for _, x := range SingleNumbers(main) {
+		if x.Global != global || x.Field != field {
+			continue
+		}
+		if math.IsNaN(value) || math.IsInf(float64(float32(value)), 0) {
+			return 0, fmt.Errorf("modc: %s.%s: %v is no number a chunk holds", global, field, value)
+		}
+		k := constIndex(main, float64(float32(value)))
+		if k >= luac.BitRK {
+			return 0, fmt.Errorf("modc: %s.%s: constant %d, an instruction names %d at most", global, field, k, luac.BitRK-1)
+		}
+		i := main.Code[x.Set]
+		main.Code[x.Set] = luac.ABC(luac.OpSetTable, luac.A(i), luac.B(i), luac.BitRK+k)
+		return x.Value, nil
+	}
+	return 0, fmt.Errorf("modc: no %s.%s = <number> in the main function", global, field)
 }

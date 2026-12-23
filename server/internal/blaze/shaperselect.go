@@ -182,8 +182,9 @@ func ShaperContent(c *content.Content, t *economy.Table, o Owner, freeRotation [
 		}
 		e.SavedSkins[sh.Asset] = sk.Asset
 	}
-	// D3-perks: the account's perk pages with their stats (C8 09, C8 0A, C0 02)
-	for _, p := range a.PerkPages {
+	// D3-perks: the account's shared perk pages with their stats (C8 09, C8 0A, C0 02); the shapers' own come from
+	// addShaperPages (M45)
+	for _, p := range store.SharedPages(a.PerkPages) {
 		e.PerkPages = append(e.PerkPages, PageStats(c, p))
 	}
 }
@@ -303,6 +304,7 @@ func (s *Server) shaperSelectSpec(hg *hostedGame, spec *gmshost.CreateGame, play
 		}
 		if a, ok := s.Store.Account(players[i].userID); ok {
 			ShaperContent(s.Content, s.econ(), s.ownerOf(a, rule.lackingFor(id)), s.ShaperSelect.FreeRotation, &spec.Roster[i])
+			s.addShaperPages(a, &spec.Roster[i])
 		}
 	}
 	hg.setSkinsInUse(s.customSkinsIn(spec.Roster))

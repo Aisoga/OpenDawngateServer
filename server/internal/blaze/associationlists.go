@@ -580,6 +580,9 @@ func (s *Server) addMembers(r *Request, typ int64, refs []memberRef) listChange 
 			c.removed = append(c.removed, old)
 		}
 	})
+	if typ == ListTypeBlock {
+		s.callBlocksChanged(me.ID)
+	}
 	return c
 }
 
@@ -664,6 +667,9 @@ func (s *Server) removeMembers(r *Request, typ int64, refs []memberRef) listChan
 			})
 			if !found {
 				c.skip(ref, ErrALMemberNotFound, "not in the list")
+			}
+			if typ == ListTypeBlock {
+				s.callBlocksChanged(me.ID)
 			}
 			continue
 		}

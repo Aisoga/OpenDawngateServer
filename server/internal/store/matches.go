@@ -43,6 +43,42 @@ type Match struct {
 	// for none. rating's Judge rates no such match in the Standard, Draft or Custom rating (rating.ReasonMod); since
 	// MODRATE the mod's id is its board ("mod:<id>", ModBoard) a rated one changes.
 	Mod string
+	// NewPlayers is who was new at the match's start, who agreed to the new-player rule and who didn't (M47,
+	// schema 19) as JSON (NewPlayers), "" for none. InsertMatch writes it; read by Match only, so no list, page or
+	// public JSON carries it.
+	NewPlayers string
+}
+
+// NewPlayers is Match.NewPlayers read (ParseNewPlayers): persona ids (the seats' PersonaID) of the match's team
+// players at its start.
+type NewPlayers struct {
+	New    []int64 `json:"new,omitempty"`    // new, their sprout visible
+	Hidden []int64 `json:"hidden,omitempty"` // new, their sprout hidden by themselves
+	Agreed []int64 `json:"agreed,omitempty"` // agreed to the new-player rule in the lobby
+	// Unanswered were asked in the lobby and hadn't agreed when the start came: their UI channel was down then, and a
+	// lost channel holds up no start.
+	Unanswered []int64 `json:"unanswered,omitempty"`
+	// Unasked never were asked: their client has no prompt, or they came in too late for the question.
+	Unasked []int64 `json:"unasked,omitempty"`
+}
+
+// Record is the column's text: "" for nobody, else the JSON.
+func (r NewPlayers) Record() string {
+	if len(r.New)+len(r.Hidden)+len(r.Agreed)+len(r.Unanswered)+len(r.Unasked) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(r) // lists of integers always marshal
+	return string(b)
+}
+
+// ParseNewPlayers reads Match.NewPlayers ("" = none).
+func ParseNewPlayers(s string) (NewPlayers, error) {
+	var r NewPlayers
+	if s == "" {
+		return r, nil
+	}
+	err := json.Unmarshal([]byte(s), &r)
+	return r, err
 }
 
 // ModRecord is Match.Mod read (ParseModRecord): the mod's id, its title and the version (the host copy's build, ""
@@ -214,6 +250,67 @@ func (s *Store) FinishedGames(userID int64) (int, error) {
 	return n, err
 }
 
+// FullMatchRule decides which match counts as full for the new players (M47): ten humans, five on each team, and no
+// bot, of any kind (custom, queued, modded). It is the one place that decides it: for the count of an account's full
+// matches (FullMatches), so for who is new and recorded as new, and for the new-player bonus.
+type FullMatchRule struct {
+	// TestHumans (dgserver --test-full-match, a test aid; 0 = off): a match with at least this many humans is full
+	// too, whatever its teams and bots.
+	TestHumans int
+}
+
+// Full reports whether a match with these seats is full.
+func (r FullMatchRule) Full(seats []MatchSeat) bool {
+	var humans [3]int
+	bots := 0
+	for _, st := range seats {
+		switch {
+		case st.Bot:
+			bots++
+		case st.Team == 1 || st.Team == 2:
+			humans[st.Team]++
+		}
+	}
+	return r.full(humans[1], humans[2], bots)
+}
+
+func (r FullMatchRule) full(team1, team2, bots int) bool {
+	if r.TestHumans > 0 && team1+team2 >= r.TestHumans {
+		return true
+	}
+	return team1 == 5 && team2 == 5 && bots == 0
+}
+
+// FullMatches counts the account's full matches (rule) in the match history that it played to the end (its seat not
+// left), newest first and at most limit: the caller only asks whether there are that many.
+func (s *Store) FullMatches(userID int64, limit int, rule FullMatchRule) (int, error) {
+	if limit <= 0 {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	err := each(s.db, func(r *sql.Rows) error {
+		var team1, team2, bots int
+		if err := r.Scan(&team1, &team2, &bots); err != nil {
+			return err
+		}
+		if rule.full(team1, team2, bots) {
+			n++
+		}
+		if n == limit {
+			return errPageFull
+		}
+		return nil
+	}, `SELECT SUM(bot = 0 AND team = 1), SUM(bot = 0 AND team = 2), SUM(bot <> 0) FROM match_seats WHERE match_id IN
+		(SELECT match_id FROM match_seats WHERE persona_id IN (SELECT persona_id FROM personas WHERE user_id = ?)
+		AND left_match = 0) GROUP BY match_id ORDER BY match_id DESC`, userID)
+	if err != nil && !errors.Is(err, errPageFull) {
+		return 0, err
+	}
+	return n, nil
+}
+
 // MaxMatchPage is the most matches one page returns (MatchesOf, RecentMatches).
 const MaxMatchPage = 100
 
@@ -234,9 +331,9 @@ func (s *Store) InsertMatch(m Match) (int64, error) {
 	}
 	defer tx.Rollback()
 	res, err := tx.Exec(`INSERT INTO matches (game_id, kind, mode, level, winner, reason, started, ended, duration_ms, timeline, rules,
-		unrated, map_rules, mod) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.GameID, m.Kind, m.Mode, m.Level, m.Winner,
+		unrated, map_rules, mod, new_players) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.GameID, m.Kind, m.Mode, m.Level, m.Winner,
 		m.Reason, m.Started.UTC().Format(timeFormat), m.Ended.UTC().Format(timeFormat), m.DurationMs, string(m.Timeline),
-		m.Rules, m.Unrated, m.MapRules, m.Mod)
+		m.Rules, m.Unrated, m.MapRules, m.Mod, m.NewPlayers)
 	if err != nil {
 		return 0, err
 	}
@@ -380,7 +477,8 @@ func (s *Store) Match(id int64) (Match, bool, error) {
 	defer s.mu.Unlock()
 	var m Match
 	var timeline string
-	err := scanMatch(s.db.QueryRow(`SELECT `+matchColumns+`, timeline FROM matches WHERE id = ?`, id), &m, &timeline)
+	err := scanMatch(s.db.QueryRow(`SELECT `+matchColumns+`, timeline, new_players FROM matches WHERE id = ?`, id), &m,
+		&timeline, &m.NewPlayers)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Match{}, false, nil
 	}

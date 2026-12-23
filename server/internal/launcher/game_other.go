@@ -51,3 +51,7 @@ func (g *Game) Close()                                    {}
 func (g *Game) Kill() error                               { return errors.ErrUnsupported }
 func (g *Game) Release()                                  {}
 func (g *Game) Park(<-chan struct{}, uintptr, ParkEvents) {}
+
+func focusGame(int) bool { return false }
+
+func gameInFront(int) bool { return false }

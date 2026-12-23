@@ -185,7 +185,7 @@ type Front struct {
 
 	// Maps are the create dialog's entries of the maps folder beside the programs (folderDialogMaps): the dialog's list
 	// per server (writeMapList) offers them too when the copy has their archives. Set before Start; SetMaps later
-	// (the map editor's Test, after it set the copy up again).
+	// (Play, after it set the copy up).
 	Maps []moviepatch.Map
 	// MapDownload is map delivery (front_mapdist.go; nil: off): at a login, the server's maps the copy lacks.
 	MapDownload *MapDownload
@@ -369,7 +369,7 @@ func (f *Front) Start() error {
 	}
 	f.wg.Add(1)
 	go f.refreshLoop()
-	if f.DiscordJoin && f.Presence != nil {
+	if f.Presence != nil { // the player's join code for Discord (DiscordJoin), a friend's Join, a call for players
 		f.join.wake = make(chan struct{}, 1)
 		f.Presence.mu.Lock()
 		f.Presence.changed = f.wakeJoin

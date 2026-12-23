@@ -101,11 +101,20 @@ func (s *Setup) stepPVPLobby(step, copy, host string) bool {
 }
 
 // stepItemShop installs the item shop's inline refund, game\Data\zz_ItemShop.snap: the copy's own shop movie (from
-// HUD.snap, which must be the build's) with the refund's class added (moviepatch.ItemShop). Every player copy gets it:
+// HUD.snap, which must be the build's) with the refund's class and the class of the player's item sets added
+// (moviepatch.ItemShop). Every player copy gets it:
 // a purchase made during the current visit to the base wears a badge in the shop, and selecting it turns the shop's
 // Sell into Refund for the full price (the server undoes the purchase; its texts are localepatch.HUDLines).
 func (s *Setup) stepItemShop(step, copy string) bool {
 	return s.stepMovie(step, copy, moviepatch.ItemShop, "the shop's inline refund", "an older refund class")
+}
+
+// stepLoadouts installs the Loadouts screen's shaper dropdown, game\Data\zz_Loadouts.snap: the copy's own Loadouts movie
+// (from Battlegrounds.snap, which must be the build's) with the dropdown's class added (moviepatch.Loadouts). Every
+// player copy gets it: on a server with loadouts per shaper the screen's page tabs show the picked shaper's, or the
+// shared ones; on another the class leaves the screen alone.
+func (s *Setup) stepLoadouts(step, copy string) bool {
+	return s.stepMovie(step, copy, moviepatch.Loadouts, "the Loadouts screen's shaper dropdown", "an older shaper dropdown class")
 }
 
 // stepPauseLine installs the HUD's paused line, game\Data\zz_PauseLine.snap: the copy's own HUD alert movie (from

@@ -52,6 +52,7 @@ func TestStartClientRemote(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.3's server ports")
 	}
+	lockAddresses(t)
 	orig := remoteServer
 	remoteServer = func(a string) bool { return a == remoteAddress }
 	defer func() { remoteServer = orig }()
@@ -104,6 +105,7 @@ func TestStartClientRemoteChangedCA(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.3's server ports")
 	}
+	lockAddresses(t)
 	orig := remoteServer
 	remoteServer = func(a string) bool { return a == remoteAddress }
 	defer func() { remoteServer = orig }()

@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -25,9 +27,10 @@ var (
 	rulesDir = filepath.Join("..", "..", "..", "testdata", "modrules")
 	goodMods = []string{"tm_maps", "tm_ranks", "tm_rules"}
 	// the good fixtures in a folder of their own (as bad/'s), which the tests that offer testdata/mods don't see: the
-	// mods that need interface 2
-	interface2Mods = []string{"interface2/tm_economy", "permanent/tm_permanent"}
-	vectorMods     = append(append([]string(nil), goodMods...), interface2Mods...)
+	// mods that need interface 2 or 3
+	interface2Mods = []string{"interface2/tm_economy", "permanent/tm_permanent", "interface3/tm_xpkinds",
+		"interface4/tm_numbers"}
+	vectorMods = append(append([]string(nil), goodMods...), interface2Mods...)
 )
 
 func checkGood(t *testing.T, name string) *Mod {
@@ -477,6 +480,117 @@ func TestDescribeLong(t *testing.T) {
 	}
 	if fmt.Sprint(DescribeMod(m)) != fmt.Sprint(lines) {
 		t.Error("not deterministic")
+	}
+}
+
+// TestDescribeManyEdits: edits that need more than EditLinesMax lines one by one become one line, the stats in plain
+// words in the order of their first edit, each with the count of its shapers (M42, MODED5); a stat edited for all of them
+// says every shaper; a few edits keep their own text.
+func TestDescribeManyEdits(t *testing.T) {
+	shaper := func(n string) *Selector { return &Selector{Names: []string{n}} }
+	var edits []Edit
+	for _, n := range []string{"tidalqueen", "dancer", "enforcer", "warden", "desecrator", "dreamer"} {
+		edits = append(edits,
+			Edit{Shapers: shaper(n), Member: "basePhysicalDamageReduction", Set: fp(21.2)},
+			Edit{Shapers: shaper(n), Member: "physicalDamageReductionPerLevel", Set: fp(2.7736842105263158)},
+			Edit{Shapers: shaper(n), Member: "baseHealthRegen", Set: fp(5.9)},
+			Edit{Shapers: shaper(n), Member: "baseMagicalDamageReduction", Set: fp(35)},
+			Edit{Shapers: shaper(n), Member: "deathTimeBeforeFadeOut", Set: fp(1)})
+	}
+	got := DescribeMod(&Mod{Shapers: &Shapers{Edits: edits}})
+	want := []string{"Shapers: armor, health regen, magic resistance and the time a body stays after death changed for 6 " +
+		"shapers.", "Played on every map."}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("many edits:\n%q\nwant\n%q", got, want)
+	}
+	got = DescribeMod(&Mod{Shapers: &Shapers{Edits: append(edits, Edit{Member: "basePower", Set: fp(10)})}})
+	if !strings.HasSuffix(got[0], " changed for 6 shapers, power for every shaper.") || len(got) != 2 {
+		t.Errorf("with an edit for every shaper: %q", got)
+	}
+	got = DescribeMod(&Mod{Shapers: &Shapers{Edits: edits[:2]}})
+	if got[0] != "Shapers: Armor 21.2 at level 1 for Amarynth; Armor 2.7737 per level for Amarynth." {
+		t.Errorf("two edits: %q", got)
+	}
+}
+
+// TestDescribeGroups: stats stand together only when their shapers are the same ones, not as many.
+func TestDescribeGroups(t *testing.T) {
+	var edits []Edit
+	ids := slices.Sorted(maps.Keys(shaperNames))
+	set := func(member string, names []string) {
+		for _, n := range names {
+			edits = append(edits, Edit{Shapers: &Selector{Names: []string{n}}, Member: member, Set: fp(7)})
+		}
+	}
+	set("basePower", ids[:7])
+	set("basePhysicalDamageReduction", ids[7:14])
+	set("baseHealthRegen", ids[:7])
+	got := DescribeMod(&Mod{Shapers: &Shapers{Edits: edits}})
+	if want := "Shapers: power and health regen changed for 7 shapers, armor for 7 shapers."; got[0] != want {
+		t.Errorf("%q, want %q", got[0], want)
+	}
+}
+
+// TestPercent: as exact as a factor of four decimals, without "-0", and a change never reads as 0.
+func TestPercent(t *testing.T) {
+	for f, want := range map[float64]string{1.0004: "+0.04%", 0.9996: "-0.04%", 1.0525: "+5.25%", 1.05: "+5%", 0.3: "-70%",
+		2: "+100%", 1.1: "+10%", 0.9: "-10%", 1: "+0%", 1.00004: "+0.004%", 0.99998: "-0.002%", 1.000001: "+0.0001%",
+		0.88888: "-11.11%", 0: "-100%", 12.345: "+1134.5%"} {
+		if got := percent(f); got != want {
+			t.Errorf("%v: %s, want %s", f, got, want)
+		}
+	}
+	got := DescribeMod(&Mod{Shapers: &Shapers{Health: &Health{Level1: fp(1.0525)}, Edits: []Edit{{Member: "basePower", Scale: fp(0.9996)}}}})
+	if !strings.HasPrefix(got[0], "Max health +5.25% at level 1,") || got[1] != "Shapers: Power -0.04% at level 1 for every shaper." {
+		t.Errorf("%q", got)
+	}
+}
+
+// TestDescribeEdits (MODED5 R8): an edit in the game's words: the shaper's name, the stat's, its value as the game shows it.
+func TestDescribeEdits(t *testing.T) {
+	names := func(n ...string) *Selector { return &Selector{Names: n} }
+	allBut := func(out ...string) *Selector {
+		var in []string
+		for id := range shaperNames {
+			if !slices.Contains(out, id) {
+				in = append(in, id)
+			}
+		}
+		slices.Sort(in)
+		return &Selector{Names: in}
+	}
+	for _, c := range []struct {
+		edits []Edit
+		want  string
+	}{
+		{[]Edit{{Member: "baseMovementSpeed", Scale: fp(1.05)}, {Shapers: names("alpha", "otter"), Member: "basePower", Set: fp(5)}},
+			"Movement speed +5% for every shaper; Power 5 at level 1 for Fenmore and Moya."},
+		{[]Edit{{Shapers: names("alpha"), Member: "baseMovementSpeed", Set: fp(11.77)}}, "Movement speed 400 for Fenmore."},
+		{[]Edit{{Shapers: allBut("shadowassassin"), Member: "baseHealth", Scale: fp(1.1)}, {Shapers: allBut("shadowassassin"), Member: "healthPerLevel", Scale: fp(1.1)}},
+			"Health +10% for everyone except Kindra."},
+		{[]Edit{{Member: "baseHealth", Scale: fp(1.1)}, {Member: "healthPerLevel", Scale: fp(1.2)}},
+			"Health +10% at level 1 for every shaper; Health per level +20% for every shaper."},
+		{[]Edit{{Shapers: allBut(), Member: "attackSpeedPercentPerLevel", Set: fp(0.02)}}, "Attack speed 2% per level for every shaper."},
+		{[]Edit{{Shapers: names("alpha", "weaver"), Member: "baseHealthRegen", Set: fp(6)}}, "Health regen 6 per 5 seconds at level 1 for Fenmore and weaver."},
+	} {
+		if got := DescribeMod(&Mod{Shapers: &Shapers{Edits: c.edits}}); got[0] != "Shapers: "+c.want {
+			t.Errorf("got  %s\nwant Shapers: %s", got[0], c.want)
+		}
+	}
+}
+
+// TestDescribeWords: the players' words for the maps, the rules' vim and the members no mod can change yet.
+func TestDescribeWords(t *testing.T) {
+	r, m := checkJSON(t, `"maps": ["SM", "MM_Map_v3", "vale"], "rules": {"gold": {"start": 1500, "kills": 2}, "wells": {"gold": 2}}`)
+	got := DescribeMod(m)
+	want := []string{"Rules: 1,500 starting vim, kill vim x2; well vim x2.", "Played only on: The Dawngate, Anshavar Pass, vale."}
+	if !r.OK || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%v\n%q\nwant\n%q", r.Findings, got, want)
+	}
+	for _, n := range ClassAttributesNumbers {
+		if w := wordsOf(n).name; w == n || w == "" {
+			t.Errorf("%s has no words", n)
+		}
 	}
 }
 

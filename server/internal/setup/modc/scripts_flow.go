@@ -143,7 +143,14 @@ type flowWorld struct {
 	lists     map[string]vset              // a built table (kList's s) → the values stored in it
 	lower     map[string]string            // a lower-cased script name → the script's name
 	untraced  map[string]int               // script → its GetRankedValue calls on a value that may be no number table (collect)
-	uses      map[tableKey]map[string]bool // table → where its values go (collect; valueUse's texts)
+	uses      map[tableKey]map[string]bool // table or single number → where its values go (collect; valueUse's texts)
+
+	// the single numbers (numbers.go): a read of one gives its number and, beside it, a kValue that carries its uses;
+	// the tables' decisions don't see that tag (dropSingles)
+	singles     map[tableKey]bool
+	singleReads map[tableKey]map[string]bool // → the scripts that read it (collect)
+	rewritten   map[tableKey]map[string]bool // → the scripts that set it beside its own main function (collect)
+	fieldReads  map[tableKey]bool            // the fields of scripts' tables that some script reads (tables and numbers aside)
 }
 
 // The uses of a table's values that are not an API call's argument (a call's is "<fn> argument <i>", from 1).
@@ -156,6 +163,13 @@ const (
 	useGlobal   = "stored in a global"
 	useText     = "joined into a text"
 	useUnknown  = "passed to a function the analysis can't name"
+
+	usePrefixTimes   = "multiplied by "     // ... an attribute (nAttributeType.Power) or the level; single numbers only
+	usePrefixAgainst = "compared with "     // ... an API call's result (nVector.distance); single numbers only
+	usePrefixReturns = "the result of its " // ... handler (nModifierFns.ModifyDamageFinal); single numbers only
+	usePrefixKept    = "kept in "           // ... a field no script reads, or one the engine reads; single numbers only
+	useIndex         = "an index"           // t[number]; single numbers only
+	useUntraced      = "a value the analysis can't trace"
 )
 
 // useOf is the use text of an API call's argument i (0-based).
@@ -165,8 +179,100 @@ func useOf(fn string, i int) string { return fn + " argument " + strconv.Itoa(i+
 // attribute's type (nAttributeType.Power) is the argument before it.
 var attributeAmount = map[string]int{"nAttribute.AddAttributeModifier": 2, "nAttribute.AttributeInterpolate": 3}
 
+// attributeValue are the API functions that give an attribute's value: their second argument names it.
+var attributeValue = map[string]bool{"nAttribute.GetAttributeValue": true, "nAttribute.GetDerivedAttributeValue": true,
+	"nAttribute.GetBaseAttributeValue": true}
+
 // passThrough are the API functions whose result carries their arguments' values (math.min(n, t + 1) is still t's).
 var passThrough = map[string]bool{"math.min": true, "math.max": true, "math.abs": true}
+
+// addKey adds v to the set at k.
+func addKey(m map[tableKey]map[string]bool, k tableKey, v string) {
+	if m[k] == nil {
+		m[k] = map[string]bool{}
+	}
+	m[k][v] = true
+}
+
+// isSingle tells whether v is the tag of a single number (not of a number table).
+func (w *flowWorld) isSingle(v val) bool { return v.k == kValue && w.singles[tableKey{v.s, v.t}] }
+
+// dropSingles is vs without the single numbers' tags: their numbers (kNum) stay.
+func (w *flowWorld) dropSingles(vs vset) vset {
+	out := vset{}
+	for v := range vs {
+		if !w.isSingle(v) {
+			out[v] = struct{}{}
+		}
+	}
+	return out
+}
+
+// useSingles is use for the single numbers in vs only.
+func (fl *scriptFlow) useSingles(vs vset, how string) {
+	if !fl.w.collect {
+		return
+	}
+	for v := range fl.expand(vs) {
+		if fl.w.isSingle(v) {
+			addKey(fl.w.uses, tableKey{v.s, v.t}, how)
+		}
+	}
+}
+
+// multiplied records what the single numbers in x are multiplied by, when y is an attribute's value or the level.
+func (fl *scriptFlow) multiplied(x, y vset) {
+	for v := range y {
+		switch {
+		case v.k == kResult && v.t != "":
+			fl.useSingles(x, usePrefixTimes+v.t)
+		case v.k == kLevel:
+			fl.useSingles(x, usePrefixTimes+"the level")
+		}
+	}
+}
+
+// compared records that x is compared with y (how: useCompared or useEqual). For a single number it also records the
+// API calls whose results it is compared with, and a comparison with 0 alone ("is there any of the shield left?") is
+// no equality test of the number.
+func (fl *scriptFlow) compared(x, y vset, how string) {
+	fl.use(fl.w.dropSingles(x), how)
+	_, zero := y[val{k: kNum}]
+	if how == useEqual && zero && len(y) == 1 {
+		how = useCompared
+	}
+	fl.useSingles(x, how)
+	for v := range y {
+		switch {
+		case v.k == kResult && v.s != "?":
+			fl.useSingles(x, usePrefixAgainst+v.s)
+		case v.k == kResult, v.k == kCtxField, v.k == kField, v.k == kOther && !y.has(kValue):
+			// (an operand that is another number of the scripts, or arithmetic on one, has its tag beside kOther)
+			fl.useSingles(x, usePrefixAgainst+useUntraced)
+		}
+	}
+}
+
+// returned records that vs is what the function id gives back; a handler's result goes to the engine, that of a function
+// no call of the script was seen to make to whoever got the function.
+func (fl *scriptFlow) returned(id string, vs vset) {
+	cur := fl.returns[id]
+	fl.grow(&cur, vs)
+	fl.returns[id] = cur
+	switch {
+	case !fl.handlers[id]:
+		if !fl.called[id] && id != "m" {
+			fl.useSingles(vs, useUnknown)
+		}
+	case fl.tooltips[id]:
+		fl.escape(vs, useReturned)
+		fl.use(vs, useTooltip)
+	default:
+		fl.escape(vs, useReturned)
+		fl.use(vs, useReturned)
+		fl.useSingles(vs, usePrefixReturns+fl.handlerNames[id])
+	}
+}
 
 // use records that the values of the number tables in vs (kValue) go to how.
 func (fl *scriptFlow) use(vs vset, how string) {
@@ -210,12 +316,17 @@ type scriptFlow struct {
 	helpers  map[string]string // a global function's name → its proto id
 	handlers map[string]bool
 	tooltips map[string]bool // the handlers set as nAbilityFns.TranslateToken (their return is the tooltip's)
+
+	handlerNames map[string]string // a handler's proto id → its key (nModifierFns.ModifyDamageFinal)
+	called       map[string]bool   // the functions of the script it calls itself
+	ctxReads     map[string]bool   // the context's fields the script reads
 }
 
 func newFlow(w *flowWorld, sc *script) *scriptFlow {
 	fl := &scriptFlow{w: w, sc: sc, protos: map[string]*luac.Function{}, params: map[string][]vset{},
 		upvals: map[string][]vset{}, returns: map[string]vset{}, ctx: map[string]vset{}, helpers: map[string]string{},
-		handlers: map[string]bool{}, tooltips: map[string]bool{}}
+		handlers: map[string]bool{}, tooltips: map[string]bool{}, handlerNames: map[string]string{},
+		called: map[string]bool{}, ctxReads: map[string]bool{}}
 	var walk func(id string, f *luac.Function)
 	walk = func(id string, f *luac.Function) {
 		fl.protos[id] = f
@@ -428,6 +539,7 @@ var otherSet = one(val{k: kOther})
 // index is GETTABLE's abstract result (and records reads of number tables).
 func (fl *scriptFlow) index(base, key vset) vset {
 	res := vset{}
+	fl.useSingles(key, useIndex)
 	for b := range base {
 		switch b.k {
 		case kGlobal:
@@ -446,10 +558,19 @@ func (fl *scriptFlow) index(base, key vset) vset {
 					continue
 				}
 				tk := tableKey{b.s, ks}
+				if !fl.w.fieldReads[tk] {
+					fl.w.fieldReads[tk], fl.w.changed = true, true
+				}
 				if fl.w.tables[tk] {
 					res[val{k: kTable, s: b.s, t: ks}] = struct{}{}
 				} else if fv := fl.w.fieldVals[b.s][ks]; len(fv) > 0 {
 					res.add(fv)
+					if fl.w.singles[tk] {
+						res[val{k: kValue, s: b.s, t: ks}] = struct{}{}
+						if fl.w.collect {
+							addKey(fl.w.singleReads, tk, fl.sc.name)
+						}
+					}
 				} else {
 					res[val{k: kField, s: b.s, t: ks}] = struct{}{}
 				}
@@ -465,6 +586,9 @@ func (fl *scriptFlow) index(base, key vset) vset {
 					res[val{k: kRank}] = struct{}{}
 					res.add(fl.ctx["rank"])
 				case k.k == kStr:
+					if !fl.ctxReads[k.s] {
+						fl.ctxReads[k.s], fl.w.changed = true, true
+					}
 					if c := fl.ctx[k.s]; len(c) > 0 {
 						res.add(c)
 					} else {
@@ -523,9 +647,7 @@ func (fl *scriptFlow) expand(vs vset) vset {
 
 func (fl *scriptFlow) read(t tableKey, key vset) {
 	if fl.w.collect {
-		k := vset{}
-		k.add(key)
-		fl.w.reads = append(fl.w.reads, readEvent{reader: fl.sc.name, table: t, index: k})
+		fl.w.reads = append(fl.w.reads, readEvent{reader: fl.sc.name, table: t, index: fl.w.dropSingles(key)})
 	}
 }
 
@@ -643,11 +765,19 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 		}
 	case luac.OpSetTable:
 		key, v := fl.rk(f, r, b), fl.rk(f, r, c)
+		fl.useSingles(key, useIndex)
 		for t := range r[a] {
 			switch t.k {
 			case kScript:
 				for k := range key {
 					if k.k == kStr {
+						tk := tableKey{t.s, k.s}
+						if (id != "m" || t.s != fl.sc.name) && fl.w.collect && fl.w.singles[tk] {
+							addKey(fl.w.rewritten, tk, fl.sc.name)
+						}
+						if _, engine := engineNumbers[strings.ToLower(k.s)]; engine || !fl.w.fieldReads[tk] {
+							fl.useSingles(v, usePrefixKept+"the script's "+k.s)
+						}
 						m := fl.w.fieldVals[t.s]
 						if m == nil {
 							m = map[string]vset{}
@@ -656,11 +786,18 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 						cur := m[k.s]
 						fl.grow(&cur, v)
 						m[k.s] = cur
+					} else {
+						fl.useSingles(v, usePrefixKept+"a field the analysis can't name")
 					}
 				}
 				if t.s == fl.sc.name {
 					tooltip := false
 					for k := range key {
+						for x := range v {
+							if x.k == kClosure && k.k == kGlobal {
+								fl.handlerNames[x.s] = k.s
+							}
+						}
 						tooltip = tooltip || k.k == kGlobal && strings.HasSuffix(k.s, ".TranslateToken")
 					}
 					for x := range v {
@@ -683,6 +820,11 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 						cur := fl.ctx[k.s]
 						fl.grow(&cur, v)
 						fl.ctx[k.s] = cur
+						if k.s != "translatedToken" && !fl.ctxReads[k.s] {
+							fl.useSingles(v, usePrefixKept+"the context's "+k.s)
+						}
+					} else {
+						fl.useSingles(v, usePrefixKept+"a field the analysis can't name")
 					}
 				}
 			default:
@@ -703,6 +845,10 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 		x, y := fl.rk(f, r, b), fl.rk(f, r, c)
 		fl.escape(x, "used in arithmetic")
 		fl.escape(y, "used in arithmetic")
+		if luac.Op(i) == luac.OpMul {
+			fl.multiplied(x, y)
+			fl.multiplied(y, x)
+		}
 		set(r, a, arith(x, y))
 	case luac.OpUnm:
 		set(r, a, arith(r[b]))
@@ -714,11 +860,11 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 		}
 		set(r, a, otherSet)
 	case luac.OpEq:
-		fl.use(fl.rk(f, r, b), useEqual)
-		fl.use(fl.rk(f, r, c), useEqual)
+		fl.compared(fl.rk(f, r, b), fl.rk(f, r, c), useEqual)
+		fl.compared(fl.rk(f, r, c), fl.rk(f, r, b), useEqual)
 	case luac.OpLt, luac.OpLe:
-		fl.use(fl.rk(f, r, b), useCompared)
-		fl.use(fl.rk(f, r, c), useCompared)
+		fl.compared(fl.rk(f, r, b), fl.rk(f, r, c), useCompared)
+		fl.compared(fl.rk(f, r, c), fl.rk(f, r, b), useCompared)
 	case luac.OpLen:
 		fl.escape(r[b], "its length read")
 		set(r, a, otherSet)
@@ -738,9 +884,7 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 		}
 		res := fl.call(r[a], args)
 		if luac.Op(i) == luac.OpTailCall {
-			cur := fl.returns[id]
-			fl.grow(&cur, res)
-			fl.returns[id] = cur
+			fl.returned(id, res)
 			break
 		}
 		switch {
@@ -758,17 +902,7 @@ func (fl *scriptFlow) step(id string, f *luac.Function, pc int, r regs, top *int
 			last = *top - 1
 		}
 		for x := a; x <= last && x < len(r); x++ {
-			cur := fl.returns[id]
-			fl.grow(&cur, r[x])
-			fl.returns[id] = cur
-			if fl.handlers[id] {
-				fl.escape(r[x], "returned to the engine")
-				if fl.tooltips[id] {
-					fl.use(r[x], useTooltip)
-				} else {
-					fl.use(r[x], useReturned)
-				}
-			}
+			fl.returned(id, r[x])
 		}
 	case luac.OpForPrep:
 		for x := a; x <= a+2 && x < len(r); x++ {
@@ -846,6 +980,9 @@ func (fl *scriptFlow) call(fns vset, args []vset) vset {
 	for fn := range fns {
 		switch fn.k {
 		case kClosure:
+			if !fl.called[fn.s] {
+				fl.called[fn.s], fl.w.changed = true, true
+			}
 			ps := fl.params[fn.s]
 			for i := range ps {
 				fl.grow(&ps[i], arg(i))
@@ -879,12 +1016,24 @@ func (fl *scriptFlow) call(fns vset, args []vset) vset {
 				case kNum:
 					res[val{k: kRankOfUnknown, s: "GetAbilityRank of " + strconv.FormatFloat(v.n, 'g', -1, 64)}] = struct{}{}
 				default:
+					if fl.w.isSingle(v) {
+						continue
+					}
 					res[val{k: kRankOfUnknown, s: "GetAbilityRank of a value the analysis can't trace"}] = struct{}{}
 				}
 			}
 			if len(arg(1)) == 0 {
 				res[val{k: kRankOfUnknown, s: "GetAbilityRank of a value the analysis can't trace"}] = struct{}{}
 			}
+		case attributeValue[p]:
+			// the attribute it reads (nAttributeType.Power), when the call names one
+			r := val{k: kResult, s: p}
+			for t := range arg(1) {
+				if t.k == kGlobal && len(arg(1)) == 1 {
+					r.t = t.s
+				}
+			}
+			res[r] = struct{}{}
 		case p == fnPlayerLevel:
 			res[val{k: kLevel}] = struct{}{}
 		case p == fnRankedValue:
@@ -893,6 +1042,8 @@ func (fl *scriptFlow) call(fns vset, args []vset) vset {
 				if v.k == kTable {
 					fl.read(tableKey{v.s, v.t}, arg(1))
 					res[val{k: kValue, s: v.s, t: v.t}] = struct{}{}
+				} else if fl.w.isSingle(v) {
+					res[v] = struct{}{} // a number is its own ranked value
 				} else if v.k != kNum && v.k != kField {
 					// a number, or a field no script sets (nil): no table; anything else may be one
 					traced = false

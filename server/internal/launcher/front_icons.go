@@ -83,7 +83,7 @@ var readOwnIcons = gamecontent.ItemIcons
 
 // ownIconSet starts reading the player copy's icons unless that is done or under way (about half a second for build 854,
 // off the caller's goroutine): the history page's request starts it, so they are there when it asks for the first one.
-// nil: no copy (a front without one, or the map editor's Test is setting it up) and none read before.
+// nil: no copy (a front without one) and none read before.
 func (f *Front) ownIconSet() *ownIcons {
 	f.listMu.Lock()
 	copy := f.listCopy

@@ -4,6 +4,10 @@
 //
 // followed by a TDF payload of that length. Message types: 0 request, 1 reply, 2 notification,
 // 3 error reply. Requests start at message id 0; a reply carries its request's id.
+//
+// A payload over 65,535 bytes goes as a jumbo frame: bit 20 of the u32 (JumboFlag) is set and a second u16, the
+// length's upper half, follows the header. The client reads one of up to 512 KiB (its frame reader 0x00C72320: the
+// flag, the two bytes, and its cap, which the connection's setup 0x00C75AF0 never makes less than 0x80000).
 package fire
 
 import (
@@ -38,8 +42,33 @@ func (t MsgType) String() string {
 	return fmt.Sprint(uint8(t))
 }
 
-// HeaderLen is the size of a frame header.
+// HeaderLen is the size of a frame header, without a jumbo frame's two bytes more (JumboLen).
 const HeaderLen = 12
+
+// A jumbo frame: its flag in the header's u32, the size of the length's upper half behind the header, and the largest
+// payload the client takes (its incoming cap).
+const (
+	JumboFlag       = 1 << 20
+	JumboLen        = 2
+	MaxJumboPayload = 0x80000
+)
+
+// headerSize is the size of the header that starts with the HeaderLen bytes b.
+func headerSize(b []byte) int {
+	if binary.BigEndian.Uint32(b[8:])&JumboFlag != 0 {
+		return HeaderLen + JumboLen
+	}
+	return HeaderLen
+}
+
+// payloadSize is the payload's size by the whole header b (headerSize bytes).
+func payloadSize(b []byte) int {
+	n := int(binary.BigEndian.Uint16(b[0:]))
+	if headerSize(b) > HeaderLen {
+		n |= int(binary.BigEndian.Uint16(b[HeaderLen:])) << 16
+	}
+	return n
+}
 
 // Frame is one Fire message.
 type Frame struct {
@@ -51,24 +80,89 @@ type Frame struct {
 	Payload   []byte
 }
 
-// Encode returns the frame's wire bytes. Payloads are limited to 65535 bytes (the u16 length).
+// Encode returns the frame's wire bytes: a jumbo frame for a payload over 65,535 bytes, an error for one over
+// MaxJumboPayload (the client would drop the connection).
 func Encode(f Frame) ([]byte, error) {
-	if len(f.Payload) > 0xFFFF {
-		return nil, fmt.Errorf("fire: payload of %d bytes doesn't fit the u16 length", len(f.Payload))
-	}
-	b := make([]byte, HeaderLen, HeaderLen+len(f.Payload))
-	binary.BigEndian.PutUint16(b[0:], uint16(len(f.Payload)))
+	b := make([]byte, HeaderLen)
 	binary.BigEndian.PutUint16(b[2:], f.Component)
 	binary.BigEndian.PutUint16(b[4:], f.Command)
 	binary.BigEndian.PutUint16(b[6:], f.Error)
 	binary.BigEndian.PutUint32(b[8:], uint32(f.Type)<<28|f.ID&0xFFFFF)
-	return append(b, f.Payload...), nil
+	return WithPayload(b, f.Payload)
+}
+
+// WithPayload is the frame that starts with the header raw (more may follow it) with another payload: the length and
+// the jumbo flag set for it, the header's other bits as they were.
+func WithPayload(raw, payload []byte) ([]byte, error) {
+	n := len(payload)
+	if n > MaxJumboPayload {
+		return nil, fmt.Errorf("fire: payload of %d bytes is over the client's cap of %d", n, MaxJumboPayload)
+	}
+	b := append(make([]byte, 0, HeaderLen+JumboLen+n), raw[:HeaderLen]...)
+	binary.BigEndian.PutUint16(b[0:], uint16(n))
+	word := binary.BigEndian.Uint32(b[8:]) &^ uint32(JumboFlag)
+	if n > 0xFFFF {
+		word |= JumboFlag
+		b = binary.BigEndian.AppendUint16(b, uint16(n>>16))
+	}
+	binary.BigEndian.PutUint32(b[8:], word)
+	return append(b, payload...), nil
+}
+
+// Payload is the payload of a whole frame's bytes, nil for less than its header.
+func Payload(raw []byte) []byte {
+	if len(raw) < HeaderLen || len(raw) < headerSize(raw) {
+		return nil
+	}
+	return raw[headerSize(raw):]
+}
+
+// ReadFrame reads one frame from r: its bytes as sent and the frame. A header that claims more than MaxJumboPayload
+// bytes is ErrFrameTooLarge, before its payload is read.
+func ReadFrame(r io.Reader) ([]byte, Frame, error) {
+	raw := make([]byte, HeaderLen, HeaderLen+JumboLen)
+	if _, err := io.ReadFull(r, raw); err != nil {
+		return nil, Frame{}, err
+	}
+	if n := headerSize(raw); n > HeaderLen {
+		raw = raw[:n]
+		if _, err := io.ReadFull(r, raw[HeaderLen:]); err != nil {
+			return nil, Frame{}, err
+		}
+	}
+	head, n := len(raw), payloadSize(raw)
+	if n > MaxJumboPayload {
+		return nil, Frame{}, tooLarge(raw, n, MaxJumboPayload)
+	}
+	raw = append(raw, make([]byte, n)...)
+	if _, err := io.ReadFull(r, raw[head:]); err != nil {
+		return nil, Frame{}, err
+	}
+	return raw, frameOf(raw, head, n), nil
+}
+
+// frameOf is the frame of b, whose header has head bytes and whose payload has n.
+func frameOf(b []byte, head, n int) Frame {
+	msg := binary.BigEndian.Uint32(b[8:])
+	return Frame{
+		Component: binary.BigEndian.Uint16(b[2:]),
+		Command:   binary.BigEndian.Uint16(b[4:]),
+		Error:     binary.BigEndian.Uint16(b[6:]),
+		Type:      MsgType(msg >> 28),
+		ID:        msg & 0xFFFFF,
+		Payload:   append([]byte(nil), b[head:head+n]...),
+	}
+}
+
+func tooLarge(b []byte, n, max int) error {
+	return fmt.Errorf("%w: %d bytes claimed, %d allowed (component %#04x, command %#04x)", ErrFrameTooLarge,
+		n, max, binary.BigEndian.Uint16(b[2:]), binary.BigEndian.Uint16(b[4:]))
 }
 
 // The payload caps of a server's connection (Reader.MaxPayload). Before login a client sends only small requests:
 // the redirector's getServerInstance (200 bytes in the client's capture), preAuth (231), ping and login (50 in the
 // capture; about 420 with the longest name and password tried, 289 and 100 characters). PreLoginMaxPayload leaves
-// about ten times that. After login the cap is the wire's own (the u16 length): the client's largest request seen
+// about ten times that. After login the cap is a plain frame's own (the u16 length): the client's largest request seen
 // is startMatchmaking (745 bytes), but what chat, petitions or settings may carry isn't bounded by the client.
 const (
 	PreLoginMaxPayload = 4096
@@ -81,8 +175,8 @@ var ErrFrameTooLarge = errors.New("fire: frame over the payload cap")
 
 // Reader splits a byte stream into frames.
 type Reader struct {
-	// MaxPayload is the largest payload Next accepts (0 = MaxPayload, the wire's limit). It is checked as soon as
-	// a header is in, before the payload is buffered.
+	// MaxPayload is the largest payload Next accepts (0 = MaxJumboPayload). It is checked as soon as a header is in,
+	// before the payload is buffered.
 	MaxPayload int
 
 	src   io.Reader
@@ -99,23 +193,20 @@ func NewReader(src io.Reader) *Reader { return &Reader{src: src, chunk: make([]b
 func (r *Reader) Next() (Frame, error) {
 	for {
 		if len(r.buf) >= HeaderLen {
-			n := int(binary.BigEndian.Uint16(r.buf[0:]))
-			if max := r.MaxPayload; max > 0 && n > max {
-				return Frame{}, fmt.Errorf("%w: %d bytes claimed, %d allowed (component %#04x, command %#04x)", ErrFrameTooLarge,
-					n, max, binary.BigEndian.Uint16(r.buf[2:]), binary.BigEndian.Uint16(r.buf[4:]))
-			}
-			if len(r.buf) >= HeaderLen+n {
-				msg := binary.BigEndian.Uint32(r.buf[8:])
-				f := Frame{
-					Component: binary.BigEndian.Uint16(r.buf[2:]),
-					Command:   binary.BigEndian.Uint16(r.buf[4:]),
-					Error:     binary.BigEndian.Uint16(r.buf[6:]),
-					Type:      MsgType(msg >> 28),
-					ID:        msg & 0xFFFFF,
-					Payload:   append([]byte(nil), r.buf[HeaderLen:HeaderLen+n]...),
+			if head := headerSize(r.buf); len(r.buf) >= head {
+				max := r.MaxPayload
+				if max <= 0 {
+					max = MaxJumboPayload
 				}
-				r.buf = r.buf[HeaderLen+n:]
-				return f, nil
+				n := payloadSize(r.buf)
+				if n > max {
+					return Frame{}, tooLarge(r.buf, n, max)
+				}
+				if len(r.buf) >= head+n {
+					f := frameOf(r.buf, head, n)
+					r.buf = r.buf[head+n:]
+					return f, nil
+				}
 			}
 		}
 		n, err := r.src.Read(r.chunk)

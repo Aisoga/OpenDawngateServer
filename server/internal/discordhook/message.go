@@ -13,14 +13,13 @@ import (
 )
 
 // Message is the body of a webhook post or edit (Discord's Execute Webhook / Edit Webhook Message JSON). The sender
-// always adds allowed_mentions itself (see payload): no message can ping @everyone, @here or a user, and a role only
-// when it is listed in PingRoles.
+// always adds allowed_mentions itself (see payload): no message can ping @everyone, @here, a role or a user.
 type Message struct {
 	Content string  `json:"content"`
 	Embeds  []Embed `json:"embeds,omitempty"`
-	// PingRoles are the role ids this message may ping (its content holds RoleMention(id)); the queue message's
-	// configured role, nothing else. Not sent as such: it becomes allowed_mentions.roles.
-	PingRoles []string `json:"-"`
+	// Silent posts the message without a push or desktop notification (SUPPRESS_NOTIFICATIONS). An edit never notifies,
+	// and Discord takes no such flag with one: the sender leaves it out there.
+	Silent bool `json:"-"`
 	// Files are uploaded with a post (multipart/form-data: EncodeBody); an embed shows one by its Image URL
 	// "attachment://<name>" (AttachmentURL). Posts only: Edit drops them (an edit never uploads).
 	Files []File `json:"-"`
@@ -67,17 +66,20 @@ type Footer struct {
 // At sets the embed's timestamp (shown in each reader's time zone).
 func (e *Embed) At(t time.Time) { e.Timestamp = t.UTC().Format(time.RFC3339) }
 
-// allowedMentions is Discord's allowed_mentions object: parse [] turns off every mention parsed from the text
-// (@everyone, @here, users, roles); roles then lists the only roles that may be pinged.
+// allowedMentions is Discord's allowed_mentions object: parse [] turns off every mention parsed from the text (@everyone,
+// @here, users, roles).
 type allowedMentions struct {
 	Parse []string `json:"parse"`
-	Roles []string `json:"roles,omitempty"`
 }
+
+// suppressNotifications is Discord's message flag of a post without push and desktop notifications.
+const suppressNotifications = 1 << 12
 
 // payload is what goes over the wire: the message within Discord's limits, with allowed_mentions.
 type payload struct {
 	Message
 	AllowedMentions allowedMentions `json:"allowed_mentions"`
+	Flags           int             `json:"flags,omitempty"`
 	// Attachments name the uploaded files (a post with Files): id i is the part files[i].
 	Attachments []attachment `json:"attachments,omitempty"`
 }
@@ -102,13 +104,11 @@ const (
 )
 
 // Encode returns the message's JSON body as the sender sends it: cut to Discord's limits (a cut text ends in "…"),
-// with allowed_mentions {"parse":[]} and the role ids of PingRoles that are ids (digits) as allowed roles.
+// with allowed_mentions {"parse":[]}, and the flag of a silent message.
 func Encode(m Message) ([]byte, error) {
 	p := payload{Message: m, AllowedMentions: allowedMentions{Parse: []string{}}}
-	for _, r := range m.PingRoles {
-		if isDigits(r) && len(r) <= 20 {
-			p.AllowedMentions.Roles = append(p.AllowedMentions.Roles, r)
-		}
+	if m.Silent {
+		p.Flags = suppressNotifications
 	}
 	p.Content = cut(p.Content, maxContent)
 	if len(p.Embeds) > maxEmbeds {
@@ -208,9 +208,6 @@ func cut(s string, n int) string {
 func Timestamp(t time.Time, style string) string {
 	return fmt.Sprintf("<t:%d:%s>", t.Unix(), style)
 }
-
-// RoleMention is the markup that pings a role (allowed only when the message lists the id in PingRoles).
-func RoleMention(roleID string) string { return "<@&" + roleID + ">" }
 
 // markdown are the characters Discord's markdown gives a meaning; Escape puts a backslash before each.
 const markdown = "\\*_~`|>#-[]()<:@!=+.{}"

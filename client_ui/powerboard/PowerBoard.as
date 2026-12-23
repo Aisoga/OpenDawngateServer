@@ -84,6 +84,8 @@ package {
         private static const NUMBER_X:Number = 246;
         private static const NUMBER_W:Number = 42;
         private static const NAME_RIGHT:Number = 246;
+        private static const NAME_FULL:Number = 292;
+        private static const NUMBER_NAME:String = "dgPower"; // the lobby's NewBoard looks for it: its mark ends before it
         private static const ICON_GAP:Number = 4;
 
         private var t0:int;
@@ -455,6 +457,7 @@ package {
             if (r == null) {
                 var name:TextField = row.mcName as TextField;
                 var tf:TextField = new TextField();
+                tf.name = NUMBER_NAME;
                 tf.embedFonts = kills.embedFonts;
                 tf.selectable = false;
                 tf.mouseEnabled = false;
@@ -466,12 +469,15 @@ package {
                 tf.width = NUMBER_W;
                 tf.height = kills.height;
                 r = {row: row, name: name, width: name.width, number: tf};
+                if (r.width < NAME_FULL - name.x) { // a new player's mark has cut it already
+                    r.width = NAME_FULL - name.x;
+                }
                 changed[at] = r;
                 row.addChild(tf);
                 getDefinitionByName(HIT_TEST)["setHitTestDisable"](tf, true);
             }
             var want:Number = NAME_RIGHT - r.name.x;
-            if (Math.abs(r.name.width - want) >= 0.5) {
+            if (r.name.width - want >= 0.5) { // shorter is fine: a new player's mark ends the name before it
                 r.name.width = want;
             }
             if (r.number.text != text) {

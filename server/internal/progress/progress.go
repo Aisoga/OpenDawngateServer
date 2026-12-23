@@ -59,6 +59,8 @@ type Game struct {
 	FullRate    bool
 	LeftEarly   bool
 	Ref         string
+	// NewPlayer: the match earned the new-player bonus (M47), decided once for everyone in it at its finish.
+	NewPlayer bool
 }
 
 // KarmaVote reports a game whose post-game has the karma vote: the client plays the matchmade end cinematic
@@ -112,8 +114,10 @@ type Rewards struct {
 	CC             uint32 // crafting currency: the sum of the duplicates' Alternate
 	FTUE           bool   // +0x74
 	// Waypoints is the paid currency the game paid (M36, ECON4; not in C1 04, which has no field for it): decided by
-	// the server (WaypointRules), 0 with the income off.
+	// the server (WaypointRules), 0 with the income off. All of WaypointParts together, the new-player bonus too.
 	Waypoints uint32
+	// WaypointParts is what was paid by source (M47), after the daily cap.
+	WaypointParts WaypointParts
 	// Skin is the cosmetic the game dropped (skindrop.go; also the first of Items), 0 = none: decided by the server.
 	Skin uint32
 }

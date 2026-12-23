@@ -37,6 +37,7 @@ inline PerkPage PerkPageFromRoster(const dggms::control::RosterEntry::PerkPage& 
   PerkPage pg;
   pg.id = static_cast<uint32_t>(p.id);
   pg.version = static_cast<uint32_t>(p.version);
+  if (!p.shaper.empty()) pg.shaper = AssetIdOf(p.shaper);  // M45
   for (const dggms::control::RosterEntry::PerkAttribute& a : p.attributes) {
     if (a.attribute < 0 || a.attribute > 0xFF || a.op < 0 || a.op > 0xFF) continue;
     LoadoutAttribute la;

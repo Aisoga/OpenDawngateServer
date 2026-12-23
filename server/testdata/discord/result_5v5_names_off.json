@@ -23,5 +23,6 @@
   ],
   "allowed_mentions": {
     "parse": []
-  }
+  },
+  "flags": 4096
 }

@@ -74,7 +74,7 @@ func TestWriteLauncherArt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.Backdrop || a.Starting || len(a.Portraits) != 1 || a.Portraits[0].Class != "PC_ShadowAssassin" {
+	if !a.Backdrop || a.Starting || a.Music || len(a.Portraits) != 1 || a.Portraits[0].Class != "PC_ShadowAssassin" {
 		t.Fatalf("%+v", a)
 	}
 	if got := strings.Join(a.Portraits[0].Keys, ","); got != "shadowassassin,kindra" {
@@ -99,6 +99,9 @@ func TestWriteLauncherArt(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, LauncherStarting)); err == nil {
 		t.Error("a Starting picture without its texture")
+	}
+	if _, err := os.Stat(filepath.Join(dir, LauncherMusic)); err == nil {
+		t.Error("music without its WEM")
 	}
 	p, _ := os.ReadFile(filepath.Join(dir, LauncherPortraits, "PC_ShadowAssassin.png"))
 	if cfg, err := png.DecodeConfig(bytes.NewReader(p)); err != nil || cfg.Width != LauncherPortraitSize || cfg.Height != LauncherPortraitSize {
@@ -141,11 +144,11 @@ func TestWriteLauncherArt(t *testing.T) {
 		t.Error("a stopped run left art.json")
 	}
 	// a manifest of another format or with a bad class isn't used as it is
-	os.WriteFile(filepath.Join(dir, LauncherArtManifest), []byte(`{"format":2}`), 0o644)
+	os.WriteFile(filepath.Join(dir, LauncherArtManifest), []byte(`{"format":1}`), 0o644)
 	if ReadLauncherArt(dir) != nil {
-		t.Error("format 2 read")
+		t.Error("format 1 read")
 	}
-	os.WriteFile(filepath.Join(dir, LauncherArtManifest), []byte(`{"format":1,"portraits":[{"class":"..\\x"},{"class":"PC_A"}]}`), 0o644)
+	os.WriteFile(filepath.Join(dir, LauncherArtManifest), []byte(`{"format":2,"portraits":[{"class":"..\\x"},{"class":"PC_A"}]}`), 0o644)
 	if r := ReadLauncherArt(dir); r == nil || len(r.Portraits) != 1 || r.Portraits[0].Class != "PC_A" {
 		t.Errorf("bad class kept: %+v", r)
 	}
@@ -157,7 +160,8 @@ func TestWriteLauncherArt(t *testing.T) {
 }
 
 // Build 854's launcher art: both backdrops (1366 x 768 and 1920 x 1080), a portrait for every released shaper at
-// 128 px, Kindra's by her name and Salous' by his default skin's key; current at once after; skipped without the game.
+// 128 px, Kindra's by her name and Salous' by his default skin's key, the login music as Ogg Vorbis; current at once
+// after, stale without the music's file; skipped without the game.
 func TestWriteLauncherArtGame(t *testing.T) {
 	game := testgame.Dir(t)
 	dir := filepath.Join(t.TempDir(), "art")
@@ -175,8 +179,13 @@ func TestWriteLauncherArtGame(t *testing.T) {
 		}
 		t.Logf("%s: %d bytes", f, len(b))
 	}
-	if !a.Backdrop || !a.Starting || len(a.Portraits) < 35 {
+	if !a.Backdrop || !a.Starting || !a.Music || len(a.Portraits) < 35 {
 		t.Errorf("%+v", a)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, LauncherMusic)); len(b) < 2<<20 || string(b[:4]) != "OggS" || !bytes.Contains(b[:200], []byte("\x01vorbis")) {
+		t.Errorf("%s: %d bytes", LauncherMusic, len(b))
+	} else {
+		t.Logf("%s: %d bytes", LauncherMusic, len(b))
 	}
 	for _, p := range a.Portraits {
 		b, _ := os.ReadFile(filepath.Join(dir, LauncherPortraits, p.Class+".png"))
@@ -192,4 +201,8 @@ func TestWriteLauncherArtGame(t *testing.T) {
 		t.Error("not current")
 	}
 	t.Logf("LauncherArtCurrent: %v", time.Since(t0))
+	os.Remove(filepath.Join(dir, LauncherMusic))
+	if LauncherArtCurrent(game, dir) {
+		t.Error("current without the music")
+	}
 }

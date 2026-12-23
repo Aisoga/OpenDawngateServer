@@ -12,14 +12,15 @@ import (
 func LoginScreen() []byte { return movieSnap(moviepatch.Picker.MoviePath, "maxis.LoginScreen") }
 
 // Battlegrounds is the synthetic Battlegrounds.snap: the CREATE GAME dialog's, the After Action Review's, the play
-// screen's and the party lobby's movie paths with the same kind of made-up movie each, for the setup steps of the bot
-// check box, the review's tabs and the two Preferred Regions.
+// screen's, the party lobby's and the Loadouts screen's movie paths with the same kind of made-up movie each, for the
+// setup steps of the bot check box, the review's tabs, the two Preferred Regions and the shaper dropdown.
 func Battlegrounds() []byte {
 	return snap.Pack([]snap.File{
 		{Name: moviepatch.MatchOptions.MoviePath, Data: movie("maxis.MatchOptionsUI")},
 		{Name: moviepatch.AfterAction.MoviePath, Data: movie("maxis.AfterActionReview")},
 		{Name: moviepatch.MatchType.MoviePath, Data: movie("maxis.MatchTypeUI")},
 		{Name: moviepatch.PVPLobby.MoviePath, Data: movie("maxis.PVPLobbyUI")},
+		{Name: moviepatch.Loadouts.MoviePath, Data: movie("maxis.Perks")},
 	})
 }
 

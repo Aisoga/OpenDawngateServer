@@ -20,7 +20,8 @@
     review tabs  its game\Data\zz_AfterActionReview.snap is current (the After Action Review's tabs, MHIST4) -> installs it (setup_lane.py's step)
     region       its game\Data\zz_MatchType.snap is current (the play screen's Preferred Region, PREF2)  -> installs it (setup_lane.py's step)
     party region its game\Data\zz_PVPLobby.snap is current (the party lobby's Preferred Region, PREF3b)  -> installs it (setup_lane.py's step)
-    shop refund  its game\Data\zz_ItemShop.snap is current (the item shop's inline refund, REFUND2)  -> installs it (setup_lane.py's step)
+    shop refund  its game\Data\zz_ItemShop.snap is current (the item shop's inline refund, REFUND2, and the player's item sets, ITEMSETS4)  -> installs it (setup_lane.py's step)
+    loadouts     its game\Data\zz_Loadouts.snap is current (the Loadouts screen's shaper dropdown, LOADSHAPER4)  -> installs it (setup_lane.py's step)
     paused line  its game\Data\zz_PauseLine.snap is current (the HUD's paused line, PAUSE2c)  -> installs it (setup_lane.py's step)
     drag option  its game\Data\zz_Options.snap is current (the Options menu's drag scroll check box, DRAGGRAB2a) -> installs it (setup_lane.py's step)
     drag config  its Config.package and Config_Ship.package define the option OptionDragGrab (DRAGGRAB2b) -> patch_config.py --drag-option-only
@@ -268,12 +269,16 @@ function Update-ExePatches([string]$copy, [string]$fix) {
     # rating); a copy patched before them is patched again (patch_client.py always starts from Dawngate.exe.orig)
     $exe = Join-Path $copy 'game\Dawngate.exe'
     $patcher = Join-Path $PSScriptRoot 'patch_client.py'
-    $label = 'client exe patches (map names, the profile box''s rating, the UI heaps'' locks, the UI''s numbers, the profile''s averages, the fade at the fog''s edge, the section .dgx, the drag grab, the Profile''s reload, skin and ward ownership, the frame rate limit, the pause key, menu action and AFK hold, the Collection''s row of skins, the match''s monitor, the ability bar''s pips)'
-    $want = @('preload=all', 'maptable=on', 'rating=on', 'heaplocks=on', 'numfmt=on', 'averages=on', 'fade=on', 'dgx=on', 'draggrab=on', 'optiontable=on', 'profilereload=on', 'ownership=on', 'fpscap=on', 'pausekey=on', 'pausemenu=on', 'afkhold=on', 'pauseline=on', 'skinrow=on', 'monitor=on', 'frontfit=on', 'rankgate=on', 'rankpips=on')
+    $label = 'client exe patches (map names, the profile box''s rating, the UI heaps'' locks, the UI''s numbers, the profile''s averages, the fade at the fog''s edge, the section .dgx, the drag grab, the Profile''s reload, skin and ward ownership, the frame rate limit, the pause key, menu action and AFK hold, the Collection''s row of skins, the match''s monitor, the ability bar''s pips, the Profile''s list of every shaper, the shop''s item sets, no Waypoints notification of the client''s own)'
+    $want = @('preload=all', 'maptable=on', 'rating=on', 'heaplocks=on', 'numfmt=on', 'averages=on', 'fade=on', 'dgx=on', 'draggrab=on', 'optiontable=on', 'profilereload=on', 'ownership=on', 'fpscap=on', 'pausekey=on', 'pausemenu=on', 'afkhold=on', 'pauseline=on', 'skinrow=on', 'monitor=on', 'frontfit=on', 'rankgate=on', 'rankpips=on', 'shopsets=on', 'quietbalance=on')
+    # PROFILE4: with our list of every shaper in zz_CollectionItems.snap, which needs the content file (below)
+    $allShapers = Test-Path (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'server\data\content.json')
+    $want += "allshapers=$(if ($allShapers) { 'on' } else { 'as-shipped' })"
+    $more = @(if (-not $allShapers) { '--all-shapers', 'off' })
     $show = @(& $Python -I $patcher --show $exe)
     if (-not @($want | Where-Object { $show -notcontains $_ }).Count) { Ok $label; return }
     Write-Host "  install  $label (an older patch)" -ForegroundColor Yellow
-    & $Python -I $patcher $exe (Join-Path $Certs 'ca_modulus.bin') 127.0.0.1 | ForEach-Object { Write-Host "           $_" -ForegroundColor Gray }
+    & $Python -I $patcher $exe (Join-Path $Certs 'ca_modulus.bin') 127.0.0.1 @more | ForEach-Object { Write-Host "           $_" -ForegroundColor Gray }
     $show = @(& $Python -I $patcher --show $exe)
     if (-not @($want | Where-Object { $show -notcontains $_ }).Count) { Ok $label }
     else { Missing "patching the $label failed (is the game running from the client copy?)" @($fix) }
@@ -410,9 +415,9 @@ try {
                 '.venv\Scripts\python -I re\scripts\patch_login_movie.py --spec pvplobby --host 127.0.0.1 client\run_854\Dawngate\game\Data\Battlegrounds.snap client\run_854\Dawngate\game\Data\zz_PVPLobby.snap') }
         }
     }
-    # REFUND2: the item shop's inline refund (a badge on a purchase of this visit, Sell turned into Refund) comes from
-    # the added game\Data\zz_ItemShop.snap, byte for byte what setup_lane.py's item_shop_step makes from the copy's own
-    # HUD.snap (setup_all.py's step too)
+    # REFUND2: the item shop's inline refund (a badge on a purchase of this visit, Sell turned into Refund) and
+    # ITEMSETS4: the player's item sets in its drop-down come from the added game\Data\zz_ItemShop.snap, byte for byte
+    # what setup_lane.py's item_shop_step makes from the copy's own HUD.snap (setup_all.py's step too)
     if ((Test-Path $Python) -and (Test-Path (Join-Path $ClientDir 'game\Data\HUD.snap'))) {
         $data = Join-Path $ClientDir 'game\Data'
         $shopCode = "import sys; sys.path.insert(0, sys.argv[1]); import setup_lane; m = []; setup_lane.item_shop_step(sys.argv[2], sys.argv[3] == 'check', m); sys.exit(1 if m else 0)"
@@ -425,6 +430,23 @@ try {
             if ($LASTEXITCODE -eq 0) { Ok "the shop's inline refund (game\Data\zz_ItemShop.snap)" }
             else { Missing "installing the shop's inline refund failed (is the game running from client\run_854?)" @(
                 '.venv\Scripts\python -I re\scripts\patch_login_movie.py --spec itemshop client\run_854\Dawngate\game\Data\HUD.snap client\run_854\Dawngate\game\Data\zz_ItemShop.snap') }
+        }
+    }
+    # LOADSHAPER4: the Loadouts screen's shaper dropdown (each shaper's own loadouts beside the shared ones) comes from
+    # the added game\Data\zz_Loadouts.snap, byte for byte what setup_lane.py's loadouts_step makes from the copy's own
+    # Battlegrounds.snap (setup_all.py's step too)
+    if ((Test-Path $Python) -and (Test-Path (Join-Path $ClientDir 'game\Data\Battlegrounds.snap'))) {
+        $data = Join-Path $ClientDir 'game\Data'
+        $loadoutsCode = "import sys; sys.path.insert(0, sys.argv[1]); import setup_lane; m = []; setup_lane.loadouts_step(sys.argv[2], sys.argv[3] == 'check', m); sys.exit(1 if m else 0)"
+        & $Python -I -c $loadoutsCode $PSScriptRoot $data 'check'
+        if ($LASTEXITCODE -eq 0) { Ok "the Loadouts screen's shaper dropdown (game\Data\zz_Loadouts.snap)" }
+        else {
+            Write-Host "  install  the Loadouts screen's shaper dropdown (game\Data\zz_Loadouts.snap)" -ForegroundColor Yellow
+            & $Python -I -c $loadoutsCode $PSScriptRoot $data 'install' | ForEach-Object { Write-Host "           $_" -ForegroundColor Gray }
+            & $Python -I -c $loadoutsCode $PSScriptRoot $data 'check'
+            if ($LASTEXITCODE -eq 0) { Ok "the Loadouts screen's shaper dropdown (game\Data\zz_Loadouts.snap)" }
+            else { Missing "installing the Loadouts screen's shaper dropdown failed (is the game running from client\run_854?)" @(
+                '.venv\Scripts\python -I re\scripts\patch_login_movie.py --spec loadouts client\run_854\Dawngate\game\Data\Battlegrounds.snap client\run_854\Dawngate\game\Data\zz_Loadouts.snap') }
         }
     }
     # PAUSE2c: the HUD's paused line (under the score bar while a match is paused, the countdown to the resume) comes from

@@ -34,7 +34,32 @@ type Updater struct {
 // Zip is where Install downloads a release's zip (it stays there after a failed update, for an unpack by hand).
 func (u Updater) Zip(r Release) string { return filepath.Join(u.Work, r.Tag+".zip") }
 
-// Install downloads r's zip, unpacks it, checks every file against its BUILD.txt (and Verify), runs the new
+// Fetch downloads r's zip ahead of an Install, which then takes it as it is. One that is there already, whole, stays.
+func (u Updater) Fetch(ctx context.Context, r Release) error {
+	if u.fetched(r) {
+		return nil
+	}
+	if err := os.MkdirAll(u.Work, 0o755); err != nil {
+		return err
+	}
+	return u.download(ctx, r, u.Zip(r))
+}
+
+// fetched says whether r's zip is there with the size and the SHA-256 the release names. Without a SHA-256 there is no
+// telling, and it is downloaded again.
+func (u Updater) fetched(r Release) bool {
+	if r.Zip.SHA256 == "" {
+		return false
+	}
+	st, err := os.Stat(u.Zip(r))
+	if err != nil || st.Size() != r.Zip.Size {
+		return false
+	}
+	sum, err := fileSHA256(u.Zip(r))
+	return err == nil && strings.EqualFold(sum, r.Zip.SHA256)
+}
+
+// Install downloads r's zip (unless Fetch did), unpacks it, checks every file against its BUILD.txt (and Verify), runs the new
 // Start-Client.exe --version, and replaces the folder's release files (Replace). It returns what Replace did. On a
 // failure the folder keeps the old release; the zip stays in Work unless it was damaged.
 func (u Updater) Install(ctx context.Context, r Release) (Result, error) {
@@ -45,8 +70,10 @@ func (u Updater) Install(ctx context.Context, r Release) (Result, error) {
 		return Result{}, err
 	}
 	zip := u.Zip(r)
-	if err := u.download(ctx, r, zip); err != nil {
-		return Result{}, fmt.Errorf("the download of %s failed: %v", r.Zip.Name, err)
+	if !u.fetched(r) {
+		if err := u.download(ctx, r, zip); err != nil {
+			return Result{}, fmt.Errorf("the download of %s failed: %v", r.Zip.Name, err)
+		}
 	}
 	stage := filepath.Join(u.Work, r.Tag)
 	defer os.RemoveAll(stage)

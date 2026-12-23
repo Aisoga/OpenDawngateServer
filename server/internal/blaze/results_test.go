@@ -85,7 +85,7 @@ func TestResultMessageGolden(t *testing.T) {
 				`**Cid** · ghost · 4/2/3\n**Dee** · Ember · 0/4/11\n**Eve** · ghost · 8/0/4","inline":true},` +
 				`{"name":"Team 2","value":"**Fay** · stone · 1/5/2\n**Gus** · Ember · 3/4/1\n**Hal** · ghost · 2/6/3\n` +
 				`**Ivy** · ? · 0/3/4\n**Jon** · stone · 1/2/0","inline":true}],"footer":{"text":"Game 7"},` +
-				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]}}`},
+				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]},"flags":4096}`},
 		{"custom", resultGame(gmshost.ModeCustom, "0", 0, true, []resultSeat{
 			{"Ann", 0, false, kda("ember.Noun", 1, 9, 2)}, {"Bob", 0, false, nil},
 			{"Kim", 1, false, kda("stone.Noun", 9, 1, 0)}, {"Lou", 1, true, nil}, {"Spec", SpectatorTeam, false, nil}}),
@@ -93,32 +93,32 @@ func TestResultMessageGolden(t *testing.T) {
 			`{"content":"","embeds":[{"title":"Custom game: Team 2 wins","description":"Team 1 surrendered after 1:02:03",` +
 				`"color":15158332,"fields":[{"name":"Team 1","value":"**Ann** · Ember · 1/9/2\n**Bob** · no result","inline":true},` +
 				`{"name":"Team 2 (won)","value":"**Kim** · stone · 9/1/0","inline":true}],"footer":{"text":"Game 7"},` +
-				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]}}`},
+				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]},"flags":4096}`},
 		{"bots", resultGame(gmshost.ModePvP, "1", 5, false, []resultSeat{{"Ann", 0, false, kda("ember.Noun", 3, 1, 2)}}),
 			gmshost.FinishGame{WinnerTeam: 1, DurationMs: 754000, Reason: "guardian"}, true,
 			`{"content":"","embeds":[{"title":"PvP match: Team 1 wins","description":"Team 2's Guardian fell after 12:34",` +
 				`"color":3447003,"fields":[{"name":"Team 1 (won)","value":"**Ann** · Ember · 3/1/2\n+ 4 bots","inline":true},` +
 				`{"name":"Team 2","value":"+ 5 bots","inline":true}],"footer":{"text":"Game 7"},` +
-				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]}}`},
+				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]},"flags":4096}`},
 		{"names off", resultGame(gmshost.ModePvP, "1", 2, false, []resultSeat{{"Ann", 0, false, kda("ember.Noun", 3, 1, 2)},
 			{"Bob", 1, false, kda("stone.Noun", 0, 2, 1)}}),
 			gmshost.FinishGame{WinnerTeam: 2, DurationMs: 59000, Reason: "guardian"}, false,
 			`{"content":"","embeds":[{"title":"PvP match: Team 2 wins","description":"Team 1's Guardian fell after 0:59",` +
 				`"color":15158332,"fields":[{"name":"Team 1","value":"a player · Ember · 3/1/2\n+ 1 bot","inline":true},` +
 				`{"name":"Team 2 (won)","value":"a player · stone · 0/2/1\n+ 1 bot","inline":true}],"footer":{"text":"Game 7"},` +
-				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]}}`},
+				`"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]},"flags":4096}`},
 		{"markdown name", resultGame(gmshost.ModeCustom, "0", 0, true, []resultSeat{
 			{"@everyone **x**", 0, false, kda("ember.Noun", 1, 0, 0)}, {"<@&123> [a](b)", 1, false, kda("stone.Noun", 0, 1, 0)}}),
 			gmshost.FinishGame{WinnerTeam: 1, DurationMs: 600000, Reason: "guardian"}, true,
 			`{"content":"","embeds":[{"title":"Custom game: Team 1 wins","description":"Team 2's Guardian fell after 10:00",` +
 				`"color":3447003,"fields":[{"name":"Team 1 (won)","value":"**\\@` + "\u200b" + `everyone \\*\\*x\\*\\*** · Ember · 1/0/0",` +
 				`"inline":true},{"name":"Team 2","value":"**\\\u003c\\@` + "\u200b" + `\u0026123\\\u003e \\[a\\]\\(b\\)** · stone · 0/1/0",` +
-				`"inline":true}],"footer":{"text":"Game 7"},"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]}}`},
+				`"inline":true}],"footer":{"text":"Game 7"},"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]},"flags":4096}`},
 		{"no winner", resultGame(gmshost.ModePvP, "1", 0, false, []resultSeat{{"Ann", 0, false, kda("ember.Noun", 0, 0, 0)}}),
 			gmshost.FinishGame{WinnerTeam: 255, DurationMs: 30000, Reason: "guardian"}, true,
 			`{"content":"","embeds":[{"title":"PvP match: no winner","description":"No winner after 0:30","color":9807270,` +
 				`"fields":[{"name":"Team 1","value":"**Ann** · Ember · 0/0/0","inline":true},{"name":"Team 2","value":"nobody",` +
-				`"inline":true}],"footer":{"text":"Game 7"},"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]}}`},
+				`"inline":true}],"footer":{"text":"Game 7"},"timestamp":"2026-10-21T18:30:00Z"}],"allowed_mentions":{"parse":[]},"flags":4096}`},
 	} {
 		m := resultMessage(tc.hg.resultLocked(tc.f, resultAt), tc.names, c)
 		b, err := discordhook.Encode(m)
@@ -361,7 +361,7 @@ func TestHostedGameResultPosted(t *testing.T) {
 				t.Errorf("%s: parts %q", c.name, parts)
 			}
 			got[0] = parts["payload_json"]
-			if !strings.HasSuffix(got[0], `"allowed_mentions":{"parse":[]},"attachments":[{"id":0,"filename":"scoreboard.png"}]}`) {
+			if !strings.HasSuffix(got[0], `"allowed_mentions":{"parse":[]},"flags":4096,"attachments":[{"id":0,"filename":"scoreboard.png"}]}`) {
 				t.Errorf("%s: payload_json %s", c.name, got[0])
 			}
 			got[0] = strings.TrimSuffix(got[0], `,"attachments":[{"id":0,"filename":"scoreboard.png"}]}`) + "}"
@@ -377,7 +377,7 @@ func TestHostedGameResultPosted(t *testing.T) {
 		case c.want == "" && len(got) != 0:
 			t.Errorf("%s: posted %v", c.name, got)
 		case c.want != "" && (len(got) != 1 || !strings.HasPrefix(got[0], c.want) ||
-			!strings.HasSuffix(got[0], `"allowed_mentions":{"parse":[]}}`)):
+			!strings.HasSuffix(got[0], `"allowed_mentions":{"parse":[]},"flags":4096}`)):
 			t.Errorf("%s: posts\n got %v\nwant one starting %s", c.name, got, c.want)
 		}
 		if c.image == "draws" && !c.stats && len(drawn) != 0 {

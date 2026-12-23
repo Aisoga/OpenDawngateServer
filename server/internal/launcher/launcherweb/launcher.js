@@ -33,7 +33,12 @@
     if (e.button === 0 && !e.target.closest("button")) post("drag");
   });
   $("wmin").addEventListener("click", function () { post("min"); });
-  $("wclose").addEventListener("click", function () { post("close"); });
+  $("wclose").addEventListener("click", function () {
+    // the first time the player is asked what this does; pressed again at the question, it just closes
+    var set = state && state.settings;
+    if (set && !set.close && state.state === "main" && openId !== "d-close") askClose();
+    else post("close");
+  });
   $("wquit").addEventListener("click", function () { call("/api/quit"); });
   document.addEventListener("contextmenu", function (e) { if (!e.target.closest(".in")) e.preventDefault(); });
   document.addEventListener("dragstart", function (e) { e.preventDefault(); });
@@ -84,30 +89,215 @@
   // ---- the dialogs ----
   var openId = "";
   function openDialog(id, focus) {
-    ["d-login", "d-add", "d-key", "d-ask"].forEach(function (d) { $(d).hidden = d !== id; });
+    if (openId === "d-ask" && id !== "d-ask") sayNo(); // a question that gives way is a no
+    ["d-login", "d-add", "d-key", "d-ask", "d-close", "d-set", "d-rules", "d-ban", "d-warn"].forEach(function (d) { $(d).hidden = d !== id; });
     $("veil").hidden = false;
     openId = id;
     if (focus) setTimeout(function () { $(focus).focus(); if ($(focus).select) $(focus).select(); }, 30);
   }
-  function closeDialog() { $("veil").hidden = true; openId = ""; }
-  $("veil").addEventListener("mousedown", function (e) { if (e.target === $("veil")) closeDialog(); });
+  function sayNo() { var no = askNo; askNo = null; if (no) no(); }
+  function closeDialog() {
+    var asked = openId === "d-ask";
+    $("veil").hidden = true;
+    openId = "";
+    if (asked) sayNo();
+    notices();
+    if (state) renderQuestion(); // one that waited for a ban's or a warning's dialog
+  }
+  // a warning goes only with its OK
+  $("veil").addEventListener("mousedown", function (e) { if (e.target === $("veil") && openId !== "d-warn") closeDialog(); });
   Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (b) { b.addEventListener("click", closeDialog); });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && openId) closeDialog();
+    if (e.key === "Escape" && openId && openId !== "d-warn") closeDialog();
     if (e.key === "Enter" && openId && e.target.tagName === "INPUT") {
       var go = { "d-login": "lgo", "d-add": "ago" }[openId];
       if (go && !$(go).disabled) $(go).click();
     }
+    // Enter plays, unless something has the focus that Enter belongs to
+    if (e.key === "Enter" && !e.repeat && !openId && !/^(INPUT|BUTTON|A)$/.test(e.target.tagName) &&
+        state && !state.first && state.state === "main" && !$("play").disabled) $("play").click();
   });
-  var askYes = null;
-  function ask(title, text, yes, fn) {
+  var askYes = null, askNo = null;
+  function ask(title, text, yes, fn, no) {
+    if (openId === "d-ask") closeDialog();
     $("qh").textContent = title;
     $("qtext").textContent = text;
     $("qyes").textContent = yes;
     askYes = fn;
     openDialog("d-ask", "qno");
+    askNo = no || null;
   }
-  $("qyes").addEventListener("click", function () { var fn = askYes; askYes = null; closeDialog(); if (fn) fn(); });
+  $("qyes").addEventListener("click", function () { var fn = askYes; askYes = askNo = null; closeDialog(); if (fn) fn(); });
+  // a question of Start-Client's (a call for players that needs the game restarted)
+  var asked = "";
+  function renderQuestion() {
+    var q = state.question;
+    if (!q || q.id === asked || openId === "d-ban" || openId === "d-warn") return; // after them: closeDialog
+    asked = q.id;
+    var answer = function (on) { return function () { call("/api/answer", { id: q.id, on: on }); }; };
+    ask(q.title, q.text, q.yes, answer(true), answer(false));
+  }
+
+  // ---- the settings (Start-Client with its tray icon) ----
+  function sendSet(change) {
+    return call("/api/settings", change).then(function (r) { show("seterr", r.ok ? "" : r.error); return r; });
+  }
+  function openSettings() { show("seterr", ""); renderSettings(); openDialog("d-set", "setdone"); }
+  function setSwitch(b, on) { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+  function setLine(title, help, on, fn) {
+    var row = el("div", "set"), text = el("div"), b = el("button", "sw");
+    text.appendChild(el("b", "", title));
+    text.appendChild(el("span", "", help || ""));
+    b.setAttribute("aria-label", title);
+    setSwitch(b, on);
+    b.addEventListener("click", function () { fn(!on); });
+    row.appendChild(text);
+    row.appendChild(b);
+    return row;
+  }
+  var setDrawn = "";
+  function renderSettings() {
+    var s = state && state.settings;
+    $("wset").hidden = !s;
+    if (!s || JSON.stringify(s) === setDrawn) return;
+    setDrawn = JSON.stringify(s);
+    Array.prototype.forEach.call($("setclose").children, function (b) { b.classList.toggle("on", b.dataset.v === s.close); });
+    $("setautobox").hidden = s.autostart === undefined;
+    setSwitch($("setauto"), s.autostart);
+    setSwitch($("setnotes"), s.notifications);
+    setSwitch($("setsound"), s.sound);
+    $("setpaused").textContent = s.paused ? "Paused " + s.paused + "." : "";
+    $("setmore").classList.toggle("off", !s.notifications);
+    fill($("setkinds"), s.kinds.map(function (k) {
+      return setLine(k.label, k.help, k.on, function (on) { sendSet({ kind: { id: k.id, on: on } }); });
+    }));
+    fill($("setservers"), s.servers.map(function (v) {
+      return setLine("Notifications from " + v.name, v.on ? v.line : "", v.on, function (on) { sendSet({ server: { tag: v.tag, on: on } }); });
+    }));
+    $("setpause").textContent = s.paused ? "Resume" : "Pause for an hour";
+    $("setpause2").hidden = !!s.paused;
+    $("setpause").disabled = $("setpause2").disabled = !s.notifications;
+  }
+  $("wset").addEventListener("click", function () { if (openId === "d-set") closeDialog(); else openSettings(); });
+  $("setclose").addEventListener("click", function (e) { if (e.target.dataset.v) sendSet({ close: e.target.dataset.v }); });
+  $("setauto").addEventListener("click", function () { sendSet({ autostart: !state.settings.autostart }); });
+  $("setnotes").addEventListener("click", function () { sendSet({ notifications: !state.settings.notifications }); });
+  $("setsound").addEventListener("click", function () { sendSet({ sound: !state.settings.sound }); });
+  $("setpause").addEventListener("click", function () { sendSet({ pause: state.settings.paused ? "off" : "hour" }); });
+  $("setpause2").addEventListener("click", function () { sendSet({ pause: "tomorrow" }); });
+  // the question at the first X, with the notifications a server sends: none comes that isn't ticked here or switched on
+  function askClose() {
+    fill($("xkinds"), state.settings.kinds.filter(function (k) { return k.calls; }).map(function (k) {
+      var row = el("label", "check"), box = el("input");
+      box.type = "checkbox";
+      box.checked = k.on;
+      box.dataset.kind = k.id;
+      row.appendChild(box);
+      row.appendChild(el("i"));
+      row.appendChild(el("span", "", k.label));
+      return row;
+    }));
+    openDialog("d-close", "xtray");
+  }
+  function closeFor(what) { // the answer at the first X: kept, then it closes
+    var change = { close: what };
+    if (what === "tray") {
+      change.kinds = {};
+      Array.prototype.forEach.call($("xkinds").querySelectorAll("input"), function (b) { change.kinds[b.dataset.kind] = b.checked; });
+    }
+    call("/api/settings", change).then(function () { closeDialog(); post("close"); });
+  }
+  $("xtray").addEventListener("click", function () { closeFor("tray"); });
+  $("xquit").addEventListener("click", function () { closeFor("quit"); });
+  var showSent = false;
+  function renderShow() { // the icon's menu asked for the settings
+    if (!state.show) { showSent = false; return; }
+    if (showSent) return;
+    showSent = true;
+    if (state.show === "settings" && state.settings) openSettings();
+    call("/api/shown");
+  }
+
+  // ---- the server's rules, a ban, a warning ----
+  // ruleNodes makes the rules' text into nodes: "# Heading" lines, paragraphs with an empty line between them, **bold**
+  // inside them. Everything else is the server's words as text, whatever they look like.
+  function ruleNodes(text) {
+    var nodes = [], lines = [];
+    function inline(e, s) {
+      s.split(/\*\*(.+?)\*\*/).forEach(function (part, i) {
+        if (part) e.appendChild(i % 2 ? el("b", "", part) : document.createTextNode(part));
+      });
+      return e;
+    }
+    function flush() {
+      if (lines.length) nodes.push(inline(el("p"), lines.join(" ")));
+      lines = [];
+    }
+    text.split(/\r\n|\r|\n/).forEach(function (line) {
+      line = line.trim();
+      if (line.indexOf("# ") === 0) { flush(); nodes.push(el("h3", "cap", line.slice(2).trim())); }
+      else if (line) lines.push(line);
+      else flush();
+    });
+    flush();
+    return nodes;
+  }
+  var drawnRules = null;
+  function renderRules(s) {
+    $("srules").hidden = !(state.state === "main" && s && state.rules);
+    if (openId !== "d-rules" || state.rules === drawnRules) return;
+    if (!state.rules) { closeDialog(); return; }
+    drawnRules = state.rules; // it changed while the dialog shows
+    fill($("rtext"), ruleNodes(state.rules));
+  }
+  $("srules").addEventListener("click", function () {
+    var s = selected();
+    if (!s || !state.rules) return;
+    $("rserver").textContent = s.name;
+    drawnRules = state.rules;
+    fill($("rtext"), ruleNodes(state.rules));
+    openDialog("d-rules");
+    $("rtext").scrollTop = 0;
+  });
+
+  function strikeText(n) { return n ? "This is strike " + n + " of 3." : ""; }
+  function showBan(b) {
+    var lead = [el("b", "", b.name)];
+    if (b.until) lead.push(document.createTextNode(" can't play on " + b.server + " until "), el("b", "when", b.until), document.createTextNode("."));
+    else lead.push(document.createTextNode(" is permanently banned from " + b.server + "."));
+    fill($("blead"), lead);
+    $("breason").textContent = b.reason;
+    $("bwhy").hidden = !b.reason;
+    show("bstrike", strikeText(b.strikes));
+    openDialog("d-ban");
+  }
+  // notices opens the dialog of a ban or a warning the state tells of, once no other dialog is open: a ban once for each
+  // answer of the server and again when its server is selected again, a warning until its OK
+  var toldBans = {}, toldFor = "", fresh = false;
+  function notices() {
+    if (openId || over || !state || state.first) return;
+    if (toldFor !== state.selected) { toldFor = state.selected; fresh = true; }
+    if (state.ban && (!toldBans[state.ban.n] || (fresh && state.ban.blocks))) {
+      toldBans[state.ban.n] = true;
+      fresh = false;
+      showBan(state.ban);
+    } else if (state.warning && state.selected + " " + state.warning.id !== warnSent) {
+      $("nserver").textContent = state.warning.server;
+      $("nreason").textContent = state.warning.reason;
+      $("nwhy").hidden = !state.warning.reason;
+      show("nstrike", strikeText(state.warning.strikes));
+      $("d-warn").dataset.tag = state.selected;
+      $("d-warn").dataset.id = state.warning.id;
+      openDialog("d-warn");
+    }
+  }
+  var warnSent = ""; // "<server> <id>", confirmed here; Start-Client's state follows
+  $("nok").addEventListener("click", function () {
+    var d = $("d-warn").dataset;
+    warnSent = d.tag + " " + d.id;
+    closeDialog();
+    call("/api/warning/seen", { tag: d.tag, warning: Number(d.id) });
+  });
 
   // ---- the servers ----
   // the status of a server: [dot class, words]
@@ -146,12 +336,49 @@
       function pick() {
         if (s.tag === state.selected) return;
         state.selected = s.tag; // at once; Start-Client's answer follows
+        state.rules = ""; state.ban = state.warning = null; // the other server's
         render();
         call("/api/select", { tag: s.tag });
       }
       row.addEventListener("click", pick);
       row.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
       return row;
+    }));
+  }
+
+  // ---- the extensions that are installed (the mod editor, the map editor): one entry each under the servers ----
+  // an icon's parts: a path, then its circles
+  var toolIcons = {
+    "mod-editor": ["M4 7h9M17 7h3M4 12h3M11 12h9M4 17h7M15 17h5", [15, 7], [9, 12], [13, 17]],
+    "map-editor": ["M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2zM9 4.5v13M15 6.5v13"]
+  };
+  function toolIcon(id) {
+    var ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), parts = toolIcons[id] || [];
+    s.setAttribute("viewBox", "0 0 24 24");
+    parts.forEach(function (p, i) {
+      var e = document.createElementNS(ns, i ? "circle" : "path");
+      if (i) { e.setAttribute("cx", p[0]); e.setAttribute("cy", p[1]); e.setAttribute("r", 2); }
+      else e.setAttribute("d", p);
+      s.appendChild(e);
+    });
+    return s;
+  }
+  var drawnTools = "[]";
+  function renderTools() {
+    var list = state.extensions || [], key = JSON.stringify(list);
+    if (key === drawnTools) return;
+    drawnTools = key;
+    fill($("tools"), list.map(function (x) {
+      var ok = x.state === "ok", b = el("button", "tool" + (ok ? "" : " old")), words = el("span");
+      b.disabled = !ok; // made for another launcher: its line says which of the two needs an update
+      b.appendChild(toolIcon(x.id));
+      words.appendChild(el("b", "", x.title));
+      words.appendChild(el("small", "", x.line));
+      b.appendChild(words);
+      b.addEventListener("click", function () {
+        call("/api/extension/open", { id: x.id }).then(function (r) { if (!r.ok) { note(r.error, true); render(); } });
+      });
+      return b;
     }));
   }
 
@@ -204,6 +431,7 @@
     chip.className = "chip" + (cls ? " " + cls : "");
     chip.hidden = !text;
     renderHosts(s);
+    renderRules(s);
     var main = state.state === "main";
     $("sremove").hidden = !(main && s && !s.fixed);
     $("srefresh").hidden = !(main && s);
@@ -421,6 +649,7 @@
       if (st === "ingame") text = state.message || "Playing";
       else if (st === "quitting") text = "Closing";
       else if (noteText) { text = noteText; bad = noteBad; }
+      else if (state.ban && state.ban.blocks) { text = state.ban.text; bad = true; }
       else if (state.error) { text = state.error; bad = true; }
       else if (blocked) text = blocked;
       else if (state.exit) text = state.exit;
@@ -434,7 +663,7 @@
     var play = $("play"), side = $("side"), label = "Play", quiet = false, off = false, act = "play";
     if (st === "main") {
       if (review) { label = "Review key"; quiet = true; act = "review"; }
-      else if (blocked) off = true;
+      else if (blocked || (acct && state.ban && state.ban.blocks)) off = true;
       else if (needLogin) { label = "Log in"; act = "login"; }
     } else if (st === "preparing") {
       var canCancel = state.content && state.content.cancel;
@@ -460,6 +689,9 @@
     call(path).then(function (r) {
       if (!r.ok) { btn.dataset.sent = ""; note(r.error, true); render(); }
     });
+  });
+  $("newver").addEventListener("click", function () {
+    call("/api/update/install").then(function (r) { if (!r.ok) { note(r.error, true); render(); } });
   });
   $("logout").addEventListener("click", function () {
     var s = selected();
@@ -500,6 +732,7 @@
       btn.disabled = false;
       btn.textContent = label;
       $("lpw").value = "";
+      if (!r.ok && r.ban) { showBan(r.ban); return; }
       if (!r.ok) { show("lerr", r.error || "Refused."); if (!local) $("lpw").focus(); return; }
       remember("dg-name-" + tag, name);
       closeDialog();
@@ -571,10 +804,19 @@
     $("ver").textContent = "Version " + state.version;
     var s = selected(), locked = state.state !== "main";
     renderServers(locked);
+    renderTools();
     renderHero(s);
     renderContent(s, locked);
     renderDock(s);
-    if (locked && openId) closeDialog();
+    renderSettings();
+    $("newver").hidden = !state.update_ready;
+    $("newver").textContent = "Update to " + (state.update_ready || "");
+    $("newver").disabled = locked;
+    // a game starts: what can't be done meanwhile closes; the settings, Start-Client's own question, a ban and a warning stay
+    if (locked && ["", "d-set", "d-warn", "d-ban"].indexOf(openId) < 0 && !(openId === "d-ask" && askNo)) closeDialog();
+    notices();
+    renderQuestion();
+    renderShow();
   }
 
   // ---- before the game exists: the install, an update, the wait ----
@@ -675,8 +917,70 @@
     im.src = "emblem";
   })();
 
+  // ---- the login music (LOGINMUSIC): the game's own, from the player's copy (art/login_music.ogg). It plays while
+  // the launcher shows (main, and while Play prepares), fades out when the game starts and comes back from its start
+  // when the game has ended; the speaker in the strip turns it off and on, and Start-Client keeps that choice ----
+  var tune = null, tuneVol = 0, tuneTarget = 0, tuneTimer = 0, tuneFresh = false, tuneLocked = false, musicSent = null;
+  // the volume (the meter's peaks at 0.4 were 0.63, about twice the game's own music in a match, 0.15 to 0.34), and the
+  // seconds of the fade in and out
+  var TUNE_LEVEL = 0.3, TUNE_IN = 2.5, TUNE_OUT = 1.5;
+  function musicOn() { return musicSent !== null ? musicSent : !!(state && state.music_on); }
+  function renderMusic() {
+    var there = !!(state && !state.first && state.art && state.art.music), on = musicOn(), b = $("wmusic");
+    if (state && musicSent !== null && !!state.music_on === musicSent) musicSent = null; // Start-Client has it
+    b.hidden = !there;
+    b.classList.toggle("muted", !on);
+    b.title = on ? "Turn the music off" : "Turn the music on";
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    var st = state ? state.state : "";
+    if (st === "starting" || st === "ingame" || st === "quitting") tuneFresh = true; // after the game: from its start
+    tuneTo(there && on && !over && (st === "main" || st === "preparing"));
+  }
+  function tuneTo(play) {
+    if (play && !tune) {
+      tune = new Audio("art/login_music.ogg");
+      tune.loop = true;
+      tune.volume = 0;
+    }
+    if (!tune) return;
+    tuneTarget = play ? TUNE_LEVEL : 0;
+    if (play && tune.paused) {
+      if (tuneFresh) { try { tune.currentTime = 0; } catch (e) { /* not loaded yet: it starts there anyway */ } }
+      tuneFresh = false;
+      var p = tune.play();
+      // a browser without the window's autoplay switch: the first click starts it
+      if (p && p.catch) p.catch(function () { tuneLocked = true; });
+    }
+    if (!tuneTimer && tuneVol !== tuneTarget) tuneTimer = setInterval(tuneStep, 50);
+  }
+  function tuneStep() {
+    var up = tuneTarget > tuneVol, step = TUNE_LEVEL * 0.05 / (up ? TUNE_IN : TUNE_OUT);
+    tuneVol = up ? Math.min(tuneTarget, tuneVol + step) : Math.max(tuneTarget, tuneVol - step);
+    tune.volume = tuneVol;
+    if (tuneVol === tuneTarget) {
+      clearInterval(tuneTimer);
+      tuneTimer = 0;
+      if (tuneVol === 0) tune.pause();
+    }
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (!tuneLocked || e.target.closest("#wmusic")) return;
+    tuneLocked = false;
+    if (tune && tuneTarget > 0) tune.play().catch(function () { tuneLocked = true; });
+  }, true);
+  $("wmusic").addEventListener("click", function () {
+    var on = !musicOn();
+    musicSent = on; // at once; Start-Client's state follows
+    tuneLocked = false;
+    renderMusic();
+    call("/api/music", { on: on }).then(function (r) {
+      if (!r.ok) { musicSent = null; note(r.error, true); render(); }
+    });
+  });
+
   function render() {
     if (!state || over) return;
+    renderMusic();
     if (state.first) renderSetup();
     else renderMain();
     if (!shown) {
@@ -696,6 +1000,7 @@
   // ended: Start-Client is gone (its window closes with it; a browser tab says so)
   function ended(text) {
     over = true;
+    renderMusic(); // fades out: Start-Client is gone
     app.dataset.view = "setup";
     $("install").hidden = true; $("update").hidden = true; $("wait").hidden = false;
     $("wait").classList.add("failed");

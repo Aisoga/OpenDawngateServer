@@ -141,6 +141,7 @@ func TestFrontSkinDelivery(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.95's and 127.0.9.96's ports")
 	}
+	lockAddresses(t)
 	gw, pin := serveSkins(t, "127.0.9.95")
 	copyDir := filepath.Join(t.TempDir(), "Dawngate")
 	os.MkdirAll(filepath.Join(copyDir, "game", "Data"), 0o755)

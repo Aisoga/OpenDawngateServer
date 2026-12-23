@@ -17,10 +17,13 @@ as it is; re/scripts/patch_login_movie.py and its Go port, server/internal/setup
                   in place of the game's region choice), in UI/Scaleform/Battlegrounds/PVPLobbyUI.gfx
     itemshop      client_ui/itemshop/ShopRefund.as, the item shop's inline refund (badges on the slots whose purchase
                   of this visit can be undone, the Refund texts and tooltip line), in UI/Scaleform/HUD/ItemShopUI.gfx
+    shopsets      client_ui/itemshop/ShopSets.as, the player's own item sets in the shop's drop-down of recommended
+                  items, in the same movie, after itemshop's tags (character and depth 2001)
     collection    client_ui/collection/CollectionItems.as, the Collection's Items category (the match items as the
                   Collection's own cards), in the front end's UI/Scaleform/CDN/swf/code/UIRuntime.gfx
     lobby         client_ui/lobby/LobbyReady.as, the custom game lobby's ready check (the READY toggle, the tiles'
-                  marks, the host's START held until all are ready; it talks to the server over the UI channel,
+                  marks, the host's START held until all are ready; in the same ABC the match rules, the draft board and
+                  the new players' sprouts, prompt and scoreboard marks; it talks to the server over the UI channel,
                   client_ui/common/opendawngate/ServerChannel.as), in the same movie as collection, after its tags
                   (character and depth 2001)
     leaderboard   client_ui/leaderboard/LeaderboardRating.as, the Leaderboard's Rating column, in the same movie
@@ -39,6 +42,12 @@ as it is; re/scripts/patch_login_movie.py and its Go port, server/internal/setup
     loginauto     client_ui/loginauto/LoginAuto.as, the login without a form (Start-Client's launcher mode): a cover over
                   the login screen that presses the movie's own LOGIN once, in UI/Scaleform/LoginScreen/LoginScreen_BG.gfx
                   (instead of the picker; the same character and depth)
+    loadouts      client_ui/loadouts/LoadoutShapers.as, the Loadouts screen's shaper dropdown (each shaper's own
+                  loadouts beside the shared ones), in UI/Scaleform/Battlegrounds/Perks.gfx
+    itemseteditor client_ui/loadouts/ItemSetEditor.as (with ItemSetData.as and ItemSetDoc.as), the same screen's tab
+                  "Items", in the same movie, after loadouts' tags (character and depth 2001)
+    itemsets      client_ui/itemsets/ItemSets.as, the player's item sets (over the UI channel, for the editor and the
+                  match's shop), in the same movie as collection, after powerboard's tags (character and depth 2008)
     optionsmm     client_ui/options/PauseMenuButton.as (with PanelCorner.as, the panel's cut corner), the PAUSE / UNPAUSE
                   button of the menu a match's ESC opens, in
                   UI/Scaleform/Options/optionsMM.gfx (in the same added archive as options)
@@ -59,10 +68,10 @@ of a folder above it), else the environment variables FLEX_SDK, PLAYERGLOBAL and
 the same source, so `check` can compare byte for byte.
 
 Usage:
-    python -I re/scripts/build_picker.py build [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto]   # compile and write both files (default: all)
-    python -I re/scripts/build_picker.py check [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto]   # compile into a temporary folder; exit 1 if a
+    python -I re/scripts/build_picker.py build [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|shopsets|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto|loadouts|itemseteditor|itemsets]   # compile and write both files (default: all)
+    python -I re/scripts/build_picker.py check [picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|shopsets|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto|loadouts|itemseteditor|itemsets]   # compile into a temporary folder; exit 1 if a
                                                                          file differs
-    python -I re/scripts/build_picker.py tags <file.abc> <out.hex> [--spec picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto]   # only the tags
+    python -I re/scripts/build_picker.py tags <file.abc> <out.hex> [--spec picker|matchoptions|chatrooms|aftaction|matchtype|pvplobby|itemshop|shopsets|collection|lobby|leaderboard|profile|roletip|options|optionsmm|loginauto|loadouts|itemseteditor|itemsets]   # only the tags
     python -I re/scripts/build_picker.py compile <Source.as> <out_tags.hex>   # a throwaway class (a spike): its tags,
                                                      character 2000 at depth 2000, class = the file's name
 """
@@ -105,6 +114,7 @@ SPECS = {
     "matchtype": Spec("matchtype", "RegionPicker", "matchtype_tags.hex"),
     "pvplobby": Spec("pvplobby", "PartyRegion", "pvplobby_tags.hex"),
     "itemshop": Spec("itemshop", "ShopRefund", "itemshop_tags.hex", symbols=((250, "ShopVim"),)),
+    "shopsets": Spec("itemshop", "ShopSets", "shopsets_tags.hex", char_id=2001, depth=2001),
     "collection": Spec("collection", "CollectionItems", "collection_tags.hex"),
     "lobby": Spec("lobby", "LobbyReady", "lobby_tags.hex", char_id=2001, depth=2001),
     "leaderboard": Spec("leaderboard", "LeaderboardRating", "leaderboard_tags.hex", char_id=2002, depth=2002),
@@ -117,6 +127,9 @@ SPECS = {
     "optionsmm": Spec("options", "PauseMenuButton", "optionsmm_tags.hex"),
     "pauseline": Spec("pauseline", "PauseLine", "pauseline_tags.hex"),
     "loginauto": Spec("loginauto", "LoginAuto", "loginauto_tags.hex"),
+    "itemsets": Spec("itemsets", "ItemSets", "itemsets_tags.hex", char_id=2008, depth=2008),
+    "loadouts": Spec("loadouts", "LoadoutShapers", "loadouts_tags.hex"),
+    "itemseteditor": Spec("loadouts", "ItemSetEditor", "itemseteditor_tags.hex", char_id=2001, depth=2001),
 }
 # The picker's names, as before the specs (the tests and older tools read them).
 SOURCE_DIR = SPECS["picker"].source_dir

@@ -134,7 +134,7 @@ func newJoinGame(t *testing.T, ip string) *joinGame {
 	go func() {
 		r := bufio.NewReader(c)
 		for {
-			_, f, err := readFrame(r)
+			_, f, err := fire.ReadFrame(r)
 			if err != nil {
 				return
 			}
@@ -294,6 +294,7 @@ func TestFrontDiscordJoin(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.80-82's ports")
 	}
+	lockAddresses(t)
 	port, serverLog := serveTunnelLogged(t, joinServerAddr)
 	fa, _, _, actsA := joinFront(t, joinFrontA, Bookmark{Address: joinServerAddr, GatewayPort: port})
 	fb, lb, logB, _ := joinFront(t, joinFrontB)
@@ -473,13 +474,22 @@ func TestJoinNewsOverlay(t *testing.T) {
 		bc.watchLogin(fire.Frame{Type: fire.Notification, Component: blaze.ComponentUserSessions, Command: blaze.NotifyUserSessionExtendedDataUpdate,
 			Payload: blaze.ExtendedDataUpdateNotification(pid, uatt, 0, 0, 0)})
 	}
-	// seen at an earlier login: ready joinAfterNews later
+	// seen at an earlier login: ready joinAfterMenu after the game's first room join, or JoinAfterLists without one
 	a := &blazeConn{f: f}
 	persona(a, 7)
 	update(a, 8, 0) // another user's update changes nothing
 	update(a, 7, blaze.UserInfoNewsSeen)
-	if a.joinReady(now) || !a.joinReady(now.Add(joinAfterNews)) {
-		t.Error("seen before: not ready joinAfterNews later")
+	if a.joinReady(now.Add(JoinAfterLists-time.Second)) || !a.joinReady(now.Add(JoinAfterLists)) {
+		t.Error("seen before, no room join: not the timer")
+	}
+	join := fire.Frame{Type: fire.Request, Component: blaze.ComponentRooms, Command: blaze.CmdRoomsJoinRoom}
+	a.watchGame(join)
+	menu := now
+	now = now.Add(time.Second)
+	a.watchGame(join) // a later room changes nothing
+	update(a, 7, blaze.UserInfoNewsSeen)
+	if a.joinReady(menu.Add(joinAfterMenu-time.Millisecond)) || !a.joinReady(menu.Add(joinAfterMenu)) {
+		t.Error("seen before: not ready joinAfterMenu after the first room join")
 	}
 	// a new account: the overlay shows, nothing until its dismissal (the game's request), then joinAfterNews
 	b := &blazeConn{f: f}

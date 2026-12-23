@@ -181,6 +181,7 @@ func TestStartServerPublicProfile(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.1's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	cfg := filepath.Join(dir, ServerConfigName)
 	// the first start in a console: the questions (1 = this PC), then the setup (--setup-only)

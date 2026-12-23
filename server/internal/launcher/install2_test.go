@@ -98,6 +98,7 @@ func TestIniGatewayPinOneServer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.120's server ports")
 	}
+	lockAddresses(t)
 	const server, local = "127.0.9.120", "127.0.9.121"
 	dir := release(t)
 	port, fp := serveTunnelOn(t, server)

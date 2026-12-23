@@ -54,6 +54,8 @@ type RankStat struct {
 type ScriptTexts struct {
 	sc  *scripts
 	loc *assetdata.Locale
+
+	misnamed map[uint32]dbpf.Entry // the scripts whose key isn't their name's, by their name's (Overlay)
 }
 
 // OpenScriptTexts opens ServerData.package and the English Locale of a game folder.
@@ -99,11 +101,7 @@ func (t *ScriptTexts) Text(name string, ranks int) (ScriptText, error) {
 		out.Short = strings.TrimSpace(html.UnescapeString(stripTags(brRe.ReplaceAllString(guidText(s, g, t.loc), "\n"))))
 	}
 	out.Raw = rankedDescription(s, 1, t.loc)
-	raw := out.Raw
-	if m := fontLead.FindStringIndex(raw); m != nil {
-		raw = strings.TrimLeft(raw[m[1]:], " ")
-	}
-	t.fill(&out, s, raw)
+	t.fill(&out, s, withoutLead(out.Raw), nil)
 	out.Cooldown = numbers(s.Field("cooldown"))
 	out.Cost = numbers(s.Field("resourcePointCost"))
 	out.Range = numbers(s.Field("range"))
@@ -111,6 +109,14 @@ func (t *ScriptTexts) Text(name string, ranks int) (ScriptText, error) {
 		out.Icon = icon
 	}
 	return out, nil
+}
+
+// withoutLead is a description without the name it starts with.
+func withoutLead(raw string) string {
+	if m := fontLead.FindStringIndex(raw); m != nil {
+		return strings.TrimLeft(raw[m[1]:], " ")
+	}
+	return raw
 }
 
 // Numbers is a script's field as numbers: a number as one value, a per-rank table as its values in rank order; nil
@@ -131,22 +137,24 @@ func (t *ScriptTexts) Fill(raw, own string, ranks int) ScriptText {
 	if own != "" {
 		s = t.sc.get(own)
 	}
-	t.fill(&out, s, raw)
+	t.fill(&out, s, raw, nil)
 	return out
 }
 
+// atLevel sets the shaper's level in a handler's context (p.myObjectLevel, which the client's tooltip context
+// carries: Fenmore's passive): a value by level, written "26.4 (+6.4 per level)" [inferred: the field's name; the
+// item browser leaves such lines out].
+func atLevel(p *luac.Table) { p.Set("myObjectLevel", luac.Scaled{Attr: luac.LevelAttr, Factor: 1}) }
+
 // fill sets out's Text, Parts, Dropped and RankStats from raw, its tokens filled for ranks 1 … out.Ranks with s as
-// the text's own script (nil: none).
-func (t *ScriptTexts) fill(out *ScriptText, s *luac.Script, raw string) {
+// the text's own script (nil: none). mark, when not nil, may wrap a token's value in marks of its own (tooltip.go).
+func (t *ScriptTexts) fill(out *ScriptText, s *luac.Script, raw string, mark func(sc *luac.Script, token, value string) string) {
 	ranks := out.Ranks
-	// every rank's value of a token; "a/b/c" where they differ. The shaper's level (p.myObjectLevel, which the
-	// client's tooltip context carries: Fenmore's passive) is a value by level, written "26.4 (+6.4 per level)"
-	// [inferred: the field's name; the item browser leaves such lines out]
-	level := func(p *luac.Table) { p.Set("myObjectLevel", luac.Scaled{Attr: luac.LevelAttr, Factor: 1}) }
+	// every rank's value of a token; "a/b/c" where they differ
 	perRank := func(sc *luac.Script, token string, prec int) []string {
 		vals := make([]string, ranks)
 		for r := 1; r <= ranks; r++ {
-			vals[r-1] = scriptTokenWith(t.sc, sc, token, prec, r, level)
+			vals[r-1] = scriptTokenWith(t.sc, sc, token, prec, r, atLevel)
 		}
 		return vals
 	}
@@ -164,7 +172,11 @@ func (t *ScriptTexts) fill(out *ScriptText, s *luac.Script, raw string) {
 		return vals[0]
 	}
 	filled := fillTokens(t.sc, s, raw, "", func(sc *luac.Script, token string, prec int) string {
-		return joined(perRank(sc, token, prec))
+		v := joined(perRank(sc, token, prec))
+		if mark != nil && v != unknownMark {
+			v = mark(sc, token, v)
+		}
+		return v
 	})
 	out.Text, out.Parts = textRuns(filled)
 	for _, line := range brRe.Split(filled, -1) {
@@ -189,12 +201,7 @@ func (t *ScriptTexts) fill(out *ScriptText, s *luac.Script, raw string) {
 			label = label[len(om[0]):]
 		}
 		st.Label = strings.TrimSpace(html.UnescapeString(stripTags(label)))
-		target := s
-		if name := tokenScript(m[2]); name != "" && !rankUpRe.MatchString(name+".") {
-			if x := t.sc.get(name); x != nil {
-				target = x
-			}
-		}
+		target := t.tokenTarget(s, m[2])
 		prec, _ := strconv.Atoi(m[1])
 		st.Values = perRank(target, m[3], prec)
 		for i, v := range st.Values {
@@ -205,6 +212,16 @@ func (t *ScriptTexts) fill(out *ScriptText, s *luac.Script, raw string) {
 		out.RankStats = append(out.RankStats, st)
 	}
 	sort.SliceStable(out.RankStats, func(i, j int) bool { return out.RankStats[i].Order < out.RankStats[j].Order })
+}
+
+// tokenTarget is the script a rank-up token's path names, else the text's own (own).
+func (t *ScriptTexts) tokenTarget(own *luac.Script, path string) *luac.Script {
+	if name := tokenScript(path); name != "" && !rankUpRe.MatchString(name+".") {
+		if x := t.sc.get(name); x != nil {
+			return x
+		}
+	}
+	return own
 }
 
 // numbers is a number or a per-rank table of numbers as a list (nil for anything else).

@@ -182,8 +182,8 @@ func TestMapSetSlots(t *testing.T) {
 	}
 	copyDir, maps, m := mapSetFixture(t, false, []string{"CM_Ring", "CM_Grove"}, shipped)
 	data := filepath.Join(copyDir, "game", "Data")
-	// 100 shipped + 16 release + 9 others = 125: room for 1
-	for i := 0; i < 9; i++ {
+	// 100 shipped + 17 release + 8 others = 125: room for 1
+	for i := 0; i < 8; i++ {
 		if err := os.WriteFile(filepath.Join(data, fmt.Sprintf("Other%d.snap", i)), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}

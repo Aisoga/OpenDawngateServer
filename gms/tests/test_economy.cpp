@@ -1,6 +1,7 @@
 // A mod's economy rules (core/mods/economy_rules.h) and their place in a player kill's rewards (core/damage/kills.h
 // TakedownRule). The numbers are the test mod tm_economy's, worked out in the comments.
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "core/damage/kills.h"
@@ -21,10 +22,12 @@ using gms::damage::TakedownRule;
 namespace {
 bool Near(double a, double b, double eps = 1e-3) { return std::fabs(a - b) <= eps; }
 
-// server/testdata/mods/interface2/tm_economy
+// server/testdata/mods/interface2/tm_economy, with lane minion and well worker factors of its own (interface 3, like
+// interface3/tm_xpkinds: 1.25 and 0.75)
 Economy Rules() {
   Economy e;
   e.majorCampXp = 0.7, e.otherCampXp = 0.9, e.takedownXp = 0.4;
+  e.minionXp = 1.25, e.workerXp = 0.75;
   e.deathTimer = true, e.shorterBy = 6, e.shorterUntil = 4, e.shorterGone = 15;
   e.baseSpeed = true, e.speedBonus = 0.6, e.speedFade = 5, e.guardianFight = 3;
   e.vimPerLevel = 150;
@@ -74,17 +77,121 @@ std::vector<KillReceiver> Receivers() {
 }
 }  // namespace
 
-GMS_TEST(EconomyCampXp) {
+// M41: the factor by the victim's Noun name and NPC type, in XpFactor's order: a lane minion (Minion_*, whatever its
+// type), a well worker (12), a major camp creature (7), any other camp creature (3), else classic's 1.
+GMS_TEST(EconomyXpFactor) {
   const Economy e = Rules();
-  CHECK_EQ(CampXpFactor(e, 7), 0.7);  // objective medium: Fish, Fungus, Ugger and Boar major
-  CHECK_EQ(CampXpFactor(e, 3), 0.9);  // creep: every minor and medium
-  for (int npc : {-1, 0, 1, 2, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16}) CHECK_EQ(CampXpFactor(e, npc), 1.0);
-  CHECK_EQ(CampXpFactor(Economy(), 7), 1.0);
+  const Economy classic;
+  struct Case {
+    int type;
+    const char* noun;
+    double want;  // with Rules()
+  };
+  const Case cases[] = {
+      // SM_Map_v5's lane minions (types 0 and 1), with and without the asset's ".Noun"
+      {0, "Minion_Mortal_Melee", 1.25},
+      {1, "Minion_Mortal_Ranged", 1.25},
+      {0, "Minion_Spirit_Melee", 1.25},
+      {1, "Minion_Spirit_Ranged", 1.25},
+      {1, "Minion_Spirit_Ranged.Noun", 1.25},
+      {0, "Minion_Mortal_Melee.Noun", 1.25},
+      // a Minion_ noun with a type nobody expects still counts as a lane minion
+      {2, "Minion_Mortal_Melee", 1.25},
+      {7, "Minion_Spirit_Melee", 1.25},
+      {12, "Minion_Mortal_Ranged", 1.25},
+      // the other lane agents, type 2: classic's (the user's "lane minions only")
+      {2, "Strider_Mortal_Small", 1.0},
+      {2, "Strider_Mortal_Large.Noun", 1.0},
+      {2, "Strider_Spirit_Large", 1.0},
+      {2, "Boar", 1.0},
+      {2, "Flocklord", 1.0},
+      {2, "Deer", 1.0},
+      // a well worker, also when its noun couldn't be read
+      {12, "Titan_Node_Follower", 0.75},
+      {12, "Titan_Node_Follower.Noun", 0.75},
+      {12, "?", 0.75},
+      // the camps by type
+      {7, "Fish_Major", 0.7},
+      {7, "?", 0.7},
+      {3, "Fish_Minor", 0.9},
+      {3, "?", 0.9},
+      // no rule: classic's; "Minion" without the underscore, a lower-case one, and an empty noun are no lane minions
+      {0, "?", 1.0},
+      {1, "", 1.0},
+      {0, "Minion", 1.0},
+      {0, "minion_Mortal_Melee", 1.0},
+      {8, "?", 1.0},
+  };
+  for (const Case& c : cases) {
+    CHECK_EQ(XpFactor(e, c.type, c.noun), c.want);
+    CHECK_EQ(XpFactor(classic, c.type, c.noun), 1.0);  // without the block's numbers every case is classic's
+  }
+  for (int npc : {-1, 0, 1, 2, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16}) CHECK_EQ(XpFactor(e, npc, "?"), 1.0);
+  for (int npc : {-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}) {
+    CHECK_EQ(XpFactor(classic, npc, "?"), 1.0);
+    CHECK_EQ(XpFactor(classic, npc, "Minion_Mortal_Melee"), 1.0);
+  }
   // a Fish major's 240 XP alone: 168; shared by two of the area (0.65 each) 109.2
-  const std::vector<gms::damage::Grant> g =
-      gms::damage::SplitReward(gms::damage::kRewardArea, static_cast<float>(240 * CampXpFactor(e, 7)), {0, 1}, 0, {0, 1}, kXpShare, 5, 0.f);
+  const std::vector<gms::damage::Grant> g = gms::damage::SplitReward(
+      gms::damage::kRewardArea, static_cast<float>(240 * XpFactor(e, 7, "?")), {0, 1}, 0, {0, 1}, kXpShare, 5, 0.f);
   CHECK_EQ(g.size(), static_cast<size_t>(2));
   CHECK(Near(g[0].amount, 109.2));
+}
+
+// M41: a lane minion's experience scaled before the split: every area share and the last hitter's part equal classic's
+// split times the factor, whatever the reward type; with Economy() the split is classic's to the bit.
+GMS_TEST(EconomyMinionSplit) {
+  const Economy e = Rules();
+  const double f = XpFactor(e, 0, "Minion_Mortal_Melee");
+  CHECK_EQ(f, 1.25);
+  const float classicXp = 60.f;  // an amount; the split doesn't care which
+  const std::vector<int> area = {0, 1, 2}, team = {0, 1, 2, 3, 4};
+  for (int type : {gms::damage::kRewardLastHit, gms::damage::kRewardArea, gms::damage::kRewardAreaAndLastHit,
+                   gms::damage::kRewardTeam}) {
+    for (float ratio : {0.f, 0.5f}) {
+      const std::vector<gms::damage::Grant> base =
+          gms::damage::SplitReward(type, classicXp, area, 1, team, kXpShare, 5, ratio);
+      const std::vector<gms::damage::Grant> scaled =
+          gms::damage::SplitReward(type, static_cast<float>(classicXp * f), area, 1, team, kXpShare, 5, ratio);
+      const std::vector<gms::damage::Grant> same = gms::damage::SplitReward(
+          type, static_cast<float>(classicXp * XpFactor(Economy(), 0, "Minion_Mortal_Melee")), area, 1, team, kXpShare, 5,
+          ratio);
+      CHECK(!base.empty());
+      CHECK_EQ(scaled.size(), base.size());
+      CHECK_EQ(same.size(), base.size());
+      for (size_t i = 0; i < base.size() && i < scaled.size() && i < same.size(); ++i) {
+        CHECK_EQ(scaled[i].player, base[i].player);
+        CHECK_EQ(scaled[i].lastHit, base[i].lastHit);
+        CHECK(Near(scaled[i].amount, base[i].amount * f, 1e-4));
+        CHECK_EQ(same[i].amount, base[i].amount);
+      }
+    }
+  }
+  // the area with the last hit (ratio 0.5): three nearby share 0.4333 each, the last hitter 1 gets 0.5 in place of its
+  // share: 60 x 1.25 = 75 -> 32.5 for players 0 and 2, 37.5 for the last hitter
+  const std::vector<gms::damage::Grant> g = gms::damage::SplitReward(gms::damage::kRewardAreaAndLastHit,
+                                                                     static_cast<float>(classicXp * f), area, 1, team,
+                                                                     kXpShare, 5, 0.5f);
+  CHECK_EQ(g.size(), static_cast<size_t>(3));
+  if (g.size() == 3) {
+    CHECK(Near(g[0].amount, 32.4975) && g[0].player == 0 && !g[0].lastHit);
+    CHECK(Near(g[1].amount, 32.4975) && g[1].player == 2 && !g[1].lastHit);
+    CHECK(Near(g[2].amount, 37.5) && g[2].player == 1 && g[2].lastHit);
+  }
+  // a well worker's 44 XP alone at 0.75: 33
+  const std::vector<gms::damage::Grant> w = gms::damage::SplitReward(
+      gms::damage::kRewardArea, static_cast<float>(44 * XpFactor(e, kNpcWorker, "Titan_Node_Follower")), {3}, 3, team,
+      kXpShare, 5, 0.f);
+  CHECK(w.size() == 1 && Near(w[0].amount, 33.0));
+}
+
+// The log's experience part: classic's factors, then Rules()'.
+GMS_TEST(EconomyTextXp) {
+  const std::string classic = EconomyText(Economy());
+  CHECK(classic.rfind("xp major camps x1, other camps x1, minions x1, workers x1, takedowns x1; death timer classic", 0) == 0);
+  const std::string rules = EconomyText(Rules());
+  CHECK(rules.rfind("xp major camps x0.7, other camps x0.9, minions x1.25, workers x0.75, takedowns x0.4; death timer -6 s",
+                    0) == 0);
 }
 
 GMS_TEST(EconomyDeathTimer) {

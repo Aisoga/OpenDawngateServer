@@ -17,6 +17,7 @@ func TestStartServerDedicated(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.1's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	ini := filepath.Join(dir, ServerConfigName)
 	run(t, RunServer, dir, "--check", "--non-interactive") // writes the config file

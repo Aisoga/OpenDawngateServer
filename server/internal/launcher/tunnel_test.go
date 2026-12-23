@@ -64,6 +64,7 @@ func TestStartClientTunnel(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.40's server ports")
 	}
+	lockAddresses(t)
 	dir := release(t)
 	args := func(port int, extra ...string) []string {
 		return append([]string{"--non-interactive", "--setup-only", "--tunnel", "on", "--picker", "off", "--tunnel-address", tunnelLocal,

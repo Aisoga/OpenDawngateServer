@@ -21,7 +21,7 @@ const ReportUsage = "usage:\n" + reportLine
 const reportLine = `  modc report   [--json] <mod folder> --copy <game copy>   what the mod does to the ability scripts' numbers`
 
 // RunReport is the report command: args after "report"; the exit code (0, 1: the mod fails its checks or the
-// build fails, 2: usage).
+// build fails or finds an error, 2: usage).
 func RunReport(args []string, stdout, stderr io.Writer) int {
 	asJSON, copyDir := false, ""
 	var pos []string
@@ -66,9 +66,13 @@ func RunReport(args []string, stdout, stderr io.Writer) int {
 	if asJSON {
 		out, _ := json.MarshalIndent(b, "", "  ")
 		fmt.Fprintln(stdout, string(out))
-		return 0
+	} else {
+		WriteReport(stdout, b)
 	}
-	WriteReport(stdout, b)
+	if n := Errors(b.Findings); n > 0 {
+		fmt.Fprintf(stderr, "mod %s: %d error(s): the mod isn't built\n", m.ID, n)
+		return 1
+	}
 	return 0
 }
 
@@ -165,9 +169,10 @@ func WriteReport(w io.Writer, b *ScriptBuild) {
 			fmt.Fprintln(w)
 		}
 	}
+	writeNumbers(w, b, variant)
 	var referring []string
 	for _, v := range b.Variants {
-		if len(v.Changed) == 0 {
+		if len(v.Changed)+len(v.Numbers) == 0 {
 			referring = append(referring, fmt.Sprintf("%s (names %s)", v.Base, strings.Join(v.Renamed, ", ")))
 		}
 	}
@@ -193,12 +198,46 @@ func WriteReport(w io.Writer, b *ScriptBuild) {
 	if len(by) > 0 {
 		undecided += " (" + strings.Join(by, ", ") + ")"
 	}
+	numbers := ""
+	if t.NumbersSet > 0 {
+		numbers = fmt.Sprintf("single numbers: %d set; ", t.NumbersSet)
+	}
 	fmt.Fprintf(w, "\nTotals: %d scripts with variants (%d with changed tables, %d naming variants) of %d scripts the "+
 		"shapers reach; tables: %d resampled (%d whole-number tables with decimals, %d count tables kept whole), %d set by an exception, %d kept by an exception, %s, "+
-		"%d per-rank unchanged, %d level-scaled, %d one-entry; exceptions: %d applied, %d unused, %d unknown; "+
+		"%d per-rank unchanged, %d level-scaled, %d one-entry; exceptions: %d applied, %d unused, %d unknown; %s"+
 		"%d references from outside, %d untraced reads\n", t.Variants, t.VariantsChanged, t.VariantsReferring,
 		t.ScriptsInScope, t.Resampled, t.Decimals, t.WholeCounts, t.SetByException, t.Kept, undecided, t.Unchanged, t.Untouched, t.OneEntry,
-		t.ExceptionsApplied, t.ExceptionsUnused, t.ExceptionsUnknown, t.OutsideReferences, t.UntracedReads)
+		t.ExceptionsApplied, t.ExceptionsUnused, t.ExceptionsUnknown, numbers, t.OutsideReferences, t.UntracedReads)
+}
+
+// writeNumbers writes the single numbers the mod sets, by shaper and script: old -> new, the range and what it does.
+func writeNumbers(w io.Writer, b *ScriptBuild, variant map[string]Variant) {
+	if len(b.Numbers) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\nSingle numbers set by the mod (%d):\n", len(b.Numbers))
+	groups, byGroup := map[string]bool{}, map[string][]NumberSet{}
+	for _, x := range b.Numbers {
+		k := groupOf(x.Shapers)
+		groups[k] = true
+		byGroup[k] = append(byGroup[k], x)
+	}
+	for _, k := range sortedGroups(groups) {
+		fmt.Fprintf(w, "%s\n", k)
+		last := ""
+		for _, x := range byGroup[k] {
+			if x.Script != last {
+				last = x.Script
+				name := "(no variant)"
+				if v := variant[x.Script]; v.Name != "" {
+					name = "-> " + v.Name
+				}
+				fmt.Fprintf(w, "  %s %s\n", x.Script, name)
+			}
+			fmt.Fprintf(w, "    %s %s -> %s  (%s to %s; %s: %s)\n", x.Name, numberText(x.Old), numberText(x.New),
+				numberText(x.Min), numberText(x.Max), x.Kind, strings.Join(x.Does, "; "))
+		}
+	}
 }
 
 // WriteUndecided writes the undecided tables by shaper and script, each with the exception that would settle it

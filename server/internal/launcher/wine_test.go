@@ -100,6 +100,7 @@ func TestStartServerLinux(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.1's server ports and 127.0.0.1's hosts ports")
 	}
+	lockAddresses(t)
 	missing := setup.Line{Status: setup.Missing, Step: "wine", Detail: "not installed (no wine on the PATH)"}
 	calls := linuxServer(t, &missing)
 	dir := release(t)

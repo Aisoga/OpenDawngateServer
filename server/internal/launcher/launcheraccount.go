@@ -255,13 +255,14 @@ func (a *launcherApp) checkKept(s pageServer) error {
 	}
 	lineSink{a}.Step("Checking your login on " + s.Name)
 	c := k.launcherCheckKept(s.Tag)
+	a.mu.Lock()
+	a.noteChecked(s.Tag)
+	err := a.savedAnswer(s, l, c)
+	a.mu.Unlock()
 	switch {
+	case err != nil:
+		return err
 	case c.OK:
-		a.mu.Lock()
-		if c.Persona != "" {
-			l.persona = c.Persona
-		}
-		a.mu.Unlock()
 		if !k.launcherUseKept(s.Tag) {
 			a.mu.Lock()
 			a.forget(s.Tag)
@@ -269,11 +270,6 @@ func (a *launcherApp) checkKept(s pageServer) error {
 			return callErr(http.StatusConflict, "Your login on %s isn't kept any more: log in again.", s.Name)
 		}
 		return nil
-	case !c.Kept:
-		a.mu.Lock()
-		a.forget(s.Tag)
-		a.mu.Unlock()
-		return callErr(http.StatusForbidden, "Your login on %s has ended (a changed password, or it wasn't used for a while): log in again.", s.Name)
 	}
 	return callErr(http.StatusConflict, "%s", loginCodeText(c.Code, s.Name))
 }
@@ -313,6 +309,12 @@ func (a *launcherApp) Login(tag, name, password string, stay bool) error {
 	}
 	if !c.OK {
 		a.logf("the login check for %s was refused (code %#04x)", tag, c.Code)
+		if c.Ban != nil { // the page opens the ban's dialog
+			if c.Persona != "" {
+				name = c.Persona
+			}
+			return a.failed(banErr(newBan(c.Ban, capText(cleanLine(name), 64), s.Name)))
+		}
 		return a.failed(callErr(http.StatusForbidden, "%s", loginCodeText(c.Code, s.Name)))
 	}
 	l := &runLogin{name: capText(cleanLine(name), 64), persona: c.Persona, password: password, local: c.Skipped == SkippedLocal}
@@ -332,6 +334,9 @@ func (a *launcherApp) Login(tag, name, password string, stay bool) error {
 	}
 	a.accounts[tag] = l
 	delete(a.forgot, tag)
+	delete(a.bans, tag)
+	a.setWarning(tag, s.Name, c.Warning)
+	a.noteChecked(tag)
 	a.mu.Unlock()
 	if a.game.warm != nil {
 		a.game.warm(tag)
@@ -341,6 +346,8 @@ func (a *launcherApp) Login(tag, name, password string, stay bool) error {
 		how = "not checked: " + c.Skipped
 	}
 	a.logf("logged in on the page for %s as %s (persona %s; %s)", tag, l.name, l.persona, how)
+	a.settingsStale() // a kept login: its server's calls are listened for
+	a.calls.look()
 	return nil
 }
 
@@ -361,6 +368,8 @@ func (a *launcherApp) Logout(tag string) error {
 		had = l != nil
 	}
 	a.forget(tag)
+	delete(a.bans, tag)
+	delete(a.warnings, tag)
 	a.errText = ""
 	s, _ := a.server(tag)
 	a.mu.Unlock()
@@ -369,7 +378,10 @@ func (a *launcherApp) Logout(tag string) error {
 		a.game.setLocalName("")
 	}
 	if k, ok := a.logins.(launcherKeptLogins); ok && had && l.kept {
-		go k.launcherLogOutKept(tag) // the server is told and the file deleted; the page shows the form at once
+		go func() {
+			k.launcherLogOutKept(tag) // the server is told and the file deleted; the page shows the form at once
+			a.calls.look()
+		}()
 	}
 	if had {
 		a.logf("logged out on the page for %s", tag)
@@ -421,6 +433,9 @@ func (a *launcherApp) playLogin(s pageServer) error {
 		if l = a.restored(s.Tag); l == nil {
 			return callErr(http.StatusConflict, "Log in to %s first.", s.Name)
 		}
+	}
+	if b := a.bans[s.Tag]; l.kept && b.blocks(a.now()) {
+		return banErr(b.page)
 	}
 	if !l.kept { // a kept login is handed over after its check (checkKept, in Play's steps)
 		a.logins.launcherSetLogin(l.name, l.password)
@@ -478,6 +493,7 @@ func (a *launcherApp) loginEvent(ev LauncherEvent) {
 		a.message = "Playing on " + server
 		a.mu.Unlock()
 		a.logf("the game's login on %s passed (login %d of this game)", tag, a.loginsPassedNow())
+		a.hideForGame()
 		return
 	case LauncherEnded:
 		a.message = textEnded(server)
@@ -515,7 +531,15 @@ func (a *launcherApp) loginEvent(ev LauncherEvent) {
 			a.errText = text
 			a.exitWhy = "The game was closed: its login was refused."
 		}
-		if !ev.Front && accountCode(ev.Code) || ev.Front && (ev.Code == FrontErrLoggedOut || ev.Code == FrontErrRelogins) {
+		l := a.accounts[tag]
+		switch {
+		case !ev.Front && ev.Code == accounts.CodeBanned && l != nil:
+			// a player banned while in the game: the page says why and until when. A kept login stays until that answer
+			a.askBan(pageServer{Tag: tag, Name: server}, l)
+			if !l.kept {
+				a.forget(tag)
+			}
+		case !ev.Front && accountCode(ev.Code), ev.Front && (ev.Code == FrontErrLoggedOut || ev.Code == FrontErrRelogins):
 			a.forget(tag)
 		}
 		a.closeAsked = true

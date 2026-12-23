@@ -250,6 +250,30 @@ func (cr *chatRooms) memberIDs(id int64) ([]int64, bool) {
 	return ids, true
 }
 
+// queueMember is a member of the room with the queue's news.
+type queueMember struct {
+	id   int64
+	conn *Conn
+	room int64
+}
+
+// queueRoomMembers are the members of the room with the queue's news (none without such a room).
+func (s *Server) queueRoomMembers() []queueMember {
+	cr := &s.rooms
+	cr.mu.Lock()
+	defer cr.mu.Unlock()
+	var out []queueMember
+	for _, r := range cr.rooms {
+		if !r.Queue {
+			continue
+		}
+		for _, m := range r.members {
+			out = append(out, queueMember{id: m.id, conn: m.conn, room: r.ID})
+		}
+	}
+	return out
+}
+
 // peerConns returns the connections of the other members of every room persona id is in (PRESENCE: they hear its
 // status changes), duplicates included.
 func (cr *chatRooms) peerConns(id int64) []*Conn {
@@ -624,10 +648,9 @@ func (s *Server) leaveRoom(id int64, p store.Persona, conn *Conn, r *Request) {
 }
 
 // The queue room's announcer (our own feature: the original had no such room). The server posts the PvP queue's news
-// (the Discord queue message's texts, plain) into the room as chat lines from a persona that no account has: the
-// joiner's client learns it as a user (UserAdded), so the line shows its name (the bottom bar looks a sender that
-// isn't a window member up in the user cache, MaxisChat.GetUserData 0x004A1DD0 [inferred, untested]). It isn't a
-// member: the room's count stays the players'.
+// into the room as chat lines from a persona that no account has: the joiner's client learns it as a user (UserAdded),
+// so the line shows its name (the bottom bar looks a sender that isn't a window member up in the user cache,
+// MaxisChat.GetUserData 0x004A1DD0 [inferred, untested]). It isn't a member: the room's count stays the players'.
 const (
 	QueueAnnouncerID   = store.FirstPersonaID - 1 // below every persona id the store hands out
 	queueAnnouncerUser = store.FirstUserID - 1
@@ -653,10 +676,9 @@ func (s *Server) announcerLine(rmid int64, text string) []byte {
 			Targets: []int64{rmid}, TargetType: ObjTypeRoom, Type: MessageTypeChat}})
 }
 
-// roomQueueNews posts the PvP queue's news into the queue room (called with the Discord queue message's updates,
-// discordQueueSync, so in the same order): each started match ("PvP match started: …"), then the queue's line when
-// what it shows changed (who, the count, the start time), or "PvP queue closed" when the queue emptied. Only the
-// room's members see it (the client joins no room by itself).
+// roomQueueNews posts the PvP queue's news into the queue room (queueNews): each started match ("PvP match started: …"),
+// then the queue's line when what it shows changed (who, the count, the start time), or "PvP queue closed" when the
+// queue emptied. Only the room's members see it (the client joins no room by itself).
 func (s *Server) roomQueueNews(v QueueView, started []MatchStarted) {
 	cr := &s.rooms
 	cr.mu.Lock()
@@ -672,12 +694,12 @@ func (s *Server) roomQueueNews(v QueueView, started []MatchStarted) {
 	}
 	var lines []string
 	for _, m := range started {
-		lines = append(lines, strings.ReplaceAll(matchStartedText(m), "**", ""))
+		lines = append(lines, matchStartedText(m))
 		cr.queueOpen, cr.queueKey, cr.queueLine = false, "", ""
 	}
 	if v.State.Players == 0 {
 		if cr.queueOpen {
-			lines = append(lines, strings.ReplaceAll(queueClosedText, "**", ""))
+			lines = append(lines, queueClosedText)
 		}
 		cr.queueOpen, cr.queueKey, cr.queueLine = false, "", ""
 	} else {
@@ -709,9 +731,8 @@ func (s *Server) roomQueueNews(v QueueView, started []MatchStarted) {
 	}
 }
 
-// roomQueueText is the queue's line in the queue room: queueText's in plain text (the chat window shows no Markdown
-// and no Discord timestamp), with the names and the time left: "Alice + 1 and Bob are queuing for PvP: 3/10, starts
-// in 1:30, bots fill the open seats".
+// roomQueueText is the queue's line in the queue room: the names and the time left: "Alice + 1 and Bob are queuing for
+// PvP: 3/10, starts in 1:30, bots fill the open seats".
 func roomQueueText(v QueueView, now time.Time) string {
 	st := v.State
 	parts := make([]string, len(st.Tickets))

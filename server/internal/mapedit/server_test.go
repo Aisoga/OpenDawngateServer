@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"dawngate/server/internal/mapctool"
 	"dawngate/server/internal/mapedit/textjson"
@@ -37,6 +38,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "--mapc" {
 		os.Exit(mapctool.Run(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	if len(os.Args) > 1 && os.Args[1] == slowMapc { // test_test.go
+		os.WriteFile(os.Getenv("MAPEDIT_SLOW_STARTED"), nil, 0o644)
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
 	if code, ok := fakeMapcMain(os.Args[1:]); ok { // rules_test.go
 		os.Exit(code)
 	}
@@ -57,12 +63,12 @@ func mapcCmd(args ...string) *exec.Cmd {
 // setup's testgame rule). They are only read.
 func gameCopy() string { return testgame.Find() }
 
-// testPages makes a page folder (a release's editor\ layout: index.html, editor.json with api, templates\ with
-// CM_Grove) and returns it.
+// testPages makes an editor's folder (web\index.html, editor.json with api, templates\ with CM_Grove) and returns it.
 func testPages(t *testing.T, api int) string {
 	t.Helper()
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html><title>Map editor</title>test page\n"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "web"), 0o755)
+	os.WriteFile(filepath.Join(dir, "web", "index.html"), []byte("<!doctype html><title>Map editor</title>test page\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, ManifestFile), []byte(fmt.Sprintf(`{"version": "0.1.0-test", "api": %d}`, api)), 0o644)
 	copyPackage(t, testmaps.Pkg("CM_Grove"), filepath.Join(dir, "templates", "CM_Grove"))
 	return dir
@@ -126,7 +132,7 @@ func serve(t *testing.T, c Config, maps string) *env {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(s)
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { srv.Close(); s.Close() })
 	return &env{t: t, srv: srv, maps: maps, c: c}
 }
 
@@ -534,51 +540,26 @@ func TestNewRefusesNames(t *testing.T) {
 	}
 }
 
-// TestGuards: ServeHTTP lets only this machine's pages in. The Host must be a loopback name or address (DNS
-// rebinding: a foreign name resolving to 127.0.0.1 is refused), and a request that isn't a GET with an Origin must
-// come from this server's own (CSRF: another site's page posting to the editor); then the routes' own refusals.
-func TestGuards(t *testing.T) {
+// TestRefusals: the routes' own refusals, the ways out of a folder, and the state without a Game. Who may call at all
+// is the page server's to say (internal/launcher).
+func TestRefusals(t *testing.T) {
 	e := newEnv(t, false)
-	self := strings.TrimPrefix(e.srv.URL, "http://")
 	for _, c := range []struct {
-		host, origin, method, path string
-		want                       int
+		method, path string
+		want         int
 	}{
-		{"evil.example:80", "", "GET", "/api/state", 403},
-		{"evil.example", "", "GET", "/", 403},
-		{"192.168.1.10:17890", "", "GET", "/api/state", 403},
-		{"127.0.0.1.evil.example", "", "GET", "/api/state", 403},
-		{"localhost:17890", "", "GET", "/api/state", 200},
-		{"127.0.0.4:17893", "", "GET", "/api/state", 200}, // a test lane's loopback address
-		{"[::1]:17890", "", "GET", "/api/state", 200},
-		{"", "http://evil.example", "POST", "/api/test/CM_Ring", 403},
-		{"", "http://evil.example", "POST", "/api/save/CM_Ring", 403},
-		{"", "http://evil.example", "POST", "/api/new", 403},
-		{"", "null", "POST", "/api/save/CM_Ring", 403},        // a sandboxed or file:// page
-		{"", "http://evil.example", "GET", "/api/state", 200}, // a GET changes nothing
-		{"", "http://" + self, "POST", "/api/test-stop", 409}, // its own page: past the guard
-		{"", "", "GET", "/api/map/CM_Nope", 404},
-		{"", "", "GET", "/api/map/a.b", 400},
-		{"", "", "GET", "/preview/CM_Ring/1/..%2fmap.json", 404},
-		{"", "", "POST", "/api/test/CM_Ring", 409},  // no Game
-		{"", "", "POST", "/api/test-stop", 409},     // no Test running
-		{"", "", "POST", "/api/build/CM_Ring", 409}, // no copy configured
-		{"localhost", "", "GET", "/", 200},
+		{"GET", "/api/map/CM_Nope", 404},
+		{"GET", "/api/map/a.b", 400},
+		{"GET", "/preview/CM_Ring/1/..%2fmap.json", 404},
+		{"GET", "/api/asset/CM_Ring/map.json", 404},
+		{"GET", "/", 404}, // the page isn't this handler's
+		{"GET", "/index.html", 404},
+		{"POST", "/api/test/CM_Ring", 409},  // no Game
+		{"POST", "/api/test-stop", 409},     // no Test running
+		{"POST", "/api/build/CM_Ring", 409}, // no copy configured
 	} {
-		req, _ := http.NewRequest(c.method, e.srv.URL+c.path, nil)
-		if c.host != "" {
-			req.Host = c.host
-		}
-		if c.origin != "" {
-			req.Header.Set("Origin", c.origin)
-		}
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		if res.StatusCode != c.want {
-			t.Errorf("%s %s (host %q origin %q): %d, %d expected", c.method, c.path, c.host, c.origin, res.StatusCode, c.want)
+		if code := e.call(c.method, c.path, nil, nil); code != c.want {
+			t.Errorf("%s %s: %d, %d expected", c.method, c.path, code, c.want)
 		}
 	}
 	var st struct {
@@ -597,6 +578,44 @@ func TestGuards(t *testing.T) {
 		st.API != API || st.Release == "" || st.Page.Version != "0.1.0-test" || len(st.Templates) != 1 ||
 		st.Templates[0].Pkg != "CM_Grove" {
 		t.Errorf("state: %+v", st)
+	}
+}
+
+// TestShow: the folder of the ground's export and Build's, and a sentence when they wrote none for the map.
+func TestShow(t *testing.T) {
+	e := newEnv(t, false)
+	var shown []string
+	c := e.c
+	c.Show = func(dir string) error { shown = append(shown, dir); return nil }
+	e = serve(t, c, e.maps)
+	ask := func(what string) (int, string) {
+		var a struct{ Error string }
+		code := e.call("POST", "/api/show/CM_Ring", map[string]string{"what": what}, &a)
+		return code, a.Error
+	}
+	for what, want := range map[string]string{"ground": "This map's ground wasn't exported yet. Export it first.",
+		"build": "This map wasn't built yet. Build it first."} {
+		if code, why := ask(what); code != 404 || why != want {
+			t.Errorf("%s before it was made: %d %q", what, code, why)
+		}
+	}
+	ground := filepath.Join(c.Out, "ground", "CM_Ring")
+	os.MkdirAll(ground, 0o755)
+	os.WriteFile(filepath.Join(c.Out, "zz_CM_Other.snap"), nil, 0o644)
+	if code, _ := ask("build"); code != 404 {
+		t.Errorf("another map's archive counts: %d", code)
+	}
+	os.WriteFile(filepath.Join(c.Out, "zz_CM_Ring.snap"), nil, 0o644)
+	for _, what := range []string{"ground", "build"} {
+		if code, why := ask(what); code != 200 {
+			t.Errorf("%s: %d %s", what, code, why)
+		}
+	}
+	if len(shown) != 2 || shown[0] != ground || shown[1] != c.Out {
+		t.Errorf("opened %q", shown)
+	}
+	if code, _ := ask("maps"); code != 400 {
+		t.Errorf("another folder: %d", code)
 	}
 }
 

@@ -1,11 +1,13 @@
 package mapedit
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,32 +16,28 @@ import (
 	"time"
 
 	"dawngate/server/internal/mapdist"
-	"dawngate/server/internal/testmaps"
 )
 
-// fakeGame is a Game that records its requests, runs the Check at once and says it runs until Stop.
+// fakeGame is a Game that records its requests and says it runs until Stop.
 type fakeGame struct {
-	mu     sync.Mutex
-	reqs   []TestRequest
-	report []byte
-	check  error
-	st     *TestStatus
-	forced bool
+	mu      sync.Mutex
+	refusal string
+	reqs    []TestRequest
+	st      *TestStatus
+	forced  bool
 }
+
+func (g *fakeGame) Refusal() string { g.mu.Lock(); defer g.mu.Unlock(); return g.refusal }
 
 func (g *fakeGame) Test(req TestRequest) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.st != nil && g.st.Running {
-		return errors.New("a Test is running; Stop it first")
+	if g.refusal != "" {
+		return errors.New(g.refusal)
 	}
 	g.reqs = append(g.reqs, req)
-	g.report, g.check = req.Check()
-	g.st = &TestStatus{Name: "fake_" + req.Map, Pkg: req.Pkg, Map: req.Map, Phase: "game", Running: true,
-		Started: time.Now(), Lines: []string{"checked", "the game starts"}}
-	if g.check != nil {
-		g.st.Phase, g.st.Running, g.st.Error = "done", false, "check: "+g.check.Error()
-	}
+	g.st = &TestStatus{Name: "fake_" + req.Map, Pkg: req.Pkg, Map: req.Map, Phase: "building", Text: "Building your map", Pct: -1,
+		Running: true, Started: time.Now(), Lines: []string{"checked", "the game starts"}}
 	return nil
 }
 
@@ -63,8 +61,10 @@ func (g *fakeGame) Status() *TestStatus {
 	return &cp
 }
 
-// TestTestGame: Test hands the saved package to the Game (its folder, the map's name, the page's options as they
-// came, a Check that runs mapc check on the saved file), and Stop and the state reach the page.
+func (g *fakeGame) count() int { g.mu.Lock(); defer g.mu.Unlock(); return len(g.reqs) }
+
+// TestTestGame: Test hands the checked package to the Game (its folder, the map's names, the page's options as they
+// came), and Stop, the state and the Game's refusal reach the page.
 func TestTestGame(t *testing.T) {
 	e := newEnv(t, false)
 	g := &fakeGame{}
@@ -72,12 +72,13 @@ func TestTestGame(t *testing.T) {
 	c.Game = g
 	e = serve(t, c, e.maps)
 
-	var st struct {
+	type stateReply struct {
 		Test struct {
 			Enabled bool
 			Reason  string
 		}
 	}
+	var st stateReply
 	if code := e.call("GET", "/api/state", nil, &st); code != 200 || !st.Test.Enabled || st.Test.Reason != "" {
 		t.Fatalf("state: %d %+v", code, st)
 	}
@@ -96,22 +97,19 @@ func TestTestGame(t *testing.T) {
 		Test TestStatus
 	}
 	if code := e.call("POST", "/api/test/CM_Ring", `{"seconds": 30, "x": [1]}`, &started); code != 200 || !started.OK ||
-		started.Test.Map != "CM_Ring" || !started.Test.Running {
+		started.Test.Map != "CM_Ring" || !started.Test.Running || started.Test.Text != "Building your map" || started.Test.Pct != -1 {
 		t.Fatalf("test: %d %+v", code, started)
 	}
-	if code := e.call("POST", "/api/test/CM_Ring", nil, nil); code != 409 {
-		t.Errorf("a second Test: %d, want 409", code)
-	}
 	r := g.reqs[0]
-	if r.Pkg != "CM_Ring" || r.Map != "CM_Ring" || r.Dir != filepath.Join(e.maps, "CM_Ring") ||
-		string(r.Options) != `{"seconds": 30, "x": [1]}` || g.check != nil || !json.Valid(g.report) {
-		t.Errorf("the request %+v, check %v %s", r, g.check, g.report)
+	if r.Pkg != "CM_Ring" || r.Map != "CM_Ring" || r.Title == "" || r.Title == "CM_Ring" || r.Dir != filepath.Join(e.maps, "CM_Ring") ||
+		string(r.Options) != `{"seconds": 30, "x": [1]}` {
+		t.Errorf("the request %+v", r)
 	}
 	var ts struct {
 		Test TestStatus
 		Tail []string
 	}
-	if e.call("GET", "/api/test", nil, &ts); ts.Test.Phase != "game" || len(ts.Tail) != 2 {
+	if e.call("GET", "/api/test", nil, &ts); ts.Test.Phase != "building" || len(ts.Tail) != 2 {
 		t.Errorf("status: %+v", ts)
 	}
 	if code := e.call("POST", "/api/test-stop?force=1", nil, nil); code != 200 || !g.forced {
@@ -121,83 +119,151 @@ func TestTestGame(t *testing.T) {
 		t.Errorf("after Stop: %+v", ts)
 	}
 
-	// a saved package that fails a rule: the Check says which, and the Test doesn't start
+	// something is in the way: the state says it, and a Test is refused with it
+	g.mu.Lock()
+	g.refusal = "A game is running."
+	g.mu.Unlock()
+	var refused struct{ Error string }
+	if e.call("GET", "/api/state", nil, &st); st.Test.Enabled || st.Test.Reason != "A game is running." {
+		t.Errorf("the state: %+v", st)
+	}
+	if code := e.call("POST", "/api/test/CM_Ring", nil, &refused); code != 409 || refused.Error != "A game is running." || g.count() != 1 {
+		t.Errorf("a Test in the way: %d %q", code, refused.Error)
+	}
+	g.mu.Lock()
+	g.refusal = ""
+	g.mu.Unlock()
+
+	// a saved package with an error starts nothing and says which, in a sentence
 	p := filepath.Join(e.maps, "CM_Ring", "map.json")
 	b, _ := os.ReadFile(p)
-	os.WriteFile(p, []byte(strings.Replace(string(b), `"tag": "ring"`, `"tag": "Ring!"`, 1)), 0o644)
-	if code := e.call("POST", "/api/test/CM_Ring", nil, nil); code != 200 {
-		t.Fatalf("test: %d", code)
-	}
-	if g.check == nil || !strings.Contains(g.check.Error(), "fails mapc check (exit 1): names.") {
-		t.Errorf("the check of a broken package: %v", g.check)
-	}
-	os.WriteFile(p, []byte(`{"format": 1}`), 0o644)
-	if code := e.call("POST", "/api/test/CM_Ring", nil, nil); code != 409 {
-		t.Errorf("no map name: %d, want 409", code)
+	for text, want := range map[string]string{
+		strings.Replace(string(b), `"tag": "ring"`, `"tag": "Ring!"`, 1): "The map has an error: ",
+		`{"format": 1, "name": "CM_Ring", "nonsense": 1}`:                "The map has an error: ",
+		`{"format": 1}`: "The map has no name that the game can use. ",
+		`{`:             "The map has no name that the game can use. ",
+	} {
+		os.WriteFile(p, []byte(text), 0o644)
+		code := e.call("POST", "/api/test/CM_Ring", nil, &refused)
+		if code != 409 || !strings.HasPrefix(refused.Error, want) || !strings.HasSuffix(refused.Error, ". Fix it and save, then press Test again.") &&
+			!strings.HasSuffix(refused.Error, "use. Fix it and save, then press Test again.") || g.count() != 1 {
+			t.Errorf("%.60s: %d %q, %d tests", text, code, refused.Error, g.count())
+		}
+		t.Logf("the player reads: %s", refused.Error)
 	}
 }
 
-// TestPagesLayout: one rule finds the page, its templates and its manifest. A release's editor\ is the page itself
-// (templates\ and editor.json inside it); a checkout of the page's repository has web\index.html and keeps
-// templates\ and editor.json beside web\.
-func TestPagesLayout(t *testing.T) {
-	rel := testPages(t, API)
-	p, err := LoadPages(rel)
-	if err != nil || p.Web != rel || p.Templates != filepath.Join(rel, "templates") || p.Manifest.Version != "0.1.0-test" {
-		t.Errorf("a release's editor folder: %+v %v", p, err)
-	}
-	src := t.TempDir()
-	os.MkdirAll(filepath.Join(src, "web"), 0o755)
-	os.WriteFile(filepath.Join(src, "web", "index.html"), []byte("checkout page"), 0o644)
-	os.WriteFile(filepath.Join(src, ManifestFile), []byte(fmt.Sprintf(`{"version": "1.2.3", "api": %d}`, API)), 0o644)
-	copyPackage(t, testmaps.Pkg("CM_Marsh"), filepath.Join(src, "templates", "CM_Marsh"))
-	p, err = LoadPages(src)
-	if err != nil || p.Web != filepath.Join(src, "web") || p.Templates != filepath.Join(src, "templates") ||
-		p.Manifest.Version != "1.2.3" {
-		t.Errorf("a checkout: %+v %v", p, err)
-	}
-	// the checkout's web\ given directly (DEVELOPING.md's --editor-pages <checkout>\web): the rest beside it
-	p, err = LoadPages(filepath.Join(src, "web"))
-	if err != nil || p.Web != filepath.Join(src, "web") || p.Templates != filepath.Join(src, "templates") ||
-		p.Manifest.Version != "1.2.3" {
-		t.Errorf("a checkout's web: %+v %v", p, err)
-	}
-	// a release's folder with templates of its own: those, not a parent's
-	os.MkdirAll(filepath.Join(src, "web", "templates"), 0o755)
-	if p, err = LoadPages(filepath.Join(src, "web")); err != nil || p.Templates != filepath.Join(src, "web", "templates") {
-		t.Errorf("templates inside: %+v %v", p, err)
-	}
-	os.Remove(filepath.Join(src, "web", "templates"))
+// slowMapc makes the test binary a mapc that says it runs and takes a minute (TestMain): a check that is ended.
+const slowMapc = "slow-mapc"
+
+// TestTestWhileChecking: while a Test's map is checked a second Test is refused; Stop, the page's end and the Server's
+// end the check, its process with it, and no game was started.
+func TestTestWhileChecking(t *testing.T) {
 	e := newEnv(t, false)
+	g := &fakeGame{}
 	c := e.c
-	c.Pages = src
-	e = serve(t, c, e.maps)
-	res, err := http.Get(e.srv.URL + "/")
+	c.Game, c.MapcArgs, c.Work = g, []string{slowMapc}, ""
+	started := filepath.Join(t.TempDir(), "started")
+	t.Setenv("MAPEDIT_SLOW_STARTED", started)
+	s, err := NewServer(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := io.ReadAll(res.Body)
-	res.Body.Close()
-	if res.StatusCode != 200 || string(b) != "checkout page" {
-		t.Errorf("GET /: %d %q", res.StatusCode, b)
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	e.srv = srv
+	begin := func(ctx context.Context) chan string {
+		t.Helper()
+		os.Remove(started)
+		answer := make(chan string, 1)
+		go func() {
+			req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/test/CM_Ring", nil)
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				answer <- "no answer"
+				return
+			}
+			defer res.Body.Close()
+			b, _ := io.ReadAll(res.Body)
+			answer <- fmt.Sprint(res.StatusCode, " ", string(b))
+		}()
+		waitUntil(t, "the check's process", func() bool { return isFile(started) })
+		return answer
 	}
+	idle := func() bool { s.testing.mu.Lock(); defer s.testing.mu.Unlock(); return s.testing.cancel == nil }
+
+	answer := begin(context.Background())
+	var a struct{ Error string }
+	if code := e.call("POST", "/api/test/CM_Ring", nil, &a); code != 409 || a.Error != textChecking {
+		t.Errorf("a second Test: %d %q", code, a.Error)
+	}
+	if code := e.call("POST", "/api/test-stop", nil, nil); code != 200 {
+		t.Errorf("Stop: %d", code)
+	}
+	if got := <-answer; !strings.HasPrefix(got, "409 ") || !strings.Contains(got, textTestStopped) {
+		t.Errorf("the stopped one: %s", got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	answer = begin(ctx)
+	cancel() // the window closed
+	<-answer
+	waitUntil(t, "the check's end", idle)
+	answer = begin(context.Background())
+	if err := s.Close(); err != nil { // the editor's end; its scratch folder goes
+		t.Errorf("Close: %v", err)
+	}
+	<-answer
+	if _, err := os.Stat(s.c.Work); !os.IsNotExist(err) {
+		t.Errorf("the scratch folder stays: %v", err)
+	}
+	if code := e.call("GET", "/api/state", nil, nil); code != 503 {
+		t.Errorf("after Close: %d", code)
+	}
+	if g.count() != 0 {
+		t.Errorf("%d games started", g.count())
+	}
+}
+
+func waitUntil(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(30 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("waited in vain for %s", what)
+		}
+	}
+}
+
+// TestPagesLayout: the editor's folder is what the zip unpacks and what a checkout has: web\, templates\ and
+// editor.json. The layout up to 0.3 (the page's files beside editor.json) isn't read any more.
+func TestPagesLayout(t *testing.T) {
+	dir := testPages(t, API)
+	p, err := LoadPages(dir)
+	if err != nil || p.Web != filepath.Join(dir, "web") || p.Templates != filepath.Join(dir, "templates") || p.Manifest.Version != "0.1.0-test" {
+		t.Errorf("the editor's folder: %+v %v", p, err)
+	}
+	old := t.TempDir()
+	os.WriteFile(filepath.Join(old, "index.html"), []byte("old"), 0o644)
+	os.WriteFile(filepath.Join(old, ManifestFile), []byte(`{"version": "0.3.0", "api": 3}`), 0o644)
+	bare := testPages(t, API)
+	os.Remove(filepath.Join(bare, ManifestFile))
+	broken := testPages(t, API)
+	os.WriteFile(filepath.Join(broken, ManifestFile), []byte("{"), 0o644)
 	for _, bad := range []struct{ dir, want string }{
 		{"", "no folder"},
-		{t.TempDir(), "no index.html"},
-		{filepath.Join(src, "templates"), "no index.html"},
+		{t.TempDir(), "index.html"},
+		{old, "index.html"},
+		{filepath.Join(dir, "web"), "index.html"},
+		{bare, ManifestFile},
+		{broken, ManifestFile},
 	} {
 		if _, err := LoadPages(bad.dir); err == nil || !strings.Contains(err.Error(), bad.want) {
 			t.Errorf("LoadPages(%q): %v, want %q", bad.dir, err, bad.want)
 		}
 	}
-	os.Remove(filepath.Join(src, ManifestFile))
-	if _, err := LoadPages(src); err == nil || !strings.Contains(err.Error(), "editor.json") {
-		t.Errorf("no manifest: %v", err)
-	}
 }
 
 // TestPageVersion: a page made for another API is refused, naming both versions: PageError for the program that
-// serves it (the launcher's console line), a short error page at /, and /api/state's pageError.
+// serves it, and /api/state's pageError.
 func TestPageVersion(t *testing.T) {
 	e := newEnv(t, false)
 	c := e.c
@@ -213,16 +279,6 @@ func TestPageVersion(t *testing.T) {
 		t.Fatalf("PageError: %v", err)
 	}
 	e = serve(t, c, e.maps)
-	res, err := http.Get(e.srv.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(res.Body)
-	res.Body.Close()
-	if res.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(b), "can't start") ||
-		!strings.Contains(string(b), fmt.Sprintf("interface %d", API+1)) || strings.Contains(string(b), "test page") {
-		t.Errorf("GET /: %d %s", res.StatusCode, b)
-	}
 	var st struct{ PageError string }
 	if e.call("GET", "/api/state", nil, &st); !strings.Contains(st.PageError, fmt.Sprintf("interface %d", API+1)) {
 		t.Errorf("state's pageError %q", st.PageError)

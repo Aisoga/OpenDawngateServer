@@ -295,6 +295,17 @@ func TestLobbyTags(t *testing.T) {
 			t.Errorf("the rules panel lacks %q (the map's own rules)", want)
 		}
 	}
+	// the new players (NewPlayers, NewBoard, Sprout in the same ABC): the calls, the client's own popup, the scoreboard,
+	// and the child of a row that PowerBoard's number is
+	for _, want := range []string{"newPlayers", "lobby.setNewVisible", "lobby.agreeNew", "Show that I'm new", "new-player rule",
+		"I agree", "CreateBinaryPopup", "maxis.Hud.Scoreboard", "maxis::MainMenuUI", "dgPower"} {
+		if !bytes.Contains(p.Tags, []byte(want)) {
+			t.Errorf("the class lacks %q (the new players)", want)
+		}
+	}
+	if !bytes.Contains(PowerBoardTags, []byte("dgPower")) {
+		t.Error("PowerBoard's number has not the name NewBoard looks for")
+	}
 	// the draft's sounds and team chat (DraftSound, compiled into the same ABC): the chat manager reached only from the
 	// draft's events, while the lobby shows; never an UnMute of the player's shaper-select music
 	for _, want := range []string{"Play_Music_Shaper_Select", "Stop_Music_Shaper_Select", "Global.OnInteractEvent",
@@ -381,7 +392,10 @@ func TestProfileTags(t *testing.T) {
 	// Leaderboard's class)
 	// and the Statistics panel's box of boxes, whose new boxes get their place as reveal place (PROFILE2c)
 	for _, s := range []string{"profile.select", "profile.state", "playerProfile", "search", "Tab000", "Standard",
-		"All Modes", "myStatsRoot", "layoutElementAdded", "contentAppearanceIndex"} {
+		"All Modes", "myStatsRoot", "layoutElementAdded", "contentAppearanceIndex",
+		// the Career panel's list of every shaper (PROFILE4): the chart it hides, its data, the sort tabs, the scroll bar
+		"gameStatsChartView", "chartContent", "iconContent", "shaperStatusList", "ChartBars", "Most played",
+		"Win rate", "MSCScrollBar003", "img://"} {
 		if !bytes.Contains(p.Tags, []byte(s)) {
 			t.Errorf("the class lacks %q", s)
 		}
@@ -451,6 +465,49 @@ func TestRoleVimTags(t *testing.T) {
 	if !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(2004, 2004), []byte{0})) {
 		t.Errorf("PlaceObject3 %x: not character 2004 at depth 2004 without a name", d)
 	}
+}
+
+func TestItemSetsTags(t *testing.T) {
+	// DefineSprite 2008, DoABC "itemsets", SymbolClass 2008 -> ItemSets, PlaceObject3 at depth 2008
+	p := Collection.More[7]
+	if p.Class != "ItemSets" || p.CharID != 2008 || p.Depth != 2008 || !bytes.Equal(p.Tags, ItemSetsTags) {
+		t.Fatalf("the ninth Part: %s %d/%d", p.Class, p.CharID, p.Depth)
+	}
+	abc := partABC(t, p, "itemsets")
+	// the calls, and how it knows a match: its loading screen, the game's own answer, the match HUD
+	for _, s := range []string{"itemsets.get", "itemsets.recommended",
+		"itemsets.state", "itemsets.done", "LoadingScreen", "Global.IsLocalUserPlayingGame", "ShaperPanel",
+		"MaxisChat.GetLocalUser", "Channel/dgchannel.json"} {
+		if !bytes.Contains(abc, []byte(s)) {
+			t.Errorf("the class lacks %q", s)
+		}
+	}
+}
+
+// partABC is one class file of a movie: the four tags of its part, checked (DefineSprite, DoABC lazy and named name,
+// SymbolClass, PlaceObject3 at its depth without a name), and the DoABC tag's content.
+func partABC(t *testing.T, p Part, name string) []byte {
+	t.Helper()
+	tags, err := tagsOf(p.Tags, 0, len(p.Tags))
+	if err != nil || len(tags) != 4 || tags[3].end != len(p.Tags) {
+		t.Fatalf("%s: %d tags, %v", p.Class, len(tags), err)
+	}
+	for i, code := range []int{39, 82, 76, 70} {
+		if tags[i].code != code {
+			t.Errorf("%s, tag %d: code %d, want %d", p.Class, i, tags[i].code, code)
+		}
+	}
+	abc := p.Tags[tags[1].start:tags[1].end]
+	if !bytes.HasPrefix(abc, []byte("\x01\x00\x00\x00"+name+"\x00")) {
+		t.Errorf("%s: DoABC %x…: not lazy and named %s", p.Class, abc[:16], name)
+	}
+	if ps, err := pairs(p.Tags, tags[2].start, tags[2].end); err != nil || len(ps) != 1 || ps[0] != (pair{p.CharID, p.Class}) {
+		t.Errorf("SymbolClass %+v, %v: want %d -> %s", ps, err, p.CharID, p.Class)
+	}
+	if d := p.Tags[tags[3].start:tags[3].end]; !bytes.Equal(d, cat([]byte{0x06, 0}, u16s(p.Depth, p.CharID), []byte{0})) {
+		t.Errorf("PlaceObject3 %x: not character %d at depth %d without a name", d, p.CharID, p.Depth)
+	}
+	return abc
 }
 
 func TestPowerBoardTags(t *testing.T) {
@@ -658,7 +715,8 @@ func TestBuildCollection854(t *testing.T) {
 		!s.ids[2001] || !s.depths[2001] || !s.names["LeaderboardRating"] || !s.ids[2002] || !s.depths[2002] ||
 		!s.names["ProfileModes"] || !s.ids[2003] || !s.depths[2003] || !s.names["RoleVimTip"] || !s.ids[2004] ||
 		!s.depths[2004] || !s.names["HudScale"] || !s.ids[2005] || !s.depths[2005] || !s.names["WelcomeTip"] ||
-		!s.ids[2006] || !s.depths[2006] || !s.names["PowerBoard"] || !s.ids[2007] || !s.depths[2007] {
+		!s.ids[2006] || !s.depths[2006] || !s.names["PowerBoard"] || !s.ids[2007] || !s.depths[2007] ||
+		!s.names["ItemSets"] || !s.ids[2008] || !s.depths[2008] {
 		t.Errorf("the patched movie: %v", err)
 	}
 	// for a byte-for-byte comparison with the Python twin: the archive, and beside it the content it was made from

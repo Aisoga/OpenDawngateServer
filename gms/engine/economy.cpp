@@ -66,7 +66,7 @@ double g_zoneTriedAt;
 double g_powerAt = -1.0;
 
 struct Stats {
-  unsigned campMajor = 0, campOther = 0, timers = 0, takedowns = 0, shutdowns = 0, zoneStarts = 0, fades = 0, hurtEnds = 0,
+  unsigned campMajor = 0, campOther = 0, minions = 0, workers = 0, timers = 0, takedowns = 0, shutdowns = 0, zoneStarts = 0, fades = 0, hurtEnds = 0,
            guardianEnds = 0, sets = 0, setFailures = 0, clearFailures = 0, effects = 0, effectsRefused = 0, exceptions = 0;
 } g_st;
 
@@ -481,10 +481,18 @@ void Start(const gm::Economy& rules) {
   g_active = true;
 }
 
-float CampXp(int npcType) {
-  if (npcType == gm::kNpcObjectiveMedium) ++g_st.campMajor;
-  if (npcType == gm::kNpcCreep) ++g_st.campOther;
-  return static_cast<float>(gm::CampXpFactor(g_rules, npcType));
+float XpFactor(int npcType, const char* noun) {
+  const std::string_view n = noun ? noun : "?";
+  if (n.substr(0, 7) == "Minion_") {
+    ++g_st.minions;
+  } else if (npcType == gm::kNpcWorker) {
+    ++g_st.workers;
+  } else if (npcType == gm::kNpcObjectiveMedium) {
+    ++g_st.campMajor;
+  } else if (npcType == gm::kNpcCreep) {
+    ++g_st.campOther;
+  }
+  return static_cast<float>(gm::XpFactor(g_rules, npcType, n));
 }
 
 float DeathTimer(float seconds, double matchSeconds, std::string* line) {
@@ -594,10 +602,10 @@ bool FormatStats(char* buf, std::size_t size) {
   int held = 0;
   for (const Seat& s : g_seat) held += s.speed.Held() ? 1 : 0;
   std::snprintf(buf, size,
-                "camp XP major %u, other %u; death timers %u; takedowns %u, shutdowns %u; base speed held now %d, started %u, "
+                "camp XP major %u, other %u; minion XP %u, worker XP %u; death timers %u; takedowns %u, shutdowns %u; base speed held now %d, started %u, "
                 "left the zone %u, ended by damage %u, by the Guardian %u, sets %u (failed %u), take-offs failed %u, effects %u (refused %u); "
                 "exceptions %u",
-                g_st.campMajor, g_st.campOther, g_st.timers, g_st.takedowns, g_st.shutdowns, held, g_st.zoneStarts, g_st.fades,
+                g_st.campMajor, g_st.campOther, g_st.minions, g_st.workers, g_st.timers, g_st.takedowns, g_st.shutdowns, held, g_st.zoneStarts, g_st.fades,
                 g_st.hurtEnds, g_st.guardianEnds, g_st.sets, g_st.setFailures, g_st.clearFailures, g_st.effects, g_st.effectsRefused,
                 g_st.exceptions);
   return true;

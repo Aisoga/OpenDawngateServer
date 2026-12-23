@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"dawngate/server/internal/modedit"
 	"dawngate/server/internal/tunnel"
 	"dawngate/server/internal/version"
 )
@@ -79,6 +80,8 @@ type launcherGame struct {
 	// localName keeps the name last played with on This PC between starts (nil: not kept)
 	localName    func() string
 	setLocalName func(string)
+	// test is what an editor's Test needs beside these (modtest.go; nil: no Test)
+	test *launcherTest
 }
 
 // pageServer is a server as the page shows it. Every text a server could have chosen (the version) is cleaned and
@@ -145,11 +148,29 @@ type pageState struct {
 	Login   bool         `json:"login"`
 	Account *pageAccount `json:"account"`
 
+	// Rules is the selected server's rules ("": none; launcherrules.go), Ban why its account can't play there, Warning
+	// a warning to confirm (null: none; launchernotice.go)
+	Rules   string       `json:"rules"`
+	Ban     *pageBan     `json:"ban"`
+	Warning *pageWarning `json:"warning"`
+
 	// Progress is Play's running step for the page's bar (null: nothing runs)
 	Progress *pageProgress `json:"progress"`
 
 	// Art is what of the player copy's art the page may show (launcherart.go; null: none, the plain look)
 	Art *pageArt `json:"art"`
+	// MusicOn: the player wants the login music (launchermusic.go; it plays when Art's music is there too)
+	MusicOn bool `json:"music_on"`
+
+	// Extensions are the launcher's extensions that are installed (extensions.go; left out: none)
+	Extensions []pageExtension `json:"extensions,omitempty"`
+
+	// The launcher with its tray icon (launchertray.go; all left out without one): its settings, what the page opens
+	// once for the icon's menu ("settings"), a question for the player, and the version of an update that is ready
+	Settings *pageSettings `json:"settings,omitempty"`
+	Show     string        `json:"show,omitempty"`
+	Question *pageQuestion `json:"question,omitempty"`
+	Update   string        `json:"update_ready,omitempty"`
 }
 
 // launcherApp is the launcher's state.
@@ -179,12 +200,14 @@ type launcherApp struct {
 	gdone                  chan struct{}
 	plays                  int
 	busy                   bool // a call that changes the list runs (add, remove, trust)
-	quitAfter              bool // the window closed while the game ran: quit at its exit
+	quitAfter              bool // the window closed: quit once neither a game nor an editor runs
 	closeAsked             bool // the page (Close the game, Quit) asked the running game to close
 	quitOnce               sync.Once
 	quit                   chan struct{} // closed at Quit
 	quitReason             string
 	wake                   chan struct{}
+
+	launcherTray // the tray icon, the settings and the notifications (launchertray.go)
 
 	// the login (launcheraccount.go): logins nil = none (Play with the game's own login screen)
 	logins          launcherLogins
@@ -196,13 +219,28 @@ type launcherApp struct {
 	exitWhy         string               // the page's line for the running game's end, when the login decided it
 	endedSeq        int                  // the running game's lost connections so far (endedWait's check)
 	art             *launcherArt         // the pictures from the player copy (nil: none)
+	rules           map[string]string    // the servers' rules by tag (launcherrules.go)
+	rulesAsked      map[string]int
+	bans            map[string]*serverBan // by server tag (launchernotice.go)
+	banCount        int
+	warnings        map[string]*pageWarning
+	seen            map[string]map[int64]bool // the warnings confirmed in this run
+	savedChecked    map[string]bool           // the saved login was checked in this run
+	clock           func() time.Time          // nil: time.Now (the tests)
+	music           *launcherMusic            // the login music's switch (nil: none, the page shows no speaker)
+
+	ext        *extensionFinder       // the launcher's extensions (nil: none looked for)
+	editors    []*extEditor           // their windows, in the list's order (nil: none)
+	lastEditor string                 // the one opened last
+	test       *editorTest            // the last Test (nil: none)
+	tests      map[string]*editorTest // each editor's last one
 }
 
 const launcherMaxLines = 40
 
 func newLauncherApp(servers launcherServers, game launcherGame, selected string) *launcherApp {
 	a := &launcherApp{servers: servers, game: game, version: version.String(), state: launcherMain, selected: selected,
-		quit: make(chan struct{}), wake: make(chan struct{}, 1)}
+		quit: make(chan struct{}), wake: make(chan struct{}, 1), tests: map[string]*editorTest{}}
 	if a.game.closeGame == nil {
 		a.game.closeGame = closeGame
 	}
@@ -301,12 +339,14 @@ func (a *launcherApp) fixSelection() {
 
 // Probe probes the list now and keeps the result.
 func (a *launcherApp) Probe() {
+	a.ext.look()
 	sts := a.servers.launcherStatuses()
 	list := a.pageList(sts)
 	a.mu.Lock()
-	a.list, a.probed = list, true
+	a.list, a.probed, a.probedAt = list, true, time.Now()
 	a.fixSelection()
 	a.mu.Unlock()
+	a.lookUp()
 }
 
 // wakeProbe asks probeLoop for a probe now.
@@ -317,7 +357,8 @@ func (a *launcherApp) wakeProbe() {
 	}
 }
 
-// probeLoop probes the list at once, then every probeEvery while main shows and when asked, until Quit.
+// probeLoop probes the list at once, then every probeEvery while main shows and when asked, until Quit. It rests while
+// no window is there to show it (the tray).
 func (a *launcherApp) probeLoop() {
 	every := a.probeEvery
 	if every == 0 {
@@ -329,7 +370,7 @@ func (a *launcherApp) probeLoop() {
 		a.mu.Lock()
 		show := a.state == launcherMain
 		a.mu.Unlock()
-		if show {
+		if show && a.watched() {
 			a.Probe()
 		}
 		select {
@@ -343,12 +384,13 @@ func (a *launcherApp) probeLoop() {
 
 // State is the page's view, a copy.
 func (a *launcherApp) State() pageState {
+	settings := a.pageSettings()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := pageState{State: a.state, Version: version.Clean(a.version), Selected: a.selected,
 		Servers: append([]pageServer{}, a.list...), Probed: a.probed, Message: a.message,
 		Lines: append([]string{}, a.lines...), Error: a.errText, Exit: a.exit, Plays: a.plays, Login: a.logins != nil,
-		Account: a.account()}
+		Account: a.account(), Rules: a.rules[a.selected], Ban: a.pageBan(), Warning: a.warnings[a.selected]}
 	if a.g != nil {
 		st.Game = &pageGame{Pid: a.g.ID(), Server: a.gameTag, Name: a.gameName, Login: a.gameLogin,
 			LoggedIn: a.logins == nil || a.loginsPassed > 0}
@@ -360,6 +402,9 @@ func (a *launcherApp) State() pageState {
 	}
 	st.Progress = a.progress(pc)
 	st.Art = a.art.state()
+	st.MusicOn = a.music != nil && a.music.on()
+	st.Extensions = a.ext.state()
+	st.Settings, st.Show, st.Question, st.Update = settings, a.showing, a.question, a.update
 	return st
 }
 
@@ -441,8 +486,13 @@ func (a *launcherApp) say(line string) {
 	a.mu.Unlock()
 }
 
-// failed records a call's failure for the page (and returns it).
+// failed records a call's failure for the page (and returns it). A ban leaves no line, which would outlive it: the page
+// shows it by itself (pageState.Ban, the login's answer).
 func (a *launcherApp) failed(err error) error {
+	if asBan(err) != nil {
+		a.logf("%v", err)
+		return err
+	}
 	if err != nil {
 		a.mu.Lock()
 		a.errText = cleanLine(err.Error())
@@ -476,6 +526,14 @@ func (a *launcherApp) server(tag string) (pageServer, bool) {
 // Select selects a server (POST /api/select): Play goes there.
 func (a *launcherApp) Select(tag string) error {
 	tag = strings.ToLower(strings.TrimSpace(tag))
+	if err := a.choose(tag); err != nil {
+		return err
+	}
+	a.lookUp()
+	return nil
+}
+
+func (a *launcherApp) choose(tag string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if _, ok := a.server(tag); !ok {
@@ -553,6 +611,14 @@ func (a *launcherApp) Remove(tag string) error {
 		return a.failed(err)
 	}
 	a.logf("removed %s (%s)", b.Tag, b.Gateway())
+	a.mu.Lock() // its tag may name another server later
+	delete(a.rules, b.Tag)
+	delete(a.rulesAsked, b.Tag)
+	delete(a.bans, b.Tag)
+	delete(a.warnings, b.Tag)
+	delete(a.seen, b.Tag)
+	delete(a.savedChecked, b.Tag)
+	a.mu.Unlock()
 	a.Probe()
 	return nil
 }
@@ -575,17 +641,32 @@ func (a *launcherApp) Trust(tag, key string) error {
 
 // Play starts Play's steps for the selected server (POST /api/play): refused outside main, for a server whose key
 // isn't trusted (Review first) or changed, of another version, and while another client runs.
-func (a *launcherApp) Play() error {
+func (a *launcherApp) Play() error { return a.play(nil) }
+
+// play is Play, or with t an editor's Test (modtest.go): on This PC, whatever is selected. A Test's refusal goes to the
+// editor's page only. A Test that waited for the last one's end (Test again) starts from the launcher's preparing.
+func (a *launcherApp) play(t *editorTest) error {
+	failed := a.failed
+	if t != nil {
+		failed = func(err error) error { return err }
+	}
 	a.mu.Lock()
-	if err := a.mainOnly("Play"); err != nil {
-		a.mu.Unlock()
-		return err
+	again := t != nil && t.waiting && a.state == launcherPreparing
+	if !again {
+		if err := a.mainOnly("Play"); err != nil {
+			a.mu.Unlock()
+			return err
+		}
 	}
 	if a.busy {
 		a.mu.Unlock()
 		return callErr(http.StatusConflict, "Wait until the last change is done.")
 	}
-	s, ok := a.server(a.selected)
+	tag := a.selected
+	if t != nil {
+		tag = ThisPCTag
+	}
+	s, ok := a.server(tag)
 	a.mu.Unlock()
 	var err error
 	switch {
@@ -606,24 +687,29 @@ func (a *launcherApp) Play() error {
 		err = callErr(http.StatusConflict, "A game from an earlier start still runs on this PC (Start-Client runs only one at a time): close it, then press Play again.")
 	}
 	if err != nil {
-		return a.failed(err)
+		return failed(err)
 	}
 	a.mu.Lock()
-	if a.state != launcherMain || a.busy { // changed meanwhile
+	if a.state != launcherMain && !(again && a.state == launcherPreparing) || a.busy { // changed meanwhile
 		a.mu.Unlock()
 		return callErr(http.StatusConflict, "Play isn't possible now.")
 	}
 	if err := a.playLogin(s); err != nil {
 		a.mu.Unlock()
-		return a.failed(err)
+		return failed(err)
+	}
+	if t != nil {
+		a.test, a.tests[t.editor], t.waiting = t, t, false
+		s.Name += " (testing " + cleanLine(t.title) + ")" // what the launcher's page shows
 	}
 	a.loginsPassed, a.loggedOutInGame, a.exitWhy = 0, false, ""
 	a.state, a.message, a.lines, a.errText, a.exit = launcherPreparing, "Getting the game ready for "+s.Name, nil, "", ""
 	a.step = ""
 	a.plays++
+	ready := a.readying
 	a.mu.Unlock()
 	a.logf("Play: %s (%s)", s.Tag, s.Address)
-	go a.run(s)
+	go a.run(s, t, ready)
 	return nil
 }
 
@@ -685,20 +771,54 @@ func (w lineSink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// run is Play's steps (its own goroutine).
-func (a *launcherApp) run(s pageServer) {
+// run is Play's steps (its own goroutine); t: a Test's; ready: a preparation ahead that runs still (launcherready.go).
+func (a *launcherApp) run(s pageServer, t *editorTest, ready *readyRun) {
 	back := func(err error) {
+		if t != nil {
+			if errors.Is(err, errPlayCancelled) || a.testStopped(t) {
+				err = nil
+			} else {
+				err = t.testFailure(a.testStep(t), err)
+			}
+			a.endTest(t, err)
+			err = nil // the editor's page has it
+		}
 		a.mu.Lock()
 		quitting := a.state == launcherQuitting
 		if !quitting {
 			a.state, a.message = launcherMain, ""
 		}
+		gone := a.quitAfter
 		a.mu.Unlock()
-		a.failed(err)
+		if t == nil {
+			a.failed(err)
+		}
+		if gone && len(a.openEditors()) == 0 { // nobody is left to see the page
+			a.Quit("the window was closed and the game didn't start")
+			return
+		}
+		if err != nil && !errors.Is(err, errPlayCancelled) && !a.watched() { // the window was closed meanwhile: it says why
+			a.showWindow()
+		}
 		a.wakeProbe()
 	}
+	if err := a.waitReady(ready, s.Tag); err != nil {
+		back(err)
+		return
+	}
 	t0 := time.Now()
-	if a.game.warm != nil {
+	var up *testServerUp
+	if t != nil {
+		var err error
+		lineSink{a}.Step(t.stepText(modedit.StepBuilding))
+		if up, err = a.buildTest(t); err == nil && !a.testStepTo(t, modedit.StepPreparing) {
+			err = errPlayCancelled
+		}
+		if err != nil {
+			back(err)
+			return
+		}
+	} else if a.game.warm != nil {
 		a.game.warm(s.Tag)
 	}
 	if err := a.checkKept(s); err != nil {
@@ -706,21 +826,39 @@ func (a *launcherApp) run(s pageServer) {
 		return
 	}
 	if err := a.game.prepare(s.Tag, lineSink{a}); err != nil {
-		if !errors.Is(err, errPlayCancelled) {
+		if !errors.Is(err, errPlayCancelled) && !errors.Is(err, errServerStays) {
 			err = fmt.Errorf("The game copy isn't ready: %v", err)
 		}
 		back(err)
 		return
 	}
+	if t != nil {
+		err := errPlayCancelled
+		if a.testStepTo(t, modedit.StepStarting) {
+			lineSink{a}.Step(t.stepText(modedit.StepStarting))
+			err = up.wait(a, t)
+		}
+		if err != nil {
+			back(err)
+			return
+		}
+	}
 	a.mu.Lock()
 	if a.state == launcherQuitting {
 		a.mu.Unlock()
+		if t != nil {
+			back(errPlayCancelled)
+		}
 		return
 	}
 	login := a.gameLogin
 	a.mu.Unlock()
 	if a.logins != nil && a.game.loginStatus != nil {
-		if err := a.game.loginStatus(true, s.Name, login); err != nil {
+		server := s.Name
+		if t != nil {
+			server = ThisPCName
+		}
+		if err := a.game.loginStatus(true, server, login); err != nil {
 			back(fmt.Errorf("The game's login screen couldn't be covered: %v", err))
 			return
 		}
@@ -738,9 +876,9 @@ func (a *launcherApp) run(s pageServer) {
 	}
 	done := make(chan struct{})
 	a.mu.Lock()
-	a.g, a.gdone, a.gameTag, a.gameName = g, done, s.Tag, s.Name
-	a.closeAsked = false
-	quitting := a.state == launcherQuitting
+	a.g, a.gdone, a.gameTag, a.gameName, a.gameTest = g, done, s.Tag, s.Name, t != nil
+	quitting := a.state == launcherQuitting || t != nil && t.stop // a Test stopped just now
+	a.closeAsked = t != nil && t.stop
 	if !quitting {
 		a.state, a.message = launcherInGame, "Playing on "+s.Name
 		if a.logins != nil { // the front's report of the passed login says Playing
@@ -749,8 +887,19 @@ func (a *launcherApp) run(s pageServer) {
 	}
 	a.mu.Unlock()
 	a.logf("the game runs (pid %d) for %s", g.ID(), s.Tag)
+	a.tip()
+	if a.logins == nil { // no login to wait for: the game's own screen decides
+		a.hideForGame()
+	}
 	parkStop := make(chan struct{})
-	if a.game.gameFront != nil && !a.game.park && !quitting {
+	if t != nil {
+		a.testStepTo(t, modedit.StepRunning)
+	}
+	switch {
+	case a.game.park || quitting:
+	case t != nil && a.editor(t.editor).running(): // Test was pressed in the editor's window, so that one has the foreground
+		go a.editor(t.editor).GameToFront(g.ID(), done)
+	case a.game.gameFront != nil:
 		go a.game.gameFront(g.ID(), done)
 	}
 	if a.game.park {
@@ -780,9 +929,17 @@ func (a *launcherApp) run(s pageServer) {
 		tag := a.gameTag
 		a.g, a.gdone, a.gameTag, a.gameName = nil, nil, "", ""
 		a.exit = why
-		quitAfter := a.quitAfter
-		if a.state != launcherQuitting {
-			a.state, a.message = launcherMain, ""
+		var wrong error // what the editor's page says of a Test's end
+		if t != nil && !t.stop && (crashCode(code) || a.exitWhy != "") {
+			wrong = fmt.Errorf("%s Press Test to try it again.", why)
+		}
+		back := func() {
+			if a.state != launcherQuitting {
+				a.state, a.message = launcherMain, ""
+			}
+		}
+		if t == nil {
+			back()
 		}
 		a.mu.Unlock()
 		if a.logins != nil && a.game.loginStatus != nil {
@@ -790,16 +947,41 @@ func (a *launcherApp) run(s pageServer) {
 				a.logf("the login screen's cover stays on in the copy: %v", err)
 			}
 		}
+		var next *editorTest // Test again: closing, putting back and starting is one run
+		if t != nil {        // the editor comes forward at once; the launcher is free when everything is put back
+			a.mu.Lock()
+			next = t.next
+			a.mu.Unlock()
+			if next == nil {
+				a.afterGame(t)
+			}
+			a.endTest(t, wrong)
+			if next == nil {
+				a.mu.Lock()
+				back()
+				a.mu.Unlock()
+			}
+		}
+		a.mu.Lock()
+		quitAfter := a.quitAfter
+		a.mu.Unlock()
 		close(done)
 		if quit {
 			a.logf("the game ended after its logout without logging in again: the login on %s stays", tag)
 		}
 		a.logf("%s: back to the page (exit code %d, 0x%08X)", strings.TrimSuffix(why, "."), int32(code), code)
 		a.wakeProbe()
-		if quitAfter {
+		a.tip()
+		open := a.openEditors()
+		switch {
+		case next != nil:
+			a.playNext(next)
+		case quitAfter && len(open) > 0:
+			a.logf("the window was closed: %s", whenClosed(open))
+		case quitAfter:
 			a.Quit("the window was closed while the game ran")
-		} else if a.game.focus != nil {
-			a.game.focus()
+		case t == nil:
+			a.afterGame(nil)
 		}
 	}()
 	if quitting {
@@ -845,16 +1027,24 @@ func gameExitText(code uint32, asked bool) string {
 // crashCode: an exit code in the NTSTATUS error range, but not -1 (gameExitText).
 func crashCode(code uint32) bool { return code >= 0xC0000000 && code != 0xFFFFFFFF }
 
-// WindowClosed is the launcher's window closing: the launcher quits, or with a game running at the game's exit.
+// WindowClosed is the launcher's window closing: the launcher quits, or with a game running or an editor open
+// when none is left. With the tray icon it may stay there instead (closedToTray).
 func (a *launcherApp) WindowClosed() {
 	a.mu.Lock()
 	running := a.g != nil || a.state == launcherPreparing || a.state == launcherStarting
-	if running {
-		a.quitAfter = true
+	a.mu.Unlock()
+	if a.closedToTray(running) {
+		return
 	}
+	a.mu.Lock()
+	a.quitAfter = true
 	a.mu.Unlock()
 	if running {
 		a.logf("the window was closed: Start-Client ends when the game does")
+		return
+	}
+	if open := a.openEditors(); len(open) > 0 {
+		a.logf("the window was closed: %s", whenClosed(open))
 		return
 	}
 	a.Quit("the window was closed")
@@ -870,6 +1060,7 @@ func (a *launcherApp) Quit(reason string) {
 	a.state, a.message, a.quitReason = launcherQuitting, "", reason
 	g, done := a.g, a.gdone
 	a.closeAsked = g != nil
+	test := a.test
 	a.mu.Unlock()
 	a.logf("Quit (%s)", reason)
 	go func() {
@@ -881,14 +1072,38 @@ func (a *launcherApp) Quit(reason string) {
 			case <-time.After(5 * time.Second):
 			}
 		}
+		if test != nil { // a Test puts everything back; what it doesn't get to, the next start does
+			select {
+			case <-test.over:
+			case <-time.After(testQuitWait):
+			}
+		}
 		a.quitOnce.Do(func() { close(a.quit) })
 	}()
 }
 
+// SetMusic turns the login music on or off (the page's speaker button) and keeps the choice.
+func (a *launcherApp) SetMusic(on bool) error {
+	if a.music == nil {
+		return callErr(http.StatusConflict, "This launcher keeps no music setting.")
+	}
+	if err := a.music.set(on); err != nil && a.game.logf != nil {
+		a.game.logf("the music setting isn't kept: %v (it holds until the launcher ends)", err)
+	}
+	return nil // the state's poll shows it
+}
+
 // Focus brings the launcher's window forward (a second Start-Client's start).
 func (a *launcherApp) Focus() {
-	a.logf("a second start: the window brought forward")
-	if a.game.focus != nil {
-		a.game.focus()
+	a.mu.Lock()
+	gone := a.quitAfter || a.state == launcherQuitting
+	a.mu.Unlock()
+	if open := a.openEditors(); gone && len(open) > 0 { // the launcher's window is closed: the editors are what is left of this start
+		ed := open[len(open)-1]
+		a.logf("a second start: %s's window brought forward", ed.k.name())
+		ed.Focus()
+		return
 	}
+	a.logf("a second start: the window brought forward")
+	a.showWindow()
 }

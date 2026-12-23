@@ -139,8 +139,8 @@ func TestFullLobbyLinesFit(t *testing.T) {
 	t.Logf("one player's entry: %d bytes; the startGame is %.1f%% of MaxLine", len(per), 100*float64(n)/gmshost.MaxLine)
 }
 
-// inflateEntry makes tc's roster entry about 40 KB: 1,600 perk pages (more than the page limit allows, but the entry is
-// what counts), so two such players are over a 64 KiB line and one is not.
+// inflateEntry makes tc's roster entry about 40 KB: 1,600 shared perk pages (ids 1-255 again and again: more
+// than the page limit allows, but the entry is what counts), so two such players are over a 64 KiB line and one is not.
 func inflateEntry(t *testing.T, ts *tcpServer, tc *tcpClient) {
 	t.Helper()
 	acct, _, ok := ts.s.Store.PersonaByID(tc.id)
@@ -150,7 +150,7 @@ func inflateEntry(t *testing.T, ts *tcpServer, tc *tcpClient) {
 	if _, err := ts.s.Store.Update(acct.UserID, func(a *store.Account) {
 		a.PerkPages = nil
 		for i := range 1600 {
-			a.PerkPages = append(a.PerkPages, store.PerkPage{ID: uint32(i + 1), Name: "p", Version: 1, Status: 1})
+			a.PerkPages = append(a.PerkPages, store.PerkPage{ID: uint32(i%255 + 1), Name: "p", Version: 1, Status: 1})
 		}
 	}); err != nil {
 		t.Fatal(err)

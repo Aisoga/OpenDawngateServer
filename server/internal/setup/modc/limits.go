@@ -122,6 +122,10 @@ func (c *checker) counts() bool {
 		c.errorf(RuleLimit, "abilities.exceptions", "%d exceptions: at most %d", len(a.Exceptions), MaxExceptions)
 		c.overLimit = true
 	}
+	if a := m.Abilities; a != nil && len(a.Numbers) > MaxNumbers {
+		c.errorf(RuleLimit, "abilities.numbers", "%d single numbers: at most %d", len(a.Numbers), MaxNumbers)
+		c.overLimit = true
+	}
 	if s := m.Shapers; s != nil && len(s.Edits) > MaxEdits {
 		c.errorf(RuleLimit, "shapers.edits", "%d edits: at most %d", len(s.Edits), MaxEdits)
 		c.overLimit = true

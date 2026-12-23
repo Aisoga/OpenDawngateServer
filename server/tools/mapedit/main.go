@@ -1,39 +1,39 @@
-// Command mapedit runs the map editor's backend (internal/mapedit) without the game, for the developers: the page,
-// the checks, Save, Build into the output folder and the 3-D view, but no Test (that is Start-Client.exe --editor's,
-// MAPED-REL3). It is its own mapc, as Start-Client is (`mapedit --mapc <args>` runs internal/mapctool), so nothing
-// is built at the start.
+// Command mapedit runs the map editor's page and its backend (internal/mapedit) without the launcher and the game, for
+// work on the page: the same page server and the same calls as in Start-Client (the checks, Save, Build into the output
+// folder, the 3-D view), but no window and no Test. It is its own mapc, as Start-Client is (`mapedit --mapc <args>` runs
+// internal/mapctool), so nothing is built at the start.
 //
 // Usage (from server\):
 //
 //	go run ./tools/mapedit -pages <page folder> -maps <dir> [-copy <copy>] [-out <dir>] [-cache <dir>]
 //	                       [-addr 127.0.0.1:17890] [-mapc <mapc.exe>] [-open]
 //
-//	-pages  the page: a checkout of the page's repository (its root, with web\index.html,
-//	        templates\ and editor.json) or a release's editor\ folder
+//	-pages  the page: the folder with editor.json, web\ and templates\ (a checkout's, or a release's map-editor\)
 //	-maps   the folder of map packages (a scratch folder: the checkout's maps\ holds the user's own packages)
 //	-copy   a game copy to read (the folder with game\Data), used by Build, the catalog checks, the props and the
 //	        3-D view; never written (a pristine extract is fine). Without it those are off
 //	-out    Build's output folder (default: out beside the maps folder)
 //	-cache  the 3-D view's exports (default: <out>\3d); converted game art, never in git
 //	-mapc   another mapc program (default: this program with --mapc)
+//	-addr   where the page is served (this PC only); taken: the next ports are tried, then any free one
 //	-open   open the page in the default browser
+//
+// It prints the page's address with its token. Ctrl+C ends it.
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"time"
 
+	"dawngate/server/internal/launcher"
 	"dawngate/server/internal/mapctool"
 	"dawngate/server/internal/mapedit"
 )
@@ -43,8 +43,8 @@ func main() {
 		os.Exit(mapctool.Run(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	var c mapedit.Config
-	addr := flag.String("addr", "127.0.0.1:17890", "the address to serve on (loopback only)")
-	flag.StringVar(&c.Pages, "pages", "", "the page's folder (the page repository's checkout or a release's editor\\)")
+	addr := flag.String("addr", launcher.DefaultMapEditorAddr, "the address to serve on (this PC only)")
+	flag.StringVar(&c.Pages, "pages", "", "the page's folder (editor.json, web\\, templates\\)")
 	flag.StringVar(&c.Maps, "maps", "", "the folder of map packages")
 	flag.StringVar(&c.Copy, "copy", "", "the game copy to read")
 	flag.StringVar(&c.Out, "out", "", "Build's output folder (default: out beside -maps)")
@@ -57,14 +57,7 @@ func main() {
 	}
 }
 
-func run(addr string, c mapedit.Config, open bool) error {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return err
-	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return fmt.Errorf("-addr %s: only a loopback address is allowed", addr)
-	}
+func run(addr string, c mapedit.Config, open bool) (err error) {
 	if c.Maps == "" {
 		return errors.New("no -maps folder given")
 	}
@@ -85,37 +78,26 @@ func run(addr string, c mapedit.Config, open bool) error {
 	}
 	c.Out, _ = filepath.Abs(c.Out)
 	c.Cache, _ = filepath.Abs(c.Cache)
-	c.TestOff = "Test plays the map in the game: tools/mapedit has no game (Start-Client.exe --editor has)"
-	s, err := mapedit.NewServer(c)
+	c.TestOff = "Test plays the map in the game, and tools/mapedit has no game: open the map editor from the launcher."
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, os.Interrupt)
+	url, stop, err := launcher.ServeMapEditor(addr, c.Pages, func() (http.Handler, error) {
+		s, err := mapedit.NewServer(c)
+		if err != nil {
+			return nil, err // not s: a nil *Server in the interface isn't nil
+		}
+		return s, nil
+	}, log.Printf)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	if err := s.PageError(); err != nil {
-		return err
-	}
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
-	}
-	url := "http://" + ln.Addr().String() + "/"
 	log.Printf("maps %s, copy %q, mapc %s %v", c.Maps, c.Copy, c.Mapc, c.MapcArgs)
-	log.Printf("serving %s (Ctrl+C ends)", url)
-	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	fmt.Println(url)
 	if open {
 		openBrowser(url)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	go func() {
-		<-ctx.Done()
-		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		srv.Shutdown(sh)
-	}()
-	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
+	<-end
+	stop()
 	return nil
 }
 

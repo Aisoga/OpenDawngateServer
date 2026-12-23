@@ -19,7 +19,7 @@ import (
 )
 
 // The launcher's pictures (LAUNCH6a): the game's art from the player's own copy, the skins' cards
-// and the project's emblem.
+// and the project's emblem; with the copy's art also its login music (LOGINMUSIC, launchermusic.go).
 //
 //   - The copy's art (gamecontent.WriteLauncherArt): the main page's backdrop, the Starting screen's and the shapers'
 //     portraits, extracted into <Dawngate-Data>\launcher\art when the launcher starts and the folder isn't the copy's
@@ -35,7 +35,7 @@ import (
 // same-origin; static files need no token (they hold nothing private).
 
 const (
-	launcherArtFileMax = 8 << 20 // a backdrop or portrait file served
+	launcherArtFileMax = 8 << 20 // a backdrop, portrait or music file served
 	launcherCardsMax   = 64      // skin cards kept in memory
 	launcherArtWait    = 30 * time.Second
 )
@@ -153,6 +153,7 @@ func (a *launcherArt) end() {
 type pageArt struct {
 	Backdrop bool `json:"backdrop"` // /art/backdrop.jpg
 	Starting bool `json:"starting"` // /art/starting.jpg
+	Music    bool `json:"music"`    // /art/login_music.ogg
 	// Portraits are /art/portraits/<class>.png by every name a shaper is known by (lower case letters and digits:
 	// its class without PC_, its display name, its default skin's key)
 	Portraits map[string]string `json:"portraits"`
@@ -169,7 +170,7 @@ func (a *launcherArt) state() *pageArt {
 	if info == nil {
 		return nil
 	}
-	p := &pageArt{Backdrop: info.Backdrop, Starting: info.Starting, Portraits: map[string]string{}}
+	p := &pageArt{Backdrop: info.Backdrop, Starting: info.Starting, Music: info.Music, Portraits: map[string]string{}}
 	for _, s := range info.Portraits {
 		for _, k := range s.Keys {
 			if _, ok := p.Portraits[k]; !ok {
@@ -198,6 +199,8 @@ func (a *launcherArt) serve(w http.ResponseWriter, r *http.Request) bool {
 		case info == nil:
 		case rest == gamecontent.LauncherBackdrop && info.Backdrop, rest == gamecontent.LauncherStarting && info.Starting:
 			body, typ = a.file(rest), "image/jpeg"
+		case rest == gamecontent.LauncherMusic && info.Music: // ServeContent answers the audio element's ranges
+			body, typ = a.file(rest), "audio/ogg"
 		case strings.HasPrefix(rest, "portraits/"):
 			body = a.portrait(info, strings.TrimSuffix(strings.TrimPrefix(rest, "portraits/"), ".png"), rest)
 		case strings.HasPrefix(rest, "skins/") && strings.HasSuffix(rest, ".png"):

@@ -117,6 +117,7 @@ func TestFrontKeptLogin(t *testing.T) {
 	if testing.Short() {
 		t.Skip("binds 127.0.9.148-149's ports")
 	}
+	lockAddresses(t)
 	if runtime.GOOS != "windows" {
 		t.Skip("DPAPI is Windows' only")
 	}

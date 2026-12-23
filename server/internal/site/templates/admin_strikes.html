@@ -1,0 +1,45 @@
+{{define "content"}}
+{{with .Admin.Strikes}}{{$acc := .}}
+<p>Account <b>{{.UserID}}</b> {{.Name}}: <b>{{.Status}}</b>. Strikes that count: <b>{{.Sum}}</b>.</p>
+{{if .Preview}}
+<h2>Give this strike?</h2>
+<div class="lookfor"><p><b>{{.Preview}}</b></p>
+<p>{{.Points}} {{if eq .Points 1}}point{{else}}points{{end}}{{if .Match}}, match {{.Match}}{{end}}. Reason: <span class="usertext">{{.Reason}}</span></p></div>
+<form method="post" action="/admin/accounts/strikes" class="inline">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}"><input type="hidden" name="confirm" value="{{.Key}}">
+<input type="hidden" name="points" value="{{.Points}}"><input type="hidden" name="reason" value="{{.Reason}}"><input type="hidden" name="match" value="{{.Match}}">{{if .RecordOnly}}<input type="hidden" name="record" value="yes">{{end}}
+<button type="submit" class="danger">Give the strike</button></form>
+<a href="/admin/accounts/strikes?id={{.UserID}}">Cancel</a>
+{{else if .Self}}<p class="note">This is your own account: ask another admin to give or withdraw its strikes.</p>
+{{else if not .Deleted}}
+<h2>Give a strike</h2>
+<form method="post" action="/admin/accounts/strikes" autocomplete="off">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.UserID}}">
+<label>Points
+<select name="points"><option value="1"{{if eq .Points 1}} selected{{end}}>1</option><option value="2"{{if eq .Points 2}} selected{{end}}>2 at once</option><option value="3"{{if eq .Points 3}} selected{{end}}>3 at once</option></select></label>
+<label>Reason <small>(the player reads it; at most {{.MaxReason}} characters, without &lt; &gt; &amp; and ~)</small>
+<input type="text" name="reason" value="{{.Reason}}" maxlength="{{.MaxReason}}" required></label>
+<label>Match number <small>(optional)</small>
+<input type="text" name="match" value="{{.Match}}" maxlength="18" inputmode="numeric"></label>
+<label class="check"><input type="checkbox" name="record" value="yes"{{if .RecordOnly}} checked{{end}}> Record only (it counts, but gives no warning and no ban)</label>
+<button type="submit">Show what it does</button>
+</form>
+{{end}}
+<h2>History</h2>
+{{if .Rows}}<div class="table-wrap"><table class="admin">
+<tr><th>Given (UTC)</th><th>Points</th><th>Reason</th><th>Match</th><th>By</th><th>Effect</th><th>Withdraw</th></tr>
+{{range .Rows}}
+<tr><td>{{.Given}}</td><td>{{.Points}}</td><td class="usertext">{{.Reason}}</td><td>{{if .Match}}{{.Match}}{{end}}</td><td>{{.By}}</td>
+<td>{{.Effect}}{{if .Seen}}<br><span class="muted">{{.Seen}}</span>{{end}}</td>
+<td>{{if .Withdrawn}}<span class="muted">withdrawn {{.Withdrawn}}</span>{{else if not (or $acc.Self $acc.Deleted)}}<form method="post" action="/admin/accounts/strikes/withdraw">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$acc.UserID}}"><input type="hidden" name="strike" value="{{.ID}}">
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> sure</label>
+<button type="submit" class="small">Withdraw</button></form>{{end}}</td></tr>
+{{end}}
+</table></div>{{else}}<p>No strikes.</p>{{end}}
+<p class="note">The points of the strikes that aren't withdrawn add up and don't expire. A sum of 1 is a warning, 2 a ban for 3 days
+from the moment the strike is given, 3 or more a ban without an end. A ban ends the player's game at once. Withdrawing a strike works
+the ban out again from the strikes left. A status set by hand on the accounts page isn't changed by strikes.</p>
+{{end}}
+<p><a href="/admin/accounts">Back to the accounts</a></p>
+{{end}}

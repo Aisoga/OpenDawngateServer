@@ -87,7 +87,7 @@ func draftLobbyN(t *testing.T, setup func(s *Server), players []string, spectato
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts, host, addr := rulesHostServer(t, []string{gmshost.FeatureRules}, func(s *Server) {
+	ts, host, addr := rulesHostServer(t, []string{gmshost.FeatureRules, gmshost.FeatureRules2}, func(s *Server) {
 		s.TestRules = &dr
 		s.DraftTurn, s.DraftRoleTime, s.DraftTradeTime = 10*time.Second, 10*time.Second, 10*time.Second
 		s.RollSeed = func() uint64 { return 5 }

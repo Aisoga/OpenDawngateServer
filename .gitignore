@@ -47,3 +47,5 @@ gms/build/
 /skins/cards/
 # the map editor's mock-up: its pictures are made from the game's files
 mapedit/mock/img/
+# the mod editor's likewise, with the game's texts
+modedit/mock/img/
